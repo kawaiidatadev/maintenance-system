@@ -44,13 +44,22 @@
                         <li class="list-inline-item"><span class="badge bg-primary">👤 {{ minute.created_by.username }} (creador)</span></li>
                     </ul>
                 </div>
-                {% if current_user.role == 'admin' or minute.created_by_id == current_user.id %}
                 <div class="mt-3">
+                    {% if current_user.role == 'admin' or minute.created_by_id == current_user.id %}
                     <a href="{{ url_for('minutes.edit_minute', minute_id=minute.id) }}" class="btn btn-warning">
                         <i class="fas fa-edit"></i> Editar minuta
                     </a>
+                    {% endif %}
+
+                    {% if current_user.role == 'admin' or minute.created_by_id == current_user.id %}
+                    <form method="POST" action="{{ url_for('minutes.delete_minute', minute_id=minute.id) }}" style="display:inline;"
+                          onsubmit="return confirm('¿Eliminar esta minuta? El historial se conservará, pero no será visible en los listados normales.')">
+                        <button type="submit" class="btn btn-danger">
+                            <i class="fas fa-trash"></i> Eliminar minuta
+                        </button>
+                    </form>
+                    {% endif %}
                 </div>
-                {% endif %}
             </div>
         </div>
 

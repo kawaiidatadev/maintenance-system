@@ -15,11 +15,36 @@ class Minute(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, onupdate=datetime.utcnow)
 
+    # ============================================
+    # SOFT DELETE (eliminación lógica)
+    # ============================================
+    is_deleted = db.Column(db.Boolean, default=False)
+    deleted_at = db.Column(db.DateTime, nullable=True)
+    deleted_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    deleted_by = db.relationship('User', foreign_keys=[deleted_by_id])
+
     # Relaciones
     created_by = db.relationship('User', foreign_keys=[created_by_id])
     participants = db.relationship('MinuteParticipant', back_populates='minute', cascade='all, delete-orphan')
     tasks = db.relationship('MinuteTask', back_populates='minute', cascade='all, delete-orphan')
     comments = db.relationship('MinuteComment', back_populates='minute', cascade='all, delete-orphan')
+
+    # ============================================
+    # MÉTODOS DE SOFT DELETE
+    # ============================================
+    def soft_delete(self, user):
+        """Marca la minuta como eliminada lógicamente."""
+        self.is_deleted = True
+        self.deleted_at = datetime.utcnow()
+        self.deleted_by_id = user.id
+        db.session.commit()
+
+    def restore(self):
+        """Restaura una minuta eliminada lógicamente."""
+        self.is_deleted = False
+        self.deleted_at = None
+        self.deleted_by_id = None
+        db.session.commit()
 
     def __repr__(self):
         return f'<Minute {self.title}>'

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card shadow-sm">
+    <div class="card-header bg-danger text-white">
+        <h4><i class="fas fa-trash-alt"></i> Minutas eliminadas</h4>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>ID</th>
+                        <th>Título</th>
+                        <th>Tema</th>
+                        <th>Eliminada por</th>
+                        <th>Fecha eliminación</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in minutes %}
+                    <tr>
+                        <td>{{ m.id }}</td>
+                        <td><strong>{{ m.title }}</strong></td>
+                        <td>{{ m.topic or '-' }}</td>
+                        <td>{{ m.deleted_by.username if m.deleted_by else 'Sistema' }}</td>
+                        <td>{{ format_datetime(m.deleted_at) }}</td>
+                        <td>
+                            <a href="{{ url_for('minutes.view_minute', minute_id=m.id) }}" class="btn btn-sm btn-info" title="Ver detalles">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                            <form method="POST" action="{{ url_for('minutes.restore_minute', minute_id=m.id) }}" style="display:inline;">
+                                <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('¿Restaurar esta minuta?')">
+                                    <i class="fas fa-undo-alt"></i> Restaurar
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <td><td colspan="6" class="text-center py-4">No hay minutas eliminadas.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <a href="{{ url_for('minutes.list_minutes') }}" class="btn btn-secondary mt-3">Volver a minutas activas</a>
+    </div>
+</div>
+{% endblock %}

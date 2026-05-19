@@ -23,7 +23,10 @@ def admin_or_creator_required(f):
     return decorated_function
 
 
-# Listado de minutas
+# ============================================
+# LISTADO DE MINUTAS (ACTIVAS)
+# ============================================
+
 @minutes_bp.route('/')
 @login_required
 def list_minutes():
@@ -31,9 +34,10 @@ def list_minutes():
     topic = request.args.get('topic', '')
     user_id = request.args.get('user', type=int)
     page = request.args.get('page', 1, type=int)
-    per_page = 10  # ← REDUCIDO A 10 PARA VER LA PAGINACIÓN MÁS RÁPIDO
+    per_page = 10
 
-    query = Minute.query.options(
+    # IMPORTANTE: filtrar solo minutas NO eliminadas
+    query = Minute.query.filter_by(is_deleted=False).options(
         db.joinedload(Minute.participants).joinedload(MinuteParticipant.user),
         db.joinedload(Minute.tasks)
     )
@@ -67,8 +71,6 @@ def list_minutes():
         m.participant_names = ', '.join([p.user.username for p in m.participants])
         m.pending_tasks_count = sum(1 for t in m.tasks if t.status == 'pending')
 
-    # IMPORTANTE: pasar pagination al template
-    print(f"Paginación: página {page}, total {pagination.total}, páginas {pagination.pages}")
     return render_template('minutes/list.html',
                            minutes=minutes,
                            pagination=pagination,
@@ -78,13 +80,14 @@ def list_minutes():
 
 
 # ============================================
-# VISTAS FILTRADAS PARA MINUTAS
+# VISTAS FILTRADAS PARA MINUTAS (ACTIVAS)
 # ============================================
 
 @minutes_bp.route('/my')
 @login_required
 def my_minutes():
     minutes = Minute.query.filter(
+        Minute.is_deleted == False,
         db.or_(
             Minute.created_by_id == current_user.id,
             Minute.participants.any(user_id=current_user.id)
@@ -105,20 +108,21 @@ def pending_minutes():
     """Tareas pendientes o en progreso donde el usuario actual es responsable"""
     from datetime import datetime
     tasks = MinuteTask.query.filter(
-        MinuteTask.status.in_(['pending', 'in_progress']),  # ← importante: excluir completadas
+        MinuteTask.status.in_(['pending', 'in_progress']),
         MinuteTask.responsibles.any(user_id=current_user.id)
     ).order_by(MinuteTask.due_date.asc()).all()
 
     return render_template('minutes/pending_tasks.html',
                            tasks=tasks,
                            now=datetime.utcnow(),
-                           current_user=current_user)  # ← agregar current_user
+                           current_user=current_user)
 
 
 @minutes_bp.route('/participants')
 @login_required
 def my_participations():
     minutes = Minute.query.filter(
+        Minute.is_deleted == False,
         Minute.participants.any(user_id=current_user.id),
         Minute.created_by_id != current_user.id
     ).order_by(Minute.created_at.desc()).all()
@@ -129,6 +133,21 @@ def my_participations():
         m.pending_tasks_count = sum(1 for t in m.tasks if t.status == 'pending')
 
     return render_template('minutes/list.html', minutes=minutes, title='Participante')
+
+
+# ============================================
+# MINUTAS ELIMINADAS (SOLO ADMIN)
+# ============================================
+
+@minutes_bp.route('/deleted')
+@login_required
+def deleted_minutes():
+    if current_user.role != 'admin':
+        flash('Acceso denegado.', 'danger')
+        return redirect(url_for('minutes.list_minutes'))
+
+    minutes = Minute.query.filter_by(is_deleted=True).order_by(Minute.deleted_at.desc()).all()
+    return render_template('minutes/deleted_list.html', minutes=minutes)
 
 
 # ============================================
@@ -170,20 +189,17 @@ def view_minute(minute_id):
     # FILTROS Y PAGINACIÓN DE TAREAS RAÍZ
     # ============================================
     page = request.args.get('page', 1, type=int)
-    per_page = 5  # Número de tareas por página
+    per_page = 5
 
-    # Obtener filtros
     responsible_filter = request.args.get('responsible', type=int)
     status_filter = request.args.get('status', '')
     search_text = request.args.get('search', '').strip()
 
-    # Consulta base: tareas raíz de esta minuta
     tasks_query = MinuteTask.query.filter_by(
         minute_id=minute.id,
         parent_task_id=None
     )
 
-    # Aplicar filtros
     if responsible_filter:
         tasks_query = tasks_query.filter(
             MinuteTask.responsibles.any(user_id=responsible_filter)
@@ -195,13 +211,11 @@ def view_minute(minute_id):
             MinuteTask.description.ilike(f'%{search_text}%')
         )
 
-    # Orden: primero por orden manual, luego por fecha descendente
     tasks_query = tasks_query.order_by(MinuteTask.order.asc(), MinuteTask.created_at.desc())
 
     pagination = tasks_query.paginate(page=page, per_page=per_page, error_out=False)
     root_tasks = pagination.items
 
-    # Cargar subtareas completas para cada tarea raíz
     from app.blueprints.minutes.services import load_subtasks_recursive
     for task in root_tasks:
         task.subtasks_list = load_subtasks_recursive(task.id)
@@ -215,6 +229,7 @@ def view_minute(minute_id):
                            responsible_filter=responsible_filter,
                            status_filter=status_filter,
                            search_text=search_text)
+
 
 # ============================================
 # EDITAR MINUTA
@@ -232,6 +247,48 @@ def edit_minute(minute, minute_id=None):
         flash('Minuta actualizada.', 'success')
         return redirect(url_for('minutes.view_minute', minute_id=minute.id))
     return render_template('minutes/edit.html', form=form, minute=minute)
+
+
+# ============================================
+# ELIMINAR MINUTA (SOFT DELETE)
+# ============================================
+
+@minutes_bp.route('/<int:minute_id>/delete', methods=['POST'])
+@login_required
+def delete_minute(minute_id):
+    minute = Minute.query.get_or_404(minute_id)
+    if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
+        flash('No tienes permiso para eliminar esta minuta.', 'danger')
+        return redirect(url_for('minutes.view_minute', minute_id=minute_id))
+
+    if minute.is_deleted:
+        flash('La minuta ya está eliminada.', 'warning')
+        return redirect(url_for('minutes.view_minute', minute_id=minute_id))
+
+    minute.soft_delete(current_user)
+    flash('Minuta eliminada correctamente (el historial se conserva).', 'success')
+    return redirect(url_for('minutes.list_minutes'))
+
+
+# ============================================
+# RESTAURAR MINUTA (SOLO ADMIN)
+# ============================================
+
+@minutes_bp.route('/<int:minute_id>/restore', methods=['POST'])
+@login_required
+def restore_minute(minute_id):
+    if current_user.role != 'admin':
+        flash('Solo los administradores pueden restaurar minutas.', 'danger')
+        return redirect(url_for('minutes.list_minutes'))
+
+    minute = Minute.query.get_or_404(minute_id)
+    if not minute.is_deleted:
+        flash('La minuta no está eliminada.', 'warning')
+        return redirect(url_for('minutes.view_minute', minute_id=minute_id))
+
+    minute.restore()
+    flash('Minuta restaurada correctamente.', 'success')
+    return redirect(url_for('minutes.view_minute', minute_id=minute_id))
 
 
 # ============================================
@@ -275,7 +332,6 @@ def set_task_progress(task_id):
     task = MinuteTask.query.get_or_404(task_id)
     minute = task.minute
 
-    # Verificar que el usuario sea responsable
     is_responsible = any(r.user_id == current_user.id for r in task.responsibles)
     if not is_responsible:
         flash('No eres responsable de esta tarea.', 'danger')
