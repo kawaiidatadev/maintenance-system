@@ -188,6 +188,7 @@ def get_task_tree(minute_id):
 
     return tasks
 
+
 def load_subtasks_recursive(task_id):
     """Carga todas las subtareas de una tarea de forma recursiva (sin paginación)"""
     subtasks = MinuteTask.query.filter_by(parent_task_id=task_id).order_by(MinuteTask.order.asc()).all()

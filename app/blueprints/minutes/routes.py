@@ -167,16 +167,36 @@ def view_minute(minute_id):
         return redirect(url_for('minutes.list_minutes'))
 
     # ============================================
-    # PAGINACIÓN DE TAREAS RAÍZ
+    # FILTROS Y PAGINACIÓN DE TAREAS RAÍZ
     # ============================================
     page = request.args.get('page', 1, type=int)
-    per_page = 5  # Ajusta según necesidad
+    per_page = 5  # Número de tareas por página
 
-    # Consulta de tareas raíz (sin padre)
+    # Obtener filtros
+    responsible_filter = request.args.get('responsible', type=int)
+    status_filter = request.args.get('status', '')
+    search_text = request.args.get('search', '').strip()
+
+    # Consulta base: tareas raíz de esta minuta
     tasks_query = MinuteTask.query.filter_by(
         minute_id=minute.id,
         parent_task_id=None
-    ).order_by(MinuteTask.order.asc(), MinuteTask.created_at.desc())
+    )
+
+    # Aplicar filtros
+    if responsible_filter:
+        tasks_query = tasks_query.filter(
+            MinuteTask.responsibles.any(user_id=responsible_filter)
+        )
+    if status_filter:
+        tasks_query = tasks_query.filter_by(status=status_filter)
+    if search_text:
+        tasks_query = tasks_query.filter(
+            MinuteTask.description.ilike(f'%{search_text}%')
+        )
+
+    # Orden: primero por orden manual, luego por fecha descendente
+    tasks_query = tasks_query.order_by(MinuteTask.order.asc(), MinuteTask.created_at.desc())
 
     pagination = tasks_query.paginate(page=page, per_page=per_page, error_out=False)
     root_tasks = pagination.items
@@ -191,7 +211,10 @@ def view_minute(minute_id):
                            minute=minute,
                            task_form=task_form,
                            root_tasks=root_tasks,
-                           pagination=pagination)
+                           pagination=pagination,
+                           responsible_filter=responsible_filter,
+                           status_filter=status_filter,
+                           search_text=search_text)
 
 # ============================================
 # EDITAR MINUTA
