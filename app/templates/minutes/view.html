@@ -158,8 +158,8 @@
                                     {% endfor %}
                                 </div>
 
-                                <!-- Botón "Completar mi parte" si el usuario es responsable -->
-                                {% if current_user.id in task.responsibles|map(attribute='user_id') %}
+                                <!-- Botón "Completar mi parte" solo si la tarea no está completada y el usuario es responsable -->
+                                {% if task.status != 'completed' and current_user.id in task.responsibles|map(attribute='user_id') %}
                                     {% set user_progress = task.user_progress|selectattr('user_id', 'equalto', current_user.id)|first %}
                                     <div class="mt-2">
                                         <form method="POST" action="{{ url_for('minutes.set_task_progress', task_id=task.id) }}" class="d-inline">
@@ -234,22 +234,52 @@
                         </div>
 
                         <!-- Subtareas (recursión) -->
-                        {% if task.subtasks %}
-                            <div class="mt-2">
-                                {% for subtask in task.subtasks|sort(attribute='order') %}
-                                    {{ render_task(subtask, level + 1) }}
-                                {% endfor %}
-                            </div>
-                        {% endif %}
+                        {% set subtasks_list = task.subtasks_list if task.subtasks_list is defined else task.subtasks %}
+                            {% if subtasks_list %}
+                                <div class="mt-2">
+                                    {% for subtask in subtasks_list|sort(attribute='order') %}
+                                        {{ render_task(subtask, level + 1) }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                     </div>
                     {% endmacro %}
 
                     <!-- Renderizar todas las tareas raíz -->
-                    {% for task in minute.tasks if not task.parent_task_id %}
-                        {{ render_task(task, 0) }}
+                   {% if root_tasks %}
+                        {% for task in root_tasks %}
+                            {{ render_task(task, 0) }}
+                        {% endfor %}
+
+                        <!-- Paginación de tareas raíz -->
+                        {% if pagination and pagination.pages > 1 %}
+                        <nav aria-label="Paginación de tareas" class="mt-3">
+                            <ul class="pagination justify-content-center pagination-sm">
+                                <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                                    <a class="page-link" href="{{ url_for('minutes.view_minute', minute_id=minute.id, page=pagination.prev_num) if pagination.has_prev else '#' }}">
+                                        <i class="fas fa-chevron-left"></i>
+                                    </a>
+                                </li>
+                                {% for p in pagination.iter_pages(left_edge=1, left_current=1, right_current=1, right_edge=1) %}
+                                    {% if p %}
+                                        <li class="page-item {% if p == pagination.page %}active{% endif %}">
+                                            <a class="page-link" href="{{ url_for('minutes.view_minute', minute_id=minute.id, page=p) }}">{{ p }}</a>
+                                        </li>
+                                    {% else %}
+                                        <li class="page-item disabled"><span class="page-link">…</span></li>
+                                    {% endif %}
+                                {% endfor %}
+                                <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                                    <a class="page-link" href="{{ url_for('minutes.view_minute', minute_id=minute.id, page=pagination.next_num) if pagination.has_next else '#' }}">
+                                        <i class="fas fa-chevron-right"></i>
+                                    </a>
+                                </li>
+                            </ul>
+                        </nav>
+                        {% endif %}
                     {% else %}
                         <p class="text-muted text-center">No hay tareas registradas</p>
-                    {% endfor %}
+                    {% endif %}
                 </div>
             </div>
         </div>

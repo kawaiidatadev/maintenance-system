@@ -27,16 +27,18 @@ def admin_or_creator_required(f):
 @minutes_bp.route('/')
 @login_required
 def list_minutes():
-    print("🔵 DEBUG: Entrando a list_minutes")
     status = request.args.get('status', '')
     topic = request.args.get('topic', '')
     user_id = request.args.get('user', type=int)
+    page = request.args.get('page', 1, type=int)
+    per_page = 10  # ← REDUCIDO A 10 PARA VER LA PAGINACIÓN MÁS RÁPIDO
 
     query = Minute.query.options(
         db.joinedload(Minute.participants).joinedload(MinuteParticipant.user),
         db.joinedload(Minute.tasks)
     )
 
+    # Filtros
     if status:
         query = query.filter(Minute.status == status)
     if topic:
@@ -46,21 +48,33 @@ def list_minutes():
             Minute.created_by_id == user_id,
             Minute.participants.any(user_id=user_id)
         ))
-    minutes = query.order_by(Minute.created_at.desc()).all()
-    print(f"🔵 DEBUG: {len(minutes)} minutas encontradas")
 
+    # Orden: abiertas primero, luego cerradas; dentro de cada grupo, más reciente primero
+    from sqlalchemy import case
+    status_order = case(
+        (Minute.status == 'open', 1),
+        (Minute.status == 'closed', 2),
+        else_=3
+    )
+    query = query.order_by(status_order, Minute.created_at.desc())
+
+    pagination = query.paginate(page=page, per_page=per_page, error_out=False)
+    minutes = pagination.items
+
+    # Precalcular datos
     for m in minutes:
         m.participant_count = len(m.participants)
         m.participant_names = ', '.join([p.user.username for p in m.participants])
-        m.pending_tasks_count = len([t for t in m.tasks if t.status == 'pending'])
+        m.pending_tasks_count = sum(1 for t in m.tasks if t.status == 'pending')
 
-        print(f"Minuta {m.id}: {m.participant_count} participantes, {m.pending_tasks_count} tareas pendientes")
-        for p in m.participants:
-            print(f"  - Participante: {p.user.username}")
-        for t in m.tasks:
-            print(f"  - Tarea: {t.description} ({t.status})")
-
-    return render_template('minutes/list.html', minutes=minutes, status=status, topic=topic)
+    # IMPORTANTE: pasar pagination al template
+    print(f"Paginación: página {page}, total {pagination.total}, páginas {pagination.pages}")
+    return render_template('minutes/list.html',
+                           minutes=minutes,
+                           pagination=pagination,
+                           status=status,
+                           topic=topic,
+                           title='Minutas')
 
 
 # ============================================
@@ -151,9 +165,33 @@ def view_minute(minute_id):
             any(p.user_id == current_user.id for p in minute.participants)):
         flash('No tienes permiso para ver esta minuta.', 'danger')
         return redirect(url_for('minutes.list_minutes'))
-    task_form = TaskForm()
-    return render_template('minutes/view.html', minute=minute, task_form=task_form)
 
+    # ============================================
+    # PAGINACIÓN DE TAREAS RAÍZ
+    # ============================================
+    page = request.args.get('page', 1, type=int)
+    per_page = 5  # Ajusta según necesidad
+
+    # Consulta de tareas raíz (sin padre)
+    tasks_query = MinuteTask.query.filter_by(
+        minute_id=minute.id,
+        parent_task_id=None
+    ).order_by(MinuteTask.order.asc(), MinuteTask.created_at.desc())
+
+    pagination = tasks_query.paginate(page=page, per_page=per_page, error_out=False)
+    root_tasks = pagination.items
+
+    # Cargar subtareas completas para cada tarea raíz
+    from app.blueprints.minutes.services import load_subtasks_recursive
+    for task in root_tasks:
+        task.subtasks_list = load_subtasks_recursive(task.id)
+
+    task_form = TaskForm()
+    return render_template('minutes/view.html',
+                           minute=minute,
+                           task_form=task_form,
+                           root_tasks=root_tasks,
+                           pagination=pagination)
 
 # ============================================
 # EDITAR MINUTA
