@@ -80,12 +80,13 @@ class MinuteTask(db.Model):
     completed_at = db.Column(db.DateTime, nullable=True)
     notes = db.Column(db.Text)
 
-    # Relaciones
     minute = db.relationship('Minute', back_populates='tasks')
     parent = db.relationship('MinuteTask', remote_side=[id], backref='subtasks')
     responsibles = db.relationship('TaskResponsible', cascade='all, delete-orphan', back_populates='task')
     user_progress = db.relationship('TaskUserProgress', cascade='all, delete-orphan', backref='task')
     comments = db.relationship('TaskComment', cascade='all, delete-orphan', backref='task')
+
+    # NO incluyas la relación attachments aquí
 
     def __repr__(self):
         return f'<MinuteTask {self.description[:30]}>'
@@ -147,11 +148,47 @@ class TaskHistory(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     task_id = db.Column(db.Integer, db.ForeignKey('minute_tasks.id'), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    action = db.Column(db.String(50), nullable=False)       # 'create', 'edit', 'complete', 'progress'
+    action = db.Column(db.String(50), nullable=False)  # 'create', 'edit', 'complete', 'progress'
     field_name = db.Column(db.String(50))
     old_value = db.Column(db.Text)
     new_value = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-    task = db.relationship('MinuteTask', backref='history')
+    task = db.relationship('MinuteTask', backref='history_records')
+    user = db.relationship('User')
+
+
+class MinuteAttachment(db.Model):
+    __tablename__ = 'minute_attachments'
+    id = db.Column(db.Integer, primary_key=True)
+    entity_type = db.Column(db.Enum('minute', 'task'), nullable=False)
+    entity_id = db.Column(db.Integer, nullable=False)
+    filename = db.Column(db.String(255), nullable=False)
+    stored_filename = db.Column(db.String(255), nullable=False)
+    file_path = db.Column(db.String(500), nullable=False)
+    file_size = db.Column(db.Integer, nullable=False)
+    mime_type = db.Column(db.String(100))
+    description = db.Column(db.Text)
+    uploaded_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    uploaded_at = db.Column(db.DateTime, default=datetime.utcnow)
+    is_deleted = db.Column(db.Boolean, default=False)
+    deleted_at = db.Column(db.DateTime, nullable=True)
+
+    uploaded_by = db.relationship('User')
+
+    def soft_delete(self):
+        self.is_deleted = True
+        self.deleted_at = datetime.utcnow()
+        db.session.commit()
+
+
+class AttachmentHistory(db.Model):
+    __tablename__ = 'attachment_history'
+    id = db.Column(db.Integer, primary_key=True)
+    attachment_id = db.Column(db.Integer, db.ForeignKey('minute_attachments.id'), nullable=False)
+    action = db.Column(db.String(20), nullable=False)  # 'upload', 'delete'
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    attachment = db.relationship('MinuteAttachment', backref='history_records')
     user = db.relationship('User')

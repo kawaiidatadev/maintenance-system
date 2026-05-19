@@ -1,11 +1,33 @@
-from flask import render_template, request, redirect, url_for, flash, jsonify
-from flask_login import login_required, current_user
-from app import db
-from app.blueprints.minutes.models import Minute, MinuteParticipant, MinuteTask, MinuteComment, TaskResponsible, TaskHistory
-from app.blueprints.minutes.forms import MinuteForm, TaskForm
-from app.blueprints.minutes.services import create_minute, update_minute, add_task, complete_task, add_comment, \
-    set_user_task_progress, add_task_comment, edit_task
 from functools import wraps
+from flask import send_file
+import os
+from flask import current_app
+from app import db
+from app.blueprints.minutes.forms import MinuteForm
+from app.blueprints.minutes.forms import TaskForm
+from app.blueprints.minutes.models import Minute
+from app.blueprints.minutes.models import MinuteAttachment
+from app.blueprints.minutes.models import MinuteParticipant
+from app.blueprints.minutes.models import MinuteTask
+from app.blueprints.minutes.models import TaskHistory
+from app.blueprints.minutes.services import add_comment
+from app.blueprints.minutes.services import add_task
+from app.blueprints.minutes.services import add_task_comment
+from app.blueprints.minutes.services import complete_task
+from app.blueprints.minutes.services import create_minute
+from app.blueprints.minutes.services import delete_attachment
+from app.blueprints.minutes.services import edit_task
+from app.blueprints.minutes.services import save_attachment
+from app.blueprints.minutes.services import set_user_task_progress
+from app.blueprints.minutes.services import update_minute
+from flask import flash
+from flask import redirect
+from flask import render_template
+from flask import request
+from flask import url_for
+from flask_login import current_user
+from flask_login import login_required
+
 from . import minutes_bp
 
 
@@ -221,6 +243,21 @@ def view_minute(minute_id):
         task.subtasks_list = load_subtasks_recursive(task.id)
 
     task_form = TaskForm()
+
+    from app.blueprints.minutes.services import get_attachments, get_task_attachments
+
+    # Cargar adjuntos de la minuta
+    minute_attachments = get_attachments('minute', minute.id)
+
+    # Cargar adjuntos de las tareas recursivamente
+    def load_attachments_recursive(task):
+        task.attachments_list = get_task_attachments(task.id)
+        for subtask in getattr(task, 'subtasks_list', []):
+            load_attachments_recursive(subtask)
+
+    for task in root_tasks:
+        load_attachments_recursive(task)
+
     return render_template('minutes/view.html',
                            minute=minute,
                            task_form=task_form,
@@ -228,7 +265,8 @@ def view_minute(minute_id):
                            pagination=pagination,
                            responsible_filter=responsible_filter,
                            status_filter=status_filter,
-                           search_text=search_text)
+                           search_text=search_text,
+                           minute_attachments=minute_attachments)  # ← AGREGAR ESTO
 
 
 # ============================================
@@ -438,3 +476,96 @@ def task_history(task_id):
 
     history = TaskHistory.query.filter_by(task_id=task.id).order_by(TaskHistory.created_at.desc()).all()
     return render_template('minutes/task_history.html', history=history, task=task)
+
+
+@minutes_bp.route('/<int:minute_id>/upload_attachment', methods=['POST'])
+@login_required
+def upload_minute_attachment(minute_id):
+    minute = Minute.query.get_or_404(minute_id)
+    if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
+        flash('No autorizado.', 'danger')
+        return redirect(url_for('minutes.view_minute', minute_id=minute_id))
+
+    file = request.files.get('file')
+    description = request.form.get('description', '')
+    attachment, error = save_attachment(file, 'minute', minute_id, current_user.id, description)
+    if error:
+        flash(error, 'danger')
+    else:
+        flash(f'Archivo {attachment.filename} subido correctamente.', 'success')
+    return redirect(url_for('minutes.view_minute', minute_id=minute_id))
+
+
+@minutes_bp.route('/task/<int:task_id>/upload_attachment', methods=['POST'])
+@login_required
+def upload_task_attachment(task_id):
+    task = MinuteTask.query.get_or_404(task_id)
+    minute = task.minute
+    if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
+        flash('No autorizado.', 'danger')
+        return redirect(url_for('minutes.view_minute', minute_id=minute.id))
+
+    file = request.files.get('file')
+    description = request.form.get('description', '')
+    attachment, error = save_attachment(file, 'task', task_id, current_user.id, description)
+    if error:
+        flash(error, 'danger')
+    else:
+        flash(f'Archivo adjunto a tarea correctamente.', 'success')
+    return redirect(url_for('minutes.view_minute', minute_id=minute.id))
+
+
+@minutes_bp.route('/attachment/<int:attachment_id>/delete', methods=['POST'])
+@login_required
+def delete_attachment_view(attachment_id):
+    att = MinuteAttachment.query.get_or_404(attachment_id)
+    # Verificar permisos: admin o creador de la minuta/tarea
+    if att.entity_type == 'minute':
+        minute = Minute.query.get(att.entity_id)
+        if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
+            flash('No autorizado.', 'danger')
+            return redirect(url_for('minutes.list_minutes'))
+        redirect_url = url_for('minutes.view_minute', minute_id=minute.id)
+    else:
+        task = MinuteTask.query.get(att.entity_id)
+        minute = task.minute
+        if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
+            flash('No autorizado.', 'danger')
+            return redirect(url_for('minutes.list_minutes'))
+        redirect_url = url_for('minutes.view_minute', minute_id=minute.id)
+
+    delete_attachment(attachment_id, current_user.id)
+    flash('Archivo eliminado.', 'success')
+    return redirect(redirect_url)
+
+
+@minutes_bp.route('/attachment/<int:attachment_id>/download')
+@login_required
+def download_attachment(attachment_id):
+    from flask import send_file
+    import os
+    from app.blueprints.minutes.models import MinuteAttachment, Minute, MinuteTask
+
+    att = MinuteAttachment.query.get_or_404(attachment_id)
+
+    # Verificar permisos
+    if att.entity_type == 'minute':
+        minute = Minute.query.get(att.entity_id)
+        if not (current_user.role == 'admin' or minute.created_by_id == current_user.id or
+                any(p.user_id == current_user.id for p in minute.participants)):
+            flash('No tienes permiso para descargar este archivo.', 'danger')
+            return redirect(url_for('minutes.list_minutes'))
+    else:
+        task = MinuteTask.query.get(att.entity_id)
+        minute = task.minute
+        if not (current_user.role == 'admin' or minute.created_by_id == current_user.id or
+                any(p.user_id == current_user.id for p in minute.participants)):
+            flash('No tienes permiso para descargar este archivo.', 'danger')
+            return redirect(url_for('minutes.list_minutes'))
+
+    file_path = os.path.join(current_app.root_path, 'static', att.file_path)
+    if not os.path.exists(file_path):
+        flash('El archivo ya no existe en el servidor.', 'danger')
+        return redirect(url_for('minutes.view_minute', minute_id=minute.id))
+
+    return send_file(file_path, as_attachment=True, download_name=att.filename)

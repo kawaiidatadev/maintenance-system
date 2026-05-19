@@ -3,16 +3,31 @@ from app import db
 from datetime import datetime
 from app.blueprints.minutes.models import (
     Minute, MinuteParticipant, MinuteTask, MinuteComment,
-    TaskResponsible, TaskUserProgress, TaskComment, TaskHistory
+    TaskResponsible, TaskUserProgress, TaskComment, TaskHistory,
+    MinuteAttachment, AttachmentHistory  # ← Agregar estos imports
 )
 from sqlalchemy.orm import joinedload
+import os
+from werkzeug.utils import secure_filename
+from flask import current_app
+from app.utils.file_utils import ensure_dir
+
+ALLOWED_EXTENSIONS = {'pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'zip'}
 
 
 # ============================================
-# HISTORIAL
+# FUNCIONES AUXILIARES DE HISTORIAL
 # ============================================
 def _add_task_history(task_id, user_id, action, field_name=None, old_value=None, new_value=None):
     """Registra un evento en el historial de la tarea."""
+    # Si user_id es None, usar un usuario sistema o omitir la columna
+    # En MySQL, no permitimos NULL, así que usamos 1 (admin) o None si la columna permite NULL
+    if user_id is None:
+        # Buscar un usuario admin o sistema (ID 1)
+        from app.models.user import User
+        system_user = User.query.filter_by(role='admin').first()
+        user_id = system_user.id if system_user else 1
+
     history = TaskHistory(
         task_id=task_id,
         user_id=user_id,
@@ -23,6 +38,13 @@ def _add_task_history(task_id, user_id, action, field_name=None, old_value=None,
     )
     db.session.add(history)
     db.session.commit()
+
+
+def _add_minute_history(minute_id, user_id, action, field_name=None, old_value=None, new_value=None):
+    """Registra un evento en el historial de la minuta (si la tabla existe)."""
+    # Por ahora, simplemente ignoramos o podemos crear una tabla minute_history después
+    # Esta función se deja para futura implementación
+    pass
 
 
 # ============================================
@@ -119,7 +141,6 @@ def edit_task(task_id, new_description, new_responsible_ids, new_due_date, curre
 
     old_desc = task.description
     old_due = task.due_date
-    old_resp = [r.user_id for r in task.responsibles]
 
     # Descripción
     if new_description is not None and new_description != old_desc:
@@ -288,7 +309,6 @@ def get_task_tree(minute_id):
         parent_task_id=None
     ).order_by(MinuteTask.order).all()
 
-    # Cargar relaciones para evitar N+1 queries
     for task in tasks:
         db.session.refresh(task, attribute_names=['responsibles', 'subtasks', 'comments', 'user_progress'])
 
@@ -301,3 +321,86 @@ def load_subtasks_recursive(task_id):
     for st in subtasks:
         st.subtasks_list = load_subtasks_recursive(st.id)
     return subtasks
+
+
+# ============================================
+# ADJUNTOS (ATTACHMENTS)
+# ============================================
+def allowed_file(filename):
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def save_attachment(file, entity_type, entity_id, user_id, description=''):
+    """Guarda un archivo adjunto y registra en la BD."""
+    if not file or not allowed_file(file.filename):
+        return None, "Tipo de archivo no permitido"
+
+    original_name = secure_filename(file.filename)
+    timestamp = datetime.utcnow().strftime('%Y%m%d_%H%M%S')
+    stored_name = f"{entity_type}_{entity_id}_{timestamp}_{original_name}"
+    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'minutes')
+    ensure_dir(upload_folder)
+    filepath = os.path.join(upload_folder, stored_name)
+    file.save(filepath)
+
+    attachment = MinuteAttachment(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        filename=original_name,
+        stored_filename=stored_name,
+        file_path=f'uploads/minutes/{stored_name}',
+        file_size=os.path.getsize(filepath),
+        mime_type=file.mimetype,
+        description=description,
+        uploaded_by_id=user_id
+    )
+    db.session.add(attachment)
+    db.session.commit()
+
+    # Registrar en historial del adjunto
+    hist = AttachmentHistory(attachment_id=attachment.id, action='upload', user_id=user_id)
+    db.session.add(hist)
+    db.session.commit()
+
+    # Registrar en el historial de la entidad (minuta o tarea)
+    if entity_type == 'minute':
+        _add_minute_history(entity_id, user_id, 'attachment_upload', new_value=original_name)
+    else:
+        _add_task_history(entity_id, user_id, 'attachment_upload', new_value=original_name)
+
+    return attachment, None
+
+
+def delete_attachment(attachment_id, user_id):
+    """Elimina lógicamente un adjunto y registra en historial."""
+    att = MinuteAttachment.query.get_or_404(attachment_id)
+    att.soft_delete()
+
+    hist = AttachmentHistory(attachment_id=att.id, action='delete', user_id=user_id)
+    db.session.add(hist)
+    db.session.commit()
+
+    if att.entity_type == 'minute':
+        _add_minute_history(att.entity_id, user_id, 'attachment_delete', old_value=att.filename)
+    else:
+        _add_task_history(att.entity_id, user_id, 'attachment_delete', old_value=att.filename)
+
+    return True
+
+
+def get_attachments(entity_type, entity_id):
+    """Devuelve los adjuntos activos de una entidad."""
+    return MinuteAttachment.query.filter_by(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        is_deleted=False
+    ).order_by(MinuteAttachment.uploaded_at.desc()).all()
+
+
+def get_task_attachments(task_id):
+    """Obtiene los adjuntos activos de una tarea."""
+    return MinuteAttachment.query.filter_by(
+        entity_type='task',
+        entity_id=task_id,
+        is_deleted=False
+    ).order_by(MinuteAttachment.uploaded_at.desc()).all()
