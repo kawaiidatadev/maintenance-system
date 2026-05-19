@@ -13,19 +13,18 @@
             <table class="table table-hover align-middle">
                 <thead class="table-dark">
                     <tr>
-                        <th>ID</th>
-                        <th>Minuta</th>
                         <th>Tarea / Acuerdo</th>
-                        <th>Asignada por</th>
+                        <th>Minuta</th>
+                        <th>Mi progreso</th>
+                        <th>Progreso global</th>
                         <th>Fecha límite</th>
-                        <th>Estado</th>
                         <th>Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for task in tasks %}
                     <tr>
-                        <td>{{ task.id }}</td>
+                        <td>{{ task.description }}</td>
                         <td>
                             <a href="{{ url_for('minutes.view_minute', minute_id=task.minute.id) }}">
                                 <strong>{{ task.minute.title }}</strong>
@@ -33,13 +32,41 @@
                             <br>
                             <small class="text-muted">{{ task.minute.topic or 'Sin tema' }}</small>
                         </td>
-                        <td>{{ task.description }}</td>
+                        <!-- Mi progreso individual -->
                         <td>
-                            {% if task.minute.created_by %}
-                                {{ task.minute.created_by.username }}
+                            {% set my_progress = task.user_progress|selectattr('user_id', 'equalto', current_user.id)|first %}
+                            {% if my_progress %}
+                                <div class="d-flex align-items-center">
+                                    <div class="progress flex-grow-1 me-2" style="height: 8px;">
+                                        <div class="progress-bar bg-info" role="progressbar" style="width: {{ my_progress.progress_percent }}%;"></div>
+                                    </div>
+                                    <span>{{ my_progress.progress_percent }}%</span>
+                                </div>
+                                {% if my_progress.completed %}
+                                    <span class="badge bg-success mt-1">Mi parte completada</span>
+                                {% endif %}
                             {% else %}
-                                <span class="text-muted">Desconocido</span>
+                                <div class="d-flex align-items-center">
+                                    <div class="progress flex-grow-1 me-2" style="height: 8px;">
+                                        <div class="progress-bar bg-secondary" role="progressbar" style="width: 0%;"></div>
+                                    </div>
+                                    <span>0%</span>
+                                </div>
+                                <span class="badge bg-secondary mt-1">Sin iniciar</span>
                             {% endif %}
+                        </td>
+                        <!-- Progreso global de la tarea -->
+                        <td>
+                            <div class="progress" style="height: 8px;">
+                                <div class="progress-bar bg-success" role="progressbar" style="width: {{ task.progress }}%;"></div>
+                            </div>
+                            <small>{{ task.progress }}% completado</small>
+                            <br>
+                            <small class="text-muted">
+                                {% set total_resp = task.responsibles|length %}
+                                {% set completed_resp = task.user_progress|selectattr('completed', 'equalto', true)|list|length %}
+                                {{ completed_resp }}/{{ total_resp }} responsables completaron
+                            </small>
                         </td>
                         <td>
                             {% if task.due_date %}
@@ -56,18 +83,18 @@
                             {% endif %}
                         </td>
                         <td>
-                            {% if task.status == 'pending' %}
-                                <span class="badge bg-warning text-dark">Pendiente</span>
-                            {% else %}
-                                <span class="badge bg-success">Completada</span>
+                            <!-- Botón para marcar mi parte como completada -->
+                            {% set my_progress = task.user_progress|selectattr('user_id', 'equalto', current_user.id)|first %}
+                            {% if task.status != 'completed' %}
+                                <form method="POST" action="{{ url_for('minutes.set_task_progress', task_id=task.id) }}" style="display: inline;">
+                                    <input type="hidden" name="completed" value="true">
+                                    <button type="submit" class="btn btn-sm btn-outline-success"
+                                            onclick="return confirm('¿Marcar tu parte como completada?')"
+                                            {% if my_progress and my_progress.completed %}disabled{% endif %}>
+                                        <i class="fas fa-check"></i> Completar mi parte
+                                    </button>
+                                </form>
                             {% endif %}
-                        </td>
-                        <td>
-                            <form method="POST" action="{{ url_for('minutes.complete_task_view', task_id=task.id) }}" style="display: inline;">
-                                <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('¿Marcar esta tarea como completada?')">
-                                    <i class="fas fa-check"></i> Completar
-                                </button>
-                            </form>
                             <a href="{{ url_for('minutes.view_minute', minute_id=task.minute.id) }}" class="btn btn-sm btn-info">
                                 <i class="fas fa-eye"></i> Ver minuta
                             </a>
@@ -75,7 +102,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="7" class="text-center py-4">
+                        <td colspan="6" class="text-center py-4">
                             <i class="fas fa-check-circle fa-2x text-success mb-2 d-block"></i>
                             <p class="text-muted">¡No tienes tareas pendientes!</p>
                             <p class="small">Todas tus tareas están completadas.</p>
@@ -83,7 +110,7 @@
                     </tr>
                     {% endfor %}
                 </tbody>
-            </table>
+            <tr>
         </div>
     </div>
 </div>

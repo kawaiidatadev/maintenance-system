@@ -54,7 +54,7 @@
             </div>
         </div>
 
-        <!-- Comentarios -->
+        <!-- Comentarios generales de la minuta -->
         <div class="card shadow-sm mb-3">
             <div class="card-header bg-light">
                 <h5><i class="fas fa-comments"></i> Comentarios</h5>
@@ -90,11 +90,11 @@
                 <h5><i class="fas fa-tasks"></i> Tareas / Acuerdos</h5>
             </div>
             <div class="card-body">
-                <!-- Formulario para nueva tarea (con múltiples responsables) -->
+                <!-- Formulario para nueva tarea raíz -->
                 {% if minute.status == 'open' and (current_user.role == 'admin' or minute.created_by_id == current_user.id) %}
                 <div class="mb-4 p-3 border rounded bg-light">
                     <h6>Agregar nueva tarea</h6>
-                    <form method="POST" action="{{ url_for('minutes.add_task_view', minute_id=minute.id) }}">
+                    <form method="POST" action="{{ url_for('minutes.add_task_view', minute_id=minute.id) }}" id="addTaskForm">
                         {{ task_form.hidden_tag() }}
                         <div class="mb-2">
                             {{ task_form.description.label(class="form-label") }}
@@ -114,14 +114,14 @@
                 </div>
                 {% endif %}
 
-                <!-- Lista de tareas (con múltiples responsables) -->
-                <div class="list-group">
-                    {% for task in minute.tasks %}
-                    <div class="list-group-item {% if task.status == 'completed' %}list-group-item-success{% endif %}">
-                        <div class="d-flex justify-content-between align-items-start">
+                <!-- Lista de tareas jerárquica con subtareas -->
+                <div class="list-group" id="taskList">
+                    {% macro render_task(task, level=0) %}
+                    <div class="list-group-item {% if task.status == 'completed' %}list-group-item-success{% endif %}" style="margin-left: {{ level * 20 }}px;">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap">
                             <div class="flex-grow-1">
                                 <p class="mb-1 {% if task.status == 'completed' %}text-decoration-line-through{% endif %}">
-                                    {{ task.description }}
+                                    <strong>{{ task.description }}</strong>
                                 </p>
                                 <small>
                                     <strong>Responsables:</strong>
@@ -136,25 +136,119 @@
                                         · ⏰ {{ format_datetime(task.due_date) }}
                                     {% endif %}
                                 </small>
+
+                                <!-- Barra de progreso de la tarea -->
+                                <div class="progress mt-1" style="height: 6px;">
+                                    <div class="progress-bar {% if task.progress == 100 %}bg-success{% else %}bg-info{% endif %}"
+                                         role="progressbar" style="width: {{ task.progress }}%;"></div>
+                                </div>
+                                <small>Progreso global: {{ task.progress }}%</small>
+
+                                <!-- Progreso individual por responsable -->
+                                <div class="mt-1 small">
+                                    <strong>Avance por responsable:</strong>
+                                    {% for r in task.responsibles %}
+                                        {% set user_progress = task.user_progress|selectattr('user_id', 'equalto', r.user_id)|first %}
+                                        <div class="d-inline-block me-2">
+                                            <span class="badge bg-secondary">{{ r.user.username }}</span>
+                                            <span class="{% if user_progress and user_progress.completed %}text-success{% else %}text-muted{% endif %}">
+                                                {% if user_progress %}{{ user_progress.progress_percent }}%{% else %}0%{% endif %}
+                                            </span>
+                                        </div>
+                                    {% endfor %}
+                                </div>
+
+                                <!-- Botón "Completar mi parte" si el usuario es responsable -->
+                                {% if current_user.id in task.responsibles|map(attribute='user_id') %}
+                                    {% set user_progress = task.user_progress|selectattr('user_id', 'equalto', current_user.id)|first %}
+                                    <div class="mt-2">
+                                        <form method="POST" action="{{ url_for('minutes.set_task_progress', task_id=task.id) }}" class="d-inline">
+                                            <input type="hidden" name="completed" value="true">
+                                            <button type="submit" class="btn btn-sm btn-outline-success"
+                                                    title="Marcar mi parte como completada"
+                                                    {% if user_progress and user_progress.completed %}disabled{% endif %}>
+                                                <i class="fas fa-check"></i> Completar mi parte
+                                            </button>
+                                        </form>
+                                        <span class="ms-2 text-muted small">
+                                            {% if user_progress and user_progress.completed %}
+                                                ✅ Ya completaste tu parte
+                                            {% elif user_progress and user_progress.progress_percent > 0 %}
+                                                ⏳ {{ user_progress.progress_percent }}% completado
+                                            {% else %}
+                                                ⏳ Pendiente de tu parte
+                                            {% endif %}
+                                        </span>
+                                    </div>
+                                {% endif %}
+
+                                <!-- Comentarios de la tarea -->
+                                <div class="mt-2 small">
+                                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#taskComments{{ task.id }}">
+                                        <i class="fas fa-comment"></i> Comentarios ({{ task.comments|length }})
+                                    </button>
+                                    <div class="collapse mt-2" id="taskComments{{ task.id }}">
+                                        <form method="POST" action="{{ url_for('minutes.add_task_comment_view', task_id=task.id) }}" class="d-flex mb-2">
+                                            <input type="text" name="comment" class="form-control form-control-sm me-1" placeholder="Agregar comentario...">
+                                            <button type="submit" class="btn btn-sm btn-primary">Agregar</button>
+                                        </form>
+                                        {% for comment in task.comments|sort(attribute='created_at', reverse=true) %}
+                                            <div class="border-top pt-1 mt-1">
+                                                <strong>{{ comment.user.username }}</strong>
+                                                <small class="text-muted">{{ format_datetime(comment.created_at) }}</small>
+                                                <p class="mb-0 small">{{ comment.comment }}</p>
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
                             </div>
-                            {% if task.status == 'pending' %}
-                            <form method="POST" action="{{ url_for('minutes.complete_task_view', task_id=task.id) }}" class="ms-2">
-                                <button type="submit" class="btn btn-sm btn-outline-success" title="Marcar completada">
-                                    <i class="fas fa-check"></i>
-                                </button>
-                            </form>
-                            {% else %}
-                            <span class="badge bg-success ms-2">Completada</span>
-                            {% endif %}
+                            <div class="ms-2">
+                                {% if task.status == 'pending' or task.status == 'in_progress' %}
+                                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#addSubtask{{ task.id }}">
+                                        <i class="fas fa-plus"></i> Subtarea
+                                    </button>
+                                {% endif %}
+                            </div>
                         </div>
-                        {% if task.completed_at %}
-                        <div class="mt-1">
-                            <small class="text-muted">✔️ Completada: {{ format_datetime(task.completed_at) }}</small>
+
+                        <!-- Formulario para agregar subtarea (colapsable) -->
+                        <div class="collapse mt-2" id="addSubtask{{ task.id }}">
+                            <div class="border rounded p-2 bg-light">
+                                <form method="POST" action="{{ url_for('minutes.add_task_view', minute_id=minute.id) }}">
+                                    <input type="hidden" name="parent_task_id" value="{{ task.id }}">
+                                    {{ task_form.hidden_tag() }}
+                                    <div class="mb-2">
+                                        {{ task_form.description(class="form-control", rows=2, placeholder="Descripción de la subtarea") }}
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-7">
+                                            {{ task_form.responsible_ids(class="form-select", size=3, multiple=True) }}
+                                        </div>
+                                        <div class="col-5">
+                                            {{ task_form.due_date(class="form-control", type="datetime-local") }}
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn btn-sm btn-success mt-2">Agregar subtarea</button>
+                                </form>
+                            </div>
                         </div>
+
+                        <!-- Subtareas (recursión) -->
+                        {% if task.subtasks %}
+                            <div class="mt-2">
+                                {% for subtask in task.subtasks|sort(attribute='order') %}
+                                    {{ render_task(subtask, level + 1) }}
+                                {% endfor %}
+                            </div>
                         {% endif %}
                     </div>
+                    {% endmacro %}
+
+                    <!-- Renderizar todas las tareas raíz -->
+                    {% for task in minute.tasks if not task.parent_task_id %}
+                        {{ render_task(task, 0) }}
                     {% else %}
-                    <p class="text-muted text-center">No hay tareas registradas</p>
+                        <p class="text-muted text-center">No hay tareas registradas</p>
                     {% endfor %}
                 </div>
             </div>
