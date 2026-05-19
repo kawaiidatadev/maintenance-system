@@ -61,7 +61,6 @@
             </div>
             <div class="card-body">
                 <form method="POST" action="{{ url_for('minutes.add_comment_view', minute_id=minute.id) }}" class="mb-3">
-
                     <div class="input-group">
                         <input type="text" name="comment" class="form-control" placeholder="Agregar un comentario..." required>
                         <button type="submit" class="btn btn-primary">Comentar</button>
@@ -91,30 +90,31 @@
                 <h5><i class="fas fa-tasks"></i> Tareas / Acuerdos</h5>
             </div>
             <div class="card-body">
-                <!-- Formulario para nueva tarea -->
+                <!-- Formulario para nueva tarea (con múltiples responsables) -->
                 {% if minute.status == 'open' and (current_user.role == 'admin' or minute.created_by_id == current_user.id) %}
                 <div class="mb-4 p-3 border rounded bg-light">
                     <h6>Agregar nueva tarea</h6>
                     <form method="POST" action="{{ url_for('minutes.add_task_view', minute_id=minute.id) }}">
-
                         {{ task_form.hidden_tag() }}
                         <div class="mb-2">
+                            {{ task_form.description.label(class="form-label") }}
                             {{ task_form.description(class="form-control", rows=2, placeholder="Descripción de la tarea") }}
                         </div>
-                        <div class="row">
-                            <div class="col-7">
-                                {{ task_form.assigned_to_id(class="form-select") }}
-                            </div>
-                            <div class="col-5">
-                                {{ task_form.due_date(class="form-control", type="datetime-local") }}
-                            </div>
+                        <div class="mb-2">
+                            {{ task_form.responsible_ids.label(class="form-label") }}
+                            {{ task_form.responsible_ids(class="form-select", size=5, multiple=True) }}
+                            <small class="text-muted">Ctrl+clic para seleccionar múltiples responsables</small>
+                        </div>
+                        <div class="mb-2">
+                            {{ task_form.due_date.label(class="form-label") }}
+                            {{ task_form.due_date(class="form-control", type="datetime-local") }}
                         </div>
                         <button type="submit" class="btn btn-sm btn-success mt-2">Agregar tarea</button>
                     </form>
                 </div>
                 {% endif %}
 
-                <!-- Lista de tareas -->
+                <!-- Lista de tareas (con múltiples responsables) -->
                 <div class="list-group">
                     {% for task in minute.tasks %}
                     <div class="list-group-item {% if task.status == 'completed' %}list-group-item-success{% endif %}">
@@ -124,10 +124,13 @@
                                     {{ task.description }}
                                 </p>
                                 <small>
-                                    {% if task.assigned_to %}
-                                        👤 {{ task.assigned_to.username }}
+                                    <strong>Responsables:</strong>
+                                    {% if task.responsibles %}
+                                        {% for r in task.responsibles %}
+                                            <span class="badge bg-secondary">{{ r.user.username }}</span>
+                                        {% endfor %}
                                     {% else %}
-                                        👤 Sin asignar
+                                        <span class="text-muted">Sin asignar</span>
                                     {% endif %}
                                     {% if task.due_date %}
                                         · ⏰ {{ format_datetime(task.due_date) }}
@@ -135,8 +138,7 @@
                                 </small>
                             </div>
                             {% if task.status == 'pending' %}
-                            <form method="POST" action="{{ url_for('minutes.complete_task_view', task_id=task.id) }}">
-
+                            <form method="POST" action="{{ url_for('minutes.complete_task_view', task_id=task.id) }}" class="ms-2">
                                 <button type="submit" class="btn btn-sm btn-outline-success" title="Marcar completada">
                                     <i class="fas fa-check"></i>
                                 </button>

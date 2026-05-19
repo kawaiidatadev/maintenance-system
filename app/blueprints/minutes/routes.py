@@ -93,17 +93,21 @@ def my_minutes():
     return render_template('minutes/list.html', minutes=minutes, title='Mis minutas')
 
 
+
 @minutes_bp.route('/pending')
 @login_required
 def pending_minutes():
-    """Tareas pendientes asignadas al usuario actual"""
+    """Tareas pendientes donde el usuario actual es responsable"""
     from datetime import datetime
     tasks = MinuteTask.query.filter(
         MinuteTask.status == 'pending',
-        MinuteTask.assigned_to_id == current_user.id
+        MinuteTask.responsibles.any(user_id=current_user.id)
     ).order_by(MinuteTask.due_date.asc()).all()
 
     return render_template('minutes/pending_tasks.html', tasks=tasks, now=datetime.utcnow())
+
+
+
 @minutes_bp.route('/participants')
 @login_required
 def my_participations():
@@ -172,6 +176,7 @@ def edit_minute(minute, minute_id=None):
 
 
 # Agregar tarea
+
 @minutes_bp.route('/<int:minute_id>/add_task', methods=['POST'])
 @login_required
 def add_task_view(minute_id):
@@ -179,25 +184,36 @@ def add_task_view(minute_id):
     if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
         flash('No autorizado.', 'danger')
         return redirect(url_for('minutes.view_minute', minute_id=minute_id))
+
     form = TaskForm()
     if form.validate_on_submit():
-        add_task(minute, form.description.data, form.assigned_to_id.data, form.due_date.data, current_user)
+        # Obtener lista de IDs de responsables (puede ser vacía)
+        responsible_ids = form.responsible_ids.data or []
+        add_task(
+            minute,
+            form.description.data,
+            responsible_ids,
+            form.due_date.data,
+            current_user
+        )
         flash('Tarea agregada.', 'success')
     else:
-        flash('Error en el formulario.', 'danger')
+        flash('Error en el formulario. ' + str(form.errors), 'danger')
     return redirect(url_for('minutes.view_minute', minute_id=minute_id))
 
 
-# Completar tarea
 @minutes_bp.route('/task/<int:task_id>/complete', methods=['POST'])
 @login_required
 def complete_task_view(task_id):
     task = MinuteTask.query.get_or_404(task_id)
     minute = task.minute
-    if not (
-            current_user.role == 'admin' or minute.created_by_id == current_user.id or task.assigned_to_id == current_user.id):
+
+    # Verificar permisos: admin, creador de minuta, o responsable de la tarea
+    is_responsible = any(r.user_id == current_user.id for r in task.responsibles)
+    if not (current_user.role == 'admin' or minute.created_by_id == current_user.id or is_responsible):
         flash('No autorizado.', 'danger')
         return redirect(url_for('minutes.view_minute', minute_id=minute.id))
+
     complete_task(task, current_user)
     flash('Tarea marcada como completada.', 'success')
     return redirect(url_for('minutes.view_minute', minute_id=minute.id))

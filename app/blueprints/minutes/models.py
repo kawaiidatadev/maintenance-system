@@ -1,14 +1,15 @@
 from app import db
 from datetime import datetime
 
+
 class Minute(db.Model):
     __tablename__ = 'minutes'
 
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(200), nullable=False)
     description = db.Column(db.Text)
-    topic = db.Column(db.String(100))          # tema/equipo
-    meeting_date = db.Column(db.DateTime)      # fecha de la reunión
+    topic = db.Column(db.String(100))  # tema/equipo
+    meeting_date = db.Column(db.DateTime)  # fecha de la reunión
     status = db.Column(db.String(20), default='open')  # open, closed
     created_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -45,16 +46,23 @@ class MinuteTask(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     minute_id = db.Column(db.Integer, db.ForeignKey('minutes.id'), nullable=False)
     description = db.Column(db.Text, nullable=False)
-    assigned_to_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     due_date = db.Column(db.DateTime, nullable=True)
-    status = db.Column(db.String(20), default='pending')  # pending, completed, cancelled
+    status = db.Column(db.String(20), default='pending')
+    progress = db.Column(db.Integer, default=0)          # ← agregado
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     completed_at = db.Column(db.DateTime, nullable=True)
-    notes = db.Column(db.Text)  # notas adicionales
+    notes = db.Column(db.Text)
 
-    # Relaciones
     minute = db.relationship('Minute', back_populates='tasks')
-    assigned_to = db.relationship('User', foreign_keys=[assigned_to_id])
+    responsibles = db.relationship('TaskResponsible', cascade='all, delete-orphan', back_populates='task')
+    # assigned_to = db.relationship('User', foreign_keys=[assigned_to_id])  # ELIMINADO
+
+    # Nueva relación muchos a muchos con responsables
+    responsibles = db.relationship(
+        'TaskResponsible',
+        cascade='all, delete-orphan',
+        back_populates='task'
+    )
 
     def __repr__(self):
         return f'<MinuteTask {self.description[:30]}>'
@@ -76,8 +84,10 @@ class MinuteComment(db.Model):
 class TaskResponsible(db.Model):
     __tablename__ = 'task_responsibles'
     id = db.Column(db.Integer, primary_key=True)
-    task_id = db.Column(db.Integer, db.ForeignKey('minute_tasks.id'))
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
-    task = db.relationship('MinuteTask', backref='responsibles')
-    user = db.relationship('User')
+    task_id = db.Column(db.Integer, db.ForeignKey('minute_tasks.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
 
+    task = db.relationship('MinuteTask', back_populates='responsibles')
+    user = db.relationship('User', backref='task_responsibilities')
+
+    __table_args__ = (db.UniqueConstraint('task_id', 'user_id', name='unique_task_user'),)

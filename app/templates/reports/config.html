@@ -118,15 +118,17 @@
             </div>
         </div>
 
-        <!-- COLUMNA DERECHA: VISTA PREVIA -->
+        <!-- COLUMNA DERECHA: VISTA PREVIA (CONTAINER CON Z-INDEX BAJO) -->
         <div class="col-lg-4">
-            <div class="card shadow-sm sticky-top" style="top: 20px;">
+            <div class="card shadow-sm" style="position: relative; z-index: 1; top: 20px; position: sticky;">
                 <div class="card-header bg-secondary text-white py-2">
                     <h5 class="mb-0"><i class="fas fa-eye me-2"></i> Vista previa en vivo</h5>
                 </div>
                 <div class="card-body p-0">
-                    <iframe id="previewFrame" src="{{ url_for('reports.preview', template_key=template.key) }}"
-                            style="width: 100%; height: calc(100vh - 140px); min-height: 550px; border: none;"></iframe>
+                    <div class="pdf-preview-container" style="position: relative; z-index: 1;">
+                        <iframe id="previewFrame" src="{{ url_for('reports.preview', template_key=template.key) }}"
+                                style="width: 100%; height: calc(100vh - 140px); min-height: 550px; border: none; position: relative; z-index: 1;"></iframe>
+                    </div>
                 </div>
                 <div class="card-footer text-muted small text-center">
                     Guarde para actualizar la vista previa
@@ -147,7 +149,6 @@
         iframe.src = url.toString();
     }
 
-    // Al seleccionar archivo, vaciar textarea correspondiente
     document.querySelectorAll('input[type="file"][data-column]').forEach(fileInput => {
         fileInput.addEventListener('change', function() {
             const column = this.dataset.column;
@@ -159,7 +160,6 @@
         });
     });
 
-    // Eliminar imagen
     document.querySelectorAll('.remove-image').forEach(btn => {
         btn.addEventListener('click', function() {
             const target = this.dataset.target;
@@ -178,7 +178,6 @@
         });
     });
 
-    // Submit con fetch
     const form = document.getElementById('configForm');
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -213,11 +212,38 @@
         font-size: 12px;
         resize: vertical;
     }
-    .sticky-top {
-        position: sticky;
-        top: 20px;
-        z-index: 100;
+
+    /* ============================================ */
+    /* CORRECCIÓN DE Z-INDEX PARA DROPDOWNS */
+    /* ============================================ */
+    .dropdown-menu {
+        z-index: 9999 !important;
+        position: absolute !important;
     }
+
+    .navbar {
+        z-index: 1050 !important;
+        position: relative;
+    }
+
+    /* Contenedor del sticky con z-index reducido */
+    .sticky-top,
+    [style*="position: sticky"],
+    [style*="position: sticky;"] {
+        z-index: 100 !important;
+    }
+
+    /* El contenedor del iframe tiene z-index bajo */
+    .pdf-preview-container {
+        position: relative;
+        z-index: 1 !important;
+    }
+
+    iframe {
+        position: relative;
+        z-index: 1 !important;
+    }
+
     input[type="file"]::file-selector-button {
         background-color: #e9ecef;
         border: 1px solid #ced4da;
@@ -226,6 +252,7 @@
         font-size: 12px;
         cursor: pointer;
     }
+
     .card-header {
         font-weight: 500;
     }

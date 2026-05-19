@@ -1,7 +1,6 @@
 from app import db
-from app.blueprints.minutes.models import Minute, MinuteParticipant, MinuteTask, MinuteComment
 from datetime import datetime
-
+from app.blueprints.minutes.models import Minute, MinuteParticipant, MinuteTask, MinuteComment, TaskResponsible
 def create_minute(title, description, topic, meeting_date, participants_ids, created_by):
     minute = Minute(
         title=title,
@@ -34,17 +33,24 @@ def update_minute(minute, data, participants_ids, current_user):
         db.session.add(mp)
     db.session.commit()
 
-def add_task(minute, description, assigned_to_id, due_date, current_user):
+def add_task(minute, description, responsible_ids, due_date, current_user):
     task = MinuteTask(
         minute_id=minute.id,
         description=description,
-        assigned_to_id=assigned_to_id if assigned_to_id != 0 else None,
         due_date=due_date,
         status='pending'
+        # progress=0   # ya no es necesario porque la BD tiene valor por defecto
     )
     db.session.add(task)
+    db.session.flush()
+
+    for uid in responsible_ids:
+        if uid:
+            responsible = TaskResponsible(task_id=task.id, user_id=uid)
+            db.session.add(responsible)
+
     db.session.commit()
-    # Opcional: notificar al asignado
+# Opcional: notificar al asignado
 
 def complete_task(task, current_user):
     task.status = 'completed'

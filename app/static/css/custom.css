@@ -1,92 +1,149 @@
-/* Notificaciones */
-.notification-item {
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid #e9ecef;
-    transition: background-color 0.2s;
-}
-.notification-item:last-child {
-    border-bottom: none;
-}
-.notification-item.unread {
-    background-color: #f0f7ff;
-    font-weight: 500;
-}
-.notification-item.unread:hover {
-    background-color: #e6f0fa;
-}
-.notification-icon {
-    width: 32px;
-    text-align: center;
-}
-.notification-content {
-    flex: 1;
-}
-.notification-title {
-    font-weight: 600;
-    margin-bottom: 0.2rem;
-}
-.notification-meta {
-    font-size: 0.75rem;
-    color: #6c757d;
-}
-.dropdown-notifications {
-    width: 360px;
-    max-height: 400px;
-    overflow-y: auto;
-}
-.dropdown-notifications .dropdown-header {
-    position: sticky;
-    top: 0;
-    background: white;
-    z-index: 1;
+/* ============================================ */
+/* NOTIFICACIONES - ESTILOS COMPLETOS */
+/* ============================================ */
+
+/* FORZAR que los dropdowns estén por encima de TODO */
+.dropdown-menu {
+    z-index: 9999 !important;
+    position: absolute !important;
 }
 
-/* Notificaciones - Dropdown */
-.dropdown-notifications {
-    width: 380px;
-    max-height: 500px;
-    overflow: hidden;
+.navbar {
+    z-index: 1030;
 }
-.notifications-list {
-    max-height: 350px;
-    overflow-y: auto;
+
+/* Reducir el z-index del sticky del PDF si es necesario */
+.sticky-top {
+    z-index: 1020 !important;
 }
+
+/* Estilos base de notificaciones */
 .notification-item {
     padding: 0.75rem 1rem;
     border-bottom: 1px solid #e9ecef;
     transition: background-color 0.2s;
 }
+
 .notification-item:last-child {
     border-bottom: none;
 }
+
 .notification-item.unread {
     background-color: #f0f7ff;
     font-weight: 500;
 }
+
 .notification-item.unread:hover {
     background-color: #e6f0fa;
 }
+
 .notification-icon {
     width: 32px;
     text-align: center;
 }
+
 .notification-content {
     flex: 1;
 }
+
 .notification-title {
     font-weight: 600;
     margin-bottom: 0.2rem;
     font-size: 0.85rem;
 }
+
 .notification-meta {
     font-size: 0.7rem;
     color: #6c757d;
 }
+
 .notification-meta a {
     font-size: 0.7rem;
 }
 
-input:disabled, textarea:disabled, select:disabled {
+/* Dropdown de notificaciones */
+.dropdown-notifications {
+    width: 380px;
+    max-width: 92vw;
+    max-height: 500px;
+    overflow: hidden;
+    padding: 0;
+}
+
+.dropdown-notifications .dropdown-header {
+    position: sticky;
+    top: 0;
+    background: white;
+    z-index: 2;
+}
+
+.notifications-list {
+    max-height: 350px;
+    overflow-y: auto;
+}
+
+/* ============================================ */
+/* CONTROLES DESHABILITADOS */
+/* ============================================ */
+
+input:disabled,
+textarea:disabled,
+select:disabled {
     background-color: #e9ecef;
     cursor: not-allowed;
+}
+
+/* ============================================ */
+/* MEJORAS PARA MODALES Y Z-INDEX */
+/* ============================================ */
+
+.modal {
+    z-index: 1050;
+}
+
+.modal-backdrop {
+    z-index: 1040;
+}
+
+/* Asegurar que tooltips y popovers también estén por encima */
+.tooltip {
+    z-index: 1070;
+}
+
+.popover {
+    z-index: 1070;
+}
+
+/* ============================================ */
+/* DROPDOWNS - VERSIÓN ÚNICA Y CORRECTA */
+/* ============================================ */
+
+/* Forzar que los dropdowns estén por encima de TODO (incluyendo iframes) */
+.dropdown-menu {
+    position: absolute !important;
+    z-index: 9999 !important;
+}
+
+/* El navbar debe tener un z-index alto también */
+.navbar {
+    z-index: 1050 !important;
+    position: relative;
+}
+
+/* Reducir el z-index del sticky del PDF */
+.sticky-top {
+    z-index: 100 !important;
+}
+
+/* Iframes con z-index bajo para que los dropdowns pasen por encima */
+iframe,
+.pdf-preview-container iframe {
+    position: relative;
+    z-index: 1 !important;
+}
+
+/* Contenedor de la vista previa del PDF */
+.pdf-preview-container {
+    position: relative;
+    z-index: 1 !important;
 }

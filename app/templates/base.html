@@ -194,6 +194,39 @@
             margin-left: auto;
             margin-right: auto;
         }
+
+                /* Contenedor principal */
+        .content-wrap {
+            padding: 1.5rem 1rem;
+            max-width: 1600px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* ============================================ */
+        /* CORRECCIÓN DE Z-INDEX PARA DROPDOWNS (NAVBAR) */
+        /* ============================================ */
+
+        /* Forzar que los dropdowns estén por encima de todo */
+        .navbar .dropdown-menu {
+            z-index: 9999 !important;
+        }
+
+        /* Asegurar que el navbar tenga un z-index alto */
+        .navbar.sticky-top {
+            z-index: 1050 !important;
+        }
+
+        /* Reducir el z-index de elementos sticky del contenido */
+        .sticky-top:not(.navbar) {
+            z-index: 100 !important;
+        }
+
+        /* Iframes con z-index bajo */
+        iframe {
+            position: relative;
+            z-index: 1 !important;
+        }
     </style>
 </head>
 <body>

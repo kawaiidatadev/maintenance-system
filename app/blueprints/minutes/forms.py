@@ -2,6 +2,8 @@ from flask_wtf import FlaskForm
 from wtforms import StringField, TextAreaField, SelectField, DateTimeField, IntegerField, SelectMultipleField
 from wtforms.validators import DataRequired, Length, Optional
 from app.models.user import User
+from wtforms import SelectMultipleField
+
 
 class MinuteForm(FlaskForm):
     title = StringField('Título', validators=[DataRequired(), Length(max=200)])
@@ -17,9 +19,15 @@ class MinuteForm(FlaskForm):
 
 class TaskForm(FlaskForm):
     description = TextAreaField('Descripción', validators=[DataRequired()])
-    assigned_to_id = SelectField('Asignar a', coerce=int, validators=[Optional()])
+    responsible_ids = SelectMultipleField(
+        'Responsables',
+        coerce=int,
+        validators=[Optional()],
+        choices=[]
+    )
     due_date = DateTimeField('Fecha límite', format='%Y-%m-%dT%H:%M', validators=[Optional()])
 
     def __init__(self, *args, **kwargs):
         super(TaskForm, self).__init__(*args, **kwargs)
-        self.assigned_to_id.choices = [(0, '-- No asignado --')] + [(u.id, u.username) for u in User.query.order_by(User.username).all()]
+        users = User.query.order_by(User.username).all()
+        self.responsible_ids.choices = [(u.id, u.username) for u in users]
