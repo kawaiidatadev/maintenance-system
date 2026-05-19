@@ -117,7 +117,6 @@ select:disabled {
 /* DROPDOWNS - VERSIÓN ÚNICA Y CORRECTA */
 /* ============================================ */
 
-/* Forzar que los dropdowns estén por encima de TODO (incluyendo iframes) */
 .dropdown-menu {
     position: absolute !important;
     z-index: 9999 !important;
