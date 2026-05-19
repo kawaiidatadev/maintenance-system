@@ -249,6 +249,16 @@
                                         {% endfor %}
                                     </div>
                                 </div>
+
+                                <!-- Botones Editar tarea e Historial -->
+                                <div class="mt-2">
+                                    <a href="{{ url_for('minutes.edit_task_view', task_id=task.id) }}" class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-edit"></i> Editar tarea
+                                    </a>
+                                    <a href="{{ url_for('minutes.task_history', task_id=task.id) }}" class="btn btn-sm btn-outline-info">
+                                        <i class="fas fa-history"></i> Historial
+                                    </a>
+                                </div>
                             </div>
                             <div class="ms-2">
                                 {% if task.status == 'pending' or task.status == 'in_progress' %}

@@ -1,10 +1,10 @@
 from flask import render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from app import db
-from app.blueprints.minutes.models import Minute, MinuteParticipant, MinuteTask, MinuteComment, TaskResponsible
+from app.blueprints.minutes.models import Minute, MinuteParticipant, MinuteTask, MinuteComment, TaskResponsible, TaskHistory
 from app.blueprints.minutes.forms import MinuteForm, TaskForm
 from app.blueprints.minutes.services import create_minute, update_minute, add_task, complete_task, add_comment, \
-    set_user_task_progress, add_task_comment
+    set_user_task_progress, add_task_comment, edit_task
 from functools import wraps
 from . import minutes_bp
 
@@ -399,3 +399,42 @@ def add_comment_view(minute_id):
     else:
         flash('El comentario no puede estar vacío.', 'danger')
     return redirect(url_for('minutes.view_minute', minute_id=minute_id))
+
+
+@minutes_bp.route('/task/<int:task_id>/edit', methods=['GET', 'POST'])
+@login_required
+def edit_task_view(task_id):
+    task = MinuteTask.query.get_or_404(task_id)
+    minute = task.minute
+    if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
+        flash('No autorizado.', 'danger')
+        return redirect(url_for('minutes.view_minute', minute_id=minute.id))
+
+    form = TaskForm(obj=task)
+    if request.method == 'GET':
+        form.responsible_ids.data = [r.user_id for r in task.responsibles]
+    if form.validate_on_submit():
+        edit_task(
+            task.id,
+            form.description.data,
+            form.responsible_ids.data,
+            form.due_date.data,
+            current_user
+        )
+        flash('Tarea actualizada.', 'success')
+        return redirect(url_for('minutes.view_minute', minute_id=minute.id))
+    return render_template('minutes/task_edit.html', form=form, task=task, minute=minute)
+
+
+@minutes_bp.route('/task/<int:task_id>/history')
+@login_required
+def task_history(task_id):
+    task = MinuteTask.query.get_or_404(task_id)
+    minute = task.minute
+    if not (current_user.role == 'admin' or minute.created_by_id == current_user.id or
+            any(r.user_id == current_user.id for r in task.responsibles)):
+        flash('No autorizado.', 'danger')
+        return redirect(url_for('minutes.view_minute', minute_id=minute.id))
+
+    history = TaskHistory.query.filter_by(task_id=task.id).order_by(TaskHistory.created_at.desc()).all()
+    return render_template('minutes/task_history.html', history=history, task=task)

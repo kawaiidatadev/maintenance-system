@@ -140,3 +140,18 @@ class TaskComment(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     user = db.relationship('User', backref='task_comments')
+
+
+class TaskHistory(db.Model):
+    __tablename__ = 'task_history'
+    id = db.Column(db.Integer, primary_key=True)
+    task_id = db.Column(db.Integer, db.ForeignKey('minute_tasks.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    action = db.Column(db.String(50), nullable=False)       # 'create', 'edit', 'complete', 'progress'
+    field_name = db.Column(db.String(50))
+    old_value = db.Column(db.Text)
+    new_value = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    task = db.relationship('MinuteTask', backref='history')
+    user = db.relationship('User')
