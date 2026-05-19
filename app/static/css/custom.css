@@ -2,7 +2,6 @@
 /* NOTIFICACIONES - ESTILOS COMPLETOS */
 /* ============================================ */
 
-/* FORZAR que los dropdowns estén por encima de TODO */
 .dropdown-menu {
     z-index: 9999 !important;
     position: absolute !important;
