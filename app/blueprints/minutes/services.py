@@ -1,11 +1,13 @@
 # app/blueprints/minutes/services.py
 from app import db
 from datetime import datetime
+import pytz
 from app.blueprints.minutes.models import (
     Minute, MinuteParticipant, MinuteTask, MinuteComment,
     TaskResponsible, TaskUserProgress, TaskComment, TaskHistory,
-    MinuteAttachment, AttachmentHistory  # ← Agregar estos imports
+    MinuteAttachment, AttachmentHistory
 )
+from app.models.setting import Setting
 from sqlalchemy.orm import joinedload
 import os
 from werkzeug.utils import secure_filename
@@ -16,14 +18,45 @@ ALLOWED_EXTENSIONS = {'pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 
 
 
 # ============================================
+# FUNCIONES AUXILIARES DE FECHAS (conversión a UTC)
+# ============================================
+def convert_local_to_utc(dt_str):
+    """
+    Convierte un string de fecha/hora local (ej. '2026-05-20T15:30') a UTC.
+    Retorna un datetime naive (UTC) listo para guardar en BD.
+    Si dt_str está vacío o es None, retorna None.
+    """
+    if not dt_str:
+        return None
+
+    try:
+        # Obtener zona horaria del usuario desde configuración
+        tz_name = Setting.get('timezone', 'America/Mexico_City')
+        tz = pytz.timezone(tz_name)
+
+        # Parsear la fecha local (sin zona horaria)
+        local_dt = datetime.fromisoformat(dt_str)
+
+        # Localizarla en la zona del usuario
+        aware_local = tz.localize(local_dt)
+
+        # Convertir a UTC
+        aware_utc = aware_local.astimezone(pytz.UTC)
+
+        # Eliminar zona horaria para guardar como naive UTC (compatible con MySQL)
+        return aware_utc.replace(tzinfo=None)
+
+    except Exception as e:
+        print(f"Error convirtiendo fecha {dt_str} a UTC: {e}")
+        return None
+
+
+# ============================================
 # FUNCIONES AUXILIARES DE HISTORIAL
 # ============================================
 def _add_task_history(task_id, user_id, action, field_name=None, old_value=None, new_value=None):
     """Registra un evento en el historial de la tarea."""
-    # Si user_id es None, usar un usuario sistema o omitir la columna
-    # En MySQL, no permitimos NULL, así que usamos 1 (admin) o None si la columna permite NULL
     if user_id is None:
-        # Buscar un usuario admin o sistema (ID 1)
         from app.models.user import User
         system_user = User.query.filter_by(role='admin').first()
         user_id = system_user.id if system_user else 1
@@ -41,22 +74,26 @@ def _add_task_history(task_id, user_id, action, field_name=None, old_value=None,
 
 
 def _add_minute_history(minute_id, user_id, action, field_name=None, old_value=None, new_value=None):
-    """Registra un evento en el historial de la minuta (si la tabla existe)."""
-    # Por ahora, simplemente ignoramos o podemos crear una tabla minute_history después
-    # Esta función se deja para futura implementación
+    """Registra un evento en el historial de la minuta (placeholder)."""
     pass
 
 
 # ============================================
 # CREAR MINUTA
 # ============================================
-def create_minute(title, description, topic, meeting_date, participants_ids, created_by):
-    """Crea una nueva minuta y sus participantes"""
+def create_minute(title, description, topic, meeting_date_str, participants_ids, created_by):
+    """
+    Crea una nueva minuta y sus participantes.
+    meeting_date_str: string del formulario datetime-local (ej. '2026-05-20T15:30')
+    """
+    # Convertir fecha local a UTC
+    meeting_date_utc = convert_local_to_utc(meeting_date_str)
+
     minute = Minute(
         title=title,
         description=description,
         topic=topic,
-        meeting_date=meeting_date,
+        meeting_date=meeting_date_utc,
         created_by_id=created_by.id,
         status='open'
     )
@@ -76,13 +113,17 @@ def create_minute(title, description, topic, meeting_date, participants_ids, cre
 # ACTUALIZAR MINUTA
 # ============================================
 def update_minute(minute, data, participants_ids, current_user):
-    """Actualiza una minuta y sus participantes"""
+    """Actualiza una minuta y sus participantes."""
+    # Convertir fecha local a UTC
+    meeting_date_str = data.get('meeting_date')
+    meeting_date_utc = convert_local_to_utc(meeting_date_str)
+
     minute.title = data.get('title')
     minute.description = data.get('description')
     minute.topic = data.get('topic')
-    minute.meeting_date = data.get('meeting_date')
+    minute.meeting_date = meeting_date_utc
 
-    # Actualizar participantes (eliminar actuales y añadir nuevos)
+    # Actualizar participantes
     MinuteParticipant.query.filter_by(minute_id=minute.id).delete()
     for uid in participants_ids:
         mp = MinuteParticipant(minute_id=minute.id, user_id=uid)
@@ -93,20 +134,24 @@ def update_minute(minute, data, participants_ids, current_user):
 # ============================================
 # AGREGAR TAREA (con historial)
 # ============================================
-def add_task(minute, description, responsible_ids, due_date, current_user, parent_task_id=None):
+def add_task(minute, description, responsible_ids, due_date_str, current_user, parent_task_id=None):
     """
     Crea una tarea (o subtarea) y sus registros de progreso individuales.
+    due_date_str: string del formulario datetime-local (ej. '2026-05-20T15:30')
     """
+    # Convertir fecha local a UTC
+    due_date_utc = convert_local_to_utc(due_date_str)
+
     task = MinuteTask(
         minute_id=minute.id,
         description=description,
-        due_date=due_date,
+        due_date=due_date_utc,
         status='pending',
         progress=0,
         parent_task_id=parent_task_id
     )
     db.session.add(task)
-    db.session.flush()  # obtener task.id
+    db.session.flush()
 
     # Registrar creación
     _add_task_history(task.id, current_user.id, 'create', new_value=f"Descripción: {description}")
@@ -134,7 +179,11 @@ def add_task(minute, description, responsible_ids, due_date, current_user, paren
 # ============================================
 # EDITAR TAREA (con historial de cambios)
 # ============================================
-def edit_task(task_id, new_description, new_responsible_ids, new_due_date, current_user):
+def edit_task(task_id, new_description, new_responsible_ids, new_due_date_str, current_user):
+    """
+    Edita una tarea existente.
+    new_due_date_str: string del formulario datetime-local (ej. '2026-05-20T15:30')
+    """
     task = MinuteTask.query.get(task_id)
     if not task:
         return None
@@ -147,12 +196,14 @@ def edit_task(task_id, new_description, new_responsible_ids, new_due_date, curre
         _add_task_history(task_id, current_user.id, 'edit', 'description', old_desc, new_description)
         task.description = new_description
 
-    # Fecha límite
-    if new_due_date is not None and new_due_date != old_due:
-        old_str = old_due.strftime('%Y-%m-%d %H:%M') if old_due else ''
-        new_str = new_due_date.strftime('%Y-%m-%d %H:%M') if new_due_date else ''
-        _add_task_history(task_id, current_user.id, 'edit', 'due_date', old_str, new_str)
-        task.due_date = new_due_date
+    # Fecha límite (convertir a UTC)
+    if new_due_date_str is not None:
+        new_due_date_utc = convert_local_to_utc(new_due_date_str)
+        if new_due_date_utc != old_due:
+            old_str = old_due.strftime('%Y-%m-%d %H:%M') if old_due else ''
+            new_str = new_due_date_utc.strftime('%Y-%m-%d %H:%M') if new_due_date_utc else ''
+            _add_task_history(task_id, current_user.id, 'edit', 'due_date', old_str, new_str)
+            task.due_date = new_due_date_utc
 
     # Responsables
     if new_responsible_ids is not None:
@@ -255,10 +306,7 @@ def update_task_progress(task_id):
 # COMPLETAR TAREA (legado)
 # ============================================
 def complete_task(task, current_user):
-    """
-    Marca una tarea como completada (solo si no tiene subtareas o el usuario es admin/creador).
-    """
-    # Verificar si la tarea tiene subtareas pendientes
+    """Marca una tarea como completada (solo si no tiene subtareas o el usuario es admin/creador)."""
     if task.subtasks:
         pending_subtasks = [st for st in task.subtasks if st.status != 'completed']
         if pending_subtasks:
@@ -274,9 +322,7 @@ def complete_task(task, current_user):
 # COMENTARIOS
 # ============================================
 def add_task_comment(task_id, user_id, comment_text):
-    """
-    Agrega un comentario a una tarea/subtarea.
-    """
+    """Agrega un comentario a una tarea/subtarea."""
     comment = TaskComment(task_id=task_id, user_id=user_id, comment=comment_text)
     db.session.add(comment)
     db.session.commit()
@@ -284,9 +330,7 @@ def add_task_comment(task_id, user_id, comment_text):
 
 
 def add_comment(minute, comment_text, user):
-    """
-    Agrega un comentario general a la minuta.
-    """
+    """Agrega un comentario general a la minuta."""
     comment = MinuteComment(
         minute_id=minute.id,
         user_id=user.id,
@@ -301,9 +345,7 @@ def add_comment(minute, comment_text, user):
 # ÁRBOL DE TAREAS
 # ============================================
 def get_task_tree(minute_id):
-    """
-    Obtiene el árbol de tareas de una minuta (tareas raíz y sus subtareas).
-    """
+    """Obtiene el árbol de tareas de una minuta (tareas raíz y sus subtareas)."""
     tasks = MinuteTask.query.filter_by(
         minute_id=minute_id,
         parent_task_id=None

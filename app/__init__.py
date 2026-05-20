@@ -69,11 +69,29 @@ def create_app():
     app.register_blueprint(minutes_bp)
 
     # ============================================
+    # INICIALIZAR CONFIGURACIONES POR DEFECTO
+    # ============================================
+    def init_default_settings():
+        """Inicializa valores por defecto en la tabla settings si no existen."""
+        from app.models.setting import Setting
+        defaults = {
+            'timezone': 'America/Mexico_City',
+            'date_format': '%d/%m/%Y',
+            'datetime_format': '%d/%m/%Y %H:%M',
+            'company_name': 'Sistema de Mantenimiento'
+        }
+        for key, default_value in defaults.items():
+            if Setting.get(key) is None:
+                Setting.set(key, default_value)
+                print(f"✅ Configuración por defecto '{key}' = '{default_value}' creada.")
+
+    # ============================================
     # REGISTRAR TIPOS DE PDF (IMPORTANTE: dentro del contexto de app)
     # ============================================
     with app.app_context():
         from app.services.pdf_registry import register_pdf_types
         register_pdf_types()
+        init_default_settings()  # <-- INICIALIZAR CONFIGURACIONES
 
     # Iniciar scheduler
     scheduler = start_scheduler(app)
@@ -148,4 +166,3 @@ def create_app():
         return dict(pdf_templates=templates)
 
     return app
-
