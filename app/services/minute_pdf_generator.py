@@ -82,7 +82,7 @@ class MinutePDF(WorkOrderPDF):
 
     def draw_minute(self, minute, tasks_tree, minute_attachments=None, include_history=True,
                     include_comments=True, include_attachments=True):
-        """Dibuja todo el contenido de la minuta."""
+
         self.add_page()
         self.set_font('Helvetica', 'B', 16)
         self.set_text_color(0, 51, 102)
