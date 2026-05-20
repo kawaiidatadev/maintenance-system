@@ -1,5 +1,5 @@
 from functools import wraps
-from flask import send_file
+from flask import send_file, make_response
 import os
 from flask import current_app
 from app import db
@@ -266,7 +266,7 @@ def view_minute(minute_id):
                            responsible_filter=responsible_filter,
                            status_filter=status_filter,
                            search_text=search_text,
-                           minute_attachments=minute_attachments)  # ← AGREGAR ESTO
+                           minute_attachments=minute_attachments)
 
 
 # ============================================
@@ -569,3 +569,93 @@ def download_attachment(attachment_id):
         return redirect(url_for('minutes.view_minute', minute_id=minute.id))
 
     return send_file(file_path, as_attachment=True, download_name=att.filename)
+
+
+# ============================================
+# FUNCIÓN AUXILIAR PARA CONSTRUIR ÁRBOL DE TAREAS
+# ============================================
+
+def build_task_tree(tasks):
+    """Construye recursivamente la jerarquía de tareas."""
+    task_dict = {t.id: t for t in tasks}
+    for t in tasks:
+        if t.parent_task_id and t.parent_task_id in task_dict:
+            parent = task_dict[t.parent_task_id]
+            if not hasattr(parent, 'children'):
+                parent.children = []
+            parent.children.append(t)
+    # Ordenar hijos por order
+    for t in task_dict.values():
+        if hasattr(t, 'children'):
+            t.children.sort(key=lambda x: x.order)
+    return [t for t in tasks if not t.parent_task_id]
+
+
+# ============================================
+# GENERACIÓN DE PDF DE MINUTA
+# ============================================
+
+@minutes_bp.route('/<int:id>/pdf')
+@login_required
+def minute_pdf(id):
+    minute = Minute.query.get_or_404(id)
+
+    # Verificar permisos: admin o creador o participante
+    # NOTA: participants es una lista, no query
+    if not (current_user.id == minute.created_by_id or current_user.role == 'admin' or
+            any(p.user_id == current_user.id for p in minute.participants)):
+        flash('No tienes permiso para ver esta minuta.', 'danger')
+        return redirect(url_for('minutes.list_minutes'))
+
+    # Obtener tareas raíz NO eliminadas
+    tasks = MinuteTask.query.filter_by(
+        minute_id=id,
+        parent_task_id=None,
+        is_deleted=False
+    ).order_by(MinuteTask.order).all()
+
+    # Construir árbol usando la función local
+    tasks_tree = build_task_tree(tasks)
+
+    from app.services.minute_pdf_generator import generate_minute_pdf
+    pdf_bytes = generate_minute_pdf(minute, tasks_tree, include_history=True, include_comments=True,
+                                    include_attachments=True)
+
+    response = make_response(pdf_bytes)
+    response.headers['Content-Type'] = 'application/pdf'
+    response.headers['Content-Disposition'] = f'inline; filename=minuta_{minute.id}.pdf'
+    return response
+
+
+# ============================================
+# GENERACIÓN DE PDF DE TAREA
+# ============================================
+
+@minutes_bp.route('/task/<int:task_id>/pdf')
+@login_required
+def task_pdf(task_id):
+    task = MinuteTask.query.get_or_404(task_id)
+    minute = task.minute
+
+    # Verificar permisos
+    if not (current_user.id == minute.created_by_id or current_user.role == 'admin' or
+            any(p.user_id == current_user.id for p in minute.participants)):
+        flash('No tienes permiso para ver esta tarea.', 'danger')
+        return redirect(url_for('minutes.list_minutes'))
+
+    if task.is_deleted:
+        flash('Esta tarea ha sido eliminada.', 'danger')
+        return redirect(url_for('minutes.view_minute', minute_id=minute.id))
+
+    # ============ NUEVO: cargar subtareas ============
+    from app.blueprints.minutes.services import load_subtasks_recursive
+    task.children = load_subtasks_recursive(task.id)   # o bien: task.subtasks_list
+    # =================================================
+
+    from app.services.minute_pdf_generator import generate_task_pdf
+    pdf_bytes = generate_task_pdf(task, minute, include_history=True, include_comments=True, include_attachments=True)
+
+    response = make_response(pdf_bytes)
+    response.headers['Content-Type'] = 'application/pdf'
+    response.headers['Content-Disposition'] = f'inline; filename=tarea_{task.id}.pdf'
+    return response

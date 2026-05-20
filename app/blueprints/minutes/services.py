@@ -404,3 +404,26 @@ def get_task_attachments(task_id):
         entity_id=task_id,
         is_deleted=False
     ).order_by(MinuteAttachment.uploaded_at.desc()).all()
+
+
+def build_task_tree(tasks):
+    """Construye recursivamente la jerarquía de tareas."""
+    # Filtrar solo tareas no eliminadas
+    active_tasks = [t for t in tasks if not t.is_deleted]
+    task_dict = {t.id: t for t in active_tasks}
+
+    # Asegurar que cada tarea tenga lista de hijos
+    for t in active_tasks:
+        if not hasattr(t, 'children'):
+            t.children = []
+
+    # Construir jerarquía
+    for t in active_tasks:
+        if t.parent_task_id and t.parent_task_id in task_dict:
+            parent = task_dict[t.parent_task_id]
+            if not hasattr(parent, 'children'):
+                parent.children = []
+            parent.children.append(t)
+
+    # Retornar solo las tareas raíz (sin padre)
+    return [t for t in active_tasks if not t.parent_task_id]

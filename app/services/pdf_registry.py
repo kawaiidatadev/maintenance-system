@@ -50,6 +50,8 @@ def register_pdf_types():
     """Registra todos los tipos de PDF disponibles en el sistema"""
     from app.services.pdf_generator import WorkOrderPDF
     from app.services.preventive_pdf_generator import PreventiveWorkOrderPDF
+    from app.services.minute_pdf_generator import MinutePDF   # nueva importación
+
 
     PDFRegistry.register('work_order', 'Orden de Trabajo (Correctivo)',
                          'Reporte estándar para órdenes correctivas',
@@ -57,3 +59,6 @@ def register_pdf_types():
     PDFRegistry.register('preventive_work_order', 'Orden de Trabajo Preventivo',
                          'Reporte para mantenimiento preventivo con checklist',
                          generator_class=PreventiveWorkOrderPDF)
+    PDFRegistry.register('minute_report', 'Reporte de Minuta',
+                         'Reporte detallado de minutas, tareas, historial y comentarios',
+                         generator_class=MinutePDF)

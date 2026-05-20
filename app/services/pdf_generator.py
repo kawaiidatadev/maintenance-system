@@ -20,9 +20,49 @@ _REPS = {
     'Á': 'A', 'É': 'E', 'Í': 'I', 'Ó': 'O', 'Ú': 'U',
     'ñ': 'n', 'Ñ': 'N', 'ü': 'u', 'Ü': 'U',
     'à': 'a', 'è': 'e', 'ì': 'i', 'ò': 'o', 'ù': 'u',
-    'ç': 'c', 'Ç': 'C'
+    'ç': 'c', 'Ç': 'C',
+    # ============================================
+    # CARACTERES ESPECIALES Y EMOJIS
+    # ============================================
+    '→': '->',           # flecha derecha
+    '←': '<-',           # flecha izquierda
+    '↑': '^',            # flecha arriba
+    '↓': 'v',            # flecha abajo
+    '•': '-',            # bullet
+    '✓': '[v]',          # check mark
+    '✔': '[v]',          # check mark
+    '✗': '[x]',          # cross mark
+    '✘': '[x]',          # cross mark
+    '★': '*',            # estrella
+    '☆': '*',            # estrella
+    '�': '?',            # caracteres no reconocidos
+    '❤': '<3',           # corazón
+    '😂': ':D',          # emoji risa
+    '😊': ':)',          # emoji feliz
+    '😢': ';(',          # emoji triste
+    '👍': '[OK]',        # pulgar arriba
+    '👎': '[NO]',        # pulgar abajo
+    '🔧': '[tool]',      # herramienta
+    '📎': '[attach]',    # clip
+    '📅': '[date]',      # calendario
+    '✅': '[OK]',        # check verde
+    '❌': '[NO]',        # cross rojo
+    '⚠️': '[!]',         # warning
+    '▶': '>',            # triángulo derecho
+    '◀': '<',            # triángulo izquierdo
+    '▲': '^',            # triángulo arriba
+    '▼': 'v',            # triángulo abajo
+    '–': '-',            # guión largo
+    '—': '-',            # guión más largo
+    '"': '"',            # comillas dobles
+    '"': '"',            # comillas dobles
+    ''': "'",           # comilla simple
+    ''': "'",           # comilla simple
+    '€': 'EUR',          # euro
+    '$': 'USD',          # dólar
+    '£': 'GBP',          # libra
+    '¥': 'JPY',          # yen
 }
-
 
 def normalize(txt):
     if not txt:

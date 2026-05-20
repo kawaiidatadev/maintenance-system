@@ -7,11 +7,17 @@
         <div class="card shadow-sm mb-3">
             <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
                 <h4 class="mb-0"><i class="fas fa-file-alt"></i> {{ minute.title }}</h4>
-                {% if minute.status == 'open' %}
-                    <span class="badge bg-success">Abierta</span>
-                {% else %}
-                    <span class="badge bg-secondary">Cerrada</span>
-                {% endif %}
+                <div>
+                    {% if minute.status == 'open' %}
+                        <span class="badge bg-success">Abierta</span>
+                    {% else %}
+                        <span class="badge bg-secondary">Cerrada</span>
+                    {% endif %}
+                    <!-- Botón para reporte completo de la minuta -->
+                    <a href="{{ url_for('minutes.minute_pdf', id=minute.id) }}" class="btn btn-sm btn-light ms-2" target="_blank">
+                        <i class="fas fa-file-pdf"></i> PDF minuta
+                    </a>
+                </div>
             </div>
             <div class="card-body">
                 <div class="row mb-2">
@@ -311,13 +317,17 @@
                                     </div>
                                 </div>
 
-                                <!-- Botones Editar tarea e Historial -->
+                                <!-- Botones Editar tarea, Historial y GENERAR PDF (tarea específica) -->
                                 <div class="mt-2">
                                     <a href="{{ url_for('minutes.edit_task_view', task_id=task.id) }}" class="btn btn-sm btn-outline-primary">
                                         <i class="fas fa-edit"></i> Editar tarea
                                     </a>
                                     <a href="{{ url_for('minutes.task_history', task_id=task.id) }}" class="btn btn-sm btn-outline-info">
                                         <i class="fas fa-history"></i> Historial
+                                    </a>
+                                    <!-- ✅ CORREGIDO: usa task_pdf, no minute_pdf -->
+                                    <a href="{{ url_for('minutes.task_pdf', task_id=task.id) }}" class="btn btn-sm btn-secondary" target="_blank">
+                                        <i class="fas fa-file-pdf"></i> PDF tarea
                                     </a>
                                 </div>
                             </div>

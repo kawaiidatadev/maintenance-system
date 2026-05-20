@@ -16,6 +16,13 @@ class Minute(db.Model):
     updated_at = db.Column(db.DateTime, onupdate=datetime.utcnow)
 
     # ============================================
+    # CIERRE DE MINUTA (quién y cuándo la cerró)
+    # ============================================
+    closed_at = db.Column(db.DateTime, nullable=True)
+    closed_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    closed_by = db.relationship('User', foreign_keys=[closed_by_id])
+
+    # ============================================
     # SOFT DELETE (eliminación lógica)
     # ============================================
     is_deleted = db.Column(db.Boolean, default=False)
@@ -44,6 +51,13 @@ class Minute(db.Model):
         self.is_deleted = False
         self.deleted_at = None
         self.deleted_by_id = None
+        db.session.commit()
+
+    def close(self, user):
+        """Cierra la minuta (cambia estado a 'closed')."""
+        self.status = 'closed'
+        self.closed_at = datetime.utcnow()
+        self.closed_by_id = user.id
         db.session.commit()
 
     def __repr__(self):
@@ -76,17 +90,51 @@ class MinuteTask(db.Model):
     order = db.Column(db.Integer, default=0)
     status = db.Column(db.String(20), default='pending')
     progress = db.Column(db.Integer, default=0)
+    is_deleted = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     completed_at = db.Column(db.DateTime, nullable=True)
     notes = db.Column(db.Text)
 
+    # ============================================
+    # QUIÉN COMPLETÓ LA TAREA
+    # ============================================
+    completed_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    completed_by = db.relationship('User', foreign_keys=[completed_by_id])
+
+    # ============================================
+    # RELACIONES CORREGIDAS (sin conflictos de backref)
+    # ============================================
     minute = db.relationship('Minute', back_populates='tasks')
     parent = db.relationship('MinuteTask', remote_side=[id], backref='subtasks')
     responsibles = db.relationship('TaskResponsible', cascade='all, delete-orphan', back_populates='task')
     user_progress = db.relationship('TaskUserProgress', cascade='all, delete-orphan', backref='task')
     comments = db.relationship('TaskComment', cascade='all, delete-orphan', backref='task')
+    history_records = db.relationship('TaskHistory', cascade='all, delete-orphan', back_populates='task')
 
-    # NO incluyas la relación attachments aquí
+    # ============================================
+    # MÉTODOS AUXILIARES
+    # ============================================
+    def status_label(self):
+        """Devuelve el estado en español para mostrar en la UI y PDF."""
+        labels = {
+            'pending': 'Pendiente',
+            'in_progress': 'En progreso',
+            'completed': 'Completada'
+        }
+        return labels.get(self.status, self.status)
+
+    def complete(self, user=None):
+        """Marca la tarea como completada."""
+        if self.subtasks:
+            pending_subtasks = [st for st in self.subtasks if st.status != 'completed']
+            if pending_subtasks:
+                return False, "Hay subtareas pendientes"
+        self.status = 'completed'
+        self.completed_at = datetime.utcnow()
+        if user:
+            self.completed_by_id = user.id
+        db.session.commit()
+        return True, "Tarea completada"
 
     def __repr__(self):
         return f'<MinuteTask {self.description[:30]}>'
@@ -154,7 +202,8 @@ class TaskHistory(db.Model):
     new_value = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-    task = db.relationship('MinuteTask', backref='history_records')
+    # RELACIÓN CORREGIDA: usa back_populates para conectar con MinuteTask.history_records
+    task = db.relationship('MinuteTask', back_populates='history_records')
     user = db.relationship('User')
 
 

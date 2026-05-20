@@ -14,8 +14,19 @@ TARGET_FILES = [
     "app/templates/minutes/create.html",
     "app/templates/minutes/view.html",
     "app/templates/minutes/edit.html",
-    "app/templates/minutes/_task_row.html",  # opcional
+    "app/templates/minutes/deleted_list.html",
+    "app/templates/minutes/pending_tasks.html",
+    "app/templates/minutes/task_edit.html",
+    "app/templates/minutes/task_history.html",
+    "app/templates/minutes/_task_row.html",
 
+    # Servicios PDF (nuevos)
+    "app/services/minute_pdf_generator.py",
+
+    # Archivos modificados en otros módulos
+    "app/services/pdf_registry.py",
+    "app/templates/base.html",
+    "app/__init__.py",
 ]
 # Convertir a nombres base para búsqueda flexible
 TARGET_BASENAMES = [os.path.basename(f) for f in TARGET_FILES]
