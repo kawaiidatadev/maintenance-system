@@ -607,6 +607,10 @@ def minute_pdf(id):
         flash('No tienes permiso para ver esta minuta.', 'danger')
         return redirect(url_for('minutes.list_minutes'))
 
+    # Obtener adjuntos de la minuta (para mostrarlos en el PDF)
+    from app.blueprints.minutes.services import get_attachments
+    minute_attachments = get_attachments('minute', minute.id)
+
     # Obtener tareas raíz NO eliminadas
     tasks = MinuteTask.query.filter_by(
         minute_id=id,
@@ -618,8 +622,14 @@ def minute_pdf(id):
     tasks_tree = build_task_tree(tasks)
 
     from app.services.minute_pdf_generator import generate_minute_pdf
-    pdf_bytes = generate_minute_pdf(minute, tasks_tree, include_history=True, include_comments=True,
-                                    include_attachments=True)
+    pdf_bytes = generate_minute_pdf(
+        minute=minute,
+        tasks_tree=tasks_tree,
+        minute_attachments=minute_attachments,
+        include_history=True,
+        include_comments=True,
+        include_attachments=True
+    )
 
     response = make_response(pdf_bytes)
     response.headers['Content-Type'] = 'application/pdf'

@@ -16,21 +16,14 @@ class MinutePDF(WorkOrderPDF):
         super().__init__(config, company_name, company_logo)
         self.set_auto_page_break(True, margin=self.bottom_margin)
 
-    # ============================================================
-    # MÉTODO PRINCIPAL PARA PREVISUALIZACIÓN
-    # ============================================================
     def draw_report(self, work_order=None, preview_mode=False):
-        """Método requerido por el registro. Si preview_mode=True, dibuja ejemplo."""
         if preview_mode:
             self.draw_preview()
         else:
             pass
 
-    # ============================================================
-    # VISTA PREVIA DE EJEMPLO
-    # ============================================================
     def draw_preview(self):
-        """Dibuja una minuta de ejemplo con tareas, historial en tabla y comentarios."""
+        """Dibuja una minuta de ejemplo para vista previa."""
         self.add_page()
         self.set_font('Helvetica', 'B', 16)
         self.set_text_color(0, 51, 102)
@@ -87,10 +80,7 @@ class MinutePDF(WorkOrderPDF):
         self._draw_wrapped_paragraph('📎 manual_compresor.pdf (2.0 MB)')
         self._draw_wrapped_paragraph('📎 cotización.xlsx (150 KB)')
 
-    # ============================================================
-    # DIBUJO REAL DE UNA MINUTA
-    # ============================================================
-    def draw_minute(self, minute, tasks_tree, include_history=True,
+    def draw_minute(self, minute, tasks_tree, minute_attachments=None, include_history=True,
                     include_comments=True, include_attachments=True):
         """Dibuja todo el contenido de la minuta."""
         self.add_page()
@@ -99,6 +89,7 @@ class MinutePDF(WorkOrderPDF):
         self.cell(0, 10, normalize(f"Minuta: {minute.title}"), 0, 1, 'C')
         self.ln(6)
 
+        # Datos generales
         general_rows = [
             ('ID', f"#{minute.id}"),
             ('Tema', minute.topic or ''),
@@ -112,15 +103,41 @@ class MinutePDF(WorkOrderPDF):
             general_rows.append(('Cerrada', 'Sí'))
         self.draw_table(general_rows)
 
+        # Descripción
         if minute.description:
             self.section_title('Descripción')
             self._draw_wrapped_paragraph(minute.description, width=self.epw)
 
+        # Participantes
         participants = [p.user.username for p in minute.participants if p.user]
         if participants:
             self.section_title('Participantes')
             self._draw_wrapped_paragraph(', '.join(participants), width=self.epw)
 
+        # Archivos adjuntos de la minuta
+        if include_attachments and minute_attachments:
+            self.section_title('Archivos adjuntos de la minuta')
+            for att in minute_attachments:
+                size_kb = round(att.file_size / 1024, 1) if att.file_size else 0
+                self._draw_wrapped_paragraph(f"📎 {att.filename} ({size_kb} KB)", width=self.epw)
+                if att.description:
+                    self._draw_wrapped_paragraph(f"   Descripción: {att.description}", width=self.epw)
+            self.ln(2)
+
+        # Comentarios generales de la minuta
+        if include_comments and hasattr(minute, 'comments') and minute.comments:
+            self.section_title('Comentarios generales')
+            # Ordenar por fecha ascendente (más antiguo primero)
+            comments_list = sorted(minute.comments, key=lambda c: c.created_at)
+            for comment in comments_list:
+                self._draw_wrapped_paragraph(
+                    f"[{format_datetime(comment.created_at)}] {comment.user.username}: {comment.comment}",
+                    width=self.epw
+                )
+                self.ln(2)
+            self.ln(2)
+
+        # Tareas
         self.section_title('Tareas')
         if tasks_tree:
             self._draw_tasks_tree(
@@ -133,9 +150,6 @@ class MinutePDF(WorkOrderPDF):
         else:
             self._draw_wrapped_paragraph('No hay tareas registradas.', width=self.epw)
 
-    # ============================================================
-    # DIBUJO DE UNA TAREA INDIVIDUAL
-    # ============================================================
     def draw_task_only(self, task, minute, include_history=True,
                        include_comments=True, include_attachments=True):
         """Dibuja únicamente una tarea (y sus subtareas) con contexto de la minuta."""
@@ -171,24 +185,13 @@ class MinutePDF(WorkOrderPDF):
                 include_attachments=include_attachments
             )
 
-    # ============================================================
-    # MÉTODOS AUXILIARES RECURSIVOS
-    # ============================================================
     def _draw_tasks_tree(self, tasks, level, include_history, include_comments, include_attachments):
-        """Dibuja recursivamente las tareas con sus subtareas."""
         for task in tasks:
             self._draw_single_task(task, level, include_history, include_comments, include_attachments)
             if hasattr(task, 'children') and task.children:
-                self._draw_tasks_tree(
-                    task.children,
-                    level + 1,
-                    include_history,
-                    include_comments,
-                    include_attachments
-                )
+                self._draw_tasks_tree(task.children, level + 1, include_history, include_comments, include_attachments)
 
     def _draw_single_task(self, task, level, include_history, include_comments, include_attachments):
-        """Dibuja una tarea individual con sus detalles."""
         indent = level * 5
         self.ln(2)
         self.set_x(self.l_margin + indent)
@@ -225,7 +228,7 @@ class MinutePDF(WorkOrderPDF):
             self.section_title('Historial de cambios')
             self.set_x(self.l_margin + indent)
             history_rows = []
-            for hist in task.history_records[:20]:
+            for hist in task.history_records[:20]:   # tomar hasta 20 registros
                 history_rows.append([
                     format_datetime(hist.created_at),
                     hist.user.username if hist.user else '',
@@ -234,7 +237,6 @@ class MinutePDF(WorkOrderPDF):
                     hist.old_value or '',
                     hist.new_value or ''
                 ])
-
             if history_rows:
                 col_widths = [24, 22, 24, 24, 35, 35]
                 self._draw_dynamic_table(
@@ -263,33 +265,22 @@ class MinutePDF(WorkOrderPDF):
             for att in task.attachments:
                 if not att.is_deleted:
                     file_size_kb = round(att.file_size / 1024, 1) if att.file_size else 0
-                    self._draw_wrapped_paragraph(
-                        f"📎 {att.filename} ({file_size_kb} KB)",
-                        width=self.epw - indent
-                    )
+                    self._draw_wrapped_paragraph(f"📎 {att.filename} ({file_size_kb} KB)", width=self.epw - indent)
             self.ln(2)
 
-    # ============================================================
-    # HELPERS PARA TABLA
-    # ============================================================
+    # ---------- Métodos auxiliares de tabla ----------
     def _truncate_text(self, text, max_width, font_style='', font_size=8):
-        """Trunca texto con puntos suspensivos si excede el ancho permitido."""
         text = '' if text is None else normalize(str(text))
         if not text:
             return ''
-
         self.set_font('Helvetica', font_style, font_size)
         if self.get_string_width(text) <= max_width:
             return text
-
         ellipsis = '...'
         if self.get_string_width(ellipsis) > max_width:
             return ''
-
-        left = 0
-        right = len(text)
+        left, right = 0, len(text)
         best = ellipsis
-
         while left <= right:
             mid = (left + right) // 2
             candidate = text[:mid].rstrip() + ellipsis
@@ -298,54 +289,38 @@ class MinutePDF(WorkOrderPDF):
                 left = mid + 1
             else:
                 right = mid - 1
-
         return best
 
     def _draw_table_header(self, headers, col_widths, start_x, y, line_height):
-        """Dibuja la cabecera de una tabla."""
         self.set_font('Helvetica', 'B', 9)
         self.set_fill_color(220, 220, 220)
         self.set_text_color(0, 0, 0)
-
         x = start_x
         for i, header in enumerate(headers):
             self.set_xy(x, y)
             self.cell(col_widths[i], line_height, normalize(header), border=1, align='C', fill=1)
             x += col_widths[i]
-
         self.set_xy(start_x, y + line_height)
 
     def _draw_dynamic_table(self, headers, rows, col_widths, indent=0, line_height=6):
-        """
-        Dibuja una tabla estable: una sola línea por celda, truncamiento inteligente,
-        bordes consistentes y salto de página correcto.
-        """
         if not headers or not rows:
             return
-
         if len(headers) != len(col_widths):
             raise ValueError("headers y col_widths deben tener la misma cantidad de elementos")
-
         start_x = self.l_margin + indent
         table_width = sum(col_widths)
-        available_width = self.w - self.r_margin - start_x
-
-        if table_width > available_width:
+        if table_width > self.w - self.r_margin - start_x:
             raise ValueError("La tabla excede el ancho disponible")
-
         y = self.get_y()
         self._draw_table_header(headers, col_widths, start_x, y, line_height)
         y = self.get_y()
-
         self.set_font('Helvetica', '', 8)
         fill = False
-
         for row in rows:
             if len(row) != len(col_widths):
                 row = list(row)[:len(col_widths)]
                 while len(row) < len(col_widths):
                     row.append('')
-
             if y + line_height > self.page_break_trigger:
                 self.add_page()
                 y = self.get_y()
@@ -353,35 +328,26 @@ class MinutePDF(WorkOrderPDF):
                 y = self.get_y()
                 self.set_font('Helvetica', '', 8)
                 fill = False
-
             x = start_x
             for i, cell in enumerate(row):
                 text = '' if cell is None else normalize(str(cell))
                 max_width = max(col_widths[i] - 2, 1)
-                cell_text = self._truncate_text(text, max_width, font_style='', font_size=8)
-
+                cell_text = self._truncate_text(text, max_width)
                 self.set_xy(x, y)
                 self.cell(col_widths[i], line_height, cell_text, border=1, align='L', fill=fill)
                 x += col_widths[i]
-
             y += line_height
             self.set_xy(start_x, y)
             fill = not fill
-
         self.ln(4)
 
-    def _draw_history_table(self, rows, col_widths, indent):
-        """Método legacy por compatibilidad."""
-        headers = ['Fecha', 'Usuario', 'Acción', 'Campo', 'Valor anterior', 'Valor nuevo']
-        self._draw_dynamic_table(headers, rows, col_widths, indent, line_height=6)
-
 
 # ============================================================
-# FUNCIONES PRINCIPALES PARA GENERAR PDF
+# FUNCIONES PRINCIPALES
 # ============================================================
-def generate_minute_pdf(minute, tasks_tree, include_history=True,
-                        include_comments=True, include_attachments=True):
-    """Función principal que genera el PDF de una minuta."""
+def generate_minute_pdf(minute, tasks_tree, minute_attachments=None,
+                        include_history=True, include_comments=True,
+                        include_attachments=True):
     from app.models.pdf_template import PDFTemplate
     from app.models.pdf_template_config import PDFTemplateConfig
     from app.models.setting import Setting
@@ -390,11 +356,7 @@ def generate_minute_pdf(minute, tasks_tree, include_history=True,
     template_key = 'minute_report'
     template = PDFTemplate.get_by_key(template_key)
     if not template:
-        template = PDFTemplate(
-            key=template_key,
-            name='Reporte de Minuta',
-            description='Reporte detallado de minutas y tareas'
-        )
+        template = PDFTemplate(key=template_key, name='Reporte de Minuta', description='Reporte detallado de minutas y tareas')
         from app import db
         db.session.add(template)
         db.session.commit()
@@ -408,13 +370,13 @@ def generate_minute_pdf(minute, tasks_tree, include_history=True,
     company_logo = Setting.get('company_logo', '')
 
     pdf = PDFRegistry.get_generator(template_key, config, company_name, company_logo)
-    pdf.draw_minute(minute, tasks_tree, include_history, include_comments, include_attachments)
+    pdf.draw_minute(minute, tasks_tree, minute_attachments,
+                    include_history, include_comments, include_attachments)
     return pdf.output_to_bytes()
 
 
 def generate_task_pdf(task, minute, include_history=True,
                       include_comments=True, include_attachments=True):
-    """Genera PDF específico de una tarea."""
     from app.models.pdf_template import PDFTemplate
     from app.models.pdf_template_config import PDFTemplateConfig
     from app.models.setting import Setting
@@ -424,11 +386,7 @@ def generate_task_pdf(task, minute, include_history=True,
     template = PDFTemplate.get_by_key(template_key)
     if not template:
         from app import db
-        template = PDFTemplate(
-            key=template_key,
-            name='Reporte de Minuta',
-            description='Reporte detallado de minutas y tareas'
-        )
+        template = PDFTemplate(key=template_key, name='Reporte de Minuta', description='Reporte detallado de minutas y tareas')
         db.session.add(template)
         db.session.commit()
         config = PDFTemplateConfig(template_id=template.id)
