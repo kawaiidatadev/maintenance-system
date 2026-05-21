@@ -58,12 +58,9 @@
                     {% endif %}
 
                     {% if current_user.role == 'admin' or minute.created_by_id == current_user.id %}
-                    <form method="POST" action="{{ url_for('minutes.delete_minute', minute_id=minute.id) }}" style="display:inline;"
-                          onsubmit="return confirm('¿Eliminar esta minuta? El historial se conservará, pero no será visible en los listados normales.')">
-                        <button type="submit" class="btn btn-danger">
-                            <i class="fas fa-trash"></i> Eliminar minuta
-                        </button>
-                    </form>
+                    <button type="button" class="btn btn-danger" onclick="confirmDeleteMinute({{ minute.id }}, '{{ minute.title|replace("'", "\\'") }}')">
+                        <i class="fas fa-trash"></i> Eliminar minuta
+                    </button>
                     {% endif %}
                 </div>
             </div>
@@ -325,7 +322,6 @@
                                     <a href="{{ url_for('minutes.task_history', task_id=task.id) }}" class="btn btn-sm btn-outline-info">
                                         <i class="fas fa-history"></i> Historial
                                     </a>
-                                    <!-- ✅ CORREGIDO: usa task_pdf, no minute_pdf -->
                                     <a href="{{ url_for('minutes.task_pdf', task_id=task.id) }}" class="btn btn-sm btn-secondary" target="_blank">
                                         <i class="fas fa-file-pdf"></i> PDF tarea
                                     </a>
@@ -413,5 +409,57 @@
             </div>
         </div>
     </div>
+
 </div>
+<!-- Modal de confirmación de eliminación -->
+<div class="modal fade" id="deleteMinuteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="fas fa-trash-alt"></i> Eliminar minuta</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Está seguro de que desea eliminar la minuta <strong id="deleteMinuteTitle"></strong>?</p>
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle"></i> <strong>Advertencia:</strong><br>
+                    Esta acción eliminará lógicamente la minuta y <strong>todas sus tareas</strong> dejarán de ser visibles para los responsables asignados.
+                    <br><br>
+                    <span id="taskCountInfo">Cargando información...</span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form id="deleteMinuteForm" method="POST" action="">
+                    <button type="submit" class="btn btn-danger">Eliminar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function confirmDeleteMinute(minuteId, minuteTitle) {
+    fetch(`/minutes/api/minute/${minuteId}/delete-info`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+            document.getElementById('deleteMinuteTitle').innerText = minuteTitle;
+            document.getElementById('taskCountInfo').innerHTML = `
+                📋 Tareas afectadas: <strong>${data.task_count}</strong><br>
+                👥 Responsables involucrados: <strong>${data.responsible_count}</strong>
+            `;
+            document.getElementById('deleteMinuteForm').action = `/minutes/${minuteId}/delete`;
+            // Mostrar modal manualmente
+            new bootstrap.Modal(document.getElementById('deleteMinuteModal')).show();
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('No se pudo obtener la información de la minuta');
+        });
+}
+</script>
 {% endblock %}

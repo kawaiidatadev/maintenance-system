@@ -9,6 +9,7 @@ from app.blueprints.minutes.models import (
 )
 from app.models.setting import Setting
 from sqlalchemy.orm import joinedload
+from sqlalchemy import func
 import os
 from werkzeug.utils import secure_filename
 from flask import current_app
@@ -82,10 +83,6 @@ def _add_minute_history(minute_id, user_id, action, field_name=None, old_value=N
 # CREAR MINUTA
 # ============================================
 def create_minute(title, description, topic, meeting_date_str, participants_ids, created_by):
-    """
-    Crea una nueva minuta y sus participantes.
-    meeting_date_str: string del formulario datetime-local (ej. '2026-05-20T15:30')
-    """
     # Convertir fecha local a UTC
     meeting_date_utc = convert_local_to_utc(meeting_date_str)
 
@@ -348,7 +345,8 @@ def get_task_tree(minute_id):
     """Obtiene el árbol de tareas de una minuta (tareas raíz y sus subtareas)."""
     tasks = MinuteTask.query.filter_by(
         minute_id=minute_id,
-        parent_task_id=None
+        parent_task_id=None,
+        is_deleted=False
     ).order_by(MinuteTask.order).all()
 
     for task in tasks:
@@ -359,7 +357,7 @@ def get_task_tree(minute_id):
 
 def load_subtasks_recursive(task_id):
     """Carga todas las subtareas de una tarea de forma recursiva (sin paginación)"""
-    subtasks = MinuteTask.query.filter_by(parent_task_id=task_id).order_by(MinuteTask.order.asc()).all()
+    subtasks = MinuteTask.query.filter_by(parent_task_id=task_id, is_deleted=False).order_by(MinuteTask.order.asc()).all()
     for st in subtasks:
         st.subtasks_list = load_subtasks_recursive(st.id)
     return subtasks
@@ -469,3 +467,40 @@ def build_task_tree(tasks):
 
     # Retornar solo las tareas raíz (sin padre)
     return [t for t in active_tasks if not t.parent_task_id]
+
+
+# ============================================
+# SOFT DELETE MINUTA (con advertencia de tareas afectadas)
+# ============================================
+def soft_delete_minute(minute_id, deleted_by_user):
+    """
+    Realiza un soft delete de una minuta y todas sus tareas.
+    Retorna información sobre las tareas y responsables afectados.
+    """
+    minute = Minute.query.get_or_404(minute_id)
+    if minute.is_deleted:
+        return {'error': 'La minuta ya está eliminada'}
+
+    # Contar tareas activas y responsables afectados
+    task_count = MinuteTask.query.filter_by(minute_id=minute_id, is_deleted=False).count()
+    responsible_count = db.session.query(func.count(func.distinct(TaskResponsible.user_id))).join(
+        MinuteTask
+    ).filter(
+        MinuteTask.minute_id == minute_id,
+        MinuteTask.is_deleted == False
+    ).scalar() or 0
+
+    # Marcar minuta como eliminada
+    minute.is_deleted = True
+    minute.deleted_at = datetime.utcnow()
+    minute.deleted_by_id = deleted_by_user.id
+
+    # Marcar todas las tareas de la minuta como eliminadas
+    MinuteTask.query.filter_by(minute_id=minute_id).update({'is_deleted': True}, synchronize_session=False)
+
+    db.session.commit()
+
+    return {
+        'task_count': task_count,
+        'responsible_count': responsible_count
+    }

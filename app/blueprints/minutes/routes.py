@@ -1,7 +1,6 @@
-from functools import wraps
-from flask import send_file, make_response
 import os
-from flask import current_app
+from functools import wraps
+
 from app import db
 from app.blueprints.minutes.forms import MinuteForm
 from app.blueprints.minutes.forms import TaskForm
@@ -20,10 +19,14 @@ from app.blueprints.minutes.services import edit_task
 from app.blueprints.minutes.services import save_attachment
 from app.blueprints.minutes.services import set_user_task_progress
 from app.blueprints.minutes.services import update_minute
+from flask import current_app
 from flask import flash
+from flask import jsonify
+from flask import make_response
 from flask import redirect
 from flask import render_template
 from flask import request
+from flask import send_file
 from flask import url_for
 from flask_login import current_user
 from flask_login import login_required
@@ -127,13 +130,14 @@ def my_minutes():
 @minutes_bp.route('/pending')
 @login_required
 def pending_minutes():
-    """Tareas pendientes o en progreso donde el usuario actual es responsable"""
+    """Tareas pendientes o en progreso donde el usuario actual es responsable (solo minutas activas)"""
     from datetime import datetime
-    tasks = MinuteTask.query.filter(
+    tasks = MinuteTask.query.join(Minute).filter(
         MinuteTask.status.in_(['pending', 'in_progress']),
-        MinuteTask.responsibles.any(user_id=current_user.id)
+        MinuteTask.responsibles.any(user_id=current_user.id),
+        Minute.is_deleted == False,      # ← Excluir minutas eliminadas
+        MinuteTask.is_deleted == False   # ← Excluir tareas eliminadas
     ).order_by(MinuteTask.due_date.asc()).all()
-
     return render_template('minutes/pending_tasks.html',
                            tasks=tasks,
                            now=datetime.utcnow(),
@@ -173,7 +177,7 @@ def deleted_minutes():
 
 
 # ============================================
-# CREAR MINUTA
+# CREAR MINUTA (CORREGIDO)
 # ============================================
 
 @minutes_bp.route('/create', methods=['GET', 'POST'])
@@ -181,12 +185,19 @@ def deleted_minutes():
 def create():
     form = MinuteForm()
     if form.validate_on_submit():
+        # Obtener datos del formulario correctamente
+        title = form.title.data
+        description = form.description.data
+        topic = form.topic.data
+        meeting_date_str = form.meeting_date.data
+        participants_ids = form.participants.data if form.participants.data else []
+
         minute_id = create_minute(
-            title=form.title.data,
-            description=form.description.data,
-            topic=form.topic.data,
-            meeting_date=form.meeting_date.data,
-            participants_ids=form.participants.data,
+            title=title,
+            description=description,
+            topic=topic,
+            meeting_date_str=meeting_date_str,
+            participants_ids=participants_ids,
             created_by=current_user
         )
         flash('Minuta creada exitosamente.', 'success')
@@ -202,6 +213,10 @@ def create():
 @login_required
 def view_minute(minute_id):
     minute = Minute.query.get_or_404(minute_id)
+    # Si la minuta está eliminada, solo admin puede verla
+    if minute.is_deleted and current_user.role != 'admin':
+        flash('Esta minuta ha sido eliminada.', 'danger')
+        return redirect(url_for('minutes.list_minutes'))
     if not (current_user.role == 'admin' or minute.created_by_id == current_user.id or
             any(p.user_id == current_user.id for p in minute.participants)):
         flash('No tienes permiso para ver esta minuta.', 'danger')
@@ -285,27 +300,6 @@ def edit_minute(minute, minute_id=None):
         flash('Minuta actualizada.', 'success')
         return redirect(url_for('minutes.view_minute', minute_id=minute.id))
     return render_template('minutes/edit.html', form=form, minute=minute)
-
-
-# ============================================
-# ELIMINAR MINUTA (SOFT DELETE)
-# ============================================
-
-@minutes_bp.route('/<int:minute_id>/delete', methods=['POST'])
-@login_required
-def delete_minute(minute_id):
-    minute = Minute.query.get_or_404(minute_id)
-    if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
-        flash('No tienes permiso para eliminar esta minuta.', 'danger')
-        return redirect(url_for('minutes.view_minute', minute_id=minute_id))
-
-    if minute.is_deleted:
-        flash('La minuta ya está eliminada.', 'warning')
-        return redirect(url_for('minutes.view_minute', minute_id=minute_id))
-
-    minute.soft_delete(current_user)
-    flash('Minuta eliminada correctamente (el historial se conserva).', 'success')
-    return redirect(url_for('minutes.list_minutes'))
 
 
 # ============================================
@@ -542,10 +536,6 @@ def delete_attachment_view(attachment_id):
 @minutes_bp.route('/attachment/<int:attachment_id>/download')
 @login_required
 def download_attachment(attachment_id):
-    from flask import send_file
-    import os
-    from app.blueprints.minutes.models import MinuteAttachment, Minute, MinuteTask
-
     att = MinuteAttachment.query.get_or_404(attachment_id)
 
     # Verificar permisos
@@ -600,14 +590,13 @@ def build_task_tree(tasks):
 def minute_pdf(id):
     minute = Minute.query.get_or_404(id)
 
-    # Verificar permisos: admin o creador o participante
-    # NOTA: participants es una lista, no query
+    # Verificar permisos
     if not (current_user.id == minute.created_by_id or current_user.role == 'admin' or
             any(p.user_id == current_user.id for p in minute.participants)):
         flash('No tienes permiso para ver esta minuta.', 'danger')
         return redirect(url_for('minutes.list_minutes'))
 
-    # Obtener adjuntos de la minuta (para mostrarlos en el PDF)
+    # Obtener adjuntos de la minuta
     from app.blueprints.minutes.services import get_attachments
     minute_attachments = get_attachments('minute', minute.id)
 
@@ -618,8 +607,12 @@ def minute_pdf(id):
         is_deleted=False
     ).order_by(MinuteTask.order).all()
 
-    # Construir árbol usando la función local
     tasks_tree = build_task_tree(tasks)
+
+    # Cargar subtareas recursivamente para cada tarea raíz
+    from app.blueprints.minutes.services import load_subtasks_recursive
+    for task in tasks_tree:
+        task.subtasks_list = load_subtasks_recursive(task.id)
 
     from app.services.minute_pdf_generator import generate_minute_pdf
     pdf_bytes = generate_minute_pdf(
@@ -657,10 +650,9 @@ def task_pdf(task_id):
         flash('Esta tarea ha sido eliminada.', 'danger')
         return redirect(url_for('minutes.view_minute', minute_id=minute.id))
 
-    # ============ NUEVO: cargar subtareas ============
+    # Cargar subtareas recursivamente
     from app.blueprints.minutes.services import load_subtasks_recursive
-    task.children = load_subtasks_recursive(task.id)   # o bien: task.subtasks_list
-    # =================================================
+    task.children = load_subtasks_recursive(task.id)
 
     from app.services.minute_pdf_generator import generate_task_pdf
     pdf_bytes = generate_task_pdf(task, minute, include_history=True, include_comments=True, include_attachments=True)
@@ -669,3 +661,54 @@ def task_pdf(task_id):
     response.headers['Content-Type'] = 'application/pdf'
     response.headers['Content-Disposition'] = f'inline; filename=tarea_{task.id}.pdf'
     return response
+
+
+# ============================================
+# API PARA OBTENER INFO DE ELIMINACIÓN
+# ============================================
+
+@minutes_bp.route('/api/minute/<int:id>/delete-info')
+@login_required
+def delete_info_api(id):
+    minute = Minute.query.get_or_404(id)
+    if current_user.id != minute.created_by_id and current_user.role != 'admin':
+        return jsonify({'error': 'No autorizado'}), 403
+
+    from sqlalchemy import func
+    from app.blueprints.minutes.models import TaskResponsible
+
+    task_count = MinuteTask.query.filter_by(minute_id=id, is_deleted=False).count()
+    responsible_count = db.session.query(func.count(func.distinct(TaskResponsible.user_id))).join(
+        MinuteTask
+    ).filter(
+        MinuteTask.minute_id == id,
+        MinuteTask.is_deleted == False
+    ).scalar() or 0
+
+    return jsonify({
+        'task_count': task_count,
+        'responsible_count': responsible_count
+    })
+
+
+# ============================================
+# ELIMINAR MINUTA (SOFT DELETE)
+# ============================================
+
+@minutes_bp.route('/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_minute(id):
+    minute = Minute.query.get_or_404(id)
+    if current_user.id != minute.created_by_id and current_user.role != 'admin':
+        flash('No tienes permiso para eliminar esta minuta.', 'danger')
+        return redirect(url_for('minutes.list_minutes'))
+
+    from app.blueprints.minutes.services import soft_delete_minute
+    result = soft_delete_minute(id, current_user)
+    if 'error' in result:
+        flash(result['error'], 'danger')
+    else:
+        flash(
+            f'Minuta eliminada correctamente. Se han afectado {result["task_count"]} tareas y {result["responsible_count"]} responsables.',
+            'success')
+    return redirect(url_for('minutes.list_minutes'))

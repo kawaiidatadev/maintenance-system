@@ -58,21 +58,21 @@
                             {% else %}
                                 <span class="text-muted">Sin participantes</span>
                             {% endif %}
-                        </td>
+                         </td>
                         <td>
                             {% if m.pending_tasks_count > 0 %}
                                 <span class="badge bg-warning text-dark">{{ m.pending_tasks_count }} pendiente(s)</span>
                             {% else %}
                                 <span class="badge bg-success">0 pendientes</span>
                             {% endif %}
-                        </td>
+                         </td>
                         <td>
                             {% if m.status == 'open' %}
                                 <span class="badge bg-success">Abierta</span>
                             {% else %}
                                 <span class="badge bg-secondary">Cerrada</span>
                             {% endif %}
-                        </td>
+                         </td>
                         <td>{{ m.created_by.username }}</td>
                         <td>{{ format_datetime(m.meeting_date) if m.meeting_date else '-' }}</td>
                         <td>
@@ -83,9 +83,12 @@
                             <a href="{{ url_for('minutes.edit_minute', minute_id=m.id) }}" class="btn btn-sm btn-warning" title="Editar">
                                 <i class="fas fa-edit"></i>
                             </a>
+                            <a href="#" class="btn btn-sm btn-danger" onclick="confirmDeleteMinute({{ m.id }}, '{{ m.title|replace("'", "\\'") }}')" title="Eliminar">
+                                <i class="fas fa-trash"></i>
+                            </a>
                             {% endif %}
-                        </td>
-                    </tr>
+                         </td>
+                     </tr>
                     {% else %}
                     <tr>
                         <td colspan="9" class="text-center py-4">
@@ -138,4 +141,60 @@
         {% endif %}
     </div>
 </div>
+
+<!-- Modal de confirmación de eliminación -->
+<div class="modal fade" id="deleteMinuteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="fas fa-trash-alt"></i> Eliminar minuta</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Está seguro de que desea eliminar la minuta <strong id="deleteMinuteTitle"></strong>?</p>
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle"></i> <strong>Advertencia:</strong><br>
+                    Esta acción eliminará lógicamente la minuta y <strong>todas sus tareas</strong> dejarán de ser visibles para los responsables asignados.
+                    <br><br>
+                    <span id="taskCountInfo">Cargando información...</span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form id="deleteMinuteForm" method="POST" action="">
+                    <button type="submit" class="btn btn-danger">Eliminar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function confirmDeleteMinute(minuteId, minuteTitle) {
+    // Obtener información de tareas y responsables mediante fetch
+    fetch(`/minutes/api/minute/${minuteId}/delete-info`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+            document.getElementById('deleteMinuteTitle').innerText = minuteTitle;
+            document.getElementById('taskCountInfo').innerHTML = `
+                📋 Tareas afectadas: <strong>${data.task_count}</strong><br>
+                👥 Responsables involucrados: <strong>${data.responsible_count}</strong>
+            `;
+            // Establecer la URL del formulario de eliminación
+            const form = document.getElementById('deleteMinuteForm');
+            form.action = `/minutes/${minuteId}/delete`;
+            // Mostrar modal
+            const modal = new bootstrap.Modal(document.getElementById('deleteMinuteModal'));
+            modal.show();
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('No se pudo obtener la información de la minuta');
+        });
+}
+</script>
 {% endblock %}
