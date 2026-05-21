@@ -476,9 +476,12 @@ def task_history(task_id):
 @login_required
 def upload_minute_attachment(minute_id):
     minute = Minute.query.get_or_404(minute_id)
-    if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
-        flash('No autorizado.', 'danger')
-        return redirect(url_for('minutes.view_minute', minute_id=minute_id))
+    # Permitir a: admin, creador, o cualquier participante de la minuta
+    if not (current_user.role == 'admin' or
+            minute.created_by_id == current_user.id or
+            any(p.user_id == current_user.id for p in minute.participants)):
+        flash('No tienes permiso para subir archivos a esta minuta.', 'danger')
+        return redirect(url_for('minutes.view_minute', minute_id=minute.id))
 
     file = request.files.get('file')
     description = request.form.get('description', '')
@@ -495,8 +498,11 @@ def upload_minute_attachment(minute_id):
 def upload_task_attachment(task_id):
     task = MinuteTask.query.get_or_404(task_id)
     minute = task.minute
-    if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
-        flash('No autorizado.', 'danger')
+    # Permitir a: admin, creador de la minuta, o cualquier participante de la minuta
+    if not (current_user.role == 'admin' or
+            minute.created_by_id == current_user.id or
+            any(p.user_id == current_user.id for p in minute.participants)):
+        flash('No tienes permiso para subir archivos a esta tarea.', 'danger')
         return redirect(url_for('minutes.view_minute', minute_id=minute.id))
 
     file = request.files.get('file')
@@ -514,9 +520,13 @@ def upload_task_attachment(task_id):
 def delete_attachment_view(attachment_id):
     att = MinuteAttachment.query.get_or_404(attachment_id)
     # Verificar permisos: admin o creador de la minuta/tarea
+    # Verificar permisos: admin, creador de la minuta, o el usuario que subió el archivo
     if att.entity_type == 'minute':
         minute = Minute.query.get(att.entity_id)
-        if not (current_user.role == 'admin' or minute.created_by_id == current_user.id):
+        if not (current_user.role == 'admin' or
+                minute.created_by_id == current_user.id or
+                att.uploaded_by_id == current_user.id or
+                any(p.user_id == current_user.id for p in minute.participants)):
             flash('No autorizado.', 'danger')
             return redirect(url_for('minutes.list_minutes'))
         redirect_url = url_for('minutes.view_minute', minute_id=minute.id)
