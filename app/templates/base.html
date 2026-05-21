@@ -323,12 +323,9 @@
                             <i class="fas fa-boxes me-1"></i> Activos e Inventario
                         </a>
                         <ul class="dropdown-menu menu-section" aria-labelledby="assetsDropdown">
-                            <li class="dropdown-header">Activos</li>
-                            <li><a class="dropdown-item" href="{{ url_for('equipment.list_equipment') }}">Equipos</a></li>
 
-                            <li><hr class="dropdown-divider"></li>
 
-                            <li class="dropdown-header">Inventario</li>
+
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.inventory') }}">Ver existencias</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.create') }}">Nueva refacción</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.assign_activity') }}">Asignar a actividades</a></li>
