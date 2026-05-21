@@ -2,9 +2,8 @@ from flask import Flask, redirect, url_for
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_login import LoginManager, current_user
-from config import Config
+import os
 import json
-
 
 # Inicializar extensiones (fuera de la función)
 db = SQLAlchemy()
@@ -12,9 +11,16 @@ migrate = Migrate()
 login_manager = LoginManager()
 
 
-def create_app():
+def create_app(config_class=None):
     app = Flask(__name__)
-    app.config.from_object(Config)
+
+    # Configurar la aplicación usando la clase pasada o por defecto
+    if config_class:
+        app.config.from_object(config_class)
+    else:
+        from config import config
+        env = os.environ.get('FLASK_ENV', 'development')
+        app.config.from_object(config.get(env, config['default']))
 
     # Inicializar extensiones con la app
     db.init_app(app)
@@ -87,7 +93,7 @@ def create_app():
     with app.app_context():
         from app.services.pdf_registry import register_pdf_types
         register_pdf_types()
-        init_default_settings()  # <-- INICIALIZAR CONFIGURACIONES
+        init_default_settings()
 
     # Iniciar scheduler
     scheduler = start_scheduler(app)
