@@ -25,6 +25,7 @@
                                 <th>ID</th>
                                 <th>Usuario</th>
                                 <th>Email</th>
+                                <th>Área</th>
                                 <th>Rol</th>
                                 <th>Estado</th>
                                 <th>Acciones</th>
@@ -41,11 +42,27 @@
                                     <i class="fas fa-exclamation-triangle text-warning ms-1" title="Las notificaciones por correo podrían no llegar a esta dirección. Se recomienda usar Gmail."></i>
                                     {% endif %}
                                 </td>
+                                <!-- Área -->
+                                <td>{{ user.area or '-' }}</td>
+                                <!-- Rol -->
                                 <td>
-                                    <span class="badge bg-{{ 'danger' if user.role == 'admin' else 'primary' if user.role == 'supervisor' else 'secondary' }}">
-                                        {{ user.role }}
-                                    </span>
+                                    {% if user.role == 'admin' %}
+                                        <span class="badge bg-danger">Administrador</span>
+                                    {% elif user.role == 'supervisor' %}
+                                        <span class="badge bg-primary">Supervisor</span>
+                                    {% elif user.role == 'manager' %}
+                                        <span class="badge bg-info">Gerente</span>
+                                    {% elif user.role == 'line_leader' %}
+                                        <span class="badge bg-warning text-dark">Líder de Línea</span>
+                                    {% elif user.role == 'tecnico' %}
+                                        <span class="badge bg-secondary">Técnico</span>
+                                    {% elif user.role == 'viewer' %}
+                                        <span class="badge bg-light text-dark">Visualizador</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">{{ user.role }}</span>
+                                    {% endif %}
                                 </td>
+                                <!-- Estado -->
                                 <td>
                                     {% if user.is_active %}
                                         <span class="badge bg-success">Activo</span>
@@ -53,6 +70,7 @@
                                         <span class="badge bg-danger">Inactivo</span>
                                     {% endif %}
                                 </td>
+                                <!-- Acciones -->
                                 <td>
                                     <a href="{{ url_for('admin.edit_user', id=user.id) }}" class="btn btn-sm btn-warning">
                                         <i class="fas fa-edit"></i> Editar
@@ -98,10 +116,17 @@
                         <input type="password" name="password" class="form-control" required>
                     </div>
                     <div class="mb-3">
+                        <label>Área / Línea de producción</label>
+                        <input type="text" name="area" class="form-control" placeholder="Ej: Producción, Mantenimiento, Calidad">
+                        <small class="text-muted">Asigna el área a la que pertenece el usuario.</small>
+                    </div>
+                    <div class="mb-3">
                         <label>Rol</label>
                         <select name="role" class="form-control">
                             <option value="tecnico">Técnico</option>
                             <option value="supervisor">Supervisor</option>
+                            <option value="manager">Gerente</option>
+                            <option value="line_leader">Líder de Línea</option>
                             <option value="viewer">Visualizador</option>
                             <option value="admin">Administrador</option>
                         </select>

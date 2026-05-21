@@ -12,6 +12,7 @@ from app.blueprints.line_stops.services import (
     get_elapsed_seconds
 )
 from app.models.user import User
+from app.models.areas import Area, AreaResponsible
 from functools import wraps
 from datetime import datetime
 
@@ -20,6 +21,7 @@ from . import line_stops_bp
 
 def role_required(*roles):
     """Decorador para verificar roles de usuario"""
+
     def decorator(f):
         @wraps(f)
         def decorated_function(*args, **kwargs):
@@ -30,18 +32,38 @@ def role_required(*roles):
                 flash('No tiene permisos para acceder a esta sección', 'danger')
                 return redirect(url_for('dashboard.index'))
             return f(*args, **kwargs)
+
         return decorated_function
+
     return decorator
 
 
-# Helper para obtener áreas disponibles (desde usuarios con área asignada)
+# ================================
+# FUNCIONES AUXILIARES (ACTUALIZADAS)
+# ================================
+
+def get_areas_for_line_leader(user_id):
+    """Retorna las áreas donde el usuario es líder (activo)"""
+    responsables = AreaResponsible.query.filter_by(
+        user_id=user_id,
+        position='line_leader',
+        is_active=True
+    ).all()
+    areas = []
+    for resp in responsables:
+        if resp.area and resp.area.is_active:
+            areas.append(resp.area)
+    return areas
+
+
 def get_available_areas():
-    areas = User.query.filter(User.area.isnot(None), User.area != '').with_entities(User.area).distinct().all()
-    return [area[0] for area in areas if area[0]]
+    """Retorna todas las áreas activas (para filtros)"""
+    areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
+    return [area.name for area in areas]
 
 
 # ================================
-# RUTA DE PRUEBA (debe ir PRIMERO que las rutas con parámetros)
+# RUTA DE PRUEBA
 # ================================
 @line_stops_bp.route('/test')
 def test():
@@ -65,7 +87,17 @@ def list_stops():
     elif current_user.role == 'manager':
         query = LineStop.query
     elif current_user.role == 'supervisor':
-        query = LineStop.query.filter_by(area=current_user.area)
+        # Supervisores ven paros de su área asignada
+        user_areas = AreaResponsible.query.filter_by(
+            user_id=current_user.id,
+            position='supervisor',
+            is_active=True
+        ).all()
+        area_names = [resp.area.name for resp in user_areas if resp.area]
+        if area_names:
+            query = LineStop.query.filter(LineStop.area.in_(area_names))
+        else:
+            query = LineStop.query.filter_by(started_by_id=current_user.id)
     elif current_user.role == 'line_leader':
         query = LineStop.query.filter_by(started_by_id=current_user.id)
     else:
@@ -99,13 +131,13 @@ def create_stop():
     """Crear un nuevo evento de paro (solo líderes)"""
     form = LineStopForm()
 
-    # Cargar áreas disponibles para el select
-    areas = get_available_areas()
-    form.area.choices = [(area, area) for area in areas]
+    # Obtener áreas donde el usuario es líder
+    user_areas = get_areas_for_line_leader(current_user.id)
+    form.area.choices = [(area.name, area.name) for area in user_areas]
 
-    # Si el líder tiene área asignada, preseleccionarla
-    if current_user.area and current_user.area in areas:
-        form.area.data = current_user.area
+    # Si solo tiene un área, preseleccionarla
+    if len(user_areas) == 1:
+        form.area.data = user_areas[0].name
 
     if form.validate_on_submit():
         try:
@@ -171,6 +203,29 @@ def detail(id):
 # ================================
 # ACCIONES
 # ================================
+
+@line_stops_bp.route('/<int:id>/cancel', methods=['POST'])
+@login_required
+def cancel_stop(id):
+    """Cancela un paro pendiente (solo el líder que lo inició)"""
+    stop = LineStop.query.get_or_404(id)
+
+    if stop.status != LineStopStatus.PENDING:
+        flash('Solo se puede cancelar un paro pendiente', 'warning')
+        return redirect(url_for('line_stops.detail', id=id))
+
+    if stop.started_by_id != current_user.id and current_user.role != 'admin':
+        flash('No tienes permiso para cancelar este paro', 'danger')
+        return redirect(url_for('line_stops.detail', id=id))
+
+    from app.blueprints.line_stops.services import add_history_entry
+    stop.status = LineStopStatus.DISCARDED
+    stop.total_duration_seconds = get_elapsed_seconds(stop)
+    db.session.commit()
+    add_history_entry(stop.id, current_user.id, current_user.role, 'cancel', comment='Cancelado por el líder')
+    flash('Paro cancelado correctamente', 'info')
+    return redirect(url_for('line_stops.detail', id=stop.id))
+
 
 @line_stops_bp.route('/<int:id>/supervisor-decision', methods=['POST'])
 @login_required

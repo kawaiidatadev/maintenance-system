@@ -1,43 +1,24 @@
 import os
-
-# Lista de archivos a buscar/revisar para restaurar la funcionalidad de las Órdenes de Trabajo
+# Lista de archivos a buscar/revisar para completar soporte de áreas en usuarios
 TARGET_FILES = [
     # ============================================
-    # Blueprint principal (minutas)
+    # Modelo principal de usuarios
     # ============================================
-    "app/blueprints/minutes/__init__.py",
-    "app/blueprints/minutes/models.py",           # campos created_at, updated_at, meeting_date, due_date, etc.
-    "app/blueprints/minutes/routes.py",           # llamadas a format_datetime en la vista y PDF
-    "app/blueprints/minutes/forms.py",            # campos DateField / DateTimeField (WTForms)
-    "app/blueprints/minutes/services.py",         # asignación de fechas al crear/editar tareas y minutas
+    "app/models/user.py",                        # ✅ Ya tiene campo area
 
     # ============================================
-    # Templates del módulo de minutas
+    # Blueprint de Paros de Línea
     # ============================================
-    "app/templates/minutes/list.html",            # muestra created_at, meeting_date
-    "app/templates/minutes/create.html",          # formulario con meeting_date
-    "app/templates/minutes/view.html",            # muestra meeting_date, comentarios, due_date, created_at
-    "app/templates/minutes/edit.html",            # formulario con meeting_date
-    "app/templates/minutes/deleted_list.html",    # muestra deleted_at
-    "app/templates/minutes/pending_tasks.html",   # muestra due_date de tareas pendientes
-    "app/templates/minutes/task_edit.html",       # formulario con due_date
-    "app/templates/minutes/task_history.html",    # muestra created_at de cada evento de historial
-    "app/templates/minutes/_task_row.html",       # muestra due_date y progreso fechas (si existe)
+    "app/blueprints/line_stops/services.py",    # ✅ Ya tiene funciones de búsqueda por área/rol
+    "app/blueprints/line_stops/routes.py",      # ✅ Ya valida roles y áreas
 
     # ============================================
-    # Servicios PDF (nuevos)
+    # Administración de usuarios
     # ============================================
-    "app/services/minute_pdf_generator.py",       # usa format_datetime para todas las fechas en el PDF
-
-    # ============================================
-    # Archivos modificados en otros módulos
-    # ============================================
-    "app/__init__.py",                            # inyecta format_datetime, format_date en los templates
-    "app/utils/__init__.py",                     # contiene format_datetime, localize_datetime (base para fechas)
-    "app/blueprints/settings/routes.py",          # configuración de zona horaria y formatos
-    "app/templates/settings/index.html",          # UI para cambiar zona horaria
-    "app/services/pdf_registry.py",               # registro del generador minute_pdf (no afecta fechas directamente)
-    "app/templates/base.html",                    # solo si se añaden enlaces a minutes, no afecta fechas
+    "app/blueprints/admin/routes.py",           # ✏️ Agregar campo area en la edición de usuarios
+    "app/templates/admin/users.html",           # ✏️ Mostrar columna de área
+    "app/templates/admin/edit_user.html",       # ✏️ Agregar campo area (input o select)
+    "app/templates/admin/create_user.html",     # ✏️ Agregar campo area (input o select)
 ]
 # Convertir a nombres base para búsqueda flexible
 TARGET_BASENAMES = [os.path.basename(f) for f in TARGET_FILES]

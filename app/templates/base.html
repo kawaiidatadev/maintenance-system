@@ -237,7 +237,9 @@
                             <i class="fas fa-sliders-h me-1"></i> Configuraciones
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="configDropdown">
-                            <li><a class="dropdown-item" href="{{ url_for('admin.users') }}">Configuración de usuarios</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.users') }}">Usuarios</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.areas') }}">Áreas</a></li>
+                            <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('settings.index') }}">Configuración del sistema</a></li>
                         </ul>
                     </li>

@@ -23,12 +23,19 @@
                         <small class="text-muted">Si se especifica, las notificaciones por correo se enviarán a esta dirección en lugar del correo principal.</small>
                     </div>
                     <div class="mb-3">
+                        <label for="area" class="form-label">Área / Línea de producción</label>
+                        <input type="text" class="form-control" id="area" name="area" value="{{ user.area or '' }}">
+                        <small class="text-muted">Ej: Producción, Mantenimiento, Calidad, Logística</small>
+                    </div>
+                    <div class="mb-3">
                         <label for="role" class="form-label">Rol</label>
                         <select class="form-control" id="role" name="role">
                             <option value="tecnico" {% if user.role == 'tecnico' %}selected{% endif %}>Técnico</option>
                             <option value="supervisor" {% if user.role == 'supervisor' %}selected{% endif %}>Supervisor</option>
-                            <option value="admin" {% if user.role == 'admin' %}selected{% endif %}>Administrador</option>
+                            <option value="manager" {% if user.role == 'manager' %}selected{% endif %}>Gerente</option>
+                            <option value="line_leader" {% if user.role == 'line_leader' %}selected{% endif %}>Líder de Línea</option>
                             <option value="viewer" {% if user.role == 'viewer' %}selected{% endif %}>Visualizador</option>
+                            <option value="admin" {% if user.role == 'admin' %}selected{% endif %}>Administrador</option>
                         </select>
                     </div>
                     <div class="mb-3">

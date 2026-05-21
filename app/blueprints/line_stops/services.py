@@ -2,12 +2,14 @@ from datetime import datetime
 from app import db
 from app.blueprints.line_stops.models import LineStop, LineStopHistory, LineStopStatus
 from app.models.user import User
+from app.models.areas import Area, AreaResponsible
 from app.models.notification_rule import NotificationRule
 from app.notifications_helper import create_notification
-from app.email_dispatcher import send_email
+from app.email_dispatcher import send_email_to_multiple_recipients
 from flask import url_for
 from flask_login import current_user
 import json
+
 
 # ------------------------------
 # Funciones auxiliares
@@ -20,15 +22,38 @@ def get_elapsed_seconds(line_stop):
     now = datetime.utcnow()
     return int((now - line_stop.started_at).total_seconds())
 
-def get_supervisors_by_area(area):
-    """Retorna lista de usuarios con rol 'supervisor' que pertenecen al área dada."""
-    return User.query.filter_by(role='supervisor', area=area, is_active=True).all()
 
-def get_managers_by_area(area):
-    """Retorna lista de usuarios con rol 'manager' (pueden ser globales o por área)."""
-    if area:
-        return User.query.filter_by(role='manager', area=area, is_active=True).all()
-    return User.query.filter_by(role='manager', is_active=True).all()
+def get_area_by_name(area_name):
+    """Obtiene un área por su nombre (único)"""
+    return Area.query.filter_by(name=area_name, is_active=True).first()
+
+
+def get_supervisors_by_area(area_name):
+    """Retorna lista de usuarios con posición 'supervisor' en el área dada."""
+    area = get_area_by_name(area_name)
+    if not area:
+        return []
+    responsables = AreaResponsible.query.filter_by(area_id=area.id, position='supervisor', is_active=True).all()
+    return [r.user for r in responsables if r.user.is_active]
+
+
+def get_managers_by_area(area_name):
+    """Retorna lista de usuarios con posición 'manager' en el área dada."""
+    area = get_area_by_name(area_name)
+    if not area:
+        return []
+    responsables = AreaResponsible.query.filter_by(area_id=area.id, position='manager', is_active=True).all()
+    return [r.user for r in responsables if r.user.is_active]
+
+
+def get_line_leaders_by_area(area_name):
+    """Retorna lista de usuarios con posición 'line_leader' en el área dada."""
+    area = get_area_by_name(area_name)
+    if not area:
+        return []
+    responsables = AreaResponsible.query.filter_by(area_id=area.id, position='line_leader', is_active=True).all()
+    return [r.user for r in responsables if r.user.is_active]
+
 
 def add_history_entry(line_stop_id, user_id, user_role, action, decision=None, comment=None, elapsed_seconds=None):
     """Registra una entrada en el historial del evento."""
@@ -48,45 +73,94 @@ def add_history_entry(line_stop_id, user_id, user_role, action, decision=None, c
     db.session.add(history)
     db.session.commit()
 
+
 def get_notification_rule(event_type):
     """Obtiene la regla de notificación activa para un tipo de evento."""
     return NotificationRule.query.filter_by(event_type=event_type, is_active=True).first()
 
-def notify_users(users, event_type, title_template, message_template, link, related_id):
+
+def get_user_email(user):
+    """Retorna el correo alternativo si existe, sino el principal."""
+    from app.models.user_email_override import UserEmailOverride
+    override = UserEmailOverride.query.filter_by(user_id=user.id).first()
+    if override and override.alternative_email:
+        return override.alternative_email
+    return user.email
+
+
+def notify_users(users, event_type, title_template, message_template, link, related_id, elapsed_seconds=0,
+                 area_name=None):
     """
     Envía notificaciones internas y correos (si Brevo activado) a una lista de usuarios.
+    Incluye el tiempo transcurrido en el mensaje.
     """
     from app.models.setting import Setting
     rule = get_notification_rule(event_type)
     if not rule:
         return
+
+    recipients = []
     for user in users:
         # Notificación interna
+        formatted_message = message_template.format(
+            user_name=user.username,
+            elapsed=format_elapsed_time(elapsed_seconds),
+            area=area_name or ''
+        )
         create_notification(
             user_id=user.id,
             title=title_template,
-            message=message_template.format(user_name=user.username),
+            message=formatted_message,
             event_type=event_type,
             related_id=related_id,
             link=link
         )
-        # Correo si la regla lo tiene habilitado
+
+        # Preparar correo
+        email = get_user_email(user)
+        if email:
+            recipients.append(email)
+
+    # Enviar correo único a todos los destinatarios
+    if recipients and Setting.get('brevo_enabled') == 'true' and rule:
+        # Verificar si la regla permite correo (por simplificar, usamos channel_email)
         from app.models.user_notification_preference import UserNotificationPreference
-        pref = UserNotificationPreference.query.filter_by(user_id=user.id, rule_id=rule.id).first()
-        if pref and pref.channel_email and Setting.get('brevo_enabled') == 'true':
-            print(f"Enviar correo a {user.email} para evento {event_type}")
+        # Tomamos la primera preferencia como referencia (podría mejorarse)
+        any_pref = UserNotificationPreference.query.filter_by(rule_id=rule.id).first()
+        if any_pref and any_pref.channel_email:
+            context = {
+                'elapsed_time': format_elapsed_time(elapsed_seconds),
+                'area': area_name or '',
+                'link': link,
+                'event_type': event_type
+            }
+            send_email_to_multiple_recipients(
+                to_emails=recipients,
+                subject=title_template,
+                template=f'email/{event_type}.html',
+                context=context
+            )
+
+
+def format_elapsed_time(seconds):
+    """Formatea segundos a formato HH:MM:SS"""
+    hours = seconds // 3600
+    minutes = (seconds % 3600) // 60
+    secs = seconds % 60
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
 
 # ------------------------------
 # Funciones principales
 # ------------------------------
 
-def create_line_stop(leader_id, area, initial_comment=None):
+def create_line_stop(leader_id, area_name, initial_comment=None):
     """
     Crea un nuevo evento de paro de línea.
     Retorna el objeto LineStop creado.
     """
     line_stop = LineStop(
-        area=area,
+        area=area_name,
         started_by_id=leader_id,
         initial_comment=initial_comment,
         status=LineStopStatus.PENDING
@@ -104,20 +178,23 @@ def create_line_stop(leader_id, area, initial_comment=None):
     )
 
     # Notificar a supervisores del área
-    supervisors = get_supervisors_by_area(area)
+    supervisors = get_supervisors_by_area(area_name)
     if supervisors:
         link = url_for('line_stops.detail', id=line_stop.id, _external=True)
-        message = "Se ha iniciado un paro de línea en {area}. Líder: {leader}. Tiempo actual: 0 segundos."
-        title = "Nuevo paro de línea"
+        title = "🚨 Nuevo paro de línea"
+        message = "Se ha iniciado un paro de línea en el área {area}. Líder: {user_name}. Tiempo actual: {elapsed}."
         notify_users(
             users=supervisors,
             event_type='line_stop_started',
             title_template=title,
             message_template=message,
             link=link,
-            related_id=line_stop.id
+            related_id=line_stop.id,
+            elapsed_seconds=0,
+            area_name=area_name
         )
     return line_stop
+
 
 def supervisor_decision(line_stop_id, user_id, is_real, comment):
     """
@@ -146,14 +223,17 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
         managers = get_managers_by_area(line_stop.area)
         if managers:
             link = url_for('line_stops.detail', id=line_stop.id, _external=True)
-            message = "Paro de línea confirmado por supervisor en área {area}. Tiempo acumulado: {elapsed} segundos."
+            title = "⚠️ Paro confirmado - requiere acción gerencial"
+            message = "Paro de línea confirmado por supervisor en área {area}. Tiempo acumulado: {elapsed}."
             notify_users(
                 users=managers,
                 event_type='line_stop_confirmed',
-                title_template="Paro confirmado - requiere acción gerencial",
+                title_template=title,
                 message_template=message,
                 link=link,
-                related_id=line_stop.id
+                related_id=line_stop.id,
+                elapsed_seconds=elapsed,
+                area_name=line_stop.area
             )
     else:
         line_stop.status = LineStopStatus.DISCARDED
@@ -162,11 +242,10 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
         leader = User.query.get(line_stop.started_by_id)
         if leader:
             link = url_for('line_stops.detail', id=line_stop.id, _external=True)
-            message = "Su reporte de paro en área {area} fue descartado por supervisor. Motivo: {comment}"
             create_notification(
                 user_id=leader.id,
-                title="Paro descartado",
-                message=message.format(area=line_stop.area, comment=comment),
+                title="❌ Paro descartado",
+                message=f"Su reporte de paro en área {line_stop.area} fue descartado por supervisor. Motivo: {comment}",
                 event_type='line_stop_discarded',
                 related_id=line_stop.id,
                 link=link
@@ -183,6 +262,7 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
         elapsed_seconds=elapsed
     )
     return line_stop
+
 
 def manager_decision(line_stop_id, user_id, is_real, comment):
     """
@@ -208,6 +288,7 @@ def manager_decision(line_stop_id, user_id, is_real, comment):
     if not is_real:
         line_stop.status = LineStopStatus.DISCARDED
         line_stop.total_duration_seconds = elapsed
+        # Notificar al líder y supervisores que fue descartado (opcional)
     else:
         # El paro sigue abierto, esperando resolución
         line_stop.status = LineStopStatus.CONFIRMED
@@ -223,6 +304,7 @@ def manager_decision(line_stop_id, user_id, is_real, comment):
         elapsed_seconds=elapsed
     )
     return line_stop
+
 
 def resolve_line_stop(line_stop_id, user_id, comment):
     """
@@ -254,7 +336,40 @@ def resolve_line_stop(line_stop_id, user_id, comment):
         comment=comment,
         elapsed_seconds=elapsed
     )
+
+    # Notificar a todos los involucrados que el paro ha terminado (opcional)
+    # Se puede implementar más adelante
     return line_stop
+
+
+def cancel_line_stop(line_stop_id, user_id, comment):
+    """
+    Cancela un paro pendiente (solo el líder que lo inició o admin).
+    """
+    line_stop = LineStop.query.get_or_404(line_stop_id)
+    if line_stop.status != LineStopStatus.PENDING:
+        raise ValueError("Solo se puede cancelar un paro pendiente")
+
+    user = User.query.get(user_id)
+    if line_stop.started_by_id != user_id and user.role != 'admin':
+        raise PermissionError("No tiene permiso para cancelar este paro")
+
+    elapsed = get_elapsed_seconds(line_stop)
+    line_stop.status = LineStopStatus.DISCARDED
+    line_stop.total_duration_seconds = elapsed
+    line_stop.resolution_comment = comment or "Cancelado por el líder"
+    db.session.commit()
+
+    add_history_entry(
+        line_stop_id=line_stop.id,
+        user_id=user_id,
+        user_role=user.role,
+        action='cancel',
+        comment=comment,
+        elapsed_seconds=elapsed
+    )
+    return line_stop
+
 
 def get_line_stop_data(line_stop_id):
     """Obtiene los datos del evento incluyendo el tiempo transcurrido y las decisiones."""
@@ -264,7 +379,8 @@ def get_line_stop_data(line_stop_id):
     elapsed = get_elapsed_seconds(line_stop)
 
     # Consultar historial ordenado
-    history_entries = LineStopHistory.query.filter_by(line_stop_id=line_stop_id).order_by(LineStopHistory.timestamp).all()
+    history_entries = LineStopHistory.query.filter_by(line_stop_id=line_stop_id).order_by(
+        LineStopHistory.timestamp).all()
 
     return {
         'id': line_stop.id,
@@ -281,6 +397,7 @@ def get_line_stop_data(line_stop_id):
         'resolved_by': line_stop.resolved_by.username if line_stop.resolved_by else None,
         'resolution_comment': line_stop.resolution_comment,
         'elapsed_seconds': elapsed,
-        'history': [{'user': h.user.username, 'action': h.action, 'timestamp': h.timestamp, 'comment': h.comment, 'elapsed_seconds': h.elapsed_seconds}
+        'history': [{'user': h.user.username, 'action': h.action, 'timestamp': h.timestamp, 'comment': h.comment,
+                     'elapsed_seconds': h.elapsed_seconds}
                     for h in history_entries]
     }

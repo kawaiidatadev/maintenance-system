@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1><i class="fas fa-sitemap"></i> Gestión de Áreas</h1>
+        <hr>
+        <button class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#newAreaModal">
+            <i class="fas fa-plus"></i> Nueva Área
+        </button>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5>Estructura de Áreas</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Nombre</th>
+                                <th>Área Padre</th>
+                                <th>Descripción</th>
+                                <th>Líderes</th>
+                                <th>Supervisores</th>
+                                <th>Gerentes</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for area in areas %}
+                            <tr>
+                                <td>{{ area.id }}</td>
+                                <td>{{ area.name }}</td>
+                                <td>{{ area.parent.name if area.parent else '-' }}</td>
+                                <td>{{ area.description or '-' }}</td>
+                                <td>
+                                    {% for resp in area.responsibles if resp.position == 'line_leader' and resp.is_active %}
+                                        <span class="badge bg-warning text-dark mb-1 d-block">{{ resp.user.username }}</span>
+                                    {% else %}
+                                        <span class="text-muted">-</span>
+                                    {% endfor %}
+                                </td>
+                                <td>
+                                    {% for resp in area.responsibles if resp.position == 'supervisor' and resp.is_active %}
+                                        <span class="badge bg-primary mb-1 d-block">{{ resp.user.username }}</span>
+                                    {% else %}
+                                        <span class="text-muted">-</span>
+                                    {% endfor %}
+                                </td>
+                                <td>
+                                    {% for resp in area.responsibles if resp.position == 'manager' and resp.is_active %}
+                                        <span class="badge bg-info mb-1 d-block">{{ resp.user.username }}</span>
+                                    {% else %}
+                                        <span class="text-muted">-</span>
+                                    {% endfor %}
+                                </td>
+                                <td>
+                                    {% if area.is_active %}
+                                        <span class="badge bg-success">Activo</span>
+                                    {% else %}
+                                        <span class="badge bg-danger">Inactivo</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-warning" onclick="editArea({{ area.id }})">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-info" onclick="manageResponsibles({{ area.id }})">
+                                        <i class="fas fa-users"></i>
+                                    </button>
+                                    {% if area.is_active %}
+                                    <button class="btn btn-sm btn-danger" onclick="toggleArea({{ area.id }})">
+                                        <i class="fas fa-ban"></i>
+                                    </button>
+                                    {% else %}
+                                    <button class="btn btn-sm btn-success" onclick="toggleArea({{ area.id }})">
+                                        <i class="fas fa-check"></i>
+                                    </button>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="9" class="text-center">No hay áreas registradas</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Nueva Área -->
+<div class="modal fade" id="newAreaModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Nueva Área</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{{ url_for('admin.create_area') }}">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label>Nombre del Área</label>
+                        <input type="text" name="name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label>Área Padre (opcional)</label>
+                        <select name="parent_id" class="form-control">
+                            <option value="">-- Sin padre (área raíz) --</option>
+                            {% for area in areas %}
+                            <option value="{{ area.id }}">{{ area.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label>Descripción</label>
+                        <textarea name="description" class="form-control" rows="3"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Crear</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Editar Área -->
+<div class="modal fade" id="editAreaModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Editar Área</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="" id="editAreaForm">
+                <div class="modal-body">
+                    <input type="hidden" name="area_id" id="edit_area_id">
+                    <div class="mb-3">
+                        <label>Nombre del Área</label>
+                        <input type="text" name="name" id="edit_area_name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label>Área Padre</label>
+                        <select name="parent_id" id="edit_area_parent" class="form-control">
+                            <option value="">-- Sin padre (área raíz) --</option>
+                            {% for area in areas %}
+                            <option value="{{ area.id }}">{{ area.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label>Descripción</label>
+                        <textarea name="description" id="edit_area_description" class="form-control" rows="3"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Gestionar Responsables -->
+<div class="modal fade" id="responsiblesModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Gestionar Responsables del Área</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="responsibles_area_id">
+                <h6>Líderes de Línea</h6>
+                <div id="leaders_list" class="mb-3"></div>
+                <h6>Supervisores</h6>
+                <div id="supervisors_list" class="mb-3"></div>
+                <h6>Gerentes</h6>
+                <div id="managers_list" class="mb-3"></div>
+                <hr>
+                <h6>Agregar Responsable</h6>
+                <div class="row">
+                    <div class="col-md-6">
+                        <select id="new_responsible_user" class="form-control">
+                            <option value="">-- Seleccionar Usuario --</option>
+                            {% for user in users %}
+                            <option value="{{ user.id }}">{{ user.username }} ({{ user.role }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <select id="new_responsible_position" class="form-control">
+                            <option value="line_leader">Líder de Línea</option>
+                            <option value="supervisor">Supervisor</option>
+                            <option value="manager">Gerente</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <button class="btn btn-primary w-100" onclick="addResponsible()">Agregar</button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function editArea(id) {
+        fetch(`/admin/area/${id}`)
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('edit_area_id').value = data.id;
+                document.getElementById('edit_area_name').value = data.name;
+                document.getElementById('edit_area_parent').value = data.parent_id || '';
+                document.getElementById('edit_area_description').value = data.description || '';
+                document.getElementById('editAreaForm').action = `/admin/area/edit/${id}`;
+                new bootstrap.Modal(document.getElementById('editAreaModal')).show();
+            });
+    }
+
+    function manageResponsibles(areaId) {
+        document.getElementById('responsibles_area_id').value = areaId;
+        loadResponsibles(areaId);
+        new bootstrap.Modal(document.getElementById('responsiblesModal')).show();
+    }
+
+    function loadResponsibles(areaId) {
+        fetch(`/admin/area/${areaId}/responsibles`)
+            .then(response => response.json())
+            .then(data => {
+                // Líderes
+                document.getElementById('leaders_list').innerHTML = renderResponsiblesList(data.leaders, 'line_leader');
+                // Supervisores
+                document.getElementById('supervisors_list').innerHTML = renderResponsiblesList(data.supervisors, 'supervisor');
+                // Gerentes
+                document.getElementById('managers_list').innerHTML = renderResponsiblesList(data.managers, 'manager');
+            });
+    }
+
+    function renderResponsiblesList(responsibles, position) {
+        if (responsibles.length === 0) return '<p class="text-muted">No hay responsables asignados</p>';
+        let html = '<div class="list-group">';
+        responsibles.forEach(r => {
+            html += `<div class="list-group-item d-flex justify-content-between align-items-center">
+                        ${r.username} (${r.email})
+                        <button class="btn btn-sm btn-danger" onclick="removeResponsible(${r.id}, '${position}')">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>`;
+        });
+        html += '</div>';
+        return html;
+    }
+
+    function addResponsible() {
+        const areaId = document.getElementById('responsibles_area_id').value;
+        const userId = document.getElementById('new_responsible_user').value;
+        const position = document.getElementById('new_responsible_position').value;
+
+        if (!userId) {
+            alert('Seleccione un usuario');
+            return;
+        }
+
+        fetch('/admin/area/responsible/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ area_id: areaId, user_id: userId, position: position })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                loadResponsibles(areaId);
+                document.getElementById('new_responsible_user').value = '';
+            } else {
+                alert(data.error || 'Error al agregar responsable');
+            }
+        });
+    }
+
+    function removeResponsible(responsibleId, position) {
+        if (!confirm('¿Eliminar este responsable?')) return;
+        const areaId = document.getElementById('responsibles_area_id').value;
+        fetch('/admin/area/responsible/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ responsible_id: responsibleId })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                loadResponsibles(areaId);
+            } else {
+                alert(data.error || 'Error al eliminar responsable');
+            }
+        });
+    }
+
+    function toggleArea(id) {
+        if (!confirm('¿Cambiar estado del área?')) return;
+        fetch(`/admin/area/toggle/${id}`, { method: 'POST' })
+            .then(() => location.reload());
+    }
+</script>
+{% endblock %}

@@ -14,7 +14,8 @@ class User(UserMixin, db.Model):
     role = db.Column(db.String(20), default='tecnico')
 
     # Campos nuevos
-    area = db.Column(db.String(100), nullable=True, comment='Área o línea de producción asignada')
+    area = db.Column(db.String(100), nullable=True, comment='Área o línea de producción asignada (texto libre, para compatibilidad)')
+    area_id = db.Column(db.Integer, db.ForeignKey('areas.id'), nullable=True, comment='Área normalizada (jerárquica)')
     full_name = db.Column(db.String(150), nullable=True, comment='Nombre completo del usuario')
     phone = db.Column(db.String(20), nullable=True)
     department = db.Column(db.String(100), nullable=True)
@@ -23,6 +24,9 @@ class User(UserMixin, db.Model):
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Relación con área normalizada (opcional)
+    assigned_area = db.relationship('Area', foreign_keys=[area_id], backref='users')
 
     def set_password(self, password):
         """Establece la contraseña hasheada"""

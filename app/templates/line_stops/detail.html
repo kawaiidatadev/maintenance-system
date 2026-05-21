@@ -131,6 +131,17 @@
                     </div>
                 </div>
 
+                <!-- ==================== BOTÓN CANCELAR (solo para líder en estado pending) ==================== -->
+                {% if stop.status.value == 'pending' and current_user.id == stop.started_by_id %}
+                <div class="mb-3">
+                    <form method="POST" action="{{ url_for('line_stops.cancel_stop', id=stop.id) }}" class="d-inline" onsubmit="return confirm('¿Cancelar este paro? Se descartará.')">
+                        <button type="submit" class="btn btn-danger">
+                            <i class="fas fa-times-circle"></i> Cancelar paro
+                        </button>
+                    </form>
+                </div>
+                {% endif %}
+
                 <!-- ==================== FORMULARIOS DE ACCIÓN ==================== -->
                 {% if supervisor_form %}
                 <div class="card border-warning mb-3">
@@ -258,6 +269,8 @@
                                                     <span class="text-info">Decisión gerente: {{ 'Confirmado' if entry.decision else 'Descartado' }}</span>
                                                 {% elif entry.action == 'resolve' %}
                                                     <span class="text-success">Paro finalizado</span>
+                                                {% elif entry.action == 'cancel' %}
+                                                    <span class="text-danger">Paro cancelado por líder</span>
                                                 {% endif %}
                                             </td>
                                             <td>
@@ -280,13 +293,6 @@
                     <a href="{{ url_for('line_stops.list_stops') }}" class="btn btn-secondary">
                         <i class="fas fa-arrow-left"></i> Volver al listado
                     </a>
-                    {#
-                    {% if current_user.role == 'admin' and stop.status.value != 'resolved' and stop.status.value != 'discarded' %}
-                    <a href="{{ url_for('line_stops.edit', id=stop.id) }}" class="btn btn-warning">
-                        <i class="fas fa-edit"></i> Editar
-                    </a>
-                    {% endif %}
-                    #}
                 </div>
 
             </div>
@@ -335,9 +341,7 @@
     }
 
     if (isActive) {
-        // Actualizar cada segundo desde la API
         timerInterval = setInterval(fetchElapsedTime, 1000);
-        // Primera actualización inmediata
         fetchElapsedTime();
     } else {
         updateDisplay();

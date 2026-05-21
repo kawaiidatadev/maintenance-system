@@ -138,10 +138,9 @@ def send_email_with_attachment(to_email, subject, template, context, attachment_
         "content": file_content
     }
 
-    # bcc - No se ven los usuarios entre si, usar "to" si si se quieren ver.
     payload = {
         "sender": {"name": from_name, "email": from_email},
-        "bcc": [{"email": to_email}],
+        "to": [{"email": to_email}],
         "subject": subject,
         "htmlContent": html_content,
         "attachment": [attachment]
@@ -227,7 +226,7 @@ def send_email_with_attachment_to_multiple(to_emails, subject, template, context
 
     # Reintentos automáticos (3 intentos con backoff)
     max_retries = 3
-    retry_delay = 2  # segundos iniciales
+    retry_delay = 2
 
     for attempt in range(max_retries):
         try:
@@ -488,5 +487,99 @@ def send_preventive_completed_email(work_order, pdf_path):
 
     except Exception as e:
         print(f"❌ Excepción en send_preventive_completed_email: {e}")
-        # No relanzamos la excepción para que no interrumpa el flujo principal
         return False
+
+
+# ============================================
+# NUEVA FUNCIÓN PARA ENVIAR CORREOS SIN ADJUNTOS A MÚLTIPLES DESTINATARIOS
+# ============================================
+def send_email_to_multiple_recipients(to_emails, subject, template, context):
+    """
+    Envía un correo a múltiples destinatarios usando una plantilla HTML (sin adjuntos).
+    """
+    if not to_emails:
+        return False
+
+    init_counter()
+
+    if Setting.get('brevo_enabled') != 'true':
+        print("❌ Brevo deshabilitado")
+        return False
+
+    today_count = get_today_count()
+    if today_count >= BREVO_DAILY_LIMIT:
+        print(f"⚠️ Límite diario de {BREVO_DAILY_LIMIT} correos alcanzado")
+        return False
+
+    api_key = Setting.get('brevo_api_key')
+    from_email = Setting.get('brevo_from_email')
+    from_name = Setting.get('brevo_from_name', 'Sistema de Mantenimiento')
+
+    if not api_key or not from_email:
+        print("❌ Faltan API key o correo remitente")
+        return False
+
+    # Renderizar HTML
+    try:
+        html_content = render_template(template, **context)
+    except Exception as e:
+        print(f"⚠️ Error al renderizar template: {e}")
+        return False
+
+    recipients_list = [{"email": email} for email in to_emails]
+
+    payload = {
+        "sender": {"name": from_name, "email": from_email},
+        "to": recipients_list,
+        "subject": subject,
+        "htmlContent": html_content
+    }
+
+    headers = {"api-key": api_key, "content-type": "application/json"}
+    url = "https://api.brevo.com/v3/smtp/email"
+
+    # Reintentos automáticos (3 intentos con backoff)
+    max_retries = 3
+    retry_delay = 2
+
+    for attempt in range(max_retries):
+        try:
+            print(f"📡 Intento {attempt + 1} de enviar correo a {len(to_emails)} destinatarios...")
+            response = requests.post(url, json=payload, headers=headers, timeout=60)
+
+            if response.status_code == 201:
+                increment_today_count()
+                print(f"✅ Correo enviado a {len(to_emails)} destinatarios en el intento {attempt + 1}")
+                return True
+            else:
+                print(f"❌ Error Brevo (intento {attempt + 1}): {response.status_code} - {response.text}")
+                if attempt == max_retries - 1:
+                    return False
+
+        except requests.exceptions.ConnectionError as e:
+            print(f"⚠️ Error de conexión (intento {attempt + 1}): {e}")
+            if attempt < max_retries - 1:
+                wait_time = retry_delay * (attempt + 1)
+                print(f"🔄 Reintentando en {wait_time} segundos...")
+                time.sleep(wait_time)
+            else:
+                print("❌ Fallaron todos los reintentos. El correo no se envió.")
+                return False
+
+        except requests.exceptions.Timeout as e:
+            print(f"⚠️ Timeout (intento {attempt + 1}): {e}")
+            if attempt < max_retries - 1:
+                wait_time = retry_delay * (attempt + 1)
+                print(f"🔄 Reintentando en {wait_time} segundos...")
+                time.sleep(wait_time)
+            else:
+                print("❌ Fallaron todos los reintentos. El correo no se envió.")
+                return False
+
+        except Exception as e:
+            print(f"❌ Excepción inesperada (intento {attempt + 1}): {e}")
+            if attempt == max_retries - 1:
+                return False
+            time.sleep(retry_delay)
+
+    return False
