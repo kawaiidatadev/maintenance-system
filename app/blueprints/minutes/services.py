@@ -508,11 +508,34 @@ def soft_delete_minute(minute_id, deleted_by_user):
 
 from app.blueprints.minutes.models import MinuteTask, Minute
 
+
 def count_user_pending_tasks(user_id):
-    """Cuenta las tareas pendientes o en progreso del usuario."""
-    return MinuteTask.query.join(Minute).filter(
-        MinuteTask.status.in_(['pending', 'in_progress']),
+    """Cuenta las tareas pendientes o en progreso donde el usuario NO ha completado su parte."""
+    from app.blueprints.minutes.models import MinuteTask, Minute, TaskUserProgress
+
+    # Obtener IDs de tareas donde el usuario es responsable
+    user_tasks = db.session.query(MinuteTask.id).join(Minute).filter(
         MinuteTask.responsibles.any(user_id=user_id),
         Minute.is_deleted == False,
         MinuteTask.is_deleted == False
+    ).subquery()
+
+    # Contar tareas donde el usuario NO ha completado su parte
+    # (no tiene registro de progreso completado o el progreso no es 100%)
+    count = db.session.query(MinuteTask).join(
+        TaskUserProgress,
+        db.and_(
+            TaskUserProgress.task_id == MinuteTask.id,
+            TaskUserProgress.user_id == user_id
+        ),
+        isouter=True
+    ).filter(
+        MinuteTask.id.in_(user_tasks),
+        MinuteTask.status != 'completed',  # Tarea no completada globalmente
+        db.or_(
+            TaskUserProgress.id == None,  # No tiene registro de progreso
+            TaskUserProgress.completed == False  # O no ha completado su parte
+        )
     ).count()
+
+    return count

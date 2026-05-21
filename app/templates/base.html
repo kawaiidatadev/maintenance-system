@@ -324,7 +324,7 @@
                         </a>
                         <ul class="dropdown-menu menu-section" aria-labelledby="assetsDropdown">
                             <li class="dropdown-header">Activos</li>
-
+                            <li><a class="dropdown-item" href="{{ url_for('equipment.list_equipment') }}">Equipos</a></li>
 
                             <li><hr class="dropdown-divider"></li>
 
@@ -360,11 +360,14 @@
                         </ul>
                     </li>
 
-                    <!-- Minutas (sin cambios) -->
+                    <!-- MINUTAS: CON RUTAS ESPECÍFICAS Y BADGE DE PENDIENTES -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="minutesDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="fas fa-comments me-1"></i> Minutas
+                            {% if minutes_pending_tasks > 0 %}
+                            <span class="badge bg-danger rounded-pill ms-1">{{ minutes_pending_tasks }}</span>
+                            {% endif %}
                         </a>
                         <ul class="dropdown-menu menu-section" aria-labelledby="minutesDropdown" data-bs-auto-close="outside">
                             <li><a class="dropdown-item" href="{{ url_for('minutes.list_minutes') }}">
@@ -375,6 +378,9 @@
                             </a></li>
                             <li><a class="dropdown-item" href="{{ url_for('minutes.pending_minutes') }}">
                                 <i class="fas fa-clock me-2"></i> Mis pendientes
+                                {% if minutes_pending_tasks > 0 %}
+                                <span class="badge bg-secondary rounded-pill ms-1">{{ minutes_pending_tasks }}</span>
+                                {% endif %}
                             </a></li>
                             <li><a class="dropdown-item" href="{{ url_for('minutes.deleted_minutes') }}">
                                 <i class="fas fa-trash-alt me-2"></i> Eliminadas
