@@ -530,7 +530,7 @@ def count_user_pending_tasks(user_id):
         ),
         isouter=True
     ).filter(
-        MinuteTask.id.in_(user_tasks_subq),  # 👈 ahora user_tasks_subq es un scalar_subquery
+        MinuteTask.id.in_(user_tasks_subq),
         MinuteTask.status != 'completed',
         db.or_(
             TaskUserProgress.id == None,
