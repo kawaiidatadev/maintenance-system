@@ -27,24 +27,23 @@ def get_area_by_name(area_name):
     """Obtiene un área por su nombre (único)"""
     return Area.query.filter_by(name=area_name, is_active=True).first()
 
-
 def get_supervisors_by_area(area_name):
     """Retorna lista de usuarios con posición 'supervisor' en el área dada."""
-    area = get_area_by_name(area_name)
+    from app.models.areas import Area, AreaResponsible
+    area = Area.query.filter_by(name=area_name, is_active=True).first()
     if not area:
         return []
     responsables = AreaResponsible.query.filter_by(area_id=area.id, position='supervisor', is_active=True).all()
     return [r.user for r in responsables if r.user.is_active]
 
-
 def get_managers_by_area(area_name):
     """Retorna lista de usuarios con posición 'manager' en el área dada."""
-    area = get_area_by_name(area_name)
+    from app.models.areas import Area, AreaResponsible
+    area = Area.query.filter_by(name=area_name, is_active=True).first()
     if not area:
         return []
     responsables = AreaResponsible.query.filter_by(area_id=area.id, position='manager', is_active=True).all()
     return [r.user for r in responsables if r.user.is_active]
-
 
 def get_line_leaders_by_area(area_name):
     """Retorna lista de usuarios con posición 'line_leader' en el área dada."""
@@ -154,13 +153,13 @@ def format_elapsed_time(seconds):
 # Funciones principales
 # ------------------------------
 
-def create_line_stop(leader_id, area_name, initial_comment=None):
+def create_line_stop(leader_id, area, initial_comment=None):
     """
     Crea un nuevo evento de paro de línea.
     Retorna el objeto LineStop creado.
     """
     line_stop = LineStop(
-        area=area_name,
+        area=area,
         started_by_id=leader_id,
         initial_comment=initial_comment,
         status=LineStopStatus.PENDING
@@ -178,20 +177,18 @@ def create_line_stop(leader_id, area_name, initial_comment=None):
     )
 
     # Notificar a supervisores del área
-    supervisors = get_supervisors_by_area(area_name)
+    supervisors = get_supervisors_by_area(area)
     if supervisors:
         link = url_for('line_stops.detail', id=line_stop.id, _external=True)
-        title = "🚨 Nuevo paro de línea"
-        message = "Se ha iniciado un paro de línea en el área {area}. Líder: {user_name}. Tiempo actual: {elapsed}."
+        message = "Se ha iniciado un paro de línea en {area}. Líder: {leader}. Tiempo actual: 0 segundos."
+        title = "Nuevo paro de línea"
         notify_users(
             users=supervisors,
             event_type='line_stop_started',
             title_template=title,
             message_template=message,
             link=link,
-            related_id=line_stop.id,
-            elapsed_seconds=0,
-            area_name=area_name
+            related_id=line_stop.id
         )
     return line_stop
 
