@@ -507,21 +507,21 @@ def soft_delete_minute(minute_id, deleted_by_user):
 
 
 from app.blueprints.minutes.models import MinuteTask, Minute
-
+from sqlalchemy import select  # Asegúrate de tener esta importación al inicio del archivo
+from sqlalchemy import select  # Asegúrate de tener esto al inicio
 
 def count_user_pending_tasks(user_id):
     """Cuenta las tareas pendientes o en progreso donde el usuario NO ha completado su parte."""
     from app.blueprints.minutes.models import MinuteTask, Minute, TaskUserProgress
 
-    # Obtener IDs de tareas donde el usuario es responsable
-    user_tasks = db.session.query(MinuteTask.id).join(Minute).filter(
+    # ✅ CORREGIDO: usar select() explícitamente y luego .scalar_subquery() o simplemente usarlo directamente
+    user_tasks_subq = select(MinuteTask.id).join(Minute).filter(
         MinuteTask.responsibles.any(user_id=user_id),
         Minute.is_deleted == False,
         MinuteTask.is_deleted == False
-    ).subquery()
+    ).scalar_subquery()  # 👈 clave: scalar_subquery() en lugar de subquery()
 
     # Contar tareas donde el usuario NO ha completado su parte
-    # (no tiene registro de progreso completado o el progreso no es 100%)
     count = db.session.query(MinuteTask).join(
         TaskUserProgress,
         db.and_(
@@ -530,11 +530,11 @@ def count_user_pending_tasks(user_id):
         ),
         isouter=True
     ).filter(
-        MinuteTask.id.in_(user_tasks),
-        MinuteTask.status != 'completed',  # Tarea no completada globalmente
+        MinuteTask.id.in_(user_tasks_subq),  # 👈 ahora user_tasks_subq es un scalar_subquery
+        MinuteTask.status != 'completed',
         db.or_(
-            TaskUserProgress.id == None,  # No tiene registro de progreso
-            TaskUserProgress.completed == False  # O no ha completado su parte
+            TaskUserProgress.id == None,
+            TaskUserProgress.completed == False
         )
     ).count()
 
