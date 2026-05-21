@@ -237,30 +237,21 @@
 
                 {% if current_user.is_authenticated %}
 
-                    <!-- Dashboard -->
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('dashboard.index') }}">
-                            <i class="fas fa-tachometer-alt me-1"></i> Dashboard
-                        </a>
-                    </li>
-
-                    <li class="nav-divider d-none d-lg-block"></li>
-
-                    <!-- Admin (solo admin) -->
+                    <!-- Configuraciones (antes Administración) -->
                     {% if current_user.role == 'admin' %}
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="adminDropdown" role="button"
+                        <a class="nav-link dropdown-toggle" href="#" id="configDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-users-cog me-1"></i> Administración
+                            <i class="fas fa-sliders-h me-1"></i> Configuraciones
                         </a>
-                        <ul class="dropdown-menu" aria-labelledby="adminDropdown">
-                            <li><a class="dropdown-item" href="{{ url_for('admin.users') }}">Usuarios</a></li>
+                        <ul class="dropdown-menu" aria-labelledby="configDropdown">
+                            <li><a class="dropdown-item" href="{{ url_for('admin.users') }}">Configuración de usuarios</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('settings.index') }}">Configuración del sistema</a></li>
                         </ul>
                     </li>
                     {% endif %}
 
-                    <!-- Mantenimiento (con submenús anidados mejorados) -->
+                    <!-- Mantenimiento (sin cambios) -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="maintenanceDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -313,15 +304,27 @@
                         </ul>
                     </li>
 
-                    <!-- Activos e Inventario -->
+                    <!-- Equipos (nueva sección) -->
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="equipmentDropdown" role="button"
+                           data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fas fa-microchip me-1"></i> Equipos
+                        </a>
+                        <ul class="dropdown-menu menu-section" aria-labelledby="equipmentDropdown">
+                            <li><a class="dropdown-item" href="{{ url_for('equipment.list_equipment') }}">Gestión de equipos</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('criticality.index') }}">Criticidad de equipos</a></li>
+                        </ul>
+                    </li>
+
+                    <!-- Activos e Inventario (sin cambios) -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="assetsDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-microchip me-1"></i> Activos e Inventario
+                            <i class="fas fa-boxes me-1"></i> Activos e Inventario
                         </a>
                         <ul class="dropdown-menu menu-section" aria-labelledby="assetsDropdown">
                             <li class="dropdown-header">Activos</li>
-                            <li><a class="dropdown-item" href="{{ url_for('equipment.list_equipment') }}">Equipos</a></li>
+
 
                             <li><hr class="dropdown-divider"></li>
 
@@ -335,17 +338,14 @@
                         </ul>
                     </li>
 
-                    <!-- Análisis y Reportes -->
+                    <!-- Reportes (antes Análisis y Reportes) -->
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="analyticsDropdown" role="button"
+                        <a class="nav-link dropdown-toggle" href="#" id="reportsDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-chart-line me-1"></i> Análisis y Reportes
+                            <i class="fas fa-chart-line me-1"></i> Reportes
                         </a>
-                        <ul class="dropdown-menu menu-section" aria-labelledby="analyticsDropdown">
-                            <li><a class="dropdown-item" href="{{ url_for('criticality.index') }}">Criticidad de equipos</a></li>
-
+                        <ul class="dropdown-menu menu-section" aria-labelledby="reportsDropdown">
                             {% if current_user.role == 'admin' and pdf_templates %}
-                                <li><hr class="dropdown-divider"></li>
                                 <li class="dropdown-header">Reportes PDF</li>
                                 {% for tpl in pdf_templates %}
                                     <li>
@@ -354,11 +354,13 @@
                                         </a>
                                     </li>
                                 {% endfor %}
+                            {% else %}
+                                <li><span class="dropdown-item-text text-muted">No hay reportes disponibles</span></li>
                             {% endif %}
                         </ul>
                     </li>
 
-                    <!-- MINUTAS: CON RUTAS ESPECÍFICAS -->
+                    <!-- Minutas (sin cambios) -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="minutesDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -384,7 +386,7 @@
                         </ul>
                     </li>
 
-                    <!-- Notificaciones -->
+                    <!-- Notificaciones (sin cambios) -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle position-relative" href="#" id="notificationsDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -481,7 +483,7 @@
                         </div>
                     </li>
 
-                    <!-- Usuario -->
+                    <!-- Usuario (sin cambios) -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">

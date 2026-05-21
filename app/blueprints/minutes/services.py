@@ -504,3 +504,15 @@ def soft_delete_minute(minute_id, deleted_by_user):
         'task_count': task_count,
         'responsible_count': responsible_count
     }
+
+
+from app.blueprints.minutes.models import MinuteTask, Minute
+
+def count_user_pending_tasks(user_id):
+    """Cuenta las tareas pendientes o en progreso del usuario."""
+    return MinuteTask.query.join(Minute).filter(
+        MinuteTask.status.in_(['pending', 'in_progress']),
+        MinuteTask.responsibles.any(user_id=user_id),
+        Minute.is_deleted == False,
+        MinuteTask.is_deleted == False
+    ).count()

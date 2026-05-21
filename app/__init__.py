@@ -48,10 +48,6 @@ def create_app():
     from app.blueprints.autonomous import autonomous_bp
     from app.blueprints.minutes import minutes_bp
 
-
-
-
-
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(dashboard_bp, url_prefix='/')
@@ -164,5 +160,16 @@ def create_app():
         from app.models.pdf_template import PDFTemplate
         templates = PDFTemplate.query.filter_by(is_active=True).all()
         return dict(pdf_templates=templates)
+
+    # ============================================
+    # CONTADOR DE TAREAS PENDIENTES PARA MINUTAS (dentro de create_app)
+    # ============================================
+    @app.context_processor
+    def inject_minutes_pending_count():
+        from app.blueprints.minutes.services import count_user_pending_tasks
+        if current_user.is_authenticated:
+            pending_count = count_user_pending_tasks(current_user.id)
+            return {'minutes_pending_tasks': pending_count}
+        return {'minutes_pending_tasks': 0}
 
     return app
