@@ -53,6 +53,9 @@ def create_app(config_class=None):
     from app.blueprints.spare_parts import spare_parts_bp
     from app.blueprints.autonomous import autonomous_bp
     from app.blueprints.minutes import minutes_bp
+    from app.blueprints.line_stops import line_stops_bp
+
+
 
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -69,6 +72,7 @@ def create_app(config_class=None):
     app.register_blueprint(spare_parts_bp)
     app.register_blueprint(autonomous_bp)
     app.register_blueprint(minutes_bp)
+    app.register_blueprint(line_stops_bp)
 
     # ============================================
     # INICIALIZAR CONFIGURACIONES POR DEFECTO
@@ -124,11 +128,13 @@ def create_app(config_class=None):
     @app.context_processor
     def utility_processor():
         from app.utils import format_datetime, format_date, localize_datetime, time_ago
+        from app.blueprints.line_stops.services import get_elapsed_seconds
         return dict(
             format_datetime=format_datetime,
             format_date=format_date,
             localize_datetime=localize_datetime,
-            time_ago=time_ago
+            time_ago=time_ago,
+            get_elapsed_seconds=get_elapsed_seconds
         )
 
     # Filtro para formato de moneda

@@ -28,7 +28,6 @@
             font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
         }
 
-        /* Navbar mejorado */
         .navbar {
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
             padding-top: 0.65rem;
@@ -60,7 +59,6 @@
             margin: 0 0.5rem;
         }
 
-        /* Dropdowns modernos */
         .dropdown-menu {
             border: none;
             border-radius: var(--border-radius-card);
@@ -92,7 +90,6 @@
             color: #0a58ca;
         }
 
-        /* Submenús dentro de dropdown (colapsables) */
         .submenu-toggle {
             display: flex;
             justify-content: space-between;
@@ -134,7 +131,6 @@
             font-size: 0.85rem;
         }
 
-        /* Notificaciones */
         .dropdown-notifications {
             width: 380px;
             max-width: 92vw;
@@ -161,14 +157,12 @@
             color: #495057;
         }
 
-        /* Modal de carga */
         #loadingModal .modal-content {
             background: rgba(33, 37, 41, 0.95);
             color: white;
             border-radius: 1.5rem;
         }
 
-        /* Responsive */
         @media (max-width: 991.98px) {
             .navbar-nav {
                 padding-top: 1rem;
@@ -187,7 +181,6 @@
             }
         }
 
-        /* Contenedor principal */
         .content-wrap {
             padding: 1.5rem 1rem;
             max-width: 1600px;
@@ -195,7 +188,6 @@
             margin-right: auto;
         }
 
-        /* Corrección de z-index para dropdowns */
         .navbar .dropdown-menu {
             z-index: 9999 !important;
         }
@@ -237,7 +229,7 @@
 
                 {% if current_user.is_authenticated %}
 
-                    <!-- Configuraciones (antes Administración) -->
+                    <!-- Configuraciones (Administración) -->
                     {% if current_user.role == 'admin' %}
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="configDropdown" role="button"
@@ -251,7 +243,21 @@
                     </li>
                     {% endif %}
 
-                    <!-- Mantenimiento (sin cambios) -->
+                    <!-- ============================================ -->
+                    <!-- OPERACIONES (NUEVO MÓDULO PAROS DE LÍNEA) -->
+                    <!-- ============================================ -->
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="operationsDropdown" role="button" data-bs-toggle="dropdown">
+                            <i class="fas fa-industry me-1"></i> Operaciones
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="{{ url_for('line_stops.list_stops') }}">
+                                <i class="fas fa-stop-circle"></i> Paros de Línea
+                            </a></li>
+                        </ul>
+                    </li>
+
+                    <!-- Mantenimiento -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="maintenanceDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -304,7 +310,7 @@
                         </ul>
                     </li>
 
-                    <!-- Equipos (nueva sección) -->
+                    <!-- Equipos -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="equipmentDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -316,16 +322,13 @@
                         </ul>
                     </li>
 
-                    <!-- Activos e Inventario (sin cambios) -->
+                    <!-- Activos e Inventario -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="assetsDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="fas fa-boxes me-1"></i> Activos e Inventario
                         </a>
                         <ul class="dropdown-menu menu-section" aria-labelledby="assetsDropdown">
-
-
-
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.inventory') }}">Ver existencias</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.create') }}">Nueva refacción</a></li>
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.assign_activity') }}">Asignar a actividades</a></li>
@@ -335,7 +338,7 @@
                         </ul>
                     </li>
 
-                    <!-- Reportes (antes Análisis y Reportes) -->
+                    <!-- Reportes -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="reportsDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -357,7 +360,7 @@
                         </ul>
                     </li>
 
-                    <!-- MINUTAS: CON RUTAS ESPECÍFICAS Y BADGE DE PENDIENTES -->
+                    <!-- Minutas -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="minutesDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -389,7 +392,7 @@
                         </ul>
                     </li>
 
-                    <!-- Notificaciones (sin cambios) -->
+                    <!-- Notificaciones -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle position-relative" href="#" id="notificationsDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -486,7 +489,7 @@
                         </div>
                     </li>
 
-                    <!-- Usuario (sin cambios) -->
+                    <!-- Usuario -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -526,7 +529,7 @@
     {% block content %}{% endblock %}
 </main>
 
-<!-- Modal de carga (procesando solicitudes largas) -->
+<!-- Modal de carga -->
 <div id="loadingModal" class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content bg-dark text-white border-0">
@@ -547,7 +550,6 @@
     (function() {
         'use strict';
 
-        // Cerrar submenús anidados al abrir otro (evitar saturación visual)
         const submenuButtons = document.querySelectorAll('.submenu-toggle');
         const allCollapseIds = ['preventiveSubmenu', 'autonomousSubmenu'];
 
@@ -559,7 +561,6 @@
                     if (currentCollapse && currentCollapse._element.classList.contains('show')) {
                         // Ya está abierto, se cerrará normalmente
                     } else {
-                        // Cerrar otros colapsos
                         allCollapseIds.forEach(id => {
                             if (`#${id}` !== targetId) {
                                 const otherCollapse = bootstrap.Collapse.getInstance(document.getElementById(id));
@@ -573,7 +574,6 @@
             });
         });
 
-        // Bloquear envíos duplicados en formularios con clase 'block-on-submit'
         const formsToBlock = document.querySelectorAll('form.block-on-submit');
         if (formsToBlock.length > 0) {
             formsToBlock.forEach(form => {
@@ -602,7 +602,6 @@
             });
         }
 
-        // Cerrar dropdowns al hacer clic fuera (mejora usabilidad)
         const dropdowns = document.querySelectorAll('.dropdown-toggle');
         dropdowns.forEach(drop => {
             drop.addEventListener('click', function(e) {

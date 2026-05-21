@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
+        <h4><i class="fas fa-stop-circle"></i> Paros de Línea</h4>
+        {% if current_user.role in ['line_leader', 'admin'] %}
+        <a href="{{ url_for('line_stops.create_stop') }}" class="btn btn-light">
+            <i class="fas fa-plus-circle"></i> Nuevo Paro
+        </a>
+        {% endif %}
+    </div>
+    <div class="card-body">
+
+        <!-- Filtros -->
+        <div class="card mb-3 bg-light">
+            <div class="card-body">
+                <form method="GET" class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Estado</label>
+                        <select name="status" class="form-select">
+                            <option value="">Todos</option>
+                            <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pendiente (esperando supervisor)</option>
+                            <option value="confirmed" {% if status_filter == 'confirmed' %}selected{% endif %}>Confirmado (esperando gerente)</option>
+                            <option value="resolved" {% if status_filter == 'resolved' %}selected{% endif %}>Resuelto</option>
+                            <option value="discarded" {% if status_filter == 'discarded' %}selected{% endif %}>Descartado</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Área/Línea</label>
+                        <select name="area" class="form-select">
+                            <option value="">Todas</option>
+                            {% for area in areas %}
+                            <option value="{{ area }}" {% if area_filter == area %}selected{% endif %}>{{ area }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="fas fa-filter"></i> Filtrar
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Tabla de eventos -->
+        <div class="table-responsive">
+            <table class="table table-hover table-bordered align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>ID</th>
+                        <th>Área</th>
+                        <th>Iniciado por</th>
+                        <th>Fecha inicio</th>
+                        <th>Duración</th>
+                        <th>Estado</th>
+                        <th>Decisiones</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for stop in stops %}
+                    <tr>
+                        <td class="text-center">#{{ stop.id }}</td>
+                        <td>
+                            <span class="badge bg-secondary">{{ stop.area }}</span>
+                        </td>
+                        <td>{{ stop.started_by.username if stop.started_by else '-' }}</td>
+                        <td>{{ format_datetime(stop.started_at) }}</td>
+                        <td>
+                            {% set elapsed = stop.total_duration_seconds if stop.status.value in ['resolved', 'discarded'] else get_elapsed_seconds(stop) %}
+                            {% set hours = elapsed // 3600 %}
+                            {% set minutes = (elapsed % 3600) // 60 %}
+                            {% set seconds = elapsed % 60 %}
+                            {% if hours > 0 %}{{ hours }}h {% endif %}{{ minutes }}m {{ seconds }}s
+                        </td>
+                        <td>
+                            {% if stop.status.value == 'pending' %}
+                                <span class="badge bg-warning text-dark">
+                                    <i class="fas fa-hourglass-half"></i> Pendiente
+                                </span>
+                            {% elif stop.status.value == 'confirmed' %}
+                                <span class="badge bg-info">
+                                    <i class="fas fa-check-circle"></i> Confirmado
+                                </span>
+                            {% elif stop.status.value == 'resolved' %}
+                                <span class="badge bg-success">
+                                    <i class="fas fa-check-double"></i> Resuelto
+                                </span>
+                            {% elif stop.status.value == 'discarded' %}
+                                <span class="badge bg-secondary">
+                                    <i class="fas fa-times-circle"></i> Descartado
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if stop.supervisor_decision is not none %}
+                                <span class="badge bg-primary mb-1 d-block">Supervisor: {{ 'Confirmado' if stop.supervisor_decision else 'Descartado' }}</span>
+                            {% else %}
+                                <span class="badge bg-secondary mb-1 d-block">Supervisor: Pendiente</span>
+                            {% endif %}
+                            {% if stop.manager_decision is not none %}
+                                <span class="badge bg-dark d-block">Gerente: {{ 'Confirmado' if stop.manager_decision else 'Descartado' }}</span>
+                            {% else %}
+                                <span class="badge bg-secondary d-block">Gerente: Pendiente</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{{ url_for('line_stops.detail', id=stop.id) }}" class="btn btn-info" title="Ver detalle">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center py-4">
+                            <i class="fas fa-inbox fa-3x text-muted mb-2 d-block"></i>
+                            No hay eventos de paro registrados.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Leyenda de colores -->
+        <div class="alert alert-light border mt-3">
+            <strong><i class="fas fa-info-circle"></i> Leyenda de estados:</strong><br>
+            <span class="badge bg-warning text-dark"><i class="fas fa-hourglass-half"></i> Pendiente</span> - Esperando validación del supervisor<br>
+            <span class="badge bg-info"><i class="fas fa-check-circle"></i> Confirmado</span> - Validado por supervisor, esperando gerente<br>
+            <span class="badge bg-success"><i class="fas fa-check-double"></i> Resuelto</span> - Paro finalizado (línea volvió a operar)<br>
+            <span class="badge bg-secondary"><i class="fas fa-times-circle"></i> Descartado</span> - No fue un paro real o fue cancelado
+        </div>
+    </div>
+</div>
+{% endblock %}

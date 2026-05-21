@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8 mx-auto">
+        <div class="card">
+            <div class="card-header bg-danger text-white">
+                <h4><i class="fas fa-stop-circle"></i> Nuevo Paro de Línea</h4>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <strong>Importante:</strong> Al presionar el botón "Iniciar Paro", se generará un evento que será notificado a los supervisores del área seleccionada. El contador de tiempo comenzará automáticamente.
+                </div>
+
+                <form method="POST" class="block-on-submit">
+                    {{ form.hidden_tag() }}
+
+                    <!-- Área -->
+                    <div class="mb-3">
+                        {{ form.area.label(class="form-label fw-bold") }}
+                        {{ form.area(class="form-select") }}
+                        {% if form.area.errors %}
+                            <div class="text-danger small">
+                                {% for error in form.area.errors %}
+                                    {{ error }}
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                        <small class="text-muted">Seleccione el área o línea de producción afectada.</small>
+                    </div>
+
+                    <!-- Comentario inicial -->
+                    <div class="mb-3">
+                        {{ form.initial_comment.label(class="form-label fw-bold") }}
+                        {{ form.initial_comment(class="form-control", rows=4, placeholder="Ej: Se acabó el material, máquina averiada, falta personal, etc.") }}
+                        {% if form.initial_comment.errors %}
+                            <div class="text-danger small">
+                                {% for error in form.initial_comment.errors %}
+                                    {{ error }}
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                        <small class="text-muted">Describa brevemente el motivo del paro (opcional pero recomendado).</small>
+                    </div>
+
+                    <hr>
+
+                    <div class="d-flex justify-content-between">
+                        <button type="submit" class="btn btn-danger">
+                            <i class="fas fa-stop-circle"></i> Iniciar Paro
+                        </button>
+                        <a href="{{ url_for('line_stops.list_stops') }}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-left"></i> Cancelar
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Información adicional -->
+        <div class="card mt-3">
+            <div class="card-header bg-light">
+                <i class="fas fa-info-circle"></i> ¿Cómo funciona?
+            </div>
+            <div class="card-body">
+                <ol class="mb-0">
+                    <li><strong>Líder de línea</strong> inicia el paro → se notifica a <strong>Supervisores</strong> del área.</li>
+                    <li><strong>Supervisor</strong> valida si es un paro real o no → si es real, se notifica a <strong>Gerentes</strong>.</li>
+                    <li><strong>Gerente</strong> confirma oficialmente el paro → queda en estado "Confirmado".</li>
+                    <li>Cualquier rol autorizado (<strong>Líder, Supervisor, Gerente o Admin</strong>) puede finalizar el paro cuando la línea vuelva a operar.</li>
+                </ol>
+                <hr>
+                <div class="text-muted small">
+                    <i class="fas fa-clock"></i> El tiempo de paro se calcula automáticamente desde el inicio hasta la resolución.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

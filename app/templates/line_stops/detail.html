@@ -1,0 +1,346 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header {% if stop.status.value == 'pending' %}bg-warning{% elif stop.status.value == 'confirmed' %}bg-info{% elif stop.status.value == 'resolved' %}bg-success{% else %}bg-secondary{% endif %} text-white d-flex justify-content-between align-items-center">
+                <h4 class="mb-0">
+                    <i class="fas fa-stop-circle"></i> Paro de Línea #{{ stop.id }}
+                    <span class="ms-2 badge bg-light text-dark">
+                        {{ stop.area }}
+                    </span>
+                </h4>
+                <div>
+                    {% if stop.status.value == 'pending' %}
+                        <span class="badge bg-dark">⏳ Pendiente - Esperando supervisor</span>
+                    {% elif stop.status.value == 'confirmed' %}
+                        <span class="badge bg-dark">✅ Confirmado - Esperando gerente</span>
+                    {% elif stop.status.value == 'resolved' %}
+                        <span class="badge bg-light text-dark">✔️ Resuelto</span>
+                    {% elif stop.status.value == 'discarded' %}
+                        <span class="badge bg-light text-dark">❌ Descartado</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="card-body">
+
+                <!-- ==================== CONTADOR EN TIEMPO REAL ==================== -->
+                <div class="alert alert-dark text-center" id="timerContainer">
+                    <h3>
+                        <i class="fas fa-stopwatch"></i>
+                        Tiempo transcurrido:
+                        <span id="timerDisplay" class="fw-bold">0h 0m 0s</span>
+                    </h3>
+                </div>
+
+                <!-- ==================== INFORMACIÓN GENERAL ==================== -->
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="card mb-3">
+                            <div class="card-header bg-light">
+                                <i class="fas fa-info-circle"></i> Datos del evento
+                            </div>
+                            <div class="card-body">
+                                <table class="table table-sm table-borderless">
+                                    <tr>
+                                        <th width="35%">Iniciado por:</th>
+                                        <td>{{ stop_data.started_by }} ({{ stop.started_by.role if stop.started_by else '-' }})</td>
+                                    </tr>
+                                    <tr>
+                                        <th>Fecha inicio:</th>
+                                        <td>{{ format_datetime(stop.started_at) }}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>Comentario inicial:</th>
+                                        <td>{{ stop_data.initial_comment or '<span class="text-muted">Sin comentarios</span>'|safe }}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>Duración total:</th>
+                                        <td id="totalDurationDisplay">
+                                            {% if stop_data.elapsed_seconds %}
+                                                {% set hours = stop_data.elapsed_seconds // 3600 %}
+                                                {% set minutes = (stop_data.elapsed_seconds % 3600) // 60 %}
+                                                {% set seconds = stop_data.elapsed_seconds % 60 %}
+                                                {{ hours }}h {{ minutes }}m {{ seconds }}s
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card mb-3">
+                            <div class="card-header bg-light">
+                                <i class="fas fa-gavel"></i> Decisiones
+                            </div>
+                            <div class="card-body">
+                                <table class="table table-sm table-borderless">
+                                    <tr>
+                                        <th width="35%">Supervisor:</th>
+                                        <td>
+                                            {% if stop_data.supervisor_decision is not none %}
+                                                <span class="badge {% if stop_data.supervisor_decision %}bg-success{% else %}bg-danger{% endif %}">
+                                                    {{ 'Confirmado (paro real)' if stop_data.supervisor_decision else 'Descartado (no fue paro)' }}
+                                                </span><br>
+                                                <small class="text-muted">{{ stop.supervisor.username if stop.supervisor else '-' }} - {{ format_datetime(stop.supervisor_decided_at) if stop.supervisor_decided_at else '-' }}</small>
+                                                {% if stop_data.supervisor_comment %}
+                                                    <div class="mt-1 small"><strong>Comentario:</strong> {{ stop_data.supervisor_comment }}</div>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="badge bg-secondary">Pendiente</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Gerente:</th>
+                                        <td>
+                                            {% if stop_data.manager_decision is not none %}
+                                                <span class="badge {% if stop_data.manager_decision %}bg-success{% else %}bg-danger{% endif %}">
+                                                    {{ 'Confirmado (paro real)' if stop_data.manager_decision else 'Descartado (no fue paro)' }}
+                                                </span><br>
+                                                <small class="text-muted">{{ stop.manager.username if stop.manager else '-' }} - {{ format_datetime(stop.manager_decided_at) if stop.manager_decided_at else '-' }}</small>
+                                                {% if stop_data.manager_comment %}
+                                                    <div class="mt-1 small"><strong>Comentario:</strong> {{ stop_data.manager_comment }}</div>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="badge bg-secondary">Pendiente</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Resolución:</th>
+                                        <td>
+                                            {% if stop_data.resolved_at %}
+                                                <span class="badge bg-success">Finalizado</span><br>
+                                                <small class="text-muted">{{ stop_data.resolved_by }} - {{ format_datetime(stop_data.resolved_at) }}</small>
+                                                {% if stop_data.resolution_comment %}
+                                                    <div class="mt-1 small"><strong>Comentario:</strong> {{ stop_data.resolution_comment }}</div>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="badge bg-secondary">No finalizado</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==================== FORMULARIOS DE ACCIÓN ==================== -->
+                {% if supervisor_form %}
+                <div class="card border-warning mb-3">
+                    <div class="card-header bg-warning">
+                        <i class="fas fa-user-check"></i> Decisión del Supervisor
+                    </div>
+                    <div class="card-body">
+                        <form method="POST" action="{{ url_for('line_stops.supervisor_decision_action', id=stop.id) }}" class="block-on-submit">
+                            {{ supervisor_form.hidden_tag() }}
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <div class="form-check">
+                                        {{ supervisor_form.is_real(class="form-check-input") }}
+                                        {{ supervisor_form.is_real.label(class="form-check-label fw-bold") }}
+                                    </div>
+                                    <small class="text-muted">Marque si efectivamente es un paro real.</small>
+                                </div>
+                                <div class="col-md-12 mb-3">
+                                    {{ supervisor_form.comment.label(class="form-label fw-bold") }}
+                                    {{ supervisor_form.comment(class="form-control", rows=2, placeholder="Explique su decisión...") }}
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-warning">
+                                <i class="fas fa-save"></i> Registrar Decisión
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if manager_form %}
+                <div class="card border-info mb-3">
+                    <div class="card-header bg-info text-white">
+                        <i class="fas fa-user-tie"></i> Decisión del Gerente
+                    </div>
+                    <div class="card-body">
+                        <form method="POST" action="{{ url_for('line_stops.manager_decision_action', id=stop.id) }}" class="block-on-submit">
+                            {{ manager_form.hidden_tag() }}
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <div class="form-check">
+                                        {{ manager_form.is_real(class="form-check-input") }}
+                                        {{ manager_form.is_real.label(class="form-check-label fw-bold") }}
+                                    </div>
+                                    <small class="text-muted">Confirme oficialmente si fue un paro real.</small>
+                                </div>
+                                <div class="col-md-12 mb-3">
+                                    {{ manager_form.comment.label(class="form-label fw-bold") }}
+                                    {{ manager_form.comment(class="form-control", rows=2, placeholder="Explique su decisión...") }}
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-info">
+                                <i class="fas fa-save"></i> Registrar Decisión
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if resolve_form %}
+                <div class="card border-success mb-3">
+                    <div class="card-header bg-success text-white">
+                        <i class="fas fa-check-circle"></i> Finalizar Paro
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted">La línea volvió a operar normalmente? Finalice el paro registrando el tiempo total.</p>
+                        <form method="POST" action="{{ url_for('line_stops.resolve_action', id=stop.id) }}" class="block-on-submit">
+                            {{ resolve_form.hidden_tag() }}
+                            <div class="mb-3">
+                                {{ resolve_form.comment.label(class="form-label fw-bold") }}
+                                {{ resolve_form.comment(class="form-control", rows=2, placeholder="Describa la solución aplicada (opcional)...") }}
+                            </div>
+                            <button type="submit" class="btn btn-success">
+                                <i class="fas fa-stop-circle"></i> Finalizar Paro
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- ==================== HISTORIAL ==================== -->
+                <div class="card">
+                    <div class="card-header bg-light">
+                        <i class="fas fa-history"></i> Historial de acciones
+                        <button class="btn btn-sm btn-outline-secondary float-end" type="button" data-bs-toggle="collapse" data-bs-target="#historyCollapse">
+                            <i class="fas fa-chevron-down"></i> Mostrar/Ocultar
+                        </button>
+                    </div>
+                    <div class="collapse" id="historyCollapse">
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>Fecha/Hora</th>
+                                            <th>Usuario</th>
+                                            <th>Rol</th>
+                                            <th>Acción</th>
+                                            <th>Tiempo transcurrido</th>
+                                            <th>Comentario</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for entry in stop_data.history %}
+                                        <tr>
+                                            <td>{{ format_datetime(entry.timestamp) }}</td>
+                                            <td>{{ entry.user }}</td>
+                                            <td>
+                                                {% if entry.user_role == 'line_leader' %}
+                                                    <span class="badge bg-secondary">Líder</span>
+                                                {% elif entry.user_role == 'supervisor' %}
+                                                    <span class="badge bg-warning">Supervisor</span>
+                                                {% elif entry.user_role == 'manager' %}
+                                                    <span class="badge bg-info">Gerente</span>
+                                                {% else %}
+                                                    <span class="badge bg-dark">{{ entry.user_role }}</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {% if entry.action == 'start' %}
+                                                    <span class="text-danger">Inicio de paro</span>
+                                                {% elif entry.action == 'supervisor_decision' %}
+                                                    <span class="text-warning">Decisión supervisor: {{ 'Confirmado' if entry.decision else 'Descartado' }}</span>
+                                                {% elif entry.action == 'manager_decision' %}
+                                                    <span class="text-info">Decisión gerente: {{ 'Confirmado' if entry.decision else 'Descartado' }}</span>
+                                                {% elif entry.action == 'resolve' %}
+                                                    <span class="text-success">Paro finalizado</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {% set hours = entry.elapsed_seconds // 3600 %}
+                                                {% set minutes = (entry.elapsed_seconds % 3600) // 60 %}
+                                                {% set seconds = entry.elapsed_seconds % 60 %}
+                                                {{ hours }}h {{ minutes }}m {{ seconds }}s
+                                            </td>
+                                            <td>{{ entry.comment or '-' }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-3">
+                    <a href="{{ url_for('line_stops.list_stops') }}" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i> Volver al listado
+                    </a>
+                    {#
+                    {% if current_user.role == 'admin' and stop.status.value != 'resolved' and stop.status.value != 'discarded' %}
+                    <a href="{{ url_for('line_stops.edit', id=stop.id) }}" class="btn btn-warning">
+                        <i class="fas fa-edit"></i> Editar
+                    </a>
+                    {% endif %}
+                    #}
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ============================================
+    // CONTADOR EN TIEMPO REAL
+    // ============================================
+    let elapsedSeconds = {{ stop_data.elapsed_seconds }};
+    let isActive = {{ 'true' if stop.status.value not in ['resolved', 'discarded'] else 'false' }};
+    let timerInterval = null;
+
+    function formatTime(seconds) {
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        const secs = seconds % 60;
+        return `${hours}h ${minutes}m ${secs}s`;
+    }
+
+    function updateDisplay() {
+        document.getElementById('timerDisplay').innerText = formatTime(elapsedSeconds);
+        const totalSpan = document.getElementById('totalDurationDisplay');
+        if (totalSpan) {
+            totalSpan.innerText = formatTime(elapsedSeconds);
+        }
+    }
+
+    async function fetchElapsedTime() {
+        try {
+            const response = await fetch('/line-stops/api/elapsed/{{ stop.id }}');
+            const data = await response.json();
+            elapsedSeconds = data.elapsed_seconds;
+            updateDisplay();
+            if (data.status !== 'pending' && data.status !== 'confirmed') {
+                if (timerInterval) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                }
+            }
+        } catch (error) {
+            console.error('Error actualizando contador:', error);
+        }
+    }
+
+    if (isActive) {
+        // Actualizar cada segundo desde la API
+        timerInterval = setInterval(fetchElapsedTime, 1000);
+        // Primera actualización inmediata
+        fetchElapsedTime();
+    } else {
+        updateDisplay();
+    }
+</script>
+{% endblock %}
