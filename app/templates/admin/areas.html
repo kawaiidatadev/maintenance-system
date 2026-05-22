@@ -83,6 +83,9 @@
                                     <button class="btn btn-sm btn-success" onclick="toggleArea({{ area.id }})">
                                         <i class="fas fa-check"></i>
                                     </button>
+                                    <button class="btn btn-sm btn-danger" onclick="deleteArea({{ area.id }}, '{{ area.name }}')">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -317,5 +320,20 @@
         fetch(`/admin/area/toggle/${id}`, { method: 'POST' })
             .then(() => location.reload());
     }
+
+    function deleteArea(id, name) {
+    if (confirm(`¿Eliminar el área "${name}" y todas sus subáreas? Esta acción no se puede deshacer.`)) {
+        fetch(`/admin/area/delete/${id}`, { method: 'POST' })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    location.reload();
+                } else {
+                    alert(data.error || 'Error al eliminar el área');
+                }
+            });
+    }
+}
+
 </script>
 {% endblock %}

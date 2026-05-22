@@ -320,3 +320,18 @@ def delete_user(id):
 
     return redirect(url_for('admin.users'))
 
+@admin_bp.route('/area/delete/<int:id>', methods=['POST'])
+@login_required
+@admin_required
+def delete_area(id):
+    from app.models.areas import Area, AreaResponsible
+    area = Area.query.get_or_404(id)
+    try:
+        # Eliminar manualmente los responsables (evita el problema de NULL)
+        AreaResponsible.query.filter_by(area_id=area.id).delete()
+        db.session.delete(area)
+        db.session.commit()
+        return jsonify({'success': True})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)})
