@@ -44,22 +44,37 @@ def role_required(*roles):
 # ================================
 
 def get_areas_for_line_leader(user_id):
-    """Retorna las áreas donde el usuario es líder (activo)"""
+    from app.models.user import User
+    user = User.query.get(user_id)
+    print(f"🔍 DEBUG get_areas_for_line_leader: user_id={user_id}, role={user.role}")
+
+    # Administradores: todas las áreas activas
+    if user.role == 'admin':
+        areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
+        print(f"🔍 DEBUG: admin -> {len(areas)} áreas")
+        return areas
+
+    # Líderes de línea: solo áreas donde está asignado como líder
     responsables = AreaResponsible.query.filter_by(
         user_id=user_id,
         position='line_leader',
         is_active=True
     ).all()
+    print(f"🔍 DEBUG: responsables encontrados = {len(responsables)}")
+
     areas = []
     for resp in responsables:
         if resp.area and resp.area.is_active:
             areas.append(resp.area)
+            print(f"🔍 DEBUG: área agregada = {resp.area.name}")
     return areas
 
 
 def get_available_areas():
-    """Retorna todas las áreas activas (para filtros)"""
+    """Retorna todas las áreas activas desde la tabla areas"""
+    from app.models.areas import Area
     areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
+    print(f"🔍 DEBUG get_available_areas: encontró {len(areas)} áreas: {[a.name for a in areas]}")
     return [area.name for area in areas]
 
 
@@ -74,7 +89,6 @@ def test():
 # ================================
 # RUTAS PRINCIPALES
 # ================================
-
 @line_stops_bp.route('/')
 @login_required
 def list_stops():
@@ -88,6 +102,7 @@ def list_stops():
     elif current_user.role == 'manager':
         query = LineStop.query
     elif current_user.role == 'supervisor':
+        from app.models.areas import AreaResponsible
         user_areas = AreaResponsible.query.filter_by(
             user_id=current_user.id,
             position='supervisor',
@@ -111,14 +126,23 @@ def list_stops():
         except ValueError:
             pass
     else:
-        # ✅ NUEVO: Por defecto, excluir paros descartados (soft delete)
+        # Por defecto, excluir paros descartados (soft delete)
         query = query.filter(LineStop.status != LineStopStatus.DISCARDED)
 
     if area_filter:
         query = query.filter_by(area=area_filter)
 
     stops = query.order_by(LineStop.started_at.desc()).all()
+    areas = get_available_areas()  # ← Asegúrate de que esta función use la tabla Area
+    stops = query.order_by(LineStop.started_at.desc()).all()
     areas = get_available_areas()
+    print(f"🔍 DEBUG list_stops: áreas enviadas al template = {areas}")
+
+    stops = query.order_by(LineStop.started_at.desc()).all()
+    areas = get_available_areas()
+    print(f"🔍 DEBUG: áreas encontradas = {areas}")
+    print(f"🔍 DEBUG: tipo de areas = {type(areas)}")
+    print(f"🔍 DEBUG: len(areas) = {len(areas)}")
 
     return render_template('line_stops/list.html',
                            stops=stops,
@@ -134,11 +158,15 @@ def create_stop():
     """Crear un nuevo evento de paro (solo líderes)"""
     form = LineStopForm()
 
+    # Obtener áreas según el rol del usuario
     user_areas = get_areas_for_line_leader(current_user.id)
     form.area.choices = [(area.name, area.name) for area in user_areas]
 
+    # Preseleccionar si solo hay un área
     if len(user_areas) == 1:
         form.area.data = user_areas[0].name
+    elif current_user.area and current_user.area in [area.name for area in user_areas]:
+        form.area.data = current_user.area
 
     if form.validate_on_submit():
         try:
@@ -152,6 +180,10 @@ def create_stop():
         except Exception as e:
             db.session.rollback()
             flash(f'Error al crear el paro: {str(e)}', 'danger')
+
+    # Debug prints (opcionales, puedes eliminarlos después)
+    print(f"🔍 DEBUG create_stop: user_id={current_user.id}, role={current_user.role}")
+    print(f"🔍 DEBUG create_stop: áreas en el selector = {[area.name for area in user_areas]}")
 
     return render_template('line_stops/create.html', form=form)
 
