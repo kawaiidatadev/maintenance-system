@@ -9,7 +9,8 @@ from app.blueprints.line_stops.services import (
     manager_decision,
     resolve_line_stop,
     get_line_stop_data,
-    get_elapsed_seconds
+    get_elapsed_seconds,
+    add_history_entry
 )
 from app.models.user import User
 from app.models.areas import Area, AreaResponsible
@@ -39,7 +40,7 @@ def role_required(*roles):
 
 
 # ================================
-# FUNCIONES AUXILIARES (ACTUALIZADAS)
+# FUNCIONES AUXILIARES
 # ================================
 
 def get_areas_for_line_leader(user_id):
@@ -87,7 +88,6 @@ def list_stops():
     elif current_user.role == 'manager':
         query = LineStop.query
     elif current_user.role == 'supervisor':
-        # Supervisores ven paros de su área asignada
         user_areas = AreaResponsible.query.filter_by(
             user_id=current_user.id,
             position='supervisor',
@@ -110,6 +110,9 @@ def list_stops():
             query = query.filter_by(status=status_enum)
         except ValueError:
             pass
+    else:
+        # ✅ NUEVO: Por defecto, excluir paros descartados (soft delete)
+        query = query.filter(LineStop.status != LineStopStatus.DISCARDED)
 
     if area_filter:
         query = query.filter_by(area=area_filter)
@@ -131,11 +134,9 @@ def create_stop():
     """Crear un nuevo evento de paro (solo líderes)"""
     form = LineStopForm()
 
-    # Obtener áreas donde el usuario es líder
     user_areas = get_areas_for_line_leader(current_user.id)
     form.area.choices = [(area.name, area.name) for area in user_areas]
 
-    # Si solo tiene un área, preseleccionarla
     if len(user_areas) == 1:
         form.area.data = user_areas[0].name
 
@@ -161,7 +162,6 @@ def detail(id):
     """Ver detalle de un evento de paro"""
     stop = LineStop.query.get_or_404(id)
 
-    # Verificar permisos de visualización
     if current_user.role not in ['admin', 'manager']:
         if current_user.role == 'supervisor' and stop.area != current_user.area:
             flash('No tiene permiso para ver este evento', 'danger')
@@ -170,10 +170,8 @@ def detail(id):
             flash('No tiene permiso para ver este evento', 'danger')
             return redirect(url_for('line_stops.list_stops'))
 
-    # Obtener datos del evento
     stop_data = get_line_stop_data(id)
 
-    # Preparar formularios según el rol y estado
     supervisor_form = None
     manager_form = None
     resolve_form = None
@@ -218,7 +216,6 @@ def cancel_stop(id):
         flash('No tienes permiso para cancelar este paro', 'danger')
         return redirect(url_for('line_stops.detail', id=id))
 
-    from app.blueprints.line_stops.services import add_history_entry
     stop.status = LineStopStatus.DISCARDED
     stop.total_duration_seconds = get_elapsed_seconds(stop)
     db.session.commit()
@@ -309,7 +306,6 @@ def resolve_action(id):
     """Finaliza un paro (línea volvió a operar)"""
     stop = LineStop.query.get_or_404(id)
 
-    # Verificar permisos
     allowed_roles = ['line_leader', 'supervisor', 'manager', 'admin']
     if current_user.role not in allowed_roles:
         flash('No tiene permiso para finalizar este evento', 'danger')
@@ -358,3 +354,52 @@ def api_elapsed(id):
         'elapsed_seconds': elapsed,
         'status': stop.status.value
     })
+
+
+# ================================
+# SOFT DELETE (ELIMINAR PARO)
+# ================================
+
+@line_stops_bp.route('/<int:id>/soft-delete', methods=['POST'])
+@login_required
+@role_required('admin', 'supervisor', 'manager')
+def soft_delete_stop(id):
+    """Soft delete: marca el paro como descartado en lugar de eliminarlo físicamente"""
+    stop = LineStop.query.get_or_404(id)
+
+    # Verificar permisos
+    if current_user.role not in ['admin', 'supervisor', 'manager']:
+        flash('No tienes permiso para eliminar este paro', 'danger')
+        return redirect(url_for('line_stops.list_stops'))
+
+    # Verificar área (para supervisor)
+    if current_user.role == 'supervisor' and stop.area != current_user.area:
+        flash('No tienes permiso para eliminar paros de otras áreas', 'danger')
+        return redirect(url_for('line_stops.list_stops'))
+
+    # ❌ Eliminamos la validación de estado - permitimos eliminar cualquier paro
+    # (incluyendo los que ya están resueltos o descartados)
+
+    try:
+        # Si ya está descartado o resuelto, igual lo dejamos como descartado
+        if stop.status != LineStopStatus.DISCARDED:
+            stop.status = LineStopStatus.DISCARDED
+            stop.total_duration_seconds = get_elapsed_seconds(stop)
+
+        db.session.commit()
+
+        # Registrar en historial
+        add_history_entry(
+            line_stop_id=stop.id,
+            user_id=current_user.id,
+            user_role=current_user.role,
+            action='soft_delete',
+            comment='Eliminado por usuario'
+        )
+
+        flash(f'Paro #{stop.id} eliminado correctamente', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error al eliminar el paro: {str(e)}', 'danger')
+
+    return redirect(url_for('line_stops.list_stops'))

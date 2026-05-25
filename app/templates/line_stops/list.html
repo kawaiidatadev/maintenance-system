@@ -62,7 +62,7 @@
                 <tbody>
                     {% for stop in stops %}
                     <tr>
-                        <td class="text-center">#{{ stop.id }}</td>
+                        <td class="text-center">#{{ stop.id }} </td>
                         <td>
                             <span class="badge bg-secondary">{{ stop.area }}</span>
                         </td>
@@ -111,9 +111,20 @@
                                 <a href="{{ url_for('line_stops.detail', id=stop.id) }}" class="btn btn-info" title="Ver detalle">
                                     <i class="fas fa-eye"></i>
                                 </a>
+                                <!-- Botón eliminar (soft delete) - solo para admin, supervisor o manager -->
+                                {% if current_user.role in ['admin', 'supervisor', 'manager'] %}
+                                    {% if stop.status.value not in ['resolved', 'discarded'] %}
+                                    <form method="POST" action="{{ url_for('line_stops.soft_delete_stop', id=stop.id) }}" style="display: inline;"
+                                          onsubmit="return confirm('¿Eliminar este paro? Se marcará como descartado y no se podrá recuperar.')">
+                                        <button type="submit" class="btn btn-danger" title="Eliminar paro">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                {% endif %}
                             </div>
                         </td>
-                    </tr>
+                     </tr>
                     {% else %}
                     <tr>
                         <td colspan="8" class="text-center py-4">
