@@ -7,6 +7,7 @@ from app.blueprints.minutes.models import (
     TaskResponsible, TaskUserProgress, TaskComment, TaskHistory,
     MinuteAttachment, AttachmentHistory
 )
+from app.models.user import User
 from app.models.setting import Setting
 from sqlalchemy.orm import joinedload
 from sqlalchemy import func
@@ -59,7 +60,7 @@ def _add_task_history(task_id, user_id, action, field_name=None, old_value=None,
     """Registra un evento en el historial de la tarea."""
     if user_id is None:
         from app.models.user import User
-        system_user = User.query.filter_by(role='admin').first()
+        system_user = User.query.filter_by(role='admin', is_active=True).first()
         user_id = system_user.id if system_user else 1
 
     history = TaskHistory(
@@ -80,6 +81,19 @@ def _add_minute_history(minute_id, user_id, action, field_name=None, old_value=N
 
 
 # ============================================
+# OBTENER USUARIOS ACTIVOS
+# ============================================
+def get_active_users():
+    """Retorna todos los usuarios activos del sistema."""
+    return User.query.filter_by(is_active=True).all()
+
+
+def get_active_users_by_role(role):
+    """Retorna usuarios activos por rol específico."""
+    return User.query.filter_by(role=role, is_active=True).all()
+
+
+# ============================================
 # CREAR MINUTA
 # ============================================
 def create_minute(title, description, topic, meeting_date_str, participants_ids, created_by):
@@ -97,10 +111,12 @@ def create_minute(title, description, topic, meeting_date_str, participants_ids,
     db.session.add(minute)
     db.session.commit()
 
-    # Agregar participantes
+    # Agregar participantes (solo activos)
     for uid in participants_ids:
-        mp = MinuteParticipant(minute_id=minute.id, user_id=uid)
-        db.session.add(mp)
+        user = User.query.get(uid)
+        if user and user.is_active:
+            mp = MinuteParticipant(minute_id=minute.id, user_id=uid)
+            db.session.add(mp)
     db.session.commit()
 
     return minute.id
@@ -120,11 +136,13 @@ def update_minute(minute, data, participants_ids, current_user):
     minute.topic = data.get('topic')
     minute.meeting_date = meeting_date_utc
 
-    # Actualizar participantes
+    # Actualizar participantes (solo activos)
     MinuteParticipant.query.filter_by(minute_id=minute.id).delete()
     for uid in participants_ids:
-        mp = MinuteParticipant(minute_id=minute.id, user_id=uid)
-        db.session.add(mp)
+        user = User.query.get(uid)
+        if user and user.is_active:
+            mp = MinuteParticipant(minute_id=minute.id, user_id=uid)
+            db.session.add(mp)
     db.session.commit()
 
 
@@ -153,16 +171,18 @@ def add_task(minute, description, responsible_ids, due_date_str, current_user, p
     # Registrar creación
     _add_task_history(task.id, current_user.id, 'create', new_value=f"Descripción: {description}")
 
-    # Agregar responsables y sus registros de progreso individual
+    # Agregar responsables y sus registros de progreso individual (solo activos)
     for uid in responsible_ids:
         if uid:
-            responsible = TaskResponsible(task_id=task.id, user_id=uid)
-            db.session.add(responsible)
+            user = User.query.get(uid)
+            if user and user.is_active:
+                responsible = TaskResponsible(task_id=task.id, user_id=uid)
+                db.session.add(responsible)
 
-            # Crear registro de progreso inicial para cada responsable
-            progress_record = TaskUserProgress(task_id=task.id, user_id=uid, completed=False)
-            db.session.add(progress_record)
-            _add_task_history(task.id, current_user.id, 'edit', 'responsible_added', '', str(uid))
+                # Crear registro de progreso inicial para cada responsable
+                progress_record = TaskUserProgress(task_id=task.id, user_id=uid, completed=False)
+                db.session.add(progress_record)
+                _add_task_history(task.id, current_user.id, 'edit', 'responsible_added', '', str(uid))
 
     db.session.commit()
 
@@ -202,7 +222,7 @@ def edit_task(task_id, new_description, new_responsible_ids, new_due_date_str, c
             _add_task_history(task_id, current_user.id, 'edit', 'due_date', old_str, new_str)
             task.due_date = new_due_date_utc
 
-    # Responsables
+    # Responsables (solo activos)
     if new_responsible_ids is not None:
         current_ids = [r.user_id for r in task.responsibles]
         # Eliminar los que ya no están
@@ -210,17 +230,19 @@ def edit_task(task_id, new_description, new_responsible_ids, new_due_date_str, c
             if r.user_id not in new_responsible_ids:
                 db.session.delete(r)
                 _add_task_history(task_id, current_user.id, 'edit', 'responsible_removed', '', str(r.user_id))
-        # Agregar los nuevos
+        # Agregar los nuevos (solo activos)
         for uid in new_responsible_ids:
             if uid not in current_ids:
-                responsible = TaskResponsible(task_id=task.id, user_id=uid)
-                db.session.add(responsible)
-                # Crear registro de progreso para el nuevo responsable
-                existing_progress = TaskUserProgress.query.filter_by(task_id=task.id, user_id=uid).first()
-                if not existing_progress:
-                    progress_record = TaskUserProgress(task_id=task.id, user_id=uid, completed=False)
-                    db.session.add(progress_record)
-                _add_task_history(task_id, current_user.id, 'edit', 'responsible_added', '', str(uid))
+                user = User.query.get(uid)
+                if user and user.is_active:
+                    responsible = TaskResponsible(task_id=task.id, user_id=uid)
+                    db.session.add(responsible)
+                    # Crear registro de progreso para el nuevo responsable
+                    existing_progress = TaskUserProgress.query.filter_by(task_id=task.id, user_id=uid).first()
+                    if not existing_progress:
+                        progress_record = TaskUserProgress(task_id=task.id, user_id=uid, completed=False)
+                        db.session.add(progress_record)
+                    _add_task_history(task_id, current_user.id, 'edit', 'responsible_added', '', str(uid))
 
     db.session.commit()
     # Recalcular progreso después de cambios
@@ -233,6 +255,10 @@ def edit_task(task_id, new_description, new_responsible_ids, new_due_date_str, c
 # ============================================
 def set_user_task_progress(task_id, user_id, completed=False, progress_percent=None):
     """Marca el progreso individual de un responsable en una tarea."""
+    user = User.query.get(user_id)
+    if not user or not user.is_active:
+        return
+
     up = TaskUserProgress.query.filter_by(task_id=task_id, user_id=user_id).first()
     if not up:
         up = TaskUserProgress(task_id=task_id, user_id=user_id)
@@ -274,7 +300,7 @@ def update_task_progress(task_id):
         total = sum(st.progress for st in subtasks)
         new_progress = total // len(subtasks)
     else:
-        # Progreso basado en responsables que han completado su parte
+        # Progreso basado en responsables que han completado su parte (solo activos)
         total_responsibles = len(task.responsibles)
         if total_responsibles > 0:
             completed_count = TaskUserProgress.query.filter_by(task_id=task.id, completed=True).count()
@@ -320,6 +346,9 @@ def complete_task(task, current_user):
 # ============================================
 def add_task_comment(task_id, user_id, comment_text):
     """Agrega un comentario a una tarea/subtarea."""
+    user = User.query.get(user_id)
+    if not user or not user.is_active:
+        return None
     comment = TaskComment(task_id=task_id, user_id=user_id, comment=comment_text)
     db.session.add(comment)
     db.session.commit()
@@ -328,6 +357,8 @@ def add_task_comment(task_id, user_id, comment_text):
 
 def add_comment(minute, comment_text, user):
     """Agrega un comentario general a la minuta."""
+    if not user.is_active:
+        return None
     comment = MinuteComment(
         minute_id=minute.id,
         user_id=user.id,
@@ -507,21 +538,18 @@ def soft_delete_minute(minute_id, deleted_by_user):
 
 
 from app.blueprints.minutes.models import MinuteTask, Minute
-from sqlalchemy import select  # Asegúrate de tener esta importación al inicio del archivo
-from sqlalchemy import select  # Asegúrate de tener esto al inicio
+from sqlalchemy import select
 
 def count_user_pending_tasks(user_id):
     """Cuenta las tareas pendientes o en progreso donde el usuario NO ha completado su parte."""
     from app.blueprints.minutes.models import MinuteTask, Minute, TaskUserProgress
 
-    # ✅ CORREGIDO: usar select() explícitamente y luego .scalar_subquery() o simplemente usarlo directamente
     user_tasks_subq = select(MinuteTask.id).join(Minute).filter(
         MinuteTask.responsibles.any(user_id=user_id),
         Minute.is_deleted == False,
         MinuteTask.is_deleted == False
-    ).scalar_subquery()  # 👈 clave: scalar_subquery() en lugar de subquery()
+    ).scalar_subquery()
 
-    # Contar tareas donde el usuario NO ha completado su parte
     count = db.session.query(MinuteTask).join(
         TaskUserProgress,
         db.and_(

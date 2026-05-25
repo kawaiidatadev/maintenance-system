@@ -24,8 +24,13 @@
                     </div>
                     <div class="mb-3">
                         <label for="area" class="form-label">Área / Línea de producción</label>
-                        <input type="text" class="form-control" id="area" name="area" value="{{ user.area or '' }}">
-                        <small class="text-muted">Ej: Producción, Mantenimiento, Calidad, Logística</small>
+                        <select class="form-control" id="area" name="area">
+                            <option value="">-- Sin área --</option>
+                            {% for area in areas %}
+                            <option value="{{ area.name }}" {% if user.area == area.name %}selected{% endif %}>{{ area.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">Seleccione un área existente.</small>
                     </div>
                     <div class="mb-3">
                         <label for="role" class="form-label">Rol</label>

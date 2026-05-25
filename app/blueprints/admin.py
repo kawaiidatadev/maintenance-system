@@ -1,8 +1,10 @@
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from werkzeug.security import generate_password_hash
 from app import db
 from app.models.user import User
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
+from app.models.areas import Area
+
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
 
@@ -15,15 +17,29 @@ def admin_required(func):
             flash('Acceso denegado. Se requieren permisos de administrador.', 'danger')
             return redirect(url_for('dashboard.index'))
         return func(*args, **kwargs)
+
     return decorated_view
 
+
+# ============================================
+# GESTIÓN DE USUARIOS
+# ============================================
 
 @admin_bp.route('/users')
 @login_required
 @admin_required
 def users():
-    users = User.query.all()
-    return render_template('admin/users.html', users=users)
+    users = User.query.filter_by(is_active=True).order_by(User.username).all()
+    areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()  # ← agregar esta línea
+    return render_template('admin/users.html', users=users, areas=areas)  # ← pasar areas
+
+
+@admin_bp.route('/users/inactive')
+@login_required
+@admin_required
+def inactive_users():
+    users = User.query.filter_by(is_active=False).order_by(User.username).all()
+    return render_template('admin/inactive_users.html', users=users)
 
 
 @admin_bp.route('/users/create', methods=['POST'])
@@ -79,6 +95,7 @@ def edit_user(id):
     from app.models.user_email_override import UserEmailOverride
     override = UserEmailOverride.query.filter_by(user_id=user.id).first()
     alternative_email = override.alternative_email if override else ''
+    areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
 
     if request.method == 'POST':
         new_username = request.form.get('username')
@@ -124,9 +141,50 @@ def edit_user(id):
 
         return redirect(url_for('admin.users'))
 
-    return render_template('admin/edit_user.html', user=user, alternative_email=alternative_email)
+    return render_template('admin/edit_user.html', user=user, alternative_email=alternative_email, areas=areas)
 
 
+@admin_bp.route('/users/delete/<int:id>', methods=['POST'])
+@login_required
+@admin_required
+def delete_user(id):
+    user = User.query.get_or_404(id)
+    print(
+        f"🔍 DEBUG: Intento de desactivar usuario ID={id}, username={user.username}, is_active actual={user.is_active}")
+
+    if user.id == current_user.id:
+        flash('No puedes desactivar tu propio usuario', 'danger')
+        print("❌ DEBUG: Usuario intentó desactivarse a sí mismo")
+        return redirect(url_for('admin.users'))
+
+    try:
+        # Soft delete: solo desactivar el usuario, no eliminar físicamente
+        user.is_active = False
+        db.session.commit()
+        print(f"✅ DEBUG: Usuario {user.username} (ID={user.id}) desactivado correctamente (soft delete)")
+        flash(f'Usuario {user.username} ha sido desactivado. No aparecerá en listados activos.', 'success')
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ ERROR al desactivar usuario {user.username}: {str(e)}")
+        flash(f'Error al desactivar el usuario: {str(e)}', 'danger')
+
+    return redirect(url_for('admin.users'))
+
+
+@admin_bp.route('/users/restore/<int:id>', methods=['POST'])
+@login_required
+@admin_required
+def restore_user(id):
+    user = User.query.get_or_404(id)
+    user.is_active = True
+    db.session.commit()
+    flash(f'Usuario {user.username} reactivado correctamente', 'success')
+    return redirect(url_for('admin.users'))
+
+
+# ============================================
+# GESTIÓN DE ÁREAS
+# ============================================
 # ============================================
 # GESTIÓN DE ÁREAS
 # ============================================
@@ -135,9 +193,10 @@ def edit_user(id):
 @login_required
 @admin_required
 def areas():
-    from app.models.areas import Area
-    areas = Area.query.all()
-    users = User.query.all()
+    from app.models.areas import AreaResponsible
+    # Cargar también la relación 'parent' para evitar consultas N+1
+    areas = Area.query.options(db.joinedload(Area.parent)).all()
+    users = User.query.filter_by(is_active=True).order_by(User.username).all()
     return render_template('admin/areas.html', areas=areas, users=users)
 
 
@@ -145,12 +204,17 @@ def areas():
 @login_required
 @admin_required
 def create_area():
-    from app.models.areas import Area
     name = request.form.get('name')
     parent_id = request.form.get('parent_id')
     description = request.form.get('description')
 
-    area = Area(name=name, parent_id=parent_id if parent_id else None, description=description)
+    # Convertir parent_id a None si es vacío
+    if parent_id and parent_id != '':
+        parent_id = int(parent_id)
+    else:
+        parent_id = None
+
+    area = Area(name=name, parent_id=parent_id, description=description)
     db.session.add(area)
     db.session.commit()
     flash('Área creada correctamente', 'success')
@@ -161,7 +225,6 @@ def create_area():
 @login_required
 @admin_required
 def get_area(id):
-    from app.models.areas import Area
     area = Area.query.get_or_404(id)
     return jsonify({
         'id': area.id,
@@ -175,10 +238,20 @@ def get_area(id):
 @login_required
 @admin_required
 def edit_area(id):
-    from app.models.areas import Area
     area = Area.query.get_or_404(id)
+    new_parent_id = request.form.get('parent_id')
+
+    # Validar que no se asigne a sí mismo como padre
+    if new_parent_id and new_parent_id != '':
+        new_parent_id = int(new_parent_id)
+        if new_parent_id == area.id:
+            flash('No se puede asignar un área como padre de sí misma', 'danger')
+            return redirect(url_for('admin.areas'))
+    else:
+        new_parent_id = None
+
     area.name = request.form.get('name')
-    area.parent_id = request.form.get('parent_id') or None
+    area.parent_id = new_parent_id
     area.description = request.form.get('description')
     db.session.commit()
     flash('Área actualizada', 'success')
@@ -189,11 +262,51 @@ def edit_area(id):
 @login_required
 @admin_required
 def toggle_area(id):
-    from app.models.areas import Area
     area = Area.query.get_or_404(id)
     area.is_active = not area.is_active
     db.session.commit()
     return jsonify({'success': True})
+
+
+@admin_bp.route('/area/delete/<int:id>', methods=['POST'])
+@login_required
+@admin_required
+def delete_area(id):
+    from app.models.areas import AreaResponsible
+    print(f"🔍 DEBUG: Eliminando área ID={id}")
+
+    try:
+        area = Area.query.get(id)
+        if not area:
+            return jsonify({'success': False, 'error': 'Área no encontrada'})
+
+        # 1. Eliminar responsables del área actual
+        deleted_responsibles = AreaResponsible.query.filter_by(area_id=area.id).delete()
+        print(f"📊 Responsables eliminados: {deleted_responsibles}")
+
+        # 2. Eliminar subáreas (solo un nivel, sin recursión profunda)
+        children = Area.query.filter_by(parent_id=area.id).all()
+        print(f"📊 Subáreas encontradas (primer nivel): {len(children)}")
+
+        for child in children:
+            # Eliminar responsables de la subárea
+            AreaResponsible.query.filter_by(area_id=child.id).delete()
+            # Eliminar la subárea
+            db.session.delete(child)
+
+        # 3. Eliminar el área principal
+        db.session.delete(area)
+        db.session.commit()
+
+        print(f"✅ Área {id} eliminada correctamente")
+        return jsonify({'success': True})
+
+    except Exception as e:
+        db.session.rollback()
+        print(f"❌ ERROR: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'error': str(e)})
 
 
 @admin_bp.route('/area/<int:id>/responsibles')
@@ -204,6 +317,9 @@ def get_area_responsibles(id):
     responsables = AreaResponsible.query.filter_by(area_id=id, is_active=True).all()
     result = {'leaders': [], 'supervisors': [], 'managers': []}
     for r in responsables:
+        # Filtrar solo usuarios activos
+        if not r.user or not r.user.is_active:
+            continue
         data = {'id': r.id, 'user_id': r.user_id, 'username': r.user.username, 'email': r.user.email}
         if r.position == 'line_leader':
             result['leaders'].append(data)
@@ -220,9 +336,16 @@ def get_area_responsibles(id):
 def add_area_responsible():
     from app.models.areas import AreaResponsible
     data = request.get_json()
+    user_id = data.get('user_id')
+
+    # Verificar que el usuario existe y está activo
+    user = User.query.get(user_id)
+    if not user or not user.is_active:
+        return jsonify({'success': False, 'error': 'El usuario no existe o no está activo'})
+
     existing = AreaResponsible.query.filter_by(
         area_id=data['area_id'],
-        user_id=data['user_id'],
+        user_id=user_id,
         position=data['position']
     ).first()
     if existing:
@@ -230,7 +353,7 @@ def add_area_responsible():
 
     responsible = AreaResponsible(
         area_id=data['area_id'],
-        user_id=data['user_id'],
+        user_id=user_id,
         position=data['position']
     )
     db.session.add(responsible)
@@ -249,89 +372,3 @@ def remove_area_responsible():
         db.session.delete(responsible)
         db.session.commit()
     return jsonify({'success': True})
-
-@admin_bp.route('/users/delete/<int:id>', methods=['POST'])
-@login_required
-@admin_required
-def delete_user(id):
-    user = User.query.get_or_404(id)
-
-    if user.id == current_user.id:
-        flash('No puedes eliminar tu propio usuario', 'danger')
-        return redirect(url_for('admin.users'))
-
-    # ============================================
-    # Eliminar registros relacionados para evitar errores de integridad
-    # ============================================
-    try:
-        # 1. Participantes de minutas
-        from app.blueprints.minutes.models import MinuteParticipant
-        MinuteParticipant.query.filter_by(user_id=user.id).delete()
-
-        # 2. Responsables de tareas en minutas
-        from app.blueprints.minutes.models import TaskResponsible
-        TaskResponsible.query.filter_by(user_id=user.id).delete()
-
-        # 3. Progreso individual de tareas
-        from app.blueprints.minutes.models import TaskUserProgress
-        TaskUserProgress.query.filter_by(user_id=user.id).delete()
-
-        # 4. Comentarios de minutas
-        from app.blueprints.minutes.models import MinuteComment
-        MinuteComment.query.filter_by(user_id=user.id).delete()
-
-        # 5. Comentarios de tareas
-        from app.blueprints.minutes.models import TaskComment
-        TaskComment.query.filter_by(user_id=user.id).delete()
-
-        # 6. Historial de tareas (TaskHistory)
-        from app.blueprints.minutes.models import TaskHistory
-        TaskHistory.query.filter_by(user_id=user.id).delete()
-
-        # 7. Notificaciones del usuario
-        from app.models.notification import Notification
-        Notification.query.filter_by(user_id=user.id).delete()
-
-        # 8. Preferencias de notificaciones
-        from app.models.user_notification_preference import UserNotificationPreference
-        UserNotificationPreference.query.filter_by(user_id=user.id).delete()
-
-        # 9. Correo alternativo (ya se borrará por cascade, pero lo eliminamos manualmente)
-        from app.models.user_email_override import UserEmailOverride
-        UserEmailOverride.query.filter_by(user_id=user.id).delete()
-
-        # 10. Movimientos de stock (si el usuario hizo movimientos)
-        from app.blueprints.spare_parts.models import SparePartMovement
-        SparePartMovement.query.filter_by(performed_by_id=user.id).delete()
-
-        # 11. Alertas de stock resueltas por el usuario
-        from app.blueprints.spare_parts.models import StockAlert
-        StockAlert.query.filter_by(resolved_by_id=user.id).update({'resolved_by_id': None})
-
-        # Finalmente, eliminar el usuario
-        db.session.delete(user)
-        db.session.commit()
-
-        flash(f'Usuario {user.username} eliminado correctamente', 'success')
-    except Exception as e:
-        db.session.rollback()
-        flash(f'Error al eliminar el usuario: {str(e)}', 'danger')
-
-
-    return redirect(url_for('admin.users'))
-
-@admin_bp.route('/area/delete/<int:id>', methods=['POST'])
-@login_required
-@admin_required
-def delete_area(id):
-    from app.models.areas import Area, AreaResponsible
-    area = Area.query.get_or_404(id)
-    try:
-        # Eliminar manualmente los responsables (evita el problema de NULL)
-        AreaResponsible.query.filter_by(area_id=area.id).delete()
-        db.session.delete(area)
-        db.session.commit()
-        return jsonify({'success': True})
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({'success': False, 'error': str(e)})

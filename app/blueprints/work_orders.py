@@ -237,7 +237,13 @@ def edit_order(id):
         return redirect(url_for('work_orders.view_order', id=id))
 
     equipments = Equipment.query.order_by(Equipment.code).all()
-    technicians = User.query.filter(User.role.in_(['tecnico', 'supervisor', 'admin'])).all()
+    # ============================================
+    # MODIFICACIÓN: Filtrar solo usuarios activos
+    # ============================================
+    technicians = User.query.filter(
+        User.role.in_(['tecnico', 'supervisor', 'admin']),
+        User.is_active == True  # ← Solo usuarios activos
+    ).all()
     status_choices = [
         ('open', 'Abierta'),
         ('assigned', 'Asignada'),
@@ -312,7 +318,6 @@ def complete_order(id):
             from app.blueprints.spare_parts.services import consume_spare_part
             from app.blueprints.spare_parts.models import SparePart
 
-            # Dentro de complete_order (POST), procesar consumptions_json
             consumptions_json = request.form.get('consumptions', '[]')
             try:
                 consumptions = json.loads(consumptions_json)
@@ -326,13 +331,11 @@ def complete_order(id):
                 if quantity <= 0:
                     continue
 
-                # Obtener el registro de stock (ubicación) para saber el warehouse
                 stock_record = InventoryStock.query.get(stock_id)
                 if not stock_record:
                     flash(f'Ubicación de stock no encontrada para refacción ID {spare_part_id}', 'warning')
                     continue
 
-                # Verificar stock suficiente (doble chequeo)
                 if stock_record.current_stock < quantity:
                     part = SparePart.query.get(spare_part_id)
                     flash(
@@ -340,7 +343,6 @@ def complete_order(id):
                         'warning')
                     continue
 
-                # Registrar movimiento de consumo (salida)
                 success = consume_spare_part(
                     spare_part_id=spare_part_id,
                     quantity=quantity,
@@ -357,7 +359,6 @@ def complete_order(id):
                     part = SparePart.query.get(spare_part_id)
                     flash(f'❌ No se pudo registrar consumo de {part.name} desde {stock_record.warehouse}', 'danger')
 
-        # Notificación al creador de la OT
         if order.created_by_id and order.created_by_id != current_user.id:
             if order.work_type == 'corrective':
                 create_notification(

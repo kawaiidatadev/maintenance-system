@@ -38,7 +38,15 @@
                             <tr>
                                 <td>{{ area.id }}</td>
                                 <td>{{ area.name }}</td>
-                                <td>{{ area.parent.name if area.parent else '-' }}</td>
+                                <td>
+                                    {% if area.parent %}
+                                        {{ area.parent.name }}
+                                    {% elif area.parent_id %}
+                                        <span class="text-muted">ID: {{ area.parent_id }} (no encontrado)</span>
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
                                 <td>{{ area.description or '-' }}</td>
                                 <td>
                                     {% for resp in area.responsibles if resp.position == 'line_leader' and resp.is_active %}
@@ -69,28 +77,28 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    <button class="btn btn-sm btn-warning" onclick="editArea({{ area.id }})">
+                                    <button class="btn btn-sm btn-warning" onclick="editArea({{ area.id }})" title="Editar área">
                                         <i class="fas fa-edit"></i>
                                     </button>
-                                    <button class="btn btn-sm btn-info" onclick="manageResponsibles({{ area.id }})">
+                                    <button class="btn btn-sm btn-info" onclick="manageResponsibles({{ area.id }})" title="Gestionar responsables">
                                         <i class="fas fa-users"></i>
                                     </button>
                                     {% if area.is_active %}
-                                    <button class="btn btn-sm btn-danger" onclick="toggleArea({{ area.id }})">
-                                        <i class="fas fa-ban"></i>
-                                    </button>
+                                        <button class="btn btn-sm btn-danger" onclick="toggleArea({{ area.id }})" title="Desactivar área">
+                                            <i class="fas fa-ban"></i>
+                                        </button>
                                     {% else %}
-                                    <button class="btn btn-sm btn-success" onclick="toggleArea({{ area.id }})">
-                                        <i class="fas fa-check"></i>
-                                    </button>
-                                    <button class="btn btn-sm btn-danger" onclick="deleteArea({{ area.id }}, '{{ area.name }}')">
-                                        <i class="fas fa-trash"></i>
-                                    </button>
+                                        <button class="btn btn-sm btn-success" onclick="toggleArea({{ area.id }})" title="Activar área">
+                                            <i class="fas fa-check"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-danger" onclick="deleteArea({{ area.id }}, '{{ area.name }}')" title="Eliminar área permanentemente">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
                                     {% endif %}
                                 </td>
                             </tr>
                             {% else %}
-                            <tr>
+                            <td>
                                 <td colspan="9" class="text-center">No hay áreas registradas</td>
                             </tr>
                             {% endfor %}
@@ -247,11 +255,8 @@
         fetch(`/admin/area/${areaId}/responsibles`)
             .then(response => response.json())
             .then(data => {
-                // Líderes
                 document.getElementById('leaders_list').innerHTML = renderResponsiblesList(data.leaders, 'line_leader');
-                // Supervisores
                 document.getElementById('supervisors_list').innerHTML = renderResponsiblesList(data.supervisors, 'supervisor');
-                // Gerentes
                 document.getElementById('managers_list').innerHTML = renderResponsiblesList(data.managers, 'manager');
             });
     }
@@ -322,18 +327,17 @@
     }
 
     function deleteArea(id, name) {
-    if (confirm(`¿Eliminar el área "${name}" y todas sus subáreas? Esta acción no se puede deshacer.`)) {
-        fetch(`/admin/area/delete/${id}`, { method: 'POST' })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    location.reload();
-                } else {
-                    alert(data.error || 'Error al eliminar el área');
-                }
-            });
+        if (confirm(`¿Eliminar el área "${name}" y todas sus subáreas? Esta acción no se puede deshacer.`)) {
+            fetch(`/admin/area/delete/${id}`, { method: 'POST' })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        location.reload();
+                    } else {
+                        alert(data.error || 'Error al eliminar el área');
+                    }
+                });
+        }
     }
-}
-
 </script>
 {% endblock %}

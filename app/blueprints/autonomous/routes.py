@@ -92,8 +92,13 @@ def register(activity_id):
     activity = AutonomousActivity.query.get_or_404(activity_id)
     form = RegisterForm()
 
-    # Solo mostrar operadores (técnicos) como responsables
-    form.responsible_id.choices = [(u.id, u.username) for u in User.query.filter(User.role == 'tecnico').all()]
+    # ============================================
+    # MODIFICADO: Solo mostrar operadores (técnicos) ACTIVOS como responsables
+    # ============================================
+    form.responsible_id.choices = [(u.id, u.username) for u in User.query.filter(
+        User.role == 'tecnico',
+        User.is_active == True
+    ).all()]
 
     if form.validate_on_submit():
         exec_date = form.executed_date.data

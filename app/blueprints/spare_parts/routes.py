@@ -13,6 +13,7 @@ from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
 
 from . import spare_parts_bp
+from .services import get_or_create_stock, register_movement, transfer_stock
 
 # Configuración de extensiones permitidas
 ALLOWED_EXTENSIONS = {'pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'rar', 'stl', '3ds', 'step'}
@@ -562,7 +563,6 @@ def transfer_post():
         flash(f'Stock insuficiente en {from_warehouse}', 'danger')
         return redirect(url_for('spare_parts.transfer'))
 
-    from app.blueprints.spare_parts.services import transfer_stock
     success, msg = transfer_stock(
         spare_part_id=spare_part_id,
         from_warehouse=from_warehouse,

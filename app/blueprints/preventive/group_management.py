@@ -75,7 +75,11 @@ def groups_list():
 @login_required
 @admin_required
 def group_create():
-    technicians = User.query.filter(User.role.in_(['tecnico', 'specialized'])).all()
+    # Filtrar solo técnicos y especializados ACTIVOS
+    technicians = User.query.filter(
+        User.role.in_(['tecnico', 'specialized']),
+        User.is_active == True
+    ).all()
     equipments = Equipment.query.order_by(Equipment.name).all()
 
     if request.method == 'POST':
@@ -147,7 +151,11 @@ def group_create():
 @admin_required
 def group_edit(group_id):
     group = FrequencyGroup.query.get_or_404(group_id)
-    technicians = User.query.filter(User.role.in_(['tecnico', 'specialized'])).all()
+    # Filtrar solo técnicos y especializados ACTIVOS
+    technicians = User.query.filter(
+        User.role.in_(['tecnico', 'specialized']),
+        User.is_active == True
+    ).all()
     equipments = Equipment.query.order_by(Equipment.name).all()
 
     if request.method == 'POST':
