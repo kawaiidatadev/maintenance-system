@@ -1,10 +1,56 @@
 {% extends "base.html" %}
 
 {% block content %}
+<style>
+    /* Animación de pulsación para botón de cancelar */
+    .cancel-btn {
+        animation: pulse 1.5s infinite;
+        transition: transform 0.2s;
+    }
+    .cancel-btn:hover {
+        animation: shake 0.5s;
+        transform: scale(1.02);
+    }
+    @keyframes pulse {
+        0% {
+            background-color: #dc3545;
+            box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.4);
+        }
+        70% {
+            background-color: #c82333;
+            box-shadow: 0 0 0 10px rgba(220, 53, 69, 0);
+        }
+        100% {
+            background-color: #dc3545;
+            box-shadow: 0 0 0 0 rgba(220, 53, 69, 0);
+        }
+    }
+    @keyframes shake {
+        0% { transform: translateX(0); }
+        25% { transform: translateX(-4px); }
+        50% { transform: translateX(4px); }
+        75% { transform: translateX(-2px); }
+        100% { transform: translateX(0); }
+    }
+    /* Efecto sutil para botón de finalizar */
+    .resolve-btn {
+        transition: all 0.2s;
+    }
+    .resolve-btn:hover {
+        transform: scale(1.02);
+        box-shadow: 0 0 10px rgba(40, 167, 69, 0.5);
+    }
+</style>
 <div class="row">
     <div class="col-md-12">
         <div class="card">
-            <div class="card-header {% if stop.status.value == 'pending' %}bg-warning{% elif stop.status.value == 'confirmed' %}bg-info{% elif stop.status.value == 'resolved' %}bg-success{% else %}bg-secondary{% endif %} text-white d-flex justify-content-between align-items-center">
+            <!-- 🔥 FIX: Usar |lower para comparar correctamente mayúsculas/minúsculas -->
+            <div class="card-header
+                {% if stop.status.value|lower == 'pending' %}bg-warning
+                {% elif stop.status.value|lower == 'confirmed' %}bg-info
+                {% elif stop.status.value|lower == 'resolved' %}bg-success
+                {% else %}bg-secondary{% endif %}
+                text-white d-flex justify-content-between align-items-center">
                 <h4 class="mb-0">
                     <i class="fas fa-stop-circle"></i> Paro de Línea #{{ stop.id }}
                     <span class="ms-2 badge bg-light text-dark">
@@ -12,13 +58,13 @@
                     </span>
                 </h4>
                 <div>
-                    {% if stop.status.value == 'pending' %}
+                    {% if stop.status.value|lower == 'pending' %}
                         <span class="badge bg-dark">⏳ Pendiente - Esperando supervisor</span>
-                    {% elif stop.status.value == 'confirmed' %}
+                    {% elif stop.status.value|lower == 'confirmed' %}
                         <span class="badge bg-dark">✅ Confirmado - Esperando gerente</span>
-                    {% elif stop.status.value == 'resolved' %}
+                    {% elif stop.status.value|lower == 'resolved' %}
                         <span class="badge bg-light text-dark">✔️ Resuelto</span>
-                    {% elif stop.status.value == 'discarded' %}
+                    {% elif stop.status.value|lower == 'discarded' %}
                         <span class="badge bg-light text-dark">❌ Descartado</span>
                     {% endif %}
                 </div>
@@ -132,10 +178,10 @@
                 </div>
 
                 <!-- ==================== BOTÓN CANCELAR (solo para líder en estado pending) ==================== -->
-                {% if stop.status.value == 'pending' and current_user.id == stop.started_by_id %}
+                {% if stop.status.value|lower == 'pending' and current_user.id == stop.started_by_id %}
                 <div class="mb-3">
                     <form method="POST" action="{{ url_for('line_stops.cancel_stop', id=stop.id) }}" class="d-inline" onsubmit="return confirm('¿Cancelar este paro? Se descartará.')">
-                        <button type="submit" class="btn btn-danger">
+                        <button type="submit" class="btn btn-danger cancel-btn" title="Cancelar este paro (solo si aún no ha sido revisado)">
                             <i class="fas fa-times-circle"></i> Cancelar paro
                         </button>
                     </form>
@@ -214,7 +260,7 @@
                                 {{ resolve_form.comment.label(class="form-label fw-bold") }}
                                 {{ resolve_form.comment(class="form-control", rows=2, placeholder="Describa la solución aplicada (opcional)...") }}
                             </div>
-                            <button type="submit" class="btn btn-success">
+                            <button type="submit" class="btn btn-success resolve-btn">
                                 <i class="fas fa-stop-circle"></i> Finalizar Paro
                             </button>
                         </form>
@@ -302,11 +348,17 @@
 
 <script>
     // ============================================
-    // CONTADOR EN TIEMPO REAL
+    // CONTADOR EN TIEMPO REAL (VERSIÓN ROBUSTA)
     // ============================================
-    let elapsedSeconds = {{ stop_data.elapsed_seconds }};
-    let isActive = {{ 'true' if stop.status.value not in ['resolved', 'discarded'] else 'false' }};
+
+    let elapsedSeconds = {{ stop_data.elapsed_seconds or 0 }};
+
+    // 🔥 FIX: Convertir a minúsculas para comparar correctamente
+    let currentStatus = "{{ stop.status.value }}".toLowerCase();
+    let isActive = (currentStatus === 'pending' || currentStatus === 'confirmed');
+
     let timerInterval = null;
+    let startTimestamp = null;
 
     function formatTime(seconds) {
         const hours = Math.floor(seconds / 3600);
@@ -315,36 +367,94 @@
         return `${hours}h ${minutes}m ${secs}s`;
     }
 
-    function updateDisplay() {
-        document.getElementById('timerDisplay').innerText = formatTime(elapsedSeconds);
-        const totalSpan = document.getElementById('totalDurationDisplay');
-        if (totalSpan) {
-            totalSpan.innerText = formatTime(elapsedSeconds);
+    function updateDisplay(seconds) {
+        const timerDisplay = document.getElementById('timerDisplay');
+        const totalDisplay = document.getElementById('totalDurationDisplay');
+
+        if (timerDisplay) {
+            timerDisplay.innerText = formatTime(seconds);
+        }
+
+        if (totalDisplay) {
+            totalDisplay.innerText = formatTime(seconds);
         }
     }
 
-    async function fetchElapsedTime() {
+    async function syncWithServer() {
         try {
             const response = await fetch('/line-stops/api/elapsed/{{ stop.id }}');
-            const data = await response.json();
-            elapsedSeconds = data.elapsed_seconds;
-            updateDisplay();
-            if (data.status !== 'pending' && data.status !== 'confirmed') {
-                if (timerInterval) {
-                    clearInterval(timerInterval);
-                    timerInterval = null;
-                }
+
+            if (!response.ok) {
+                throw new Error('Error obteniendo tiempo');
             }
+
+            const data = await response.json();
+            elapsedSeconds = data.elapsed_seconds || 0;
+
+            // Actualizar status desde el servidor por si cambió
+            const serverStatus = (data.status || '').toLowerCase();
+            const wasActive = isActive;
+            isActive = (serverStatus === 'pending' || serverStatus === 'confirmed');
+
+            // Guardamos referencia exacta del momento actual
+            startTimestamp = Date.now() - (elapsedSeconds * 1000);
+            updateDisplay(elapsedSeconds);
+
+            // Si el paro terminó, detener timer
+            if (!isActive && wasActive) {
+                stopTimer();
+            } else if (isActive && !timerInterval) {
+                // Si estaba inactivo y ahora está activo, reiniciar timer
+                startTimer();
+            }
+
         } catch (error) {
-            console.error('Error actualizando contador:', error);
+            console.error('Error sincronizando tiempo:', error);
         }
     }
 
-    if (isActive) {
-        timerInterval = setInterval(fetchElapsedTime, 1000);
-        fetchElapsedTime();
-    } else {
-        updateDisplay();
+    function startTimer() {
+        // Evitar múltiples intervals
+        if (timerInterval) {
+            clearInterval(timerInterval);
+        }
+
+        if (!startTimestamp) {
+            startTimestamp = Date.now() - (elapsedSeconds * 1000);
+        }
+
+        timerInterval = setInterval(() => {
+            if (!startTimestamp) return;
+            const currentElapsed = Math.floor((Date.now() - startTimestamp) / 1000);
+            updateDisplay(currentElapsed);
+        }, 1000);
     }
+
+    function stopTimer() {
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
+    }
+
+    async function initTimer() {
+        // Primero sincroniza
+        await syncWithServer();
+
+        if (!isActive) {
+            updateDisplay(elapsedSeconds);
+            return;
+        }
+
+        // Luego inicia animación local
+        startTimer();
+
+        // Re-sync cada 30 segundos para evitar desfase
+        setInterval(syncWithServer, 30000);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        initTimer();
+    });
 </script>
 {% endblock %}
