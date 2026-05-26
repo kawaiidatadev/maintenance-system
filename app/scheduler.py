@@ -9,13 +9,13 @@ from app.models.user import User
 from app.models.notification_rule import NotificationRule
 from app.models.frequency_group import FrequencyGroup
 from app.models.preventive_schedule import PreventiveSchedule
-
+from app.blueprints.line_stops.models import LineStop, LineStopStatus
 from app.notifications_helper import create_notification
-
 from flask import url_for
 
-# Importar la función de alertas de stock
+# Importar funciones de otros módulos
 from app.blueprints.spare_parts.services import check_stock_alerts
+from app.services.line_stop_alerts import run_all_line_stop_alerts
 
 
 def run_with_context(app, func):
@@ -290,6 +290,13 @@ def start_scheduler(app):
         trigger="interval",
         hours=6,
         id='stock_alerts_check'
+    )
+
+    scheduler.add_job(
+        func=lambda: run_with_context(app, run_all_line_stop_alerts),
+        trigger="interval",
+        minutes=1,  # Ejecutar cada 1 minuto para pruebas (luego cambiar a 15)
+        id='line_stop_alerts'
     )
 
     scheduler.start()

@@ -28,30 +28,51 @@ def get_area_by_name(area_name):
     return Area.query.filter_by(name=area_name, is_active=True).first()
 
 
-def get_supervisors_by_area(area_name):
+def get_area_by_id(area_id):
+    """Obtiene un área por su ID"""
+    return Area.query.get(area_id)
+
+
+def get_supervisors_by_area(area_id):
     """Retorna lista de usuarios activos con posición 'supervisor' en el área dada."""
-    area = Area.query.filter_by(name=area_name, is_active=True).first()
-    if not area:
-        return []
-    responsables = AreaResponsible.query.filter_by(area_id=area.id, position='supervisor', is_active=True).all()
+    responsables = AreaResponsible.query.filter_by(
+        area_id=area_id,
+        position='supervisor',
+        is_active=True
+    ).all()
     return [r.user for r in responsables if r.user and r.user.is_active]
 
 
-def get_managers_by_area(area_name):
-    """Retorna lista de usuarios activos con posición 'manager' en el área dada."""
-    area = Area.query.filter_by(name=area_name, is_active=True).first()
-    if not area:
-        return []
-    responsables = AreaResponsible.query.filter_by(area_id=area.id, position='manager', is_active=True).all()
-    return [r.user for r in responsables if r.user and r.user.is_active]
+def get_managers_by_area_hierarchy(area_id):
+    """
+    Retorna lista de usuarios activos con posición 'manager' en el área dada y en sus áreas padres.
+    Escalación jerárquica completa hacia arriba.
+    """
+    managers = set()
+    area = get_area_by_id(area_id)
+    current = area
+
+    while current:
+        responsables = AreaResponsible.query.filter_by(
+            area_id=current.id,
+            position='manager',
+            is_active=True
+        ).all()
+        for resp in responsables:
+            if resp.user and resp.user.is_active:
+                managers.add(resp.user)
+        current = current.parent  # Subir al área padre
+
+    return list(managers)
 
 
-def get_line_leaders_by_area(area_name):
+def get_line_leaders_by_area(area_id):
     """Retorna lista de usuarios activos con posición 'line_leader' en el área dada."""
-    area = get_area_by_name(area_name)
-    if not area:
-        return []
-    responsables = AreaResponsible.query.filter_by(area_id=area.id, position='line_leader', is_active=True).all()
+    responsables = AreaResponsible.query.filter_by(
+        area_id=area_id,
+        position='line_leader',
+        is_active=True
+    ).all()
     return [r.user for r in responsables if r.user and r.user.is_active]
 
 
@@ -152,13 +173,14 @@ def notify_users(users, event_type, title_template, message_template, link, rela
 # Funciones principales
 # ------------------------------
 
-def create_line_stop(leader_id, area, initial_comment=None):
+def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
     """
     Crea un nuevo evento de paro de línea.
     Retorna el objeto LineStop creado.
     """
     line_stop = LineStop(
         area=area,
+        area_id=area_id,  # NUEVO: guardar la referencia al área
         started_by_id=leader_id,
         initial_comment=initial_comment,
         status=LineStopStatus.PENDING
@@ -175,20 +197,22 @@ def create_line_stop(leader_id, area, initial_comment=None):
         comment=initial_comment
     )
 
-    # Notificar a supervisores del área
-    supervisors = get_supervisors_by_area(area)
-    if supervisors:
-        link = url_for('line_stops.detail', id=line_stop.id, _external=True)
-        message = "Se ha iniciado un paro de línea en {area}. Líder: {leader}. Tiempo actual: 0 segundos."
-        title = "Nuevo paro de línea"
-        notify_users(
-            users=supervisors,
-            event_type='line_stop_started',
-            title_template=title,
-            message_template=message,
-            link=link,
-            related_id=line_stop.id
-        )
+    # Notificar a supervisores del área usando area_id
+    if area_id:
+        supervisors = get_supervisors_by_area(area_id)
+        if supervisors:
+            link = url_for('line_stops.detail', id=line_stop.id, _external=True)
+            message = "Se ha iniciado un paro de línea en {area}. Líder: {leader}. Tiempo actual: 0 segundos."
+            title = "Nuevo paro de línea"
+            notify_users(
+                users=supervisors,
+                event_type='line_stop_started',
+                title_template=title,
+                message_template=message,
+                link=link,
+                related_id=line_stop.id,
+                area_name=area
+            )
     return line_stop
 
 
@@ -215,22 +239,23 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
 
     if is_real:
         line_stop.status = LineStopStatus.CONFIRMED
-        # Notificar a gerentes
-        managers = get_managers_by_area(line_stop.area)
-        if managers:
-            link = url_for('line_stops.detail', id=line_stop.id, _external=True)
-            title = "⚠️ Paro confirmado - requiere acción gerencial"
-            message = "Paro de línea confirmado por supervisor en área {area}. Tiempo acumulado: {elapsed}."
-            notify_users(
-                users=managers,
-                event_type='line_stop_confirmed',
-                title_template=title,
-                message_template=message,
-                link=link,
-                related_id=line_stop.id,
-                elapsed_seconds=elapsed,
-                area_name=line_stop.area
-            )
+        # Notificar a gerentes (incluyendo jerarquía)
+        if line_stop.area_id:
+            managers = get_managers_by_area_hierarchy(line_stop.area_id)
+            if managers:
+                link = url_for('line_stops.detail', id=line_stop.id, _external=True)
+                title = "⚠️ Paro confirmado - requiere acción gerencial"
+                message = "Paro de línea confirmado por supervisor en área {area}. Tiempo acumulado: {elapsed}."
+                notify_users(
+                    users=managers,
+                    event_type='line_stop_confirmed',
+                    title_template=title,
+                    message_template=message,
+                    link=link,
+                    related_id=line_stop.id,
+                    elapsed_seconds=elapsed,
+                    area_name=line_stop.area
+                )
     else:
         line_stop.status = LineStopStatus.DISCARDED
         line_stop.total_duration_seconds = elapsed
@@ -377,6 +402,7 @@ def get_line_stop_data(line_stop_id):
     return {
         'id': line_stop.id,
         'area': line_stop.area,
+        'area_id': line_stop.area_id,
         'started_by': line_stop.started_by.username if line_stop.started_by else None,
         'started_at': line_stop.started_at,
         'initial_comment': line_stop.initial_comment,

@@ -50,15 +50,19 @@ def get_areas_for_line_leader(user_id):
 
     user = User.query.get(user_id)
 
-    # 1. Administrador: todas las áreas
+    # 🔥 ADMINISTRADOR: TODAS las áreas activas
     if user.role == 'admin':
-        return Area.query.filter_by(is_active=True).order_by(Area.name).all()
+        areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
+        print(f"DEBUG: Admin - todas las áreas: {[a.name for a in areas]}")
+        return areas
 
-    # 2. Gerente: todas las áreas
+    # Gerente: todas las áreas
     if user.role == 'manager':
-        return Area.query.filter_by(is_active=True).order_by(Area.name).all()
+        areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
+        print(f"DEBUG: Manager - todas las áreas: {[a.name for a in areas]}")
+        return areas
 
-    # 3. Supervisor: áreas donde está asignado como supervisor (en area_responsibles)
+    # Supervisor: áreas donde está asignado como supervisor
     if user.role == 'supervisor':
         supervisor_areas = AreaResponsible.query.filter_by(
             user_id=user_id,
@@ -66,15 +70,17 @@ def get_areas_for_line_leader(user_id):
             is_active=True
         ).all()
         areas = [resp.area for resp in supervisor_areas if resp.area and resp.area.is_active]
+        print(f"DEBUG: Supervisor - áreas: {[a.name for a in areas]}")
         return areas
 
-    # 4. Líder de línea / otros: áreas donde está asignado como líder
+    # Líder de línea: áreas donde está asignado como líder
     leader_areas = AreaResponsible.query.filter_by(
         user_id=user_id,
         position='line_leader',
         is_active=True
     ).all()
     areas = [resp.area for resp in leader_areas if resp.area and resp.area.is_active]
+    print(f"DEBUG: Line Leader - áreas: {[a.name for a in areas]}")
     return areas
 
 
@@ -93,8 +99,25 @@ def get_available_areas():
     """Retorna todas las áreas activas desde la tabla areas"""
     from app.models.areas import Area
     areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
-    print(f"🔍 DEBUG get_available_areas: encontró {len(areas)} áreas: {[a.name for a in areas]}")
     return [area.name for area in areas]
+
+
+def get_all_area_ids_for_supervisor(user_id):
+    """
+    Obtiene todos los IDs de áreas donde un supervisor tiene autoridad
+    (incluyendo las áreas donde está asignado y todas sus subáreas)
+    """
+    supervisor_areas = get_areas_for_line_leader(user_id)
+    all_area_ids = set()
+
+    for area in supervisor_areas:
+        all_area_ids.add(area.id)
+        # Agregar todas las subáreas recursivamente
+        descendants = get_all_descendants(area.id)
+        for descendant in descendants:
+            all_area_ids.add(descendant.id)
+
+    return list(all_area_ids)
 
 
 # ================================
@@ -121,15 +144,10 @@ def list_stops():
     elif current_user.role == 'manager':
         query = LineStop.query
     elif current_user.role == 'supervisor':
-        from app.models.areas import AreaResponsible
-        user_areas = AreaResponsible.query.filter_by(
-            user_id=current_user.id,
-            position='supervisor',
-            is_active=True
-        ).all()
-        area_names = [resp.area.name for resp in user_areas if resp.area]
-        if area_names:
-            query = LineStop.query.filter(LineStop.area.in_(area_names))
+        # Usar area_id con jerarquía
+        area_ids = get_all_area_ids_for_supervisor(current_user.id)
+        if area_ids:
+            query = LineStop.query.filter(LineStop.area_id.in_(area_ids))
         else:
             query = LineStop.query.filter_by(started_by_id=current_user.id)
     elif current_user.role == 'line_leader':
@@ -140,7 +158,7 @@ def list_stops():
     # Aplicar filtros
     if status_filter:
         try:
-            status_enum = LineStopStatus(status_filter)
+            status_enum = LineStopStatus(status_filter.upper())
             query = query.filter_by(status=status_enum)
         except ValueError:
             pass
@@ -149,19 +167,13 @@ def list_stops():
         query = query.filter(LineStop.status != LineStopStatus.DISCARDED)
 
     if area_filter:
-        query = query.filter_by(area=area_filter)
-
-    stops = query.order_by(LineStop.started_at.desc()).all()
-    areas = get_available_areas()  # ← Asegúrate de que esta función use la tabla Area
-    stops = query.order_by(LineStop.started_at.desc()).all()
-    areas = get_available_areas()
-    print(f"🔍 DEBUG list_stops: áreas enviadas al template = {areas}")
+        # Buscar área por nombre y filtrar por area_id
+        area_obj = Area.query.filter_by(name=area_filter, is_active=True).first()
+        if area_obj:
+            query = query.filter_by(area_id=area_obj.id)
 
     stops = query.order_by(LineStop.started_at.desc()).all()
     areas = get_available_areas()
-    print(f"🔍 DEBUG: áreas encontradas = {areas}")
-    print(f"🔍 DEBUG: tipo de areas = {type(areas)}")
-    print(f"🔍 DEBUG: len(areas) = {len(areas)}")
 
     return render_template('line_stops/list.html',
                            stops=stops,
@@ -172,63 +184,135 @@ def list_stops():
 
 @line_stops_bp.route('/create', methods=['GET', 'POST'])
 @login_required
-# @role_required('line_leader', 'admin')
 def create_stop():
     """Crear un nuevo evento de paro (solo líderes)"""
+    print("\n" + "=" * 60)
+    print("🔍 CREATE_STOP - INICIO")
+    print(f"👤 Usuario: {current_user.username} (ID: {current_user.id}, Rol: {current_user.role})")
+    print("=" * 60)
+
     form = LineStopForm()
 
     # Obtener áreas según el rol del usuario
+    print("📡 Llamando a get_areas_for_line_leader...")
     user_areas = get_areas_for_line_leader(current_user.id)
+    print(f"📋 Áreas obtenidas ({len(user_areas)}): {[area.name for area in user_areas]}")
+
     form.area.choices = [(area.name, area.name) for area in user_areas]
+    print(f"📋 Choices del formulario: {form.area.choices}")
 
-    # Preseleccionar si solo hay un área
-    if len(user_areas) == 1:
-        form.area.data = user_areas[0].name
-    elif current_user.area and current_user.area in [area.name for area in user_areas]:
-        form.area.data = current_user.area
+    # 🔥 IMPORTANTE: NO PRESELECCIONAR NADA - El usuario debe elegir manualmente
+    form.area.data = ''
+    print("⚠️ Sin preselección - el usuario debe elegir el área manualmente")
 
-    if form.validate_on_submit():
+    # Verificar si es una petición POST
+    if request.method == 'POST':
+        # Obtener valores directamente del request
+        selected_area = request.form.get('area')
+        initial_comment = request.form.get('initial_comment', '')
+
+        print("\n" + "-" * 40)
+        print("📝 PROCESANDO POST - Datos recibidos:")
+        print(f"   - area (del request): {selected_area}")
+        print(f"   - initial_comment: {initial_comment}")
+        print("-" * 40)
+
+        # Validar que se haya seleccionado un área
+        if not selected_area:
+            flash('Por favor, seleccione un área', 'danger')
+            print("❌ Error: No se seleccionó ningún área")
+            return render_template('line_stops/create.html', form=form)
+
+        # Verificar que el área existe en la BD
+        print(f"🔎 Buscando área en BD: '{selected_area}'")
+        area_obj = Area.query.filter_by(name=selected_area, is_active=True).first()
+
+        if not area_obj:
+            print(f"❌ ERROR: No se encontró el área '{selected_area}' en la tabla areas")
+            flash(f'Error: El área "{selected_area}" no es válida', 'danger')
+            return render_template('line_stops/create.html', form=form)
+
+        print(f"✅ Área encontrada: ID={area_obj.id}, Nombre='{area_obj.name}', Parent_ID={area_obj.parent_id}")
+
         try:
+            print(f"📦 Llamando a create_line_stop con:")
+            print(f"   - leader_id: {current_user.id}")
+            print(f"   - area: {selected_area}")
+            print(f"   - area_id: {area_obj.id}")
+            print(f"   - initial_comment: {initial_comment[:50]}...")
+
             stop = create_line_stop(
                 leader_id=current_user.id,
-                area=form.area.data,
-                initial_comment=form.initial_comment.data
+                area=selected_area,
+                area_id=area_obj.id,
+                initial_comment=initial_comment
             )
+
+            print(f"✅ Paro creado exitosamente:")
+            print(f"   - ID: {stop.id}")
+            print(f"   - area (texto): {stop.area}")
+            print(f"   - area_id: {stop.area_id}")
+            print(f"   - status: {stop.status}")
+
             flash(f'Paro de línea registrado exitosamente. ID: {stop.id}', 'success')
+            print("=" * 60)
+            print("🔍 CREATE_STOP - FIN EXITOSO")
+            print("=" * 60 + "\n")
+
             return redirect(url_for('line_stops.detail', id=stop.id))
+
         except Exception as e:
             db.session.rollback()
-            flash(f'Error al crear el paro: {str(e)}', 'danger')
+            print(f"\n❌ ERROR en create_line_stop:")
+            print(f"   Tipo: {type(e).__name__}")
+            print(f"   Mensaje: {str(e)}")
+            import traceback
+            print(f"   Traceback: {traceback.format_exc()}")
 
-    # Debug prints (opcionales, puedes eliminarlos después)
-    print(f"🔍 DEBUG create_stop: user_id={current_user.id}, role={current_user.role}")
-    print(f"🔍 DEBUG create_stop: áreas en el selector = {[area.name for area in user_areas]}")
+            flash(f'Error al crear el paro: {str(e)}', 'danger')
+            print("=" * 60)
+            print("🔍 CREATE_STOP - FIN CON ERROR")
+            print("=" * 60 + "\n")
+            return render_template('line_stops/create.html', form=form)
+
+    # GET - mostrar formulario vacío
+    print("\n" + "-" * 40)
+    print("📄 Mostrando formulario GET")
+    print("-" * 40)
+    print("=" * 60)
+    print("🔍 CREATE_STOP - ESPERANDO POST")
+    print("=" * 60 + "\n")
 
     return render_template('line_stops/create.html', form=form)
-
 
 @line_stops_bp.route('/<int:id>')
 @login_required
 def detail(id):
     """Ver detalle de un evento de paro"""
     stop = LineStop.query.get_or_404(id)
+    stop_data = get_line_stop_data(id)
 
+    # Verificar permisos según rol
     if current_user.role not in ['admin', 'manager']:
-        if current_user.role == 'supervisor' and stop.area != current_user.area:
-            flash('No tiene permiso para ver este evento', 'danger')
-            return redirect(url_for('line_stops.list_stops'))
+        if current_user.role == 'supervisor':
+            # Verificar si el supervisor tiene autoridad sobre el área
+            area_ids = get_all_area_ids_for_supervisor(current_user.id)
+            if stop.area_id not in area_ids:
+                flash('No tiene permiso para ver este evento', 'danger')
+                return redirect(url_for('line_stops.list_stops'))
         elif current_user.role == 'line_leader' and stop.started_by_id != current_user.id:
             flash('No tiene permiso para ver este evento', 'danger')
             return redirect(url_for('line_stops.list_stops'))
-
-    stop_data = get_line_stop_data(id)
 
     supervisor_form = None
     manager_form = None
     resolve_form = None
 
-    if stop.status == LineStopStatus.PENDING and current_user.role == 'supervisor' and stop.area == current_user.area:
-        supervisor_form = SupervisorDecisionForm()
+    if stop.status == LineStopStatus.PENDING and current_user.role == 'supervisor':
+        # Verificar si el supervisor tiene autoridad sobre el área
+        area_ids = get_all_area_ids_for_supervisor(current_user.id)
+        if stop.area_id in area_ids:
+            supervisor_form = SupervisorDecisionForm()
 
     if stop.status == LineStopStatus.CONFIRMED and current_user.role == 'manager':
         manager_form = ManagerDecisionForm()
@@ -286,9 +370,12 @@ def supervisor_decision_action(id):
         flash('Este evento ya fue procesado', 'warning')
         return redirect(url_for('line_stops.detail', id=id))
 
-    if current_user.role != 'admin' and stop.area != current_user.area:
-        flash('No tiene permiso para decidir sobre este evento', 'danger')
-        return redirect(url_for('line_stops.detail', id=id))
+    # Verificar que el supervisor tiene autoridad sobre el área
+    if current_user.role != 'admin':
+        area_ids = get_all_area_ids_for_supervisor(current_user.id)
+        if stop.area_id not in area_ids:
+            flash('No tiene permiso para decidir sobre este evento', 'danger')
+            return redirect(url_for('line_stops.detail', id=id))
 
     form = SupervisorDecisionForm()
     if form.validate_on_submit():
@@ -424,22 +511,19 @@ def soft_delete_stop(id):
         return redirect(url_for('line_stops.list_stops'))
 
     # Verificar área (para supervisor)
-    if current_user.role == 'supervisor' and stop.area != current_user.area:
-        flash('No tienes permiso para eliminar paros de otras áreas', 'danger')
-        return redirect(url_for('line_stops.list_stops'))
-
-    # ❌ Eliminamos la validación de estado - permitimos eliminar cualquier paro
-    # (incluyendo los que ya están resueltos o descartados)
+    if current_user.role == 'supervisor':
+        area_ids = get_all_area_ids_for_supervisor(current_user.id)
+        if stop.area_id not in area_ids:
+            flash('No tienes permiso para eliminar paros de otras áreas', 'danger')
+            return redirect(url_for('line_stops.list_stops'))
 
     try:
-        # Si ya está descartado o resuelto, igual lo dejamos como descartado
         if stop.status != LineStopStatus.DISCARDED:
             stop.status = LineStopStatus.DISCARDED
             stop.total_duration_seconds = get_elapsed_seconds(stop)
 
         db.session.commit()
 
-        # Registrar en historial
         add_history_entry(
             line_stop_id=stop.id,
             user_id=current_user.id,
