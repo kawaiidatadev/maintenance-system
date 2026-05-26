@@ -1,116 +1,109 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="row">
-    <div class="col-12">
-        <h1><i class="fas fa-sitemap"></i> Gestión de Áreas</h1>
-        <hr>
-        <button class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#newAreaModal">
-            <i class="fas fa-plus"></i> Nueva Área
-        </button>
-    </div>
-</div>
-
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                <h5>Estructura de Áreas</h5>
-            </div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-striped">
-                        <thead>
-                            <tr>
-                                <th>ID</th>
-                                <th>Nombre</th>
-                                <th>Área Padre</th>
-                                <th>Descripción</th>
-                                <th>Líderes</th>
-                                <th>Supervisores</th>
-                                <th>Gerentes</th>
-                                <th>Estado</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for area in areas %}
-                            <tr>
-                                <td>{{ area.id }}</td>
-                                <td>{{ area.name }}</td>
-                                <td>
-                                    {% if area.parent %}
-                                        {{ area.parent.name }}
-                                    {% elif area.parent_id %}
-                                        <span class="text-muted">ID: {{ area.parent_id }} (no encontrado)</span>
-                                    {% else %}
-                                        -
-                                    {% endif %}
-                                </td>
-                                <td>{{ area.description or '-' }}</td>
-                                <td>
-                                    {% for resp in area.responsibles if resp.position == 'line_leader' and resp.is_active %}
-                                        <span class="badge bg-warning text-dark mb-1 d-block">{{ resp.user.username }}</span>
-                                    {% else %}
-                                        <span class="text-muted">-</span>
-                                    {% endfor %}
-                                </td>
-                                <td>
-                                    {% for resp in area.responsibles if resp.position == 'supervisor' and resp.is_active %}
-                                        <span class="badge bg-primary mb-1 d-block">{{ resp.user.username }}</span>
-                                    {% else %}
-                                        <span class="text-muted">-</span>
-                                    {% endfor %}
-                                </td>
-                                <td>
-                                    {% for resp in area.responsibles if resp.position == 'manager' and resp.is_active %}
-                                        <span class="badge bg-info mb-1 d-block">{{ resp.user.username }}</span>
-                                    {% else %}
-                                        <span class="text-muted">-</span>
-                                    {% endfor %}
-                                </td>
-                                <td>
-                                    {% if area.is_active %}
-                                        <span class="badge bg-success">Activo</span>
-                                    {% else %}
-                                        <span class="badge bg-danger">Inactivo</span>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <button class="btn btn-sm btn-warning" onclick="editArea({{ area.id }})" title="Editar área">
-                                        <i class="fas fa-edit"></i>
-                                    </button>
-                                    <button class="btn btn-sm btn-info" onclick="manageResponsibles({{ area.id }})" title="Gestionar responsables">
-                                        <i class="fas fa-users"></i>
-                                    </button>
-                                    {% if area.is_active %}
-                                        <button class="btn btn-sm btn-danger" onclick="toggleArea({{ area.id }})" title="Desactivar área">
-                                            <i class="fas fa-ban"></i>
-                                        </button>
-                                    {% else %}
-                                        <button class="btn btn-sm btn-success" onclick="toggleArea({{ area.id }})" title="Activar área">
-                                            <i class="fas fa-check"></i>
-                                        </button>
-                                        <button class="btn btn-sm btn-danger" onclick="deleteArea({{ area.id }}, '{{ area.name }}')" title="Eliminar área permanentemente">
-                                            <i class="fas fa-trash"></i>
-                                        </button>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            {% else %}
-                            <td>
-                                <td colspan="9" class="text-center">No hay áreas registradas</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+{# ============================================ #}
+{# MACRO RECURSIVA PARA RENDERIZAR ÁRBOL DE ÁREAS #}
+{# ============================================ #}
+{% macro render_tree_node(area, all_areas, level) %}
+    {% set has_children = all_areas|selectattr('parent_id', 'equalto', area.id)|list %}
+    <li>
+        <div class="tree-node level-{{ level }}">
+            <div class="d-flex align-items-center flex-grow-1 gap-2">
+                {% if has_children %}
+                    <span class="toggle-icon" onclick="toggleChildren(this)">
+                        <i class="fas fa-chevron-down"></i>
+                    </span>
+                {% else %}
+                    <span style="width: 1.8rem;"></span>
+                {% endif %}
+                <i class="fas {{ 'fa-folder-open' if level == 0 else 'fa-folder' }} text-warning me-1"></i>
+                <strong>{{ area.name }}</strong>
+                <span class="text-muted small">(ID: {{ area.id }})</span>
+                <div class="info-group">
+                    {% set leaders = area.responsibles|selectattr('position', 'equalto', 'line_leader')|selectattr('is_active')|list %}
+                    {% if leaders %}
+                        <span class="badge bg-warning text-dark badge-sm">
+                            <i class="fas fa-hard-hat"></i> {{ leaders|map(attribute='user.username')|join(', ') }}
+                        </span>
+                    {% endif %}
+                    {% set supervisors = area.responsibles|selectattr('position', 'equalto', 'supervisor')|selectattr('is_active')|list %}
+                    {% if supervisors %}
+                        <span class="badge bg-primary badge-sm">
+                            <i class="fas fa-user-check"></i> {{ supervisors|map(attribute='user.username')|join(', ') }}
+                        </span>
+                    {% endif %}
+                    {% set managers = area.responsibles|selectattr('position', 'equalto', 'manager')|selectattr('is_active')|list %}
+                    {% if managers %}
+                        <span class="badge bg-info badge-sm">
+                            <i class="fas fa-user-tie"></i> {{ managers|map(attribute='user.username')|join(', ') }}
+                        </span>
+                    {% endif %}
+                    {% if area.description %}
+                        <span class="text-muted small"><i class="fas fa-comment"></i> {{ area.description|truncate(40) }}</span>
+                    {% endif %}
+                    {% if area.is_active %}
+                        <span class="badge bg-success badge-sm">Activo</span>
+                    {% else %}
+                        <span class="badge bg-danger badge-sm">Inactivo</span>
+                    {% endif %}
                 </div>
+            </div>
+            <div class="action-buttons">
+                <button class="btn-icon" onclick="editArea({{ area.id }})" title="Editar">
+                    <i class="fas fa-edit"></i>
+                </button>
+                <button class="btn-icon" onclick="manageResponsibles({{ area.id }})" title="Gestionar responsables">
+                    <i class="fas fa-users"></i>
+                </button>
+                {% if area.is_active %}
+                    <button class="btn-icon" onclick="toggleArea({{ area.id }})" title="Desactivar">
+                        <i class="fas fa-ban"></i>
+                    </button>
+                {% else %}
+                    <button class="btn-icon" onclick="toggleArea({{ area.id }})" title="Activar">
+                        <i class="fas fa-check"></i>
+                    </button>
+                    <button class="btn-icon btn-icon-danger" onclick="deleteArea({{ area.id }}, '{{ area.name }}')" title="Eliminar permanentemente">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                {% endif %}
+            </div>
+        </div>
+        {% if has_children %}
+            <ul class="children-list" style="display: block;">
+                {% for child in all_areas if child.parent_id == area.id %}
+                    {{ render_tree_node(child, all_areas, level + 1) }}
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </li>
+{% endmacro %}
+
+<div class="container-fluid px-4 py-3">
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0 fw-semibold text-primary">
+                <i class="fas fa-sitemap me-2"></i>Estructura de Áreas
+            </h5>
+            <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#newAreaModal">
+                <i class="fas fa-plus me-1"></i> Nueva Área
+            </button>
+        </div>
+        <div class="card-body p-3">
+            <div class="tree-view">
+                <ul style="list-style: none; padding-left: 0;">
+                    {% for area in areas if not area.parent_id %}
+                        {{ render_tree_node(area, areas, 0) }}
+                    {% else %}
+                        <li class="text-muted text-center py-4">No hay áreas registradas</li>
+                    {% endfor %}
+                </ul>
             </div>
         </div>
     </div>
 </div>
 
-<!-- Modal Nueva Área -->
+<!-- Modales (sin cambios, se mantienen igual) -->
 <div class="modal fade" id="newAreaModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -147,7 +140,6 @@
     </div>
 </div>
 
-<!-- Modal Editar Área -->
 <div class="modal fade" id="editAreaModal" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
@@ -185,7 +177,6 @@
     </div>
 </div>
 
-<!-- Modal Gestionar Responsables -->
 <div class="modal fade" id="responsiblesModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
@@ -231,7 +222,146 @@
     </div>
 </div>
 
+<style>
+    .tree-view ul {
+        list-style: none;
+        padding-left: 0;
+        margin-bottom: 0;
+    }
+    .tree-view li {
+        position: relative;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+    .tree-node {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.6rem 0.8rem;
+        margin: 2px 0;
+        background-color: #fff;
+        border-radius: 0.5rem;
+        transition: background 0.1s ease;
+        border-left: 3px solid transparent;
+    }
+    .tree-node:hover {
+        background-color: #f8f9fa;
+    }
+    .tree-node.level-0 {
+        background-color: #f0f2f5;
+        font-weight: 600;
+        border-left-color: #0d6efd;
+    }
+    .tree-node.level-1 {
+        margin-left: 1.5rem;
+        border-left-color: #6c757d;
+    }
+    .tree-node.level-2 {
+        margin-left: 3rem;
+        border-left-color: #adb5bd;
+    }
+    .tree-node.level-3 {
+        margin-left: 4.5rem;
+        border-left-color: #ced4da;
+    }
+    .tree-view li:not(:last-child) > .tree-node::before {
+        content: '';
+        position: absolute;
+        left: -1rem;
+        top: 1.8rem;
+        bottom: -1rem;
+        width: 1px;
+        background-color: #dee2e6;
+    }
+    .tree-view li > .tree-node::after {
+        content: '';
+        position: absolute;
+        left: -1rem;
+        top: 1.2rem;
+        width: 1rem;
+        height: 1px;
+        background-color: #dee2e6;
+    }
+    .toggle-icon {
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.8rem;
+        height: 1.8rem;
+        margin-right: 0.5rem;
+        border-radius: 0.25rem;
+        transition: background 0.1s;
+        color: #6c757d;
+    }
+    .toggle-icon:hover {
+        background-color: #e9ecef;
+    }
+    .children-list {
+        padding-left: 1rem;
+    }
+    .info-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        font-size: 0.85rem;
+    }
+    .badge-sm {
+        font-size: 0.7rem;
+        padding: 0.3rem 0.6rem;
+    }
+    .action-buttons {
+        display: flex;
+        gap: 0.3rem;
+    }
+    .btn-icon {
+        background: transparent;
+        border: none;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.3rem;
+        color: #6c757d;
+        transition: all 0.1s;
+    }
+    .btn-icon:hover {
+        background-color: #e9ecef;
+        color: #0d6efd;
+    }
+    .btn-icon-danger:hover {
+        color: #dc3545;
+    }
+    @media (max-width: 768px) {
+        .tree-node {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .info-group {
+            justify-content: space-between;
+        }
+        .action-buttons {
+            justify-content: flex-end;
+        }
+    }
+</style>
+
 <script>
+    function toggleChildren(element) {
+        const li = element.closest('li');
+        const childrenUl = li.querySelector(':scope > ul');
+        if (childrenUl) {
+            const isVisible = childrenUl.style.display !== 'none';
+            childrenUl.style.display = isVisible ? 'none' : 'block';
+            const icon = element.querySelector('i');
+            if (icon) {
+                icon.className = isVisible ? 'fas fa-chevron-right' : 'fas fa-chevron-down';
+            }
+        }
+    }
+
     function editArea(id) {
         fetch(`/admin/area/${id}`)
             .then(response => response.json())
