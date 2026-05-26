@@ -46,29 +46,47 @@ def role_required(*roles):
 
 def get_areas_for_line_leader(user_id):
     from app.models.user import User
-    user = User.query.get(user_id)
-    print(f"🔍 DEBUG get_areas_for_line_leader: user_id={user_id}, role={user.role}")
+    from app.models.areas import Area, AreaResponsible
 
-    # Administradores: todas las áreas activas
+    user = User.query.get(user_id)
+
+    # 1. Administrador: todas las áreas
     if user.role == 'admin':
-        areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
-        print(f"🔍 DEBUG: admin -> {len(areas)} áreas")
+        return Area.query.filter_by(is_active=True).order_by(Area.name).all()
+
+    # 2. Gerente: todas las áreas
+    if user.role == 'manager':
+        return Area.query.filter_by(is_active=True).order_by(Area.name).all()
+
+    # 3. Supervisor: áreas donde está asignado como supervisor (en area_responsibles)
+    if user.role == 'supervisor':
+        supervisor_areas = AreaResponsible.query.filter_by(
+            user_id=user_id,
+            position='supervisor',
+            is_active=True
+        ).all()
+        areas = [resp.area for resp in supervisor_areas if resp.area and resp.area.is_active]
         return areas
 
-    # Líderes de línea: solo áreas donde está asignado como líder
-    responsables = AreaResponsible.query.filter_by(
+    # 4. Líder de línea / otros: áreas donde está asignado como líder
+    leader_areas = AreaResponsible.query.filter_by(
         user_id=user_id,
         position='line_leader',
         is_active=True
     ).all()
-    print(f"🔍 DEBUG: responsables encontrados = {len(responsables)}")
-
-    areas = []
-    for resp in responsables:
-        if resp.area and resp.area.is_active:
-            areas.append(resp.area)
-            print(f"🔍 DEBUG: área agregada = {resp.area.name}")
+    areas = [resp.area for resp in leader_areas if resp.area and resp.area.is_active]
     return areas
+
+
+def get_all_descendants(area_id):
+    """Retorna todas las áreas hijas de un área (recursivo)"""
+    from app.models.areas import Area
+    descendants = []
+    children = Area.query.filter_by(parent_id=area_id, is_active=True).all()
+    for child in children:
+        descendants.append(child)
+        descendants.extend(get_all_descendants(child.id))
+    return descendants
 
 
 def get_available_areas():
@@ -154,7 +172,7 @@ def list_stops():
 
 @line_stops_bp.route('/create', methods=['GET', 'POST'])
 @login_required
-@role_required('line_leader', 'admin')
+# @role_required('line_leader', 'admin')
 def create_stop():
     """Crear un nuevo evento de paro (solo líderes)"""
     form = LineStopForm()

@@ -1,25 +1,24 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="card shadow-sm">
-    <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <h4 class="mb-0"><i class="fas fa-stop-circle"></i> Paros de Línea</h4>
-        {% if current_user.role in ['line_leader', 'admin'] %}
-        <a href="{{ url_for('line_stops.create_stop') }}" class="btn btn-light">
-            <i class="fas fa-plus-circle"></i> Nuevo Paro
+<div class="card shadow-lg border-0">
+    <div class="card-header bg-gradient-danger text-white d-flex justify-content-between align-items-center flex-wrap gap-2" style="background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);">
+        <h4 class="mb-0 fw-semibold"><i class="fas fa-stop-circle me-2"></i> GESTIÓN DE PAROS DE LÍNEA</h4>
+        <!-- ✅ Botón Nuevo Paro visible para TODOS los usuarios autenticados -->
+        <a href="{{ url_for('line_stops.create_stop') }}" class="btn btn-light btn-hover-scale">
+            <i class="fas fa-plus-circle me-1"></i> Nuevo Paro
         </a>
-        {% endif %}
     </div>
-    <div class="card-body">
+    <div class="card-body bg-white">
 
-        <!-- Filtros mejorados -->
-        <div class="card mb-4 bg-light border-0 shadow-sm">
+        <!-- Filtros elegantes -->
+        <div class="card mb-4 border-0 shadow-sm bg-light">
             <div class="card-body">
                 <form method="GET" class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold"><i class="fas fa-filter"></i> Estado</label>
-                        <select name="status" class="form-select">
-                            <option value="">Todos</option>
+                        <label class="form-label fw-semibold text-secondary"><i class="fas fa-filter me-1"></i> Estado</label>
+                        <select name="status" class="form-select form-select-sm bg-white border-0 shadow-sm">
+                            <option value="">Todos los estados</option>
                             <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>⏳ Pendiente</option>
                             <option value="confirmed" {% if status_filter == 'confirmed' %}selected{% endif %}>✅ Confirmado</option>
                             <option value="resolved" {% if status_filter == 'resolved' %}selected{% endif %}>✔️ Resuelto</option>
@@ -27,55 +26,47 @@
                         </select>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold"><i class="fas fa-location-dot"></i> Área/Línea</label>
-                        <select name="area" class="form-select">
-                            <option value="">Todas</option>
+                        <label class="form-label fw-semibold text-secondary"><i class="fas fa-location-dot me-1"></i> Área/Línea</label>
+                        <select name="area" class="form-select form-select-sm bg-white border-0 shadow-sm">
+                            <option value="">Todas las áreas</option>
                             {% for area in areas %}
                             <option value="{{ area }}" {% if area_filter == area %}selected{% endif %}>{{ area }}</option>
                             {% endfor %}
                         </select>
                     </div>
                     <div class="col-md-4 d-flex align-items-end">
-                        <button type="submit" class="btn btn-primary w-100">
-                            <i class="fas fa-filter"></i> Filtrar
+                        <button type="submit" class="btn btn-primary btn-sm w-100 shadow-sm">
+                            <i class="fas fa-filter me-1"></i> Filtrar
                         </button>
                     </div>
                 </form>
             </div>
         </div>
 
-        <!-- Tabla responsiva -->
+        <!-- Tabla elegante -->
         <div class="table-responsive">
-            <table class="table table-hover table-bordered align-middle">
-                <thead class="table-dark">
-                    <tr>
-                        <th>ID</th>
-                        <th>Área</th>
-                        <th>Iniciado por</th>
-                        <th>Fecha inicio</th>
-                        <th>Duración</th>
-                        <th>Estado</th>
-                        <th>Decisiones</th>
-                        <th class="text-center">Acciones</th>
+            <table class="table table-hover align-middle">
+                <thead class="table-light border-bottom-2">
+                    <tr class="text-secondary text-uppercase fw-semibold small">
+                        <th class="border-0">ID</th>
+                        <th class="border-0">Área</th>
+                        <th class="border-0">Iniciado por</th>
+                        <th class="border-0">Fecha inicio</th>
+                        <th class="border-0">Duración</th>
+                        <th class="border-0">Estado</th>
+                        <th class="border-0">Decisiones</th>
+                        <th class="border-0 text-center">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for stop in stops %}
                     {% set status_lower = stop.status.value|lower %}
-                    <tr class="align-middle">
-                        <td class="text-center fw-bold">#{{ stop.id }}</td>
-                        <td>
-                            <span class="badge bg-secondary">{{ stop.area }}</span>
-                        </td>
-                        <td>
-                            <i class="fas fa-user-circle text-muted me-1"></i>
-                            {{ stop.started_by.username if stop.started_by else '-' }}
-                        </td>
-                        <td>
-                            <i class="fas fa-calendar-alt text-muted me-1"></i>
-                            {{ format_datetime(stop.started_at) }}
-                        </td>
-                        <td>
+                    <tr class="align-middle border-bottom">
+                        <td class="fw-bold text-dark">#{{ stop.id }}</td>
+                        <td><span class="badge bg-light text-dark px-3 py-2 rounded-pill">{{ stop.area }}</span></td>
+                        <td><i class="fas fa-user-circle text-muted me-1"></i> {{ stop.started_by.username if stop.started_by else '-' }}</td>
+                        <td><i class="far fa-calendar-alt text-muted me-1"></i> {{ format_datetime(stop.started_at) }}</td>
+                        <td class="font-monospace">
                             {% if status_lower in ['resolved', 'discarded'] %}
                                 {% set elapsed = stop.total_duration_seconds or 0 %}
                             {% else %}
@@ -84,26 +75,26 @@
                             {% set hours = elapsed // 3600 %}
                             {% set minutes = (elapsed % 3600) // 60 %}
                             {% set seconds = elapsed % 60 %}
-                            <span class="font-monospace">
-                                {% if hours > 0 %}{{ hours }}h {% endif %}{{ minutes }}m {{ seconds }}s
-                            </span>
+                            {% if hours > 0 %}<span class="fw-semibold">{{ hours }}h</span> {% endif %}
+                            {% if minutes > 0 %}{{ minutes }}m {% endif %}
+                            {{ seconds }}s
                         </td>
                         <td>
                             {% if status_lower == 'pending' %}
-                                <span class="badge bg-warning text-dark px-3 py-2">
-                                    <i class="fas fa-hourglass-half"></i> Pendiente
+                                <span class="badge bg-warning text-dark px-3 py-2 rounded-pill">
+                                    <i class="fas fa-hourglass-half me-1"></i> Pendiente
                                 </span>
                             {% elif status_lower == 'confirmed' %}
-                                <span class="badge bg-info px-3 py-2">
-                                    <i class="fas fa-check-circle"></i> Confirmado
+                                <span class="badge bg-info px-3 py-2 rounded-pill">
+                                    <i class="fas fa-check-circle me-1"></i> Confirmado
                                 </span>
                             {% elif status_lower == 'resolved' %}
-                                <span class="badge bg-success px-3 py-2">
-                                    <i class="fas fa-check-double"></i> Resuelto
+                                <span class="badge bg-success px-3 py-2 rounded-pill">
+                                    <i class="fas fa-check-double me-1"></i> Resuelto
                                 </span>
                             {% elif status_lower == 'discarded' %}
-                                <span class="badge bg-secondary px-3 py-2">
-                                    <i class="fas fa-times-circle"></i> Descartado
+                                <span class="badge bg-secondary px-3 py-2 rounded-pill">
+                                    <i class="fas fa-times-circle me-1"></i> Descartado
                                 </span>
                             {% else %}
                                 <span class="badge bg-dark">{{ stop.status.value }}</span>
@@ -112,36 +103,43 @@
                         <td>
                             <div class="d-flex flex-column gap-1">
                                 {% if stop.supervisor_decision is not none %}
-                                    <span class="badge bg-primary">
-                                        <i class="fas fa-user-check"></i> Supervisor: {{ 'Confirmado' if stop.supervisor_decision else 'Descartado' }}
+                                    <span class="badge bg-primary bg-opacity-10 text-primary border-0 rounded-pill px-3">
+                                        <i class="fas fa-user-check me-1"></i> Supervisor: {{ 'Confirmado' if stop.supervisor_decision else 'Descartado' }}
                                     </span>
                                 {% else %}
-                                    <span class="badge bg-secondary">
-                                        <i class="fas fa-clock"></i> Supervisor: Pendiente
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border-0 rounded-pill px-3">
+                                        <i class="fas fa-clock me-1"></i> Supervisor: Pendiente
                                     </span>
                                 {% endif %}
                                 {% if stop.manager_decision is not none %}
-                                    <span class="badge bg-dark">
-                                        <i class="fas fa-user-tie"></i> Gerente: {{ 'Confirmado' if stop.manager_decision else 'Descartado' }}
+                                    <span class="badge bg-dark bg-opacity-10 text-dark border-0 rounded-pill px-3">
+                                        <i class="fas fa-user-tie me-1"></i> Gerente: {{ 'Confirmado' if stop.manager_decision else 'Descartado' }}
                                     </span>
                                 {% else %}
-                                    <span class="badge bg-secondary">
-                                        <i class="fas fa-clock"></i> Gerente: Pendiente
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border-0 rounded-pill px-3">
+                                        <i class="fas fa-clock me-1"></i> Gerente: Pendiente
                                     </span>
                                 {% endif %}
                             </div>
                         </td>
                         <td class="text-center">
                             <div class="btn-group btn-group-sm" role="group">
-                                <a href="{{ url_for('line_stops.detail', id=stop.id) }}" class="btn btn-info" title="Ver detalle">
+                                <a href="{{ url_for('line_stops.detail', id=stop.id) }}" class="btn btn-outline-info btn-sm rounded-3 me-1" title="Ver detalle">
                                     <i class="fas fa-eye"></i>
                                 </a>
-                                <!-- Botón eliminar (soft delete) solo para admin, supervisor o manager en estados no finales -->
-                                {% if current_user.role in ['admin', 'supervisor', 'manager'] and status_lower not in ['resolved', 'discarded'] %}
+                                <!-- Admin puede eliminar siempre -->
+                                {% if current_user.role == 'admin' %}
                                 <form method="POST" action="{{ url_for('line_stops.soft_delete_stop', id=stop.id) }}" style="display: inline;"
-                                      onsubmit="return confirm('¿Eliminar este paro? Se marcará como descartado y no se podrá recuperar.')">
-                                    <button type="submit" class="btn btn-danger" title="Eliminar paro">
-                                        <i class="fas fa-trash"></i>
+                                      onsubmit="return confirm('⚠️ ¿Eliminar este paro? Se marcará como descartado y esta acción no se puede deshacer.')">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-3" title="Eliminar paro">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </button>
+                                </form>
+                                {% elif current_user.role in ['supervisor', 'manager'] and status_lower not in ['resolved', 'discarded'] %}
+                                <form method="POST" action="{{ url_for('line_stops.soft_delete_stop', id=stop.id) }}" style="display: inline;"
+                                      onsubmit="return confirm('¿Eliminar este paro? Se marcará como descartado.')">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-3" title="Eliminar paro">
+                                        <i class="fas fa-trash-alt"></i>
                                     </button>
                                 </form>
                                 {% endif %}
@@ -150,8 +148,8 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" class="text-center py-5">
-                            <i class="fas fa-inbox fa-3x text-muted mb-2 d-block"></i>
+                        <td colspan="8" class="text-center py-5 text-muted">
+                            <i class="fas fa-inbox fa-3x mb-3 d-block text-muted"></i>
                             No hay eventos de paro registrados.
                         </td>
                     </tr>
@@ -160,41 +158,73 @@
             </table>
         </div>
 
-        <!-- Leyenda mejorada -->
-        <div class="alert alert-light border mt-4">
-            <strong><i class="fas fa-info-circle"></i> Leyenda de estados:</strong>
-            <div class="row mt-2">
-                <div class="col-md-3"><span class="badge bg-warning text-dark"><i class="fas fa-hourglass-half"></i> Pendiente</span> - Esperando validación del supervisor</div>
-                <div class="col-md-3"><span class="badge bg-info"><i class="fas fa-check-circle"></i> Confirmado</span> - Validado por supervisor, esperando gerente</div>
-                <div class="col-md-3"><span class="badge bg-success"><i class="fas fa-check-double"></i> Resuelto</span> - Paro finalizado (línea volvió a operar)</div>
-                <div class="col-md-3"><span class="badge bg-secondary"><i class="fas fa-times-circle"></i> Descartado</span> - No fue un paro real o fue cancelado</div>
+        <!-- Leyenda elegante -->
+        <div class="card mt-4 border-0 bg-light">
+            <div class="card-body py-3">
+                <div class="row text-center">
+                    <div class="col-md-3">
+                        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="fas fa-hourglass-half me-1"></i> Pendiente</span>
+                        <small class="text-muted d-block mt-1">Esperando validación del supervisor</small>
+                    </div>
+                    <div class="col-md-3">
+                        <span class="badge bg-info px-3 py-2 rounded-pill"><i class="fas fa-check-circle me-1"></i> Confirmado</span>
+                        <small class="text-muted d-block mt-1">Validado por supervisor, esperando gerente</small>
+                    </div>
+                    <div class="col-md-3">
+                        <span class="badge bg-success px-3 py-2 rounded-pill"><i class="fas fa-check-double me-1"></i> Resuelto</span>
+                        <small class="text-muted d-block mt-1">Paro finalizado, línea operando</small>
+                    </div>
+                    <div class="col-md-3">
+                        <span class="badge bg-secondary px-3 py-2 rounded-pill"><i class="fas fa-times-circle me-1"></i> Descartado</span>
+                        <small class="text-muted d-block mt-1">No fue un paro real o cancelado</small>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
 <style>
-    /* Mejora visual para tablas */
-    .table-hover tbody tr:hover {
-        background-color: rgba(0,0,0,0.02);
-        transition: background 0.2s;
+    .bg-gradient-danger {
+        background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);
+    }
+    .shadow-lg {
+        box-shadow: 0 1rem 3rem rgba(0,0,0,.125) !important;
+    }
+    .table {
+        margin-bottom: 0;
+    }
+    .table thead th {
+        border-bottom-width: 2px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+    }
+    .table tbody tr {
+        transition: background 0.2s ease;
+    }
+    .table tbody tr:hover {
+        background-color: #f8f9fa;
+    }
+    .btn-hover-scale {
+        transition: transform 0.2s ease;
+    }
+    .btn-hover-scale:hover {
+        transform: scale(1.02);
     }
     .badge {
+        font-weight: 500;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .form-select-sm {
+        border-radius: 0.5rem;
         font-size: 0.85rem;
-        padding: 0.5rem 0.75rem;
-    }
-    .btn-group .btn {
-        transition: transform 0.1s ease;
-    }
-    .btn-group .btn:hover {
-        transform: scale(1.05);
     }
     @media (max-width: 768px) {
-        .badge {
-            font-size: 0.7rem;
-        }
         .btn-group .btn {
             padding: 0.25rem 0.5rem;
+        }
+        .badge {
+            font-size: 0.7rem;
         }
     }
 </style>
