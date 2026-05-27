@@ -168,12 +168,9 @@ def escalate_pending_stops():
 
 def run_all_line_stop_alerts():
     """Función principal ejecutada por el scheduler"""
-    print(f"[{datetime.now()}] 🔔 Ejecutando verificaciones de alertas de paros...")
-
     try:
         check_pending_stops()
         check_confirmed_stops()
         escalate_pending_stops()
-        print(f"[{datetime.now()}] ✅ Verificaciones de paros completadas")
     except Exception as e:
         print(f"[{datetime.now()}] ❌ Error en verificaciones de paros: {e}")

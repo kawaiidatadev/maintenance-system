@@ -229,37 +229,78 @@
 
                 {% if current_user.is_authenticated %}
 
-                    <!-- Configuraciones (Administración) -->
+                    <!-- ==================== 1. CONFIGURACIONES ==================== -->
                     {% if current_user.role == 'admin' %}
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="configDropdown" role="button"
-                           data-bs-toggle="dropdown" aria-expanded="false">
+                        <a class="nav-link dropdown-toggle" href="#" id="configDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="fas fa-sliders-h me-1"></i> Configuraciones
                         </a>
                         <ul class="dropdown-menu" aria-labelledby="configDropdown">
-                            <li><a class="dropdown-item" href="{{ url_for('admin.users') }}">Usuarios</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('admin.areas') }}">Áreas</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('settings.index') }}">
+                                <i class="fas fa-cog me-2"></i> Configuración del sistema
+                            </a></li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ url_for('settings.index') }}">Configuración del sistema</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.users') }}">
+                                <i class="fas fa-users me-2"></i> Usuarios
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('admin.areas') }}">
+                                <i class="fas fa-map-marker-alt me-2"></i> Áreas
+                            </a></li>
                         </ul>
                     </li>
                     {% endif %}
 
-                    <!-- ============================================ -->
-                    <!-- OPERACIONES (NUEVO MÓDULO PAROS DE LÍNEA) -->
-                    <!-- ============================================ -->
+
+                    <!-- ==================== 2. MÓDULOS ==================== -->
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="operationsDropdown" role="button" data-bs-toggle="dropdown">
-                            <i class="fas fa-industry me-1"></i> Operaciones
+                        <a class="nav-link dropdown-toggle" href="#" id="modulosDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fas fa-th-large me-1"></i> Módulos
                         </a>
-                        <ul class="dropdown-menu">
+                        <ul class="dropdown-menu" aria-labelledby="modulosDropdown">
+                            <!-- Operaciones -->
+                            <li class="dropdown-header">Operaciones</li>
                             <li><a class="dropdown-item" href="{{ url_for('line_stops.list_stops') }}">
-                                <i class="fas fa-stop-circle"></i> Paros de Línea
+                                <i class="fas fa-stop-circle me-2"></i> Paros de Línea
                             </a></li>
+                            <li><hr class="dropdown-divider"></li>
+
+                            <!-- Minutas (con submenú colapsable) -->
+                            <li class="dropdown-header">Minutas</li>
+                            <li>
+                                <button class="dropdown-item submenu-toggle" type="button"
+                                        data-bs-toggle="collapse" data-bs-target="#minutasSubmenu"
+                                        aria-expanded="false" aria-controls="minutasSubmenu">
+                                    <span><i class="fas fa-comments me-2"></i>Minutas</span>
+                                    <i class="fas fa-chevron-down chevron"></i>
+                                </button>
+                            </li>
+                            <li class="w-100">
+                                <div class="collapse submenu-collapse" id="minutasSubmenu">
+                                    <a class="dropdown-item" href="{{ url_for('minutes.list_minutes') }}">
+                                        <i class="fas fa-list me-2"></i> Todas las minutas
+                                    </a>
+                                    <a class="dropdown-item" href="{{ url_for('minutes.my_minutes') }}">
+                                        <i class="fas fa-user me-2"></i> Mis minutas
+                                    </a>
+                                    <a class="dropdown-item" href="{{ url_for('minutes.pending_minutes') }}">
+                                        <i class="fas fa-clock me-2"></i> Mis pendientes
+                                        {% if minutes_pending_tasks > 0 %}
+                                        <span class="badge bg-secondary rounded-pill ms-1">{{ minutes_pending_tasks }}</span>
+                                        {% endif %}
+                                    </a>
+                                    <a class="dropdown-item" href="{{ url_for('minutes.deleted_minutes') }}">
+                                        <i class="fas fa-trash-alt me-2"></i> Eliminadas
+                                    </a>
+                                    <hr class="dropdown-divider">
+                                    <a class="dropdown-item" href="{{ url_for('minutes.create') }}">
+                                        <i class="fas fa-plus me-2"></i> Nueva minuta
+                                    </a>
+                                </div>
+                            </li>
                         </ul>
                     </li>
 
-                    <!-- Mantenimiento -->
+                    <!-- ==================== 3. MANTENIMIENTO ==================== -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="maintenanceDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -267,7 +308,9 @@
                         </a>
                         <ul class="dropdown-menu menu-section" aria-labelledby="maintenanceDropdown" data-bs-auto-close="outside">
                             <li class="dropdown-header">Órdenes</li>
-                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders') }}">Órdenes de trabajo</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders') }}">
+                                <i class="fas fa-clipboard-list me-2"></i> Órdenes de trabajo
+                            </a></li>
 
                             <li><hr class="dropdown-divider"></li>
 
@@ -312,89 +355,70 @@
                         </ul>
                     </li>
 
-                    <!-- Equipos -->
+                    <!-- ==================== 4. EQUIPOS ==================== -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="equipmentDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="fas fa-microchip me-1"></i> Equipos
                         </a>
-                        <ul class="dropdown-menu menu-section" aria-labelledby="equipmentDropdown">
-                            <li><a class="dropdown-item" href="{{ url_for('equipment.list_equipment') }}">Gestión de equipos</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('criticality.index') }}">Criticidad de equipos</a></li>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="{{ url_for('equipment.list_equipment') }}">
+                                <i class="fas fa-microchip me-2"></i> Gestión de equipos
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('criticality.index') }}">
+                                <i class="fas fa-chart-line me-2"></i> Criticidad de equipos
+                            </a></li>
                         </ul>
                     </li>
 
-                    <!-- Activos e Inventario -->
+                    <!-- ==================== 5. INVENTARIO ==================== -->
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="assetsDropdown" role="button"
+                        <a class="nav-link dropdown-toggle" href="#" id="inventoryDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-boxes me-1"></i> Activos e Inventario
+                            <i class="fas fa-boxes me-1"></i> Inventario
                         </a>
-                        <ul class="dropdown-menu menu-section" aria-labelledby="assetsDropdown">
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.inventory') }}">Ver existencias</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.create') }}">Nueva refacción</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.assign_activity') }}">Asignar a actividades</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.movements_list') }}">Historial movimientos</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.transfer') }}">Transferencias</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.help') }}">Ayuda</a></li>
+                        <ul class="dropdown-menu">
+                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.inventory') }}">
+                                <i class="fas fa-eye me-2"></i> Ver existencias
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.create') }}">
+                                <i class="fas fa-plus me-2"></i> Nueva refacción
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.assign_activity') }}">
+                                <i class="fas fa-link me-2"></i> Asignar a actividades
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.movements_list') }}">
+                                <i class="fas fa-history me-2"></i> Historial movimientos
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.transfer') }}">
+                                <i class="fas fa-exchange-alt me-2"></i> Transferencias
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.help') }}">
+                                <i class="fas fa-question-circle me-2"></i> Ayuda
+                            </a></li>
                         </ul>
                     </li>
 
-                    <!-- Reportes -->
+                    <!-- ==================== 6. CONFIGURACIÓN PDF ==================== -->
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="reportsDropdown" role="button"
+                        <a class="nav-link dropdown-toggle" href="#" id="pdfConfigDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-chart-line me-1"></i> Reportes
+                            <i class="fas fa-file-pdf me-1"></i> Configuración PDF
                         </a>
-                        <ul class="dropdown-menu menu-section" aria-labelledby="reportsDropdown">
+                        <ul class="dropdown-menu">
                             {% if current_user.role == 'admin' and pdf_templates %}
-                                <li class="dropdown-header">Reportes PDF</li>
                                 {% for tpl in pdf_templates %}
-                                    <li>
-                                        <a class="dropdown-item" href="{{ url_for('reports.config', template_key=tpl.key) }}">
-                                            {{ tpl.name }}
-                                        </a>
-                                    </li>
+                                    <li><a class="dropdown-item" href="{{ url_for('reports.config', template_key=tpl.key) }}">
+                                        <i class="fas fa-file-pdf me-2"></i> {{ tpl.name }}
+                                    </a></li>
                                 {% endfor %}
                             {% else %}
-                                <li><span class="dropdown-item-text text-muted">No hay reportes disponibles</span></li>
+                                <li><span class="dropdown-item-text text-muted">No hay plantillas disponibles</span></li>
                             {% endif %}
                         </ul>
                     </li>
 
-                    <!-- Minutas -->
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="minutesDropdown" role="button"
-                           data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-comments me-1"></i> Minutas
-                            {% if minutes_pending_tasks > 0 %}
-                            <span class="badge bg-danger rounded-pill ms-1">{{ minutes_pending_tasks }}</span>
-                            {% endif %}
-                        </a>
-                        <ul class="dropdown-menu menu-section" aria-labelledby="minutesDropdown" data-bs-auto-close="outside">
-                            <li><a class="dropdown-item" href="{{ url_for('minutes.list_minutes') }}">
-                                <i class="fas fa-list me-2"></i> Todas las minutas
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('minutes.my_minutes') }}">
-                                <i class="fas fa-user me-2"></i> Mis minutas
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('minutes.pending_minutes') }}">
-                                <i class="fas fa-clock me-2"></i> Mis pendientes
-                                {% if minutes_pending_tasks > 0 %}
-                                <span class="badge bg-secondary rounded-pill ms-1">{{ minutes_pending_tasks }}</span>
-                                {% endif %}
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('minutes.deleted_minutes') }}">
-                                <i class="fas fa-trash-alt me-2"></i> Eliminadas
-                            </a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ url_for('minutes.create') }}">
-                                <i class="fas fa-plus me-2"></i> Nueva minuta
-                            </a></li>
-                        </ul>
-                    </li>
-
-                    <!-- Notificaciones -->
+                    <!-- ==================== 7. NOTIFICACIONES ==================== -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle position-relative" href="#" id="notificationsDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
@@ -451,6 +475,9 @@
                                                     {% elif notif.rule.event_type == 'stock_low' %}
                                                         {% set icon = 'fa-boxes' %}
                                                         {% set color = 'text-warning' %}
+                                                    {% elif notif.rule.event_type == 'line_stop_pending_timeout' %}
+                                                        {% set icon = 'fa-hourglass-half' %}
+                                                        {% set color = 'text-warning' %}
                                                     {% endif %}
                                                 {% endif %}
                                                 <i class="fas {{ icon }} {{ color }}"></i>
@@ -491,14 +518,19 @@
                         </div>
                     </li>
 
-                    <!-- Usuario -->
+                    <!-- ==================== 8. USUARIO ==================== -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button"
                            data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="fas fa-user-circle me-1"></i> {{ current_user.username }}
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
-                            <li><span class="dropdown-item-text text-muted"><i class="fas fa-id-card me-2"></i>Rol: {{ current_user.role }}</span></li>
+                            <li><span class="dropdown-item-text text-muted">
+                                <i class="fas fa-id-card me-2"></i>Rol: {{ current_user.role }}
+                            </span></li>
+                            <li><span class="dropdown-item-text text-muted">
+                                <i class="fas fa-envelope me-2"></i>{{ current_user.email or 'Sin correo' }}
+                            </span></li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}">
@@ -552,11 +584,15 @@
     (function() {
         'use strict';
 
+        // Evitar que el dropdown se cierre al hacer clic en submenús
         const submenuButtons = document.querySelectorAll('.submenu-toggle');
-        const allCollapseIds = ['preventiveSubmenu', 'autonomousSubmenu'];
+        const allCollapseIds = ['preventiveSubmenu', 'autonomousSubmenu', 'minutasSubmenu'];
 
         submenuButtons.forEach(btn => {
+            // Prevenir propagación al dropdown padre
             btn.addEventListener('click', function(e) {
+                e.stopPropagation();
+
                 const targetId = this.getAttribute('data-bs-target');
                 if (targetId) {
                     const currentCollapse = bootstrap.Collapse.getInstance(document.querySelector(targetId));
@@ -572,6 +608,17 @@
                             }
                         });
                     }
+                }
+            });
+        });
+
+        // Prevenir que los clics dentro del menú dropdown lo cierren
+        const dropdownMenus = document.querySelectorAll('.dropdown-menu');
+        dropdownMenus.forEach(menu => {
+            menu.addEventListener('click', function(e) {
+                // Si el clic no es en un botón que cierra el menú, prevenir cierre
+                if (!e.target.closest('.submenu-toggle') && !e.target.closest('[data-bs-dismiss="dropdown"]')) {
+                    e.stopPropagation();
                 }
             });
         });
