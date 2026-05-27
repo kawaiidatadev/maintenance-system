@@ -32,6 +32,12 @@ class Config:
     SERVER_NAME = '127.0.0.1:5000'
     PREFERRED_URL_SCHEME = 'http'
 
+    # ============================================
+    # URL BASE PARA NOTIFICACIONES (enlaces externos)
+    # ============================================
+    # Reemplaza 10.2.0.112 con la IP real de tu computadora en la red local
+    BASE_URL = os.environ.get('BASE_URL', 'http://10.2.0.112:5000')
+
 
 class DevelopmentConfig(Config):
     """Configuración para desarrollo"""
@@ -64,6 +70,7 @@ class ProductionConfig(Config):
     # En producción cámbialo por tu dominio real
     SERVER_NAME = 'tudominio.com'
     PREFERRED_URL_SCHEME = 'https'
+    BASE_URL = os.environ.get('BASE_URL', 'https://tudominio.com')
 
 
 config = {
