@@ -11,10 +11,9 @@ notifications_bp = Blueprint('notifications', __name__, url_prefix='/notificatio
 @notifications_bp.route('/')
 @login_required
 def index():
-    # Paginación simple
     page = request.args.get('page', 1, type=int)
-    notifications = Notification.query.filter_by(user_id=current_user.id)\
-        .order_by(Notification.created_at.desc())\
+    notifications = Notification.query.filter_by(user_id=current_user.id) \
+        .order_by(Notification.created_at.desc()) \
         .paginate(page=page, per_page=20, error_out=False)
     return render_template('notifications/index.html', notifications=notifications)
 
@@ -48,22 +47,44 @@ def preferences():
         flash('Preferencias guardadas', 'success')
         return redirect(url_for('notifications.preferences'))
 
-    rules = NotificationRule.query.filter_by(is_active=True).all()
+    # Obtener todas las reglas activas
+    all_rules = NotificationRule.query.filter_by(is_active=True).all()
+
+    # Clasificar por tipo de evento
+    corrective_rules = []
+    preventive_rules = []
+    line_stop_rules = []
+
+    for rule in all_rules:
+        if rule.event_type.startswith('work_order_') or rule.event_type == 'equipment_life_critical':
+            corrective_rules.append(rule)
+        elif rule.event_type.startswith('preventive_'):
+            preventive_rules.append(rule)
+        elif rule.event_type.startswith('line_stop_'):
+            line_stop_rules.append(rule)
+        # Otros eventos (si los hay) se ignoran o podrían ir a una cuarta categoría
+
+    # Obtener preferencias del usuario
     user_prefs = {}
-    for rule in rules:
+    for rule in all_rules:
         pref = UserNotificationPreference.query.filter_by(user_id=current_user.id, rule_id=rule.id).first()
         if not pref:
-            pref = UserNotificationPreference(user_id=current_user.id, rule_id=rule.id, is_enabled=True, channel_in_app=True)
+            pref = UserNotificationPreference(user_id=current_user.id, rule_id=rule.id, is_enabled=True,
+                                              channel_in_app=True)
             db.session.add(pref)
             db.session.commit()
         user_prefs[rule.id] = pref
-    return render_template('notifications/preferences.html', rules=rules, user_prefs=user_prefs)
+
+    return render_template('notifications/preferences.html',
+                           corrective_rules=corrective_rules,
+                           preventive_rules=preventive_rules,
+                           line_stop_rules=line_stop_rules,
+                           user_prefs=user_prefs)
 
 
 @notifications_bp.route('/mark_all_read')
 @login_required
 def mark_all_read():
-    """Marca todas las notificaciones del usuario como leídas"""
     Notification.query.filter_by(user_id=current_user.id, is_read=False).update({'is_read': True})
     db.session.commit()
     flash('Todas las notificaciones marcadas como leídas', 'success')
@@ -73,30 +94,14 @@ def mark_all_read():
 @notifications_bp.route('/clear_dropdown')
 @login_required
 def clear_dropdown():
-    """Elimina las notificaciones del dropdown (solo las últimas 20 o las no leídas?)"""
-    # Opción 1: Eliminar solo las notificaciones leídas (conservar no leídas)
     Notification.query.filter_by(user_id=current_user.id, is_read=True).delete()
-
-    # Opción 2: Eliminar todas excepto las últimas 5 (más seguro)
-    # Mantener las últimas 5 notificaciones sin importar estado
-    # count = Notification.query.filter_by(user_id=current_user.id).count()
-    # if count > 20:
-    #     to_delete = Notification.query.filter_by(user_id=current_user.id).order_by(Notification.created_at).limit(count - 20).all()
-    #     for n in to_delete:
-    #         db.session.delete(n)
-
     db.session.commit()
-    flash('Notificaciones antiguas eliminadas', 'success')
+    flash('Notificaciones leídas eliminadas', 'success')
     return redirect(request.referrer or url_for('notifications.index'))
 
 
 @notifications_bp.route('/clear_all')
 @login_required
 def clear_all():
-    """Elimina TODAS las notificaciones del usuario (peligroso, mejor no usar)"""
-    # Notification.query.filter_by(user_id=current_user.id).delete()
-    # db.session.commit()
-    # flash('Todas las notificaciones eliminadas', 'warning')
-    # return redirect(request.referrer or url_for('notifications.index'))
     flash('Función deshabilitada por seguridad', 'danger')
     return redirect(request.referrer or url_for('notifications.index'))

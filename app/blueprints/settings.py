@@ -40,11 +40,27 @@ def index():
     # Obtener todas las reglas activas
     all_rules = NotificationRule.query.filter_by(is_active=True).all()
 
-    # Separar reglas por tipo
-    corrective_rules = [r for r in all_rules if not r.event_type.startswith('preventive_')]
-    preventive_rules = [r for r in all_rules if r.event_type.startswith('preventive_')]
-    # Separar reglas de inventario
-    inventory_rules = [r for r in all_rules if r.event_type.startswith('inventory_')]
+    # ============================================
+    # SEPARAR REGLAS POR TIPO (CORREGIDO)
+    # ============================================
+    corrective_rules = []
+    preventive_rules = []
+    inventory_rules = []
+    line_stop_rules = []
+
+    for rule in all_rules:
+        if rule.event_type.startswith('work_order_') or rule.event_type == 'equipment_life_critical':
+            corrective_rules.append(rule)
+        elif rule.event_type.startswith('preventive_'):
+            preventive_rules.append(rule)
+        elif rule.event_type.startswith('inventory_'):
+            inventory_rules.append(rule)
+        elif rule.event_type.startswith('line_stop_'):
+            line_stop_rules.append(rule)
+        # Otras reglas (si las hay) se pueden ignorar o agregar a corrective
+
+    print(
+        f"📊 Reglas cargadas: Correctivas={len(corrective_rules)}, Preventivas={len(preventive_rules)}, Inventario={len(inventory_rules)}, Paros={len(line_stop_rules)}")
 
     # Preferencias de notificaciones del usuario actual
     user_prefs = {}
@@ -83,6 +99,7 @@ def index():
                            corrective_rules=corrective_rules,
                            preventive_rules=preventive_rules,
                            inventory_rules=inventory_rules,
+                           line_stop_rules=line_stop_rules,
                            user_prefs=user_prefs,
                            preview_date=now_local,
                            preview_datetime=now_local,
@@ -339,12 +356,6 @@ def upload_logo():
         print(f"Invalid extension: {ext}")
         flash('Formato no permitido. Use PNG, JPG, GIF o SVG', 'danger')
         return redirect(url_for('settings.index'))
-
-    from werkzeug.utils import secure_filename
-    from datetime import datetime
-    import os
-    from app.models.setting import Setting
-    from flask import current_app
 
     filename = secure_filename(f"logo_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}")
     upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'logo')

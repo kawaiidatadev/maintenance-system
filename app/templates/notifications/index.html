@@ -13,7 +13,6 @@
                     <a href="{{ url_for('notifications.clear_dropdown') }}" class="btn btn-sm btn-outline-danger me-2" onclick="return confirm('¿Eliminar todas las notificaciones leídas?')">
                         <i class="fas fa-trash-alt"></i> Limpiar leídas
                     </a>
-
                 </div>
             </div>
             <div class="card-body p-0">
@@ -41,6 +40,69 @@
                                     {% elif notif.rule.event_type == 'preventive_due_soon' %}
                                         {% set icon = 'fa-calendar-alt' %}
                                         {% set color = 'text-warning' %}
+                                    {% elif notif.rule.event_type == 'preventive_executed' %}
+                                        {% set icon = 'fa-check-circle' %}
+                                        {% set color = 'text-success' %}
+                                    {% elif notif.rule.event_type == 'preventive_overdue' %}
+                                        {% set icon = 'fa-exclamation-triangle' %}
+                                        {% set color = 'text-danger' %}
+                                    {% elif notif.rule.event_type == 'preventive_rescheduled' %}
+                                        {% set icon = 'fa-calendar-alt' %}
+                                        {% set color = 'text-info' %}
+                                    {% elif notif.rule.event_type == 'inventory_low_stock' %}
+                                        {% set icon = 'fa-boxes' %}
+                                        {% set color = 'text-warning' %}
+                                    {% elif notif.rule.event_type == 'inventory_reorder_point' %}
+                                        {% set icon = 'fa-boxes' %}
+                                        {% set color = 'text-warning' %}
+                                    <!-- ============================================ -->
+                                    <!-- ÍCONOS PARA PAROS DE LÍNEA -->
+                                    <!-- ============================================ -->
+                                    {% elif notif.rule.event_type == 'line_stop_started' %}
+                                        {% set icon = 'fa-stop-circle' %}
+                                        {% set color = 'text-primary' %}
+                                    {% elif notif.rule.event_type == 'line_stop_created' %}
+                                        {% set icon = 'fa-stop-circle' %}
+                                        {% set color = 'text-primary' %}
+                                    {% elif notif.rule.event_type == 'line_stop_supervisor_created' %}
+                                        {% set icon = 'fa-stop-circle' %}
+                                        {% set color = 'text-primary' %}
+                                    {% elif notif.rule.event_type == 'line_stop_confirmed' %}
+                                        {% set icon = 'fa-check-circle' %}
+                                        {% set color = 'text-success' %}
+                                    {% elif notif.rule.event_type == 'line_stop_supervisor_confirmed' %}
+                                        {% set icon = 'fa-check-circle' %}
+                                        {% set color = 'text-success' %}
+                                    {% elif notif.rule.event_type == 'line_stop_manager_confirmed' %}
+                                        {% set icon = 'fa-check-double' %}
+                                        {% set color = 'text-success' %}
+                                    {% elif notif.rule.event_type == 'line_stop_official' %}
+                                        {% set icon = 'fa-check-double' %}
+                                        {% set color = 'text-success' %}
+                                    {% elif notif.rule.event_type == 'line_stop_discarded' %}
+                                        {% set icon = 'fa-times-circle' %}
+                                        {% set color = 'text-danger' %}
+                                    {% elif notif.rule.event_type == 'line_stop_supervisor_discarded' %}
+                                        {% set icon = 'fa-times-circle' %}
+                                        {% set color = 'text-danger' %}
+                                    {% elif notif.rule.event_type == 'line_stop_manager_discarded' %}
+                                        {% set icon = 'fa-times-circle' %}
+                                        {% set color = 'text-danger' %}
+                                    {% elif notif.rule.event_type == 'line_stop_resolved' %}
+                                        {% set icon = 'fa-check-double' %}
+                                        {% set color = 'text-success' %}
+                                    {% elif notif.rule.event_type == 'line_stop_cancelled' %}
+                                        {% set icon = 'fa-ban' %}
+                                        {% set color = 'text-warning' %}
+                                    {% elif notif.rule.event_type == 'line_stop_pending_timeout' %}
+                                        {% set icon = 'fa-hourglass-half' %}
+                                        {% set color = 'text-warning' %}
+                                    {% elif notif.rule.event_type == 'line_stop_confirmed_timeout' %}
+                                        {% set icon = 'fa-hourglass-end' %}
+                                        {% set color = 'text-danger' %}
+                                    {% elif notif.rule.event_type == 'line_stop_pending_escalation' %}
+                                        {% set icon = 'fa-arrow-up' %}
+                                        {% set color = 'text-danger' %}
                                     {% endif %}
                                 {% endif %}
                                 <i class="fas {{ icon }} {{ color }} fa-lg"></i>
