@@ -1,12 +1,16 @@
 import os
 TARGET_FILES = [
-    "app/models/notification_rule.py",
-    "app/blueprints/settings.py",
-    "app/notifications_helper.py",
+    "Dockerfile",
+    "docker-compose.yml",
+    "config.py",
+    ".env",
+    "run.py",
+    "app/__init__.py",
+    "requirements.txt",
     "setup_db.py",
-    "app/__init__.py"
+    "migrate_areas.py",
+    "app/scheduler.py"
 ]
-
 # Convertir a nombres base para búsqueda flexible
 TARGET_BASENAMES = [os.path.basename(f) for f in TARGET_FILES]
 
