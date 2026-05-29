@@ -157,6 +157,7 @@ with app.app_context():
             role='admin',
             is_active=True
         )
+
         db.session.add(admin)
         db.session.commit()
         print("✅ Usuario administrador creado")
