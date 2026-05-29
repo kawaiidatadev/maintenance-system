@@ -4,7 +4,7 @@ from app.models.notification_rule import NotificationRule
 from app.models.user_notification_preference import UserNotificationPreference
 from app.models.user import User
 from app.models.areas import Area, AreaResponsible
-from app.models.setting import Setting  # ← Importar el modelo Setting
+from app.models.setting import Setting
 
 app = create_app()
 
@@ -16,11 +16,10 @@ DEFAULT_SETTINGS = {
     'date_format': '%d/%m/%Y',
     'datetime_format': '%d/%m/%Y %H:%M',
     'company_name': 'Sistema de Mantenimiento',
-    # Opcional: también podrías agregar 'company_logo' si quieres, pero se sube por UI
 }
 
 # ============================================
-# DATOS DE REGLAS DE NOTIFICACIÓN (MÍNIMOS NECESARIOS)
+# DATOS DE REGLAS DE NOTIFICACIÓN (TODAS LAS NECESARIAS)
 # ============================================
 RULES_DATA = [
     # Correctivas
@@ -28,28 +27,49 @@ RULES_DATA = [
     ('OT completada', 'Cuando una orden de trabajo se marca como completada', 'work_order_completed', 1, 0, None, None, None, None, 1, '', None),
     ('OT vencida (7 días sin iniciar)', 'Una orden lleva más de 7 días en estado "asignada" sin iniciarse', 'work_order_overdue', 1, 24, 2, 'supervisor', 7, 'days', 1, '', None),
     ('Equipo crítico con vida útil restante baja', 'Vida restante < 10% de la estimada', 'equipment_life_critical', 1, 168, None, None, 10, 'percent', 1, 'supervisor,admin', None),
+
     # Preventivas
     ('Mantenimiento preventivo próximo', 'Faltan 5 días para el mantenimiento preventivo programado', 'preventive_due_soon', 1, 24, None, None, 5, 'days', 1, 'tecnico,supervisor', None),
     ('Tarea preventiva próxima a vencer', 'Notifica cuando una tarea preventiva esté por vencer según umbral', 'preventive_due_soon', 1, 24, None, None, 3, 'days', 1, 'tecnico,supervisor', None),
     ('Tarea preventiva vencida', 'Notifica cuando una tarea preventiva ya ha pasado su fecha', 'preventive_overdue', 1, 24, None, None, 0, 'days', 1, 'tecnico,supervisor', None),
     ('Ejecución de preventivo completada', 'Notifica cuando se ejecuta y cierra una orden preventiva', 'preventive_executed', 1, 1, None, None, None, None, 1, 'supervisor,admin', None),
     ('Preventivo reprogramado', 'Notifica cuando se reprograma una tarea preventiva', 'preventive_rescheduled', 1, 1, None, None, None, None, 1, 'tecnico,supervisor', None),
+
     # Inventario
     ('Stock mínimo alcanzado', 'Notifica cuando el stock actual es menor o igual al stock mínimo', 'inventory_low_stock', 1, 24, None, None, None, None, 1, 'supervisor,admin', None),
     ('Punto de pedido alcanzado', 'Notifica cuando el stock actual es menor o igual al punto de pedido', 'inventory_reorder_point', 1, 24, None, None, None, None, 1, 'supervisor,admin', None),
-    # Paros de línea
+
+    # ==========================================================
+    # PAROS DE LÍNEA (todas las reglas, incluyendo las que faltaban)
+    # ==========================================================
+    # 1. Alertas programadas (scheduler)
     ('Paro pendiente sin confirmar', 'Notifica a supervisores cuando un paro lleva X minutos sin confirmar', 'line_stop_pending_timeout', 1, 1, None, None, 30, 'minutes', 1, 'supervisor', None),
     ('Paro confirmado sin resolver', 'Notifica a gerentes cuando un paro confirmado lleva X minutos sin resolver', 'line_stop_confirmed_timeout', 1, 1, None, None, 60, 'minutes', 1, 'manager', None),
     ('Escalación paro pendiente', 'Escala a gerentes cuando un paro pendiente lleva X minutos sin atención', 'line_stop_pending_escalation', 1, 2, None, None, 45, 'minutes', 1, 'manager', None),
+
+    # 2. Eventos en tiempo real (acciones de usuarios)
     ('Paro iniciado', 'Cuando se crea un nuevo paro de línea', 'line_stop_started', 1, 1, None, None, None, None, 1, 'supervisor,manager', None),
+    ('Paro creado (líder)', 'Cuando un líder crea un nuevo paro de línea', 'line_stop_created', 1, 1, None, None, None, None, 1, 'supervisor', None),
+    ('Paro creado por supervisor', 'Cuando un supervisor crea un paro (auto-confirmado)', 'line_stop_supervisor_created', 1, 1, None, None, None, None, 1, 'manager,supervisor', None),
+
+    # Decisiones del supervisor
+    ('Paro confirmado por supervisor', 'Cuando un supervisor confirma un paro como real (notifica a gerentes)', 'line_stop_confirmed', 1, 1, None, None, None, None, 1, 'manager', None),
+    ('Paro descartado por supervisor', 'Cuando un supervisor descarta un paro (notifica al líder)', 'line_stop_discarded', 1, 1, None, None, None, None, 1, 'line_leader', None),
+
+    # Decisiones del gerente
     ('Paro confirmado por gerente', 'Cuando un gerente confirma un paro', 'line_stop_manager_confirmed', 1, 1, None, None, None, None, 1, 'supervisor,admin', None),
-    ('Paro descartado por gerente', 'Quando un gerente descarta un paro', 'line_stop_manager_discarded', 1, 1, None, None, None, None, 1, 'supervisor,admin', None),
+    ('Paro descartado por gerente', 'Cuando un gerente descarta un paro', 'line_stop_manager_discarded', 1, 1, None, None, None, None, 1, 'supervisor,admin', None),
+
+    # Confirmación oficial (todos los usuarios)
+    ('Paro oficialmente confirmado', 'Cuando un gerente confirma oficialmente un paro (notifica a todos)', 'line_stop_official', 1, 1, None, None, None, None, 1, 'all', None),
+
+    # Otros eventos
     ('Paro resuelto', 'Cuando se finaliza un paro de línea', 'line_stop_resolved', 1, 1, None, None, None, None, 1, 'supervisor,manager,admin', None),
     ('Paro cancelado', 'Cuando se cancela un paro pendiente', 'line_stop_cancelled', 1, 1, None, None, None, None, 1, 'supervisor,manager,admin', None),
-    ('Paro confirmado por supervisor', 'Cuando un supervisor confirma un paro como real', 'line_stop_supervisor_confirmed', 1, 1, None, None, None, None, 1, 'all', None),
-    ('Paro descartado por supervisor', 'Cuando un supervisor descarta un paro', 'line_stop_supervisor_discarded', 1, 1, None, None, None, None, 1, 'all', None),
-    ('Paro creado por supervisor', 'Cuando un supervisor crea un paro (auto-confirmado)', 'line_stop_supervisor_created', 1, 1, None, None, None, None, 1, 'manager,supervisor', None),
-    ('Paro creado', 'Cuando un líder crea un nuevo paro de línea', 'line_stop_created', 1, 1, None, None, None, None, 1, 'supervisor', None),
+
+    # Notificaciones específicas de la UI (no usadas en código pero pueden servir)
+    ('Paro confirmado por supervisor (UI)', 'Cuando un supervisor confirma un paro como real (notifica a todos)', 'line_stop_supervisor_confirmed', 1, 1, None, None, None, None, 1, 'all', None),
+    ('Paro descartado por supervisor (UI)', 'Cuando un supervisor descarta un paro (notifica a todos)', 'line_stop_supervisor_discarded', 1, 1, None, None, None, None, 1, 'all', None),
 ]
 
 def seed_settings():
@@ -83,6 +103,9 @@ def seed_notification_rules():
             )
             db.session.add(rule)
             print(f"📌 Regla insertada: {event_type}")
+        else:
+            # Opcional: actualizar si cambian los valores por defecto (evitamos duplicados)
+            pass
     db.session.commit()
     print("✅ Reglas de notificación insertadas/verificadas")
 
@@ -124,10 +147,11 @@ def assign_initial_responsibles():
     if admin_user and AreaResponsible.query.count() == 0:
         areas = Area.query.all()
         for area in areas:
-            resp = AreaResponsible(area_id=area.id, user_id=admin_user.id, position='manager', is_active=True)
-            db.session.add(resp)
-            resp2 = AreaResponsible(area_id=area.id, user_id=admin_user.id, position='supervisor', is_active=True)
-            db.session.add(resp2)
+            # Asignar al admin como gerente y supervisor de cada área (solo para que exista alguien)
+            resp_mgr = AreaResponsible(area_id=area.id, user_id=admin_user.id, position='manager', is_active=True)
+            db.session.add(resp_mgr)
+            resp_sup = AreaResponsible(area_id=area.id, user_id=admin_user.id, position='supervisor', is_active=True)
+            db.session.add(resp_sup)
         db.session.commit()
         print("✅ Responsables de áreas asignados al admin")
     else:
@@ -141,7 +165,7 @@ with app.app_context():
     db.create_all()
     print("✅ Tablas creadas/actualizadas exitosamente")
 
-    # 2. Insertar configuraciones generales (zona horaria, formatos, nombre empresa)
+    # 2. Insertar configuraciones generales
     seed_settings()
 
     # 3. Insertar reglas de notificación
@@ -157,7 +181,6 @@ with app.app_context():
             role='admin',
             is_active=True
         )
-
         db.session.add(admin)
         db.session.commit()
         print("✅ Usuario administrador creado")
