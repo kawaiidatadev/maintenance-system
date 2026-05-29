@@ -22,6 +22,18 @@ def create_app(config_class=None):
         env = os.environ.get('FLASK_ENV', 'development')
         app.config.from_object(config.get(env, config['default']))
 
+    # ============================================
+    # AGREGAR CABECERAS PARA EVITAR CACHÉ DEL NAVEGADOR
+    # ============================================
+    @app.after_request
+    def add_no_cache_headers(response):
+        """Evita que el navegador almacene en caché páginas dinámicas.
+        Esto asegura que al usar el botón 'atrás' se muestren datos actualizados."""
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+        return response
+
     # Inicializar extensiones con la app
     db.init_app(app)
     migrate.init_app(app, db)

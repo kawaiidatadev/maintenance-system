@@ -767,6 +767,84 @@
     document.addEventListener('DOMContentLoaded', updateNotifications);
 </script>
 
+<script>
+    // ============================================
+    // DETECCIÓN DE NAVEGACIÓN HACIA ATRÁS + RECARGA
+    // ============================================
+    (function() {
+        console.log('[BackDetect] Inicializando detector de navegación hacia atrás');
+
+        // Guardar URL actual al inicio
+        let currentUrl = window.location.href;
+        console.log(`[BackDetect] URL actual: ${currentUrl}`);
+
+        // 1. DETECTAR POPSTATE (botón atrás/adelante del navegador, ratón con botones laterales)
+        window.addEventListener('popstate', function(event) {
+            const newUrl = window.location.href;
+            console.log(`[BackDetect] popstate detectado! URL anterior: ${currentUrl}, nueva URL: ${newUrl}`);
+
+            if (newUrl !== currentUrl) {
+                console.log('[BackDetect] La URL cambió -> FORZANDO RECARGA COMPLETA');
+                window.location.reload();
+            } else {
+                console.log('[BackDetect] La URL no cambió (quizás mismo estado) -> no se recarga');
+            }
+        });
+
+        // 2. DETECTAR EVENTOS DE RATÓN (botones laterales "atrás/adelante")
+        //    Estos generan eventos popstate también, pero algunos navegadores pueden emitir eventos de mouse específicos.
+        //    Por si acaso, registramos el evento 'mouseup' para botones adicionales (botones 3 y 4).
+        window.addEventListener('mouseup', function(e) {
+            // Botón 3 = atrás, botón 4 = adelante
+            if (e.button === 3) {
+                console.log('[BackDetect] Botón del ratón "atrás" (botón 3) detectado!');
+                // No hacemos nada aquí porque popstate ya se encargará, pero lo dejamos por depuración.
+            } else if (e.button === 4) {
+                console.log('[BackDetect] Botón del ratón "adelante" (botón 4) detectado!');
+            }
+        });
+
+        // 3. DETECTAR TECLAS: Backspace, Alt+Izquierda, Ctrl+[, etc.
+        document.addEventListener('keydown', function(e) {
+            const target = e.target;
+            const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+            const isModifier = e.altKey || e.ctrlKey || e.metaKey;
+
+            // Backspace (solo si no está en un campo editable)
+            if (e.key === 'Backspace' && !isInput) {
+                console.log('[BackDetect] Tecla Backspace presionada (no input) -> previniendo navegación atrás');
+                e.preventDefault();
+                // Podríamos mostrar un mensaje opcional
+                console.log('[BackDetect] Navegación atrás por Backspace bloqueada');
+                return;
+            }
+
+            // Alt + Flecha izquierda (o Ctrl + [ en algunos navegadores)
+            if (isModifier && (e.key === 'ArrowLeft' || e.key === '[')) {
+                console.log('[BackDetect] Atajo de teclado para ir atrás detectado:', e.key, e.altKey ? 'Alt+' : '', e.ctrlKey ? 'Ctrl+' : '');
+                e.preventDefault();
+                console.log('[BackDetect] Forzando recarga en lugar de navegar atrás');
+                window.location.reload();
+                return;
+            }
+
+            // Ctrl + H (historial) - prevención opcional
+            if (e.ctrlKey && e.key === 'h') {
+                console.log('[BackDetect] Ctrl+H (historial) detectado - no se bloquea, pero se registra');
+                // No bloqueamos, solo log
+            }
+        });
+
+        // 4. OPCIONAL: Prevenir clic derecho en el enlace "atrás" contextual (no es necesario, pero por si acaso)
+        window.addEventListener('contextmenu', function(e) {
+            // Si el usuario hace clic derecho y luego selecciona "atrás", eso también genera popstate.
+            // Solo logueamos.
+            console.log('[BackDetect] Contexto abierto, posible menú de navegación');
+        });
+
+        console.log('[BackDetect] Detector inicializado correctamente');
+    })();
+</script>
 
 </body>
 </html>
