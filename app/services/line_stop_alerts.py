@@ -68,10 +68,7 @@ def get_managers_for_area(area_name):
 
 
 def check_pending_stops():
-    """
-    Paros en estado PENDING que superan el umbral de tiempo
-    Notifica a los supervisores del área
-    """
+    """Paros en estado PENDING que superan el umbral de tiempo"""
     rule = NotificationRule.query.filter_by(event_type='line_stop_pending_timeout', is_active=True).first()
     if not rule or not rule.threshold_value:
         return
@@ -85,6 +82,11 @@ def check_pending_stops():
     ).all()
 
     for stop in stops:
+        # 🔥 NUEVO: Verificar si ya se notificó recientemente
+        if was_recently_notified(stop.id, 'line_stop_pending_timeout', hours=1):
+            print(f"⏭️ Saltando notificación para paro #{stop.id} (ya notificado recientemente)")
+            continue
+
         supervisors = get_supervisors_for_area(stop.area)
         if not supervisors:
             continue
@@ -101,10 +103,7 @@ def check_pending_stops():
 
 
 def check_confirmed_stops():
-    """
-    Paros en estado CONFIRMED que superan el umbral de tiempo
-    Notifica a los gerentes del área (escalamiento)
-    """
+    """Paros confirmados sin resolver que superan umbral"""
     rule = NotificationRule.query.filter_by(event_type='line_stop_confirmed_timeout', is_active=True).first()
     if not rule or not rule.threshold_value:
         return
@@ -118,6 +117,11 @@ def check_confirmed_stops():
     ).all()
 
     for stop in stops:
+        # 🔥 NUEVO: Verificar si ya se notificó recientemente
+        if was_recently_notified(stop.id, 'line_stop_confirmed_timeout', hours=1):
+            print(f"⏭️ Saltando notificación para paro #{stop.id} (ya notificado recientemente)")
+            continue
+
         managers = get_managers_for_area(stop.area)
         if not managers:
             continue
@@ -126,7 +130,7 @@ def check_confirmed_stops():
             create_notification(
                 user_id=manager.id,
                 title=f"⚠️ Paro de línea prolongado - Área: {stop.area}",
-                message=f"El paro #{stop.id} en '{stop.area}' fue confirmado hace más de {threshold_minutes} minutos y no se ha resuelto.",
+                message=f"El paro #{stop.id} fue confirmado hace más de {threshold_minutes} minutos y no se ha resuelto.",
                 event_type='line_stop_confirmed_timeout',
                 related_id=stop.id,
                 link=url_for('line_stops.detail', id=stop.id, _external=True)
@@ -134,10 +138,7 @@ def check_confirmed_stops():
 
 
 def escalate_pending_stops():
-    """
-    Escalación: si un paro pendiente no es atendido por supervisores en un tiempo adicional,
-    notificar también a gerentes
-    """
+    """Escalación: notificar a gerentes si el paro sigue sin atención"""
     rule = NotificationRule.query.filter_by(event_type='line_stop_pending_escalation', is_active=True).first()
     if not rule or not rule.threshold_value:
         return
@@ -151,6 +152,11 @@ def escalate_pending_stops():
     ).all()
 
     for stop in stops:
+        # 🔥 NUEVO: Verificar si ya se notificó esta escalación recientemente
+        if was_recently_notified(stop.id, 'line_stop_pending_escalation', hours=2):
+            print(f"⏭️ Saltando escalación para paro #{stop.id} (ya notificado recientemente)")
+            continue
+
         managers = get_managers_for_area(stop.area)
         if not managers:
             continue
@@ -159,7 +165,7 @@ def escalate_pending_stops():
             create_notification(
                 user_id=manager.id,
                 title=f"🚨 ESCALACIÓN: Paro de línea sin atención - Área: {stop.area}",
-                message=f"El paro #{stop.id} en '{stop.area}' lleva {threshold_minutes} minutos sin confirmación. Los supervisores no han actuado. Se requiere atención inmediata.",
+                message=f"El paro #{stop.id} en '{stop.area}' lleva {threshold_minutes} minutos sin confirmación.",
                 event_type='line_stop_pending_escalation',
                 related_id=stop.id,
                 link=url_for('line_stops.detail', id=stop.id, _external=True)
@@ -174,3 +180,22 @@ def run_all_line_stop_alerts():
         escalate_pending_stops()
     except Exception as e:
         print(f"[{datetime.now()}] ❌ Error en verificaciones de paros: {e}")
+
+
+def was_recently_notified(stop_id, event_type, hours=1):
+    """Verifica si ya se envió una notificación para este paro en las últimas X horas"""
+    from app.models.notification import Notification
+    from app.models.notification_rule import NotificationRule
+
+    rule = NotificationRule.query.filter_by(event_type=event_type, is_active=True).first()
+    if not rule:
+        return False
+
+    cutoff = datetime.utcnow() - timedelta(hours=hours)
+    recent = Notification.query.filter(
+        Notification.related_id == stop_id,
+        Notification.rule_id == rule.id,
+        Notification.created_at >= cutoff
+    ).first()
+
+    return recent is not None

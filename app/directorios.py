@@ -1,25 +1,12 @@
 import os
-# Lista de archivos a buscar/revisar para completar soporte de áreas en usuarios
 TARGET_FILES = [
-    # ============================================
-    # Modelo principal de usuarios
-    # ============================================
-    "app/models/user.py",                        # ✅ Ya tiene campo area
-
-    # ============================================
-    # Blueprint de Paros de Línea
-    # ============================================
-    "app/blueprints/line_stops/services.py",    # ✅ Ya tiene funciones de búsqueda por área/rol
-    "app/blueprints/line_stops/routes.py",      # ✅ Ya valida roles y áreas
-
-    # ============================================
-    # Administración de usuarios
-    # ============================================
-    "app/blueprints/admin/routes.py",           # ✏️ Agregar campo area en la edición de usuarios
-    "app/templates/admin/users.html",           # ✏️ Mostrar columna de área
-    "app/templates/admin/edit_user.html",       # ✏️ Agregar campo area (input o select)
-    "app/templates/admin/create_user.html",     # ✏️ Agregar campo area (input o select)
+    "app/models/notification_rule.py",
+    "app/blueprints/settings.py",
+    "app/notifications_helper.py",
+    "setup_db.py",
+    "app/__init__.py"
 ]
+
 # Convertir a nombres base para búsqueda flexible
 TARGET_BASENAMES = [os.path.basename(f) for f in TARGET_FILES]
 

@@ -53,31 +53,33 @@ def increment_today_count():
 def get_recipients_for_rule(rule, include_central=True):
     """
     Obtiene lista de correos electrónicos según la configuración de una regla.
+    SOLO usuarios activos (is_active=True) son incluidos.
     """
     emails = []
 
     if not rule:
         return emails
 
-    # Si no hay configuración específica, usar target_roles
+    # Si no hay configuración específica, usar target_roles (solo usuarios activos)
     if not rule.recipient_config:
         roles = rule.target_roles.split(',') if rule.target_roles else []
-        users = User.query.filter(User.role.in_(roles)).all()
+        users = User.query.filter(User.role.in_(roles), User.is_active == True).all()
         emails = [u.email for u in users if u.email]
     else:
         config = rule.recipient_config
         config_type = config.get('type', 'none')
 
         if config_type == 'roles':
-            users = User.query.filter(User.role.in_(config.get('targets', []))).all()
+            users = User.query.filter(User.role.in_(config.get('targets', [])), User.is_active == True).all()
             emails = [u.email for u in users if u.email]
         elif config_type == 'users':
-            users = User.query.filter(User.id.in_(config.get('targets', []))).all()
-            emails = [u.email for u in users if u.email]
+            user_ids = config.get('targets', [])
+            users_list = User.query.filter(User.id.in_(user_ids), User.is_active == True).all()
+            emails = [u.email for u in users_list]
         elif config_type == 'external':
             emails = config.get('targets', [])
         elif config_type == 'all':
-            users = User.query.all()
+            users = User.query.filter(User.is_active == True).all()
             emails = [u.email for u in users if u.email]
         elif config_type == 'none':
             return []
@@ -438,7 +440,7 @@ def send_work_order_closed_email(work_order, pdf_path):
 def send_preventive_completed_email(work_order, pdf_path):
     """
     Envía un SOLO correo con el PDF adjunto a TODOS los destinatarios configurados.
-    No interrumpe el flujo principal si falla.
+    Filtra usuarios desactivados automáticamente.
     """
     try:
         rule = NotificationRule.query.filter_by(event_type='preventive_executed', is_active=True).first()
@@ -446,11 +448,12 @@ def send_preventive_completed_email(work_order, pdf_path):
             print("❌ Regla 'preventive_executed' no encontrada")
             return False
 
+        # Obtener destinatarios (automáticamente filtra usuarios inactivos)
         recipients = get_recipients_for_rule(rule, include_central=True)
         recipients = list(set([r for r in recipients if r]))
 
         if not recipients:
-            print("❌ No hay destinatarios configurados para preventivo")
+            print("❌ No hay destinatarios activos configurados para preventivo")
             return False
 
         print(f"📧 Enviando correo preventivo a {len(recipients)} destinatarios: {recipients}")
@@ -469,6 +472,7 @@ def send_preventive_completed_email(work_order, pdf_path):
             'link': url_for('work_orders.view_order', id=work_order.id, _external=True)
         }
 
+        # Enviar UN SOLO correo a todos los destinatarios
         result = send_email_with_attachment_to_multiple(
             to_emails=recipients,
             subject=f"✅ Mantenimiento Preventivo Completado: {work_order.number} - {equipment.name if equipment else 'N/A'}",

@@ -1,4 +1,5 @@
 # routes.py
+from flask import send_file
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from app import db
@@ -20,6 +21,10 @@ from datetime import datetime
 
 from . import line_stops_bp
 
+from app.models.pdf_template import PDFTemplate
+from app.models.pdf_template_config import PDFTemplateConfig
+from app.models.setting import Setting
+from app.services.pdf_registry import PDFRegistry
 
 def role_required(*roles):
     """Decorador para verificar roles de usuario"""
@@ -285,17 +290,28 @@ def create_stop():
 
     return render_template('line_stops/create.html', form=form)
 
+
 @line_stops_bp.route('/<int:id>')
 @login_required
 def detail(id):
     """Ver detalle de un evento de paro"""
-    stop = LineStop.query.get_or_404(id)
+    stop = LineStop.query.get(id)
+
+    # Si el paro no existe
+    if not stop:
+        flash('El paro de línea que está buscando ya no existe o fue eliminado.', 'warning')
+        return redirect(url_for('line_stops.list_stops'))
+
+    # Si el paro fue cancelado (soft delete) y el usuario no es admin, mostrar mensaje
+    if stop.status == LineStopStatus.DISCARDED and current_user.role != 'admin':
+        flash('Este paro fue cancelado/descartado y ya no está disponible.', 'info')
+        return redirect(url_for('line_stops.list_stops'))
+
     stop_data = get_line_stop_data(id)
 
     # Verificar permisos según rol
     if current_user.role not in ['admin', 'manager']:
         if current_user.role == 'supervisor':
-            # Verificar si el supervisor tiene autoridad sobre el área
             area_ids = get_all_area_ids_for_supervisor(current_user.id)
             if stop.area_id not in area_ids:
                 flash('No tiene permiso para ver este evento', 'danger')
@@ -308,22 +324,23 @@ def detail(id):
     manager_form = None
     resolve_form = None
 
-    if stop.status == LineStopStatus.PENDING and current_user.role == 'supervisor':
-        # Verificar si el supervisor tiene autoridad sobre el área
-        area_ids = get_all_area_ids_for_supervisor(current_user.id)
-        if stop.area_id in area_ids:
-            supervisor_form = SupervisorDecisionForm()
+    # Solo mostrar formularios si el paro NO está descartado
+    if stop.status != LineStopStatus.DISCARDED:
+        if stop.status == LineStopStatus.PENDING and current_user.role == 'supervisor':
+            area_ids = get_all_area_ids_for_supervisor(current_user.id)
+            if stop.area_id in area_ids:
+                supervisor_form = SupervisorDecisionForm()
 
-    if stop.status == LineStopStatus.CONFIRMED and current_user.role == 'manager':
-        manager_form = ManagerDecisionForm()
+        if stop.status == LineStopStatus.CONFIRMED and current_user.role == 'manager':
+            manager_form = ManagerDecisionForm()
 
-    if stop.status not in [LineStopStatus.RESOLVED, LineStopStatus.DISCARDED]:
-        allowed_roles = ['line_leader', 'supervisor', 'manager', 'admin']
-        if current_user.role in allowed_roles:
-            if current_user.role == 'line_leader' and stop.started_by_id != current_user.id:
-                pass
-            else:
-                resolve_form = ResolveForm()
+        if stop.status not in [LineStopStatus.RESOLVED, LineStopStatus.DISCARDED]:
+            allowed_roles = ['line_leader', 'supervisor', 'manager', 'admin']
+            if current_user.role in allowed_roles:
+                if current_user.role == 'line_leader' and stop.started_by_id != current_user.id:
+                    pass
+                else:
+                    resolve_form = ResolveForm()
 
     return render_template('line_stops/detail.html',
                            stop=stop,
@@ -538,3 +555,35 @@ def soft_delete_stop(id):
         flash(f'Error al eliminar el paro: {str(e)}', 'danger')
 
     return redirect(url_for('line_stops.list_stops'))
+
+
+@line_stops_bp.route('/<int:id>/pdf')
+@login_required
+def download_pdf(id):
+    """Genera y descarga el PDF del reporte de paro de línea"""
+    stop = LineStop.query.get_or_404(id)
+
+    # Verificar permisos
+    if current_user.role not in ['admin', 'manager']:
+        if current_user.role == 'supervisor':
+            area_ids = get_all_area_ids_for_supervisor(current_user.id)
+            if stop.area_id not in area_ids:
+                flash('No tiene permiso para ver este reporte', 'danger')
+                return redirect(url_for('line_stops.list_stops'))
+        elif current_user.role == 'line_leader' and stop.started_by_id != current_user.id:
+            flash('No tiene permiso para ver este reporte', 'danger')
+            return redirect(url_for('line_stops.list_stops'))
+
+    template = PDFTemplate.get_by_key('line_stop_report')
+    if not template:
+        flash('Plantilla de reporte no encontrada', 'danger')
+        return redirect(url_for('line_stops.detail', id=id))
+
+    config = PDFTemplateConfig.get_or_create(template.id)
+    company_name = Setting.get('company_name', 'Mi Empresa')
+    company_logo = Setting.get('company_logo', '')
+
+    pdf = PDFRegistry.get_generator('line_stop_report', config, company_name, company_logo)
+    pdf.draw_report(stop, preview_mode=False)
+    buffer = pdf.output_to_bytes()
+    return send_file(buffer, as_attachment=True, download_name=f'paro_{stop.id}.pdf')

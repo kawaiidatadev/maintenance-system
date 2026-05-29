@@ -206,6 +206,7 @@
         }
     </style>
 </head>
+
 <body>
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top" aria-label="Navegación principal">
@@ -665,5 +666,107 @@
         });
     })();
 </script>
+<script>
+    // ============================================
+    // ACTUALIZACIÓN PERIÓDICA DE NOTIFICACIONES
+    // ============================================
+    function updateNotifications() {
+        fetch('/notifications/api/recent')
+            .then(response => response.json())
+            .then(data => {
+                // Actualizar contador (badge)
+                const notificationDropdown = document.querySelector('#notificationsDropdown');
+                let badge = notificationDropdown ? notificationDropdown.querySelector('.badge') : null;
+
+                if (data.unread_count > 0) {
+                    if (badge) {
+                        badge.textContent = data.unread_count;
+                        badge.style.display = '';
+                    } else if (notificationDropdown) {
+                        // Si no existe badge, crearlo
+                        const bellIcon = notificationDropdown.querySelector('i');
+                        const newBadge = document.createElement('span');
+                        newBadge.className = 'badge bg-danger rounded-pill position-absolute top-0 start-100 translate-middle';
+                        newBadge.style.fontSize = '0.7rem';
+                        newBadge.textContent = data.unread_count;
+                        notificationDropdown.appendChild(newBadge);
+                    }
+                } else {
+                    if (badge) badge.remove();
+                }
+
+                // Actualizar lista de notificaciones en el dropdown
+                const notifList = document.querySelector('.notifications-list');
+                if (notifList) {
+                    if (data.notifications.length === 0) {
+                        notifList.innerHTML = '<div class="text-center py-4 text-muted"><i class="fas fa-inbox fa-2x mb-2 d-block"></i><small>No hay notificaciones</small></div>';
+                    } else {
+                        let html = '';
+                        data.notifications.forEach(n => {
+                            let iconClass = 'fa-bell';
+                            let colorClass = 'text-secondary';
+
+                            if (n.event_type === 'work_order_assigned') {
+                                iconClass = 'fa-tools';
+                                colorClass = 'text-primary';
+                            } else if (n.event_type === 'work_order_completed') {
+                                iconClass = 'fa-check-circle';
+                                colorClass = 'text-success';
+                            } else if (n.event_type === 'work_order_overdue') {
+                                iconClass = 'fa-exclamation-triangle';
+                                colorClass = 'text-danger';
+                            } else if (n.event_type === 'preventive_due_soon') {
+                                iconClass = 'fa-calendar-alt';
+                                colorClass = 'text-warning';
+                            } else if (n.event_type === 'preventive_executed') {
+                                iconClass = 'fa-check-circle';
+                                colorClass = 'text-success';
+                            } else if (n.event_type === 'stock_low') {
+                                iconClass = 'fa-boxes';
+                                colorClass = 'text-warning';
+                            } else if (n.event_type && n.event_type.includes('line_stop')) {
+                                iconClass = 'fa-stop-circle';
+                                colorClass = 'text-danger';
+                            }
+
+                            html += `
+                                <div class="notification-item ${n.is_read ? '' : 'unread'}" data-notif-id="${n.id}">
+                                    <div class="d-flex">
+                                        <div class="notification-icon me-2 mt-1">
+                                            <i class="fas ${iconClass} ${colorClass}"></i>
+                                        </div>
+                                        <div class="notification-content flex-grow-1">
+                                            <div class="notification-title">${escapeHtml(n.title)}</div>
+                                            <div class="notification-meta">
+                                                ${n.link ? `<a href="${n.link}" class="text-decoration-none">${escapeHtml(n.message)}</a>` : escapeHtml(n.message)}
+                                            </div>
+                                            <small class="text-muted">${n.time_ago}</small>
+                                            ${!n.is_read ? `<a href="/notifications/mark_read/${n.id}" class="ms-2 text-muted small">Marcar leída</a>` : ''}
+                                        </div>
+                                    </div>
+                                </div>`;
+                        });
+                        notifList.innerHTML = html;
+                    }
+                }
+            })
+            .catch(error => console.error('Error actualizando notificaciones:', error));
+    }
+
+    // Función auxiliar para escapar HTML
+    function escapeHtml(text) {
+        if (!text) return '';
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // Actualizar cada 30 segundos
+    setInterval(updateNotifications, 10000);
+    // Ejecutar una vez al cargar la página
+    document.addEventListener('DOMContentLoaded', updateNotifications);
+</script>
+
+
 </body>
 </html>

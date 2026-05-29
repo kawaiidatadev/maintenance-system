@@ -16,18 +16,18 @@
                     <!-- Campo de texto -->
                     <div class="mb-3">
                         <label class="form-label small text-muted">Contenido textual</label>
-                        <textarea name="header_{{ col }}" rows="3" class="form-control font-monospace" style="font-size: 12px;">{{ config['header_' + col] or '' }}</textarea>
+                        <textarea name="header_{{ col }}" rows="3" class="form-control font-monospace" style="font-size: 12px;">{{ getattr(config, 'header_' + col, '') }}</textarea>
                         <small class="text-muted">Usa HTML básico si lo deseas.</small>
                     </div>
 
                     <!-- Imagen actual -->
                     {% set img_field = 'header_' + col + '_img' %}
-                    {% if config[img_field] %}
+                    {% if getattr(config, img_field, None) %}
                     <div class="mb-3">
                         <div class="alert alert-secondary py-2">
                             <i class="fas fa-image me-2"></i> Imagen actual:
-                            <img src="{{ url_for('static', filename=config[img_field]) }}" style="max-height: 50px; max-width: 100%;" class="d-block mt-1">
-                            <small class="text-muted d-block">{{ config[img_field].split('/')[-1] }}</small>
+                            <img src="{{ url_for('static', filename=getattr(config, img_field)) }}" style="max-height: 50px; max-width: 100%;" class="d-block mt-1">
+                            <small class="text-muted d-block">{{ getattr(config, img_field).split('/')[-1] }}</small>
                             <button type="button" class="btn btn-sm btn-outline-danger mt-2 remove-image" data-target="header_{{ col }}">Eliminar imagen</button>
                         </div>
                     </div>
@@ -44,7 +44,7 @@
                     <div class="mb-1">
                         <label class="form-label small text-muted">Ancho de imagen (mm)</label>
                         <input type="number" step="5" class="form-control form-control-sm" name="header_{{ col }}_img_width"
-                               value="{{ config['header_' + col + '_img_width'] or 30 }}" min="5" max="80" style="width: 100px;">
+                               value="{{ getattr(config, 'header_' + col + '_img_width', 30) }}" min="5" max="80" style="width: 100px;">
                     </div>
                 </div>
             </div>
@@ -70,16 +70,16 @@
                 <div class="card-body">
                     <div class="mb-3">
                         <label class="form-label small text-muted">Contenido textual</label>
-                        <textarea name="footer_{{ col }}" rows="3" class="form-control font-monospace" style="font-size: 12px;">{{ config['footer_' + col] or '' }}</textarea>
+                        <textarea name="footer_{{ col }}" rows="3" class="form-control font-monospace" style="font-size: 12px;">{{ getattr(config, 'footer_' + col, '') }}</textarea>
                     </div>
 
                     {% set img_field = 'footer_' + col + '_img' %}
-                    {% if config[img_field] %}
+                    {% if getattr(config, img_field, None) %}
                     <div class="mb-3">
                         <div class="alert alert-secondary py-2">
                             <i class="fas fa-image me-2"></i> Imagen actual:
-                            <img src="{{ url_for('static', filename=config[img_field]) }}" style="max-height: 50px; max-width: 100%;" class="d-block mt-1">
-                            <small class="text-muted">{{ config[img_field].split('/')[-1] }}</small>
+                            <img src="{{ url_for('static', filename=getattr(config, img_field)) }}" style="max-height: 50px; max-width: 100%;" class="d-block mt-1">
+                            <small class="text-muted">{{ getattr(config, img_field).split('/')[-1] }}</small>
                             <button type="button" class="btn btn-sm btn-outline-danger mt-2 remove-image" data-target="footer_{{ col }}">Eliminar imagen</button>
                         </div>
                     </div>
@@ -93,7 +93,7 @@
                     <div class="mb-1">
                         <label class="form-label small text-muted">Ancho de imagen (mm)</label>
                         <input type="number" step="5" class="form-control form-control-sm" name="footer_{{ col }}_img_width"
-                               value="{{ config['footer_' + col + '_img_width'] or 25 }}" min="5" max="80" style="width: 100px;">
+                               value="{{ getattr(config, 'footer_' + col + '_img_width', 25) }}" min="5" max="80" style="width: 100px;">
                     </div>
                 </div>
             </div>

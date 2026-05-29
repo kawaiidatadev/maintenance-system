@@ -51,7 +51,7 @@ def register_pdf_types():
     from app.services.pdf_generator import WorkOrderPDF
     from app.services.preventive_pdf_generator import PreventiveWorkOrderPDF
     from app.services.minute_pdf_generator import MinutePDF   # nueva importación
-
+    from app.services.line_stop_pdf_generator import LineStopPDF
 
     PDFRegistry.register('work_order', 'Orden de Trabajo (Correctivo)',
                          'Reporte estándar para órdenes correctivas',
@@ -62,3 +62,8 @@ def register_pdf_types():
     PDFRegistry.register('minute_report', 'Reporte de Minuta',
                          'Reporte detallado de minutas, tareas, historial y comentarios',
                          generator_class=MinutePDF)
+
+    # Dentro de la función register_pdf_types():
+    PDFRegistry.register('line_stop_report', 'Reporte de Paro de Línea',  # ← Agregar esta línea
+                         'Reporte detallado de paros de línea',
+                         generator_class=LineStopPDF)

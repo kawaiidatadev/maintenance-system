@@ -1,9 +1,10 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from app import db
 from app.models.notification import Notification
 from app.models.notification_rule import NotificationRule
 from app.models.user_notification_preference import UserNotificationPreference
+from app.utils import time_ago
 
 notifications_bp = Blueprint('notifications', __name__, url_prefix='/notifications')
 
@@ -27,6 +28,30 @@ def mark_read(id):
         return redirect(url_for('notifications.index'))
     notif.mark_as_read()
     return redirect(request.referrer or url_for('notifications.index'))
+
+
+@notifications_bp.route('/api/recent')
+@login_required
+def api_recent_notifications():
+    """Retorna las últimas 5 notificaciones y el conteo de no leídas en JSON."""
+    unread_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
+    recent = Notification.query.filter_by(user_id=current_user.id).order_by(
+        Notification.created_at.desc()).limit(5).all()
+    data = {
+        'unread_count': unread_count,
+        'notifications': [
+            {
+                'id': n.id,
+                'title': n.title,
+                'message': n.message[:80] if n.message else '',
+                'link': n.link,
+                'time_ago': time_ago(n.created_at),
+                'is_read': n.is_read,
+                'event_type': n.rule.event_type if n.rule else None
+            } for n in recent
+        ]
+    }
+    return jsonify(data)
 
 
 @notifications_bp.route('/preferences', methods=['GET', 'POST'])
@@ -105,3 +130,13 @@ def clear_dropdown():
 def clear_all():
     flash('Función deshabilitada por seguridad', 'danger')
     return redirect(request.referrer or url_for('notifications.index'))
+
+
+@notifications_bp.route('/enable_push', methods=['POST'])
+@login_required
+def enable_push():
+    """Endpoint para registrar que el usuario activó notificaciones"""
+    from app.models.setting import Setting
+    # Aquí podrías guardar una preferencia del usuario
+    return jsonify({'success': True})
+
