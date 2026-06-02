@@ -4,10 +4,16 @@
 <div class="card shadow-lg border-0">
     <div class="card-header bg-gradient-danger text-white d-flex justify-content-between align-items-center flex-wrap gap-2" style="background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);">
         <h4 class="mb-0 fw-semibold"><i class="fas fa-stop-circle me-2"></i> GESTIÓN DE PAROS DE LÍNEA</h4>
-        <!-- ✅ Botón Nuevo Paro visible para TODOS los usuarios autenticados -->
-        <a href="{{ url_for('line_stops.create_stop') }}" class="btn btn-light btn-hover-scale">
-            <i class="fas fa-plus-circle me-1"></i> Nuevo Paro
-        </a>
+        <div class="d-flex gap-2">
+            <!-- Botón Nuevo Paro -->
+            <a href="{{ url_for('line_stops.create_stop') }}" class="btn btn-light btn-hover-scale">
+                <i class="fas fa-plus-circle me-1"></i> Nuevo Paro
+            </a>
+            <!-- Botón Exportar Excel -->
+            <button type="button" class="btn btn-success btn-hover-scale" data-bs-toggle="modal" data-bs-target="#exportModal">
+                <i class="fas fa-file-excel me-1"></i> Exportar Excel
+            </button>
+        </div>
     </div>
     <div class="card-body bg-white">
 
@@ -102,7 +108,7 @@
                         </td>
                         <td>
                             <div class="d-flex flex-column gap-1">
-                                <!-- ===== SUPERVISOR - CORREGIDO ===== -->
+                                <!-- ===== SUPERVISOR ===== -->
                                 {% if status_lower == 'resolved' %}
                                     <span class="badge bg-secondary bg-opacity-10 text-secondary border-0 rounded-pill px-3">
                                         <i class="fas fa-check-circle me-1"></i> Supervisor: Resuelto
@@ -116,7 +122,7 @@
                                         <i class="fas fa-clock me-1"></i> Supervisor: Pendiente
                                     </span>
                                 {% endif %}
-                                <!-- ===== GERENTE - CORREGIDO ===== -->
+                                <!-- ===== GERENTE ===== -->
                                 {% if status_lower == 'resolved' %}
                                     <span class="badge bg-secondary bg-opacity-10 text-secondary border-0 rounded-pill px-3">
                                         <i class="fas fa-check-circle me-1"></i> Gerente: Resuelto
@@ -190,6 +196,65 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL PARA EXPORTAR EXCEL ==================== -->
+<div class="modal fade" id="exportModal" tabindex="-1" aria-labelledby="exportModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title" id="exportModalLabel">
+                    <i class="fas fa-file-excel me-2"></i> Exportar historial a Excel
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="{{ url_for('line_stops.export_excel') }}" target="_blank">
+                <div class="modal-body">
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Estado</label>
+                            <select name="status" class="form-select">
+                                <option value="">Todos los estados</option>
+                                <option value="pending">⏳ Pendiente</option>
+                                <option value="confirmed">✅ Confirmado</option>
+                                <option value="resolved">✔️ Resuelto</option>
+                                <option value="discarded">❌ Descartado</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Área/Línea</label>
+                            <select name="area" class="form-select">
+                                <option value="">Todas las áreas</option>
+                                {% for area in areas %}
+                                <option value="{{ area }}">{{ area }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Fecha desde</label>
+                            <input type="date" name="date_from" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Fecha hasta</label>
+                            <input type="date" name="date_to" class="form-control">
+                        </div>
+                    </div>
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        El reporte incluirá todos los campos del historial de paros de línea según los filtros seleccionados.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-download me-1"></i> Generar Excel
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

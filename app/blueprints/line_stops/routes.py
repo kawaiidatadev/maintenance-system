@@ -28,6 +28,12 @@ from app.models.pdf_template_config import PDFTemplateConfig
 from app.models.setting import Setting
 from app.services.pdf_registry import PDFRegistry
 
+import io
+import openpyxl
+from openpyxl.styles import Font, Alignment, PatternFill
+from datetime import datetime
+
+
 
 def role_required(*roles):
     """Decorador para verificar roles de usuario"""
@@ -604,3 +610,135 @@ def download_pdf(id):
     pdf.draw_report(stop, preview_mode=False)
     buffer = pdf.output_to_bytes()
     return send_file(buffer, as_attachment=True, download_name=f'paro_{stop.id}.pdf')
+
+
+@line_stops_bp.route('/export/excel', methods=['GET', 'POST'])
+@login_required
+def export_excel():
+    """Exporta el historial de paros de línea a Excel con filtros"""
+    # Obtener filtros del request (POST desde el modal)
+    status_filter = request.form.get('status', '')
+    area_filter = request.form.get('area', '')
+    date_from = request.form.get('date_from', '')
+    date_to = request.form.get('date_to', '')
+
+    # Construir query base según rol del usuario
+    if current_user.role == 'admin':
+        query = LineStop.query
+    elif current_user.role == 'manager':
+        query = LineStop.query
+    elif current_user.role == 'supervisor':
+        area_ids = get_all_area_ids_for_supervisor(current_user.id)
+        if area_ids:
+            query = LineStop.query.filter(LineStop.area_id.in_(area_ids))
+        else:
+            query = LineStop.query.filter_by(started_by_id=current_user.id)
+    else:
+        query = LineStop.query.filter_by(started_by_id=current_user.id)
+
+    # Aplicar filtros
+    if status_filter:
+        try:
+            status_enum = LineStopStatus(status_filter.upper())
+            query = query.filter_by(status=status_enum)
+        except ValueError:
+            pass
+
+    if area_filter:
+        area_obj = Area.query.filter_by(name=area_filter, is_active=True).first()
+        if area_obj:
+            query = query.filter_by(area_id=area_obj.id)
+
+    if date_from:
+        try:
+            date_from_obj = datetime.strptime(date_from, '%Y-%m-%d')
+            query = query.filter(LineStop.started_at >= date_from_obj)
+        except:
+            pass
+
+    if date_to:
+        try:
+            date_to_obj = datetime.strptime(date_to, '%Y-%m-%d')
+            date_to_end = datetime(date_to_obj.year, date_to_obj.month, date_to_obj.day, 23, 59, 59)
+            query = query.filter(LineStop.started_at <= date_to_end)
+        except:
+            pass
+
+    stops = query.order_by(LineStop.started_at.desc()).all()
+
+    # ========== VERIFICAR SI HAY DATOS ==========
+    if not stops:
+        flash('⚠️ No hay datos para exportar con los filtros seleccionados.', 'warning')
+        return redirect(url_for('line_stops.list_stops'))
+
+    # Crear libro de Excel
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Paros de Línea"
+
+    # Encabezados
+    headers = [
+        "ID", "Área", "Iniciado por", "Fecha inicio", "Duración (segundos)",
+        "Duración (HH:MM:SS)", "Estado", "Comentario inicial",
+        "Decisión Supervisor", "Comentario Supervisor", "Fecha decisión Supervisor",
+        "Decisión Gerente", "Comentario Gerente", "Fecha decisión Gerente",
+        "Resuelto por", "Fecha resolución", "Comentario resolución"
+    ]
+
+    # Estilos para encabezado
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="0d6efd", end_color="0d6efd", fill_type="solid")
+    for col, header in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=col, value=header)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal='center', vertical='center')
+
+    # Llenar datos
+    for row_idx, stop in enumerate(stops, 2):
+        dur_seconds = stop.total_duration_seconds or 0
+        hours = dur_seconds // 3600
+        minutes = (dur_seconds % 3600) // 60
+        secs = dur_seconds % 60
+        dur_formatted = f"{hours:02d}:{minutes:02d}:{secs:02d}"
+
+        ws.cell(row=row_idx, column=1, value=stop.id)
+        ws.cell(row=row_idx, column=2, value=stop.area)
+        ws.cell(row=row_idx, column=3, value=stop.started_by.username if stop.started_by else '')
+        ws.cell(row=row_idx, column=4, value=stop.started_at.strftime('%Y-%m-%d %H:%M:%S') if stop.started_at else '')
+        ws.cell(row=row_idx, column=5, value=dur_seconds)
+        ws.cell(row=row_idx, column=6, value=dur_formatted)
+        ws.cell(row=row_idx, column=7, value=stop.status.value)
+        ws.cell(row=row_idx, column=8, value=stop.initial_comment or '')
+        ws.cell(row=row_idx, column=9, value='Confirmado' if stop.supervisor_decision else 'Descartado' if stop.supervisor_decision is not None else '')
+        ws.cell(row=row_idx, column=10, value=stop.supervisor_comment or '')
+        ws.cell(row=row_idx, column=11, value=stop.supervisor_decided_at.strftime('%Y-%m-%d %H:%M:%S') if stop.supervisor_decided_at else '')
+        ws.cell(row=row_idx, column=12, value='Confirmado' if stop.manager_decision else 'Descartado' if stop.manager_decision is not None else '')
+        ws.cell(row=row_idx, column=13, value=stop.manager_comment or '')
+        ws.cell(row=row_idx, column=14, value=stop.manager_decided_at.strftime('%Y-%m-%d %H:%M:%S') if stop.manager_decided_at else '')
+        ws.cell(row=row_idx, column=15, value=stop.resolved_by.username if stop.resolved_by else '')
+        ws.cell(row=row_idx, column=16, value=stop.resolved_at.strftime('%Y-%m-%d %H:%M:%S') if stop.resolved_at else '')
+        ws.cell(row=row_idx, column=17, value=stop.resolution_comment or '')
+
+    # Ajustar anchos de columnas
+    for col in range(1, len(headers)+1):
+        max_length = 0
+        col_letter = openpyxl.utils.get_column_letter(col)
+        for row in range(1, len(stops)+2):
+            cell_value = ws.cell(row=row, column=col).value
+            if cell_value:
+                max_length = max(max_length, len(str(cell_value)))
+        adjusted_width = min(max_length + 2, 50)
+        ws.column_dimensions[col_letter].width = adjusted_width
+
+    # Guardar en memoria
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+
+    # Mostrar mensaje de éxito con el número de registros
+    flash(f'✅ Exportación exitosa. Se exportaron {len(stops)} registros.', 'success')
+
+    # Nombre de archivo con fecha actual
+    filename = f"paros_linea_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+    return send_file(output, as_attachment=True, download_name=filename, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
