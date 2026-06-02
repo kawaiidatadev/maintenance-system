@@ -22,6 +22,19 @@ def create_app(config_class=None):
         env = os.environ.get('FLASK_ENV', 'development')
         app.config.from_object(config.get(env, config['default']))
 
+    @app.context_processor
+    def license_context():
+        from app.services.license_service import LicenseService
+        return {
+            'license_is_unlimited': LicenseService.is_unlimited(),
+            'remaining_work_orders': LicenseService.get_remaining('work_orders'),
+            'remaining_equipment': LicenseService.get_remaining('equipment'),
+            'remaining_spare_parts': LicenseService.get_remaining('spare_parts'),
+            'remaining_preventive_groups': LicenseService.get_remaining('preventive_groups'),
+            'remaining_users': LicenseService.get_remaining('users'),
+            'work_orders_percent': LicenseService.get_usage_percent('work_orders'),  # ← CORREGIDO
+            'equipment_percent': LicenseService.get_usage_percent('equipment'),  # ← CORREGIDO
+        }
     # ============================================
     # AGREGAR CABECERAS PARA EVITAR CACHÉ DEL NAVEGADOR
     # ============================================
@@ -66,6 +79,7 @@ def create_app(config_class=None):
     from app.blueprints.autonomous import autonomous_bp
     from app.blueprints.minutes import minutes_bp
     from app.blueprints.line_stops import line_stops_bp
+
 
 
 

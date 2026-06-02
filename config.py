@@ -37,6 +37,9 @@ class Config:
     # ============================================
     # Reemplaza 10.2.0.112 con la IP real de tu computadora en la red local
     BASE_URL = os.environ.get('BASE_URL', 'http://10.2.0.112:5000')
+    # MercadoPago
+    MERCADOPAGO_PAYMENT_LINK = os.environ.get('MERCADOPAGO_PAYMENT_LINK', 'https://mpago.li/12sPvqp')
+    LICENSE_PRICE = 15000  # Precio en MXN
 
 
 class DevelopmentConfig(Config):

@@ -18,6 +18,13 @@ from app.utils.file_utils import ensure_dir
 from flask import current_app
 
 # ============================================================
+# IMPORTS PARA LÍMITES DE LICENCIA
+# ============================================================
+from app.decorators import check_limit
+from app.services.license_service import LicenseService
+
+
+# ============================================================
 # ADMINISTRACIÓN DE GRUPOS
 # ============================================================
 
@@ -74,6 +81,7 @@ def groups_list():
 @preventive_bp.route('/groups/create', methods=['GET', 'POST'])
 @login_required
 @admin_required
+@check_limit('preventive_groups', redirect_url='preventive.groups_list')
 def group_create():
     # Filtrar solo técnicos y especializados ACTIVOS
     technicians = User.query.filter(
@@ -131,6 +139,18 @@ def group_create():
         )
         db.session.add(schedule)
         db.session.commit()
+
+        # ============================================================
+        # INCREMENTAR CONTADOR DE LICENCIA
+        # ============================================================
+        LicenseService.increment_count('preventive_groups')
+
+        # Mostrar advertencia si quedan pocos registros
+        remaining = LicenseService.get_remaining('preventive_groups')
+        if remaining <= 2 and remaining > 0 and not LicenseService.is_unlimited():
+            flash(
+                f'⚠️ Te quedan {remaining} grupos preventivos disponibles en el plan gratuito. Considera actualizar a ilimitado.',
+                'info')
 
         flash(f'Grupo "{group.name}" creado correctamente con {len(selected_equipments)} equipo(s).', 'success')
         return redirect(url_for('preventive.groups_list'))
@@ -339,6 +359,12 @@ def group_delete(group_id):
     group = FrequencyGroup.query.get_or_404(group_id)
     group.is_active = False
     db.session.commit()
+
+    # ============================================================
+    # DECREMENTAR CONTADOR DE LICENCIA (soft delete)
+    # ============================================================
+    LicenseService.decrement_count('preventive_groups')
+
     flash(f'Grupo "{group.name}" eliminado correctamente.', 'success')
     return redirect(url_for('preventive.groups_list'))
 

@@ -4,6 +4,8 @@ from werkzeug.security import generate_password_hash
 from app import db
 from app.models.user import User
 from app.models.areas import Area
+from app.decorators import check_limit
+from app.services.license_service import LicenseService
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -30,8 +32,19 @@ def admin_required(func):
 @admin_required
 def users():
     users = User.query.filter_by(is_active=True).order_by(User.username).all()
-    areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()  # ← agregar esta línea
-    return render_template('admin/users.html', users=users, areas=areas)  # ← pasar areas
+    areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
+
+    # Información de licencia para el template
+    is_unlimited = LicenseService.is_unlimited()
+    remaining_users = LicenseService.get_remaining('users')
+    users_percent = LicenseService.get_usage_percent('users')
+
+    return render_template('admin/users.html',
+                           users=users,
+                           areas=areas,
+                           is_unlimited=is_unlimited,
+                           remaining_users=remaining_users,
+                           users_percent=users_percent)
 
 
 @admin_bp.route('/users/inactive')
@@ -45,6 +58,7 @@ def inactive_users():
 @admin_bp.route('/users/create', methods=['POST'])
 @login_required
 @admin_required
+@check_limit('users', redirect_url='admin.users')
 def create_user():
     username = request.form.get('username')
     email = request.form.get('email')
@@ -70,6 +84,15 @@ def create_user():
     )
     db.session.add(user)
     db.session.commit()
+
+    # Incrementar contador de usuarios
+    LicenseService.increment_count('users')
+
+    # Mostrar advertencia si quedan pocos usuarios disponibles
+    remaining = LicenseService.get_remaining('users')
+    if remaining <= 1 and remaining > 0 and not LicenseService.is_unlimited():
+        flash(f'⚠️ Te queda {remaining} usuario disponible en el plan gratuito. Considera actualizar a ilimitado.',
+              'info')
 
     # Guardar correo alternativo si se proporcionó
     alternative_email = request.form.get('alternative_email')
@@ -161,6 +184,10 @@ def delete_user(id):
         # Soft delete: solo desactivar el usuario, no eliminar físicamente
         user.is_active = False
         db.session.commit()
+
+        # Decrementar contador de usuarios (solo si se desactiva, no se elimina físicamente)
+        LicenseService.decrement_count('users')
+
         print(f"✅ DEBUG: Usuario {user.username} (ID={user.id}) desactivado correctamente (soft delete)")
         flash(f'Usuario {user.username} ha sido desactivado. No aparecerá en listados activos.', 'success')
     except Exception as e:
@@ -178,13 +205,14 @@ def restore_user(id):
     user = User.query.get_or_404(id)
     user.is_active = True
     db.session.commit()
+
+    # Incrementar contador nuevamente al restaurar
+    LicenseService.increment_count('users')
+
     flash(f'Usuario {user.username} reactivado correctamente', 'success')
     return redirect(url_for('admin.users'))
 
 
-# ============================================
-# GESTIÓN DE ÁREAS
-# ============================================
 # ============================================
 # GESTIÓN DE ÁREAS
 # ============================================

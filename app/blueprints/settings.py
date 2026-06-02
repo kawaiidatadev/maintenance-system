@@ -5,11 +5,13 @@ from app.models.setting import Setting
 from app.models.notification_rule import NotificationRule
 from app.models.user_notification_preference import UserNotificationPreference
 from app.models.user import User
+from app.services.license_service import LicenseService
 import pytz
 import requests
 import os
 from datetime import datetime, date
 from werkzeug.utils import secure_filename
+from app.models.activation_code import ActivationCode
 
 settings_bp = Blueprint('settings', __name__, url_prefix='/settings')
 
@@ -91,6 +93,13 @@ def index():
 
     users = User.query.all()
 
+    # Información de licencia para mostrar en el dashboard
+    is_unlimited = LicenseService.is_unlimited()
+    remaining_work_orders = LicenseService.get_remaining('work_orders')
+    remaining_equipment = LicenseService.get_remaining('equipment')
+    remaining_spare_parts = LicenseService.get_remaining('spare_parts')
+    work_orders_percent = LicenseService.get_usage_percent('work_orders')
+
     return render_template('settings/index.html',
                            timezone=timezone,
                            date_format=date_format,
@@ -105,7 +114,12 @@ def index():
                            preview_datetime=now_local,
                            users=users,
                            company_name=company_name,
-                           company_logo=company_logo)
+                           company_logo=company_logo,
+                           is_unlimited=is_unlimited,
+                           remaining_work_orders=remaining_work_orders,
+                           remaining_equipment=remaining_equipment,
+                           remaining_spare_parts=remaining_spare_parts,
+                           work_orders_percent=work_orders_percent)
 
 
 @settings_bp.route('/update', methods=['POST'])
@@ -370,3 +384,113 @@ def upload_logo():
 
     flash('Logo actualizado correctamente', 'success')
     return redirect(url_for('settings.index'))
+
+
+@settings_bp.route('/upgrade')
+@login_required
+def upgrade():
+    """Página de información de upgrade"""
+    from app.services.license_service import LicenseService
+    from app.models.license_limit import LicenseLimit
+
+    # Obtener límites actuales
+    work_order_limit = LicenseLimit.query.filter_by(limit_type='work_orders').first()
+    equipment_limit = LicenseLimit.query.filter_by(limit_type='equipment').first()
+    spare_parts_limit = LicenseLimit.query.filter_by(limit_type='spare_parts').first()
+
+    # Verificar si es ilimitado
+    is_unlimited = work_order_limit and work_order_limit.max_records == 0
+
+    # Calcular restantes
+    remaining = {
+        'work_orders': LicenseService.get_remaining('work_orders'),
+        'equipment': LicenseService.get_remaining('equipment'),
+        'spare_parts': LicenseService.get_remaining('spare_parts'),
+    }
+
+    return render_template('settings/upgrade.html',
+                           remaining=remaining,
+                           is_unlimited=is_unlimited,
+                           work_order_max=work_order_limit.max_records if work_order_limit else 50)
+
+
+@settings_bp.route('/activate-unlimited', methods=['POST'])
+@login_required
+def activate_unlimited():
+    """Activar versión ilimitada (manual después de pago)"""
+    from app.services.license_service import LicenseService
+
+    # Verificar si ya es ilimitado
+    from app.models.license_limit import LicenseLimit
+    work_order_limit = LicenseLimit.query.filter_by(limit_type='work_orders').first()
+    if work_order_limit and work_order_limit.max_records == 0:
+        flash('⚠️ Tu licencia ya es ilimitada. No es necesario activar nuevamente.', 'info')
+        return redirect(url_for('dashboard.index'))
+
+    # Activar licencia
+    LicenseService.upgrade_to_unlimited()
+
+    # Registrar el pago manualmente (opcional)
+    from app.models.payment import Payment
+    payment = Payment(
+        user_id=current_user.id,
+        amount=15000,
+        status='approved',
+        payment_id='manual_' + str(datetime.utcnow().timestamp()),
+        approved_at=datetime.utcnow()
+    )
+    db.session.add(payment)
+    db.session.commit()
+
+    # Mostrar modal de éxito
+    flash('✅ ¡Felicidades! Tu licencia ahora es ILIMITADA.', 'success')
+    return render_template('settings/upgrade.html', show_activation_modal=True,
+                           remaining={'work_orders': float('inf')})
+
+
+@settings_bp.route('/license-info', methods=['GET'])
+@login_required
+@admin_required
+def license_info():
+    """Endpoint para obtener información de la licencia (para AJAX)"""
+    return jsonify({
+        'success': True,
+        'is_unlimited': LicenseService.is_unlimited(),
+        'limits': {
+            'work_orders': {
+                'max': LicenseService.get_max_limit('work_orders'),
+                'current': LicenseService.get_current_count('work_orders'),
+                'remaining': LicenseService.get_remaining('work_orders')
+            },
+            'equipment': {
+                'max': LicenseService.get_max_limit('equipment'),
+                'current': LicenseService.get_current_count('equipment'),
+                'remaining': LicenseService.get_remaining('equipment')
+            },
+            'spare_parts': {
+                'max': LicenseService.get_max_limit('spare_parts'),
+                'current': LicenseService.get_current_count('spare_parts'),
+                'remaining': LicenseService.get_remaining('spare_parts')
+            }
+        }
+    })
+
+@settings_bp.route('/activate-with-code', methods=['POST'])
+@login_required
+def activate_with_code():
+    """Cliente ingresa el código que le diste después de pagar"""
+    code = request.form.get('activation_code', '').strip()
+    if not code:
+        flash('Debes ingresar el código de activación', 'warning')
+        return redirect(url_for('settings.upgrade'))
+
+    from app.services.license_service import LicenseService
+    valid, message = ActivationCode.validate_and_use(code, current_user.id)
+    if not valid:
+        flash(message, 'danger')
+        return redirect(url_for('settings.upgrade'))
+
+    # Activar licencia ilimitada
+    LicenseService.upgrade_to_unlimited()
+    flash('✅ ¡Licencia activada correctamente! Ahora todo es ilimitado.', 'success')
+    return redirect(url_for('dashboard.index'))

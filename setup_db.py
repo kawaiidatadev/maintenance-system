@@ -165,6 +165,14 @@ with app.app_context():
     db.create_all()
     print("✅ Tablas creadas/actualizadas exitosamente")
 
+    # ============================================
+    # 1.5 INICIALIZAR LÍMITES DE LICENCIA (NUEVO)
+    # ============================================
+    from app.services.license_service import LicenseService
+
+    LicenseService.init_default_limits()
+    print("✅ Límites de licencia inicializados (versión gratuita)")
+
     # 2. Insertar configuraciones generales
     seed_settings()
 

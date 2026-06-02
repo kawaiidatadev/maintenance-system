@@ -8,6 +8,8 @@ import os
 from flask import current_app
 from app.models.equipment_reading import EquipmentReading
 from datetime import datetime
+from app.decorators import check_limit
+from app.services.license_service import LicenseService
 
 equipment_bp = Blueprint('equipment', __name__, url_prefix='/equipment')
 
@@ -21,6 +23,7 @@ def admin_or_supervisor_required(func):
             flash('Acceso denegado. Se requieren permisos de administrador o supervisor.', 'danger')
             return redirect(url_for('dashboard.index'))
         return func(*args, **kwargs)
+
     return decorated_view
 
 
@@ -46,6 +49,7 @@ def view_equipment(id):
 @equipment_bp.route('/create', methods=['GET', 'POST'])
 @login_required
 @admin_or_supervisor_required
+@check_limit('equipment', redirect_url='equipment.list_equipment')
 def create_equipment():
     if request.method == 'POST':
         code = request.form.get('code')
@@ -74,6 +78,19 @@ def create_equipment():
         )
         db.session.add(equipment)
         db.session.commit()
+
+        # ============================================
+        # INCREMENTAR CONTADOR DE LICENCIA
+        # ============================================
+        LicenseService.increment_count('equipment')
+
+        # Mostrar advertencia si quedan pocos registros
+        remaining = LicenseService.get_remaining('equipment')
+        if remaining <= 3 and remaining > 0 and not LicenseService.is_unlimited():
+            flash(
+                f'⚠️ Te quedan {remaining} equipos disponibles en el plan gratuito. Considera actualizar a ilimitado.',
+                'info')
+
         flash(f'Equipo {code} - {name} creado exitosamente', 'success')
         return redirect(url_for('equipment.list_equipment'))
 
@@ -119,12 +136,14 @@ def edit_equipment(id):
         equipment.estimated_life_hours = float(estimated_life) if estimated_life and estimated_life != '' else None
 
         commissioning_date = request.form.get('commissioning_date')
-        equipment.commissioning_date = datetime.strptime(commissioning_date, '%Y-%m-%d').date() if commissioning_date else None
+        equipment.commissioning_date = datetime.strptime(commissioning_date,
+                                                         '%Y-%m-%d').date() if commissioning_date else None
 
         equipment.recommended_specialty = request.form.get('recommended_specialty') or None
 
         last_maintenance = request.form.get('last_maintenance_date')
-        equipment.last_maintenance_date = datetime.strptime(last_maintenance, '%Y-%m-%d').date() if last_maintenance else None
+        equipment.last_maintenance_date = datetime.strptime(last_maintenance,
+                                                            '%Y-%m-%d').date() if last_maintenance else None
 
         # ============================================
         # MEDICIÓN DE TIEMPO DE OPERACIÓN
@@ -179,6 +198,12 @@ def delete_equipment(id):
     code = equipment.code
     db.session.delete(equipment)
     db.session.commit()
+
+    # ============================================
+    # DECREMENTAR CONTADOR DE LICENCIA
+    # ============================================
+    LicenseService.decrement_count('equipment')
+
     flash(f'Equipo {code} eliminado', 'success')
     return redirect(url_for('equipment.list_equipment'))
 

@@ -16,6 +16,8 @@ from app.blueprints.line_stops.services import (
 )
 from app.models.user import User
 from app.models.areas import Area, AreaResponsible
+from app.decorators import check_limit
+from app.services.license_service import LicenseService
 from functools import wraps
 from datetime import datetime
 
@@ -25,6 +27,7 @@ from app.models.pdf_template import PDFTemplate
 from app.models.pdf_template_config import PDFTemplateConfig
 from app.models.setting import Setting
 from app.services.pdf_registry import PDFRegistry
+
 
 def role_required(*roles):
     """Decorador para verificar roles de usuario"""
@@ -189,6 +192,7 @@ def list_stops():
 
 @line_stops_bp.route('/create', methods=['GET', 'POST'])
 @login_required
+@check_limit('line_stops', redirect_url='line_stops.list_stops')
 def create_stop():
     """Crear un nuevo evento de paro (solo líderes)"""
     print("\n" + "=" * 60)
@@ -258,6 +262,16 @@ def create_stop():
             print(f"   - area (texto): {stop.area}")
             print(f"   - area_id: {stop.area_id}")
             print(f"   - status: {stop.status}")
+
+            # Incrementar contador de licencia
+            LicenseService.increment_count('line_stops')
+
+            # Mostrar advertencia si quedan pocos registros
+            remaining = LicenseService.get_remaining('line_stops')
+            if remaining <= 5 and remaining > 0 and not LicenseService.is_unlimited():
+                flash(
+                    f'⚠️ Te quedan {remaining} paros disponibles en el plan gratuito. Considera actualizar a ilimitado.',
+                    'info')
 
             flash(f'Paro de línea registrado exitosamente. ID: {stop.id}', 'success')
             print("=" * 60)
@@ -548,6 +562,9 @@ def soft_delete_stop(id):
             action='soft_delete',
             comment='Eliminado por usuario'
         )
+
+        # Decrementar contador de licencia
+        LicenseService.decrement_count('line_stops')
 
         flash(f'Paro #{stop.id} eliminado correctamente', 'success')
     except Exception as e:

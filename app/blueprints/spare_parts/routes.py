@@ -5,7 +5,8 @@ from functools import wraps
 
 from app import db
 from app.blueprints.spare_parts.forms import SparePartForm
-from app.blueprints.spare_parts.models import ActivitySparePart, EquipmentSparePart, InventoryStock, SparePart, SparePartDocument, SparePartMovement
+from app.blueprints.spare_parts.models import ActivitySparePart, EquipmentSparePart, InventoryStock, SparePart, \
+    SparePartDocument, SparePartMovement
 from app.models.equipment import Equipment
 from app.models.preventive_activity import PreventiveActivity
 from flask import current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
@@ -14,9 +15,12 @@ from werkzeug.utils import secure_filename
 
 from . import spare_parts_bp
 from .services import get_or_create_stock, register_movement, transfer_stock
+from app.decorators import check_limit
+from app.services.license_service import LicenseService
 
 # Configuración de extensiones permitidas
-ALLOWED_EXTENSIONS = {'pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'rar', 'stl', '3ds', 'step'}
+ALLOWED_EXTENSIONS = {'pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'rar', 'stl', '3ds',
+                      'step'}
 
 
 def admin_required(func):
@@ -56,13 +60,15 @@ def index():
 def view(id):
     part = SparePart.query.get_or_404(id)
     stock = InventoryStock.query.filter_by(spare_part_id=id).first()
-    movements = SparePartMovement.query.filter_by(spare_part_id=id).order_by(SparePartMovement.created_at.desc()).limit(20).all()
+    movements = SparePartMovement.query.filter_by(spare_part_id=id).order_by(SparePartMovement.created_at.desc()).limit(
+        20).all()
     return render_template('spare_parts/view.html', part=part, stock=stock, movements=movements)
 
 
 @spare_parts_bp.route('/create', methods=['GET', 'POST'])
 @login_required
 @admin_required
+@check_limit('spare_parts', redirect_url='spare_parts.index')
 def create():
     form = SparePartForm()
     if form.validate_on_submit():
@@ -99,6 +105,15 @@ def create():
         )
         db.session.add(part)
         db.session.commit()
+
+        # Incrementar contador de licencia
+        LicenseService.increment_count('spare_parts')
+
+        # Mostrar advertencia si quedan pocos registros
+        remaining = LicenseService.get_remaining('spare_parts')
+        if remaining <= 10 and remaining > 0 and not LicenseService.is_unlimited():
+            flash(f'⚠️ Te quedan {remaining} refacciones disponibles en el plan gratuito. Actualiza a ilimitado.',
+                  'info')
 
         from app.blueprints.spare_parts.barcode_utils import generate_barcode_and_qr
         try:
@@ -215,12 +230,18 @@ def delete(id):
     activity_count = ActivitySparePart.query.filter_by(spare_part_id=part.id).count()
     equipment_count = EquipmentSparePart.query.filter_by(spare_part_id=part.id).count()
     if activity_count > 0 or equipment_count > 0:
-        flash(f'⚠️ La refacción está asignada a {activity_count} actividad(es) preventiva(s) y {equipment_count} equipo(s). Se eliminarán estas asignaciones.', 'warning')
+        flash(
+            f'⚠️ La refacción está asignada a {activity_count} actividad(es) preventiva(s) y {equipment_count} equipo(s). Se eliminarán estas asignaciones.',
+            'warning')
         ActivitySparePart.query.filter_by(spare_part_id=part.id).delete()
         EquipmentSparePart.query.filter_by(spare_part_id=part.id).delete()
         db.session.commit()
     part.is_active = False
     db.session.commit()
+
+    # Decrementar contador de licencia
+    LicenseService.decrement_count('spare_parts')
+
     flash(f'Refacción {part.code} desactivada correctamente.', 'success')
     return redirect(url_for('spare_parts.index'))
 
@@ -237,7 +258,8 @@ def inventory():
 @login_required
 def movements(part_id):
     part = SparePart.query.get_or_404(part_id)
-    movements = SparePartMovement.query.filter_by(spare_part_id=part_id).order_by(SparePartMovement.created_at.desc()).all()
+    movements = SparePartMovement.query.filter_by(spare_part_id=part_id).order_by(
+        SparePartMovement.created_at.desc()).all()
     return render_template('spare_parts/movements.html', part=part, movements=movements)
 
 
@@ -301,11 +323,13 @@ def assign_activity_post():
         return redirect(url_for('spare_parts.assign_activity'))
     activity = PreventiveActivity.query.get_or_404(activity_id)
     spare_part = SparePart.query.get_or_404(spare_part_id)
-    existing = ActivitySparePart.query.filter_by(preventive_activity_id=activity_id, spare_part_id=spare_part_id).first()
+    existing = ActivitySparePart.query.filter_by(preventive_activity_id=activity_id,
+                                                 spare_part_id=spare_part_id).first()
     if existing:
         flash(f'La refacción {spare_part.code} ya está asignada a esta actividad', 'warning')
         return redirect(url_for('spare_parts.assign_activity'))
-    assignment = ActivitySparePart(preventive_activity_id=activity_id, spare_part_id=spare_part_id, quantity_required=quantity_required)
+    assignment = ActivitySparePart(preventive_activity_id=activity_id, spare_part_id=spare_part_id,
+                                   quantity_required=quantity_required)
     db.session.add(assignment)
     db.session.commit()
     flash(f'Refacción {spare_part.code} asignada a "{activity.name}" con cantidad {quantity_required}', 'success')
@@ -428,7 +452,8 @@ def upload_document(id):
         flash('No se seleccionó ningún archivo', 'danger')
         return redirect(url_for('spare_parts.view', id=part.id))
     if not allowed_file(file.filename):
-        flash('Tipo de archivo no permitido. Formatos aceptados: PDF, Word, Excel, imágenes, ZIP, 3DS, STL, STEP', 'danger')
+        flash('Tipo de archivo no permitido. Formatos aceptados: PDF, Word, Excel, imágenes, ZIP, 3DS, STL, STEP',
+              'danger')
         return redirect(url_for('spare_parts.view', id=part.id))
     original_name = secure_filename(file.filename)
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
@@ -656,7 +681,8 @@ def movements_list():
     if to_date:
         query = query.filter(SparePartMovement.created_at <= datetime.strptime(to_date, '%Y-%m-%d') + timedelta(days=1))
 
-    pagination = query.order_by(SparePartMovement.created_at.desc()).paginate(page=page, per_page=per_page, error_out=False)
+    pagination = query.order_by(SparePartMovement.created_at.desc()).paginate(page=page, per_page=per_page,
+                                                                              error_out=False)
     movements = pagination.items
 
     warehouses = db.session.query(SparePartMovement.warehouse).distinct().all()
@@ -718,6 +744,7 @@ def stock_inventory():
                            warehouse=warehouse,
                            status_filter=status_filter,
                            warehouses=warehouses)
+
 
 # ============================================
 # AYUDA Y DOCUMENTACIÓN DEL MÓDULO DE INVENTARIO

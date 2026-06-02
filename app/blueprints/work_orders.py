@@ -16,6 +16,8 @@ from app.models.preventive_schedule import PreventiveSchedule
 from app.models.preventive_execution_log import PreventiveExecutionLog
 from sqlalchemy import asc, desc
 from app.blueprints.spare_parts.models import SparePartMovement
+from app.decorators import check_limit
+from app.services.license_service import LicenseService
 
 work_orders_bp = Blueprint('work_orders', __name__, url_prefix='/work-orders')
 
@@ -90,6 +92,7 @@ def list_orders():
 
 @work_orders_bp.route('/create', methods=['GET', 'POST'])
 @login_required
+@check_limit('work_orders', redirect_url='work_orders.list_orders')
 def create_order():
     if request.method == 'POST':
         work_type = request.form.get('work_type', 'corrective')
@@ -137,6 +140,16 @@ def create_order():
 
         db.session.add(work_order)
         db.session.commit()
+
+        # Incrementar contador de licencia
+        LicenseService.increment_count('work_orders')
+
+        # Mostrar advertencia si quedan pocos registros
+        remaining = LicenseService.get_remaining('work_orders')
+        if remaining <= 5 and remaining > 0 and not LicenseService.is_unlimited():
+            flash(
+                f'⚠️ Te quedan {remaining} órdenes disponibles en el plan gratuito. Considera actualizar a ilimitado.',
+                'info')
 
         flash(f'OT {number} creada exitosamente', 'success')
         return redirect(url_for('work_orders.list_orders'))
@@ -492,6 +505,31 @@ def close_order(id):
             db.session.commit()
 
     return redirect(url_for('work_orders.view_order', id=order.id))
+
+
+@work_orders_bp.route('/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_order(id):
+    """Eliminar una orden de trabajo (solo admin/supervisor)"""
+    order = WorkOrder.query.get_or_404(id)
+
+    # Verificar permisos (solo admin o supervisor pueden eliminar)
+    if current_user.role not in ['admin', 'supervisor']:
+        flash('No tienes permiso para eliminar órdenes de trabajo', 'danger')
+        return redirect(url_for('work_orders.view_order', id=id))
+
+    # Guardar número para el mensaje
+    order_number = order.number
+
+    # Eliminar la orden
+    db.session.delete(order)
+    db.session.commit()
+
+    # Decrementar contador de licencia
+    LicenseService.decrement_count('work_orders')
+
+    flash(f'OT {order_number} eliminada correctamente', 'success')
+    return redirect(url_for('work_orders.list_orders'))
 
 
 @work_orders_bp.route('/<int:id>/resend-email', methods=['POST'])

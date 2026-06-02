@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% if not license_is_unlimited %}
+<div class="alert alert-warning alert-dismissible fade show" role="alert">
+    <i class="fas fa-info-circle"></i>
+    Estás usando la <strong>versión gratuita con límites</strong>.
+    Te quedan <strong>{{ remaining_work_orders|int }}</strong> órdenes de trabajo,
+    <strong>{{ remaining_equipment|int }}</strong> equipos y
+    <strong>{{ remaining_spare_parts|int }}</strong> refacciones.
+    <a href="{{ url_for('settings.upgrade') }}" class="alert-link">Actualizar a ilimitado por $15,000 MXN</a>.
+    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+</div>
+{% endif %}
 <div class="row">
     <div class="col-12">
         <h1 class="display-5">
