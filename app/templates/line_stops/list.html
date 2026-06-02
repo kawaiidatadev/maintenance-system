@@ -102,7 +102,12 @@
                         </td>
                         <td>
                             <div class="d-flex flex-column gap-1">
-                                {% if stop.supervisor_decision is not none %}
+                                <!-- ===== SUPERVISOR - CORREGIDO ===== -->
+                                {% if status_lower == 'resolved' %}
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border-0 rounded-pill px-3">
+                                        <i class="fas fa-check-circle me-1"></i> Supervisor: Resuelto
+                                    </span>
+                                {% elif stop.supervisor_decision is not none %}
                                     <span class="badge bg-primary bg-opacity-10 text-primary border-0 rounded-pill px-3">
                                         <i class="fas fa-user-check me-1"></i> Supervisor: {{ 'Confirmado' if stop.supervisor_decision else 'Descartado' }}
                                     </span>
@@ -111,7 +116,12 @@
                                         <i class="fas fa-clock me-1"></i> Supervisor: Pendiente
                                     </span>
                                 {% endif %}
-                                {% if stop.manager_decision is not none %}
+                                <!-- ===== GERENTE - CORREGIDO ===== -->
+                                {% if status_lower == 'resolved' %}
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border-0 rounded-pill px-3">
+                                        <i class="fas fa-check-circle me-1"></i> Gerente: Resuelto
+                                    </span>
+                                {% elif stop.manager_decision is not none %}
                                     <span class="badge bg-dark bg-opacity-10 text-dark border-0 rounded-pill px-3">
                                         <i class="fas fa-user-tie me-1"></i> Gerente: {{ 'Confirmado' if stop.manager_decision else 'Descartado' }}
                                     </span>

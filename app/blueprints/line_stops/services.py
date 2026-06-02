@@ -4,6 +4,7 @@ from app.blueprints.line_stops.models import LineStop, LineStopHistory, LineStop
 from app.models.user import User
 from app.models.areas import Area, AreaResponsible
 from app.models.notification_rule import NotificationRule
+from app.models.user_notification_preference import UserNotificationPreference  # ← Import añadido
 from app.notifications_helper import create_notification
 from app.email_dispatcher import send_email_to_multiple_recipients
 from flask import url_for, current_app
@@ -496,6 +497,7 @@ def resolve_line_stop(line_stop_id, user_id, comment):
     """
     Finaliza el paro (línea volvió a operar).
     NOTIFICACIÓN: A TODOS LOS USUARIOS usando 'line_stop_resolved'
+    ENVÍO DE CORREO: UN SOLO CORREO agrupado a los usuarios con email habilitado.
     """
     line_stop = LineStop.query.get_or_404(line_stop_id)
     if line_stop.status in [LineStopStatus.RESOLVED, LineStopStatus.DISCARDED]:
@@ -526,8 +528,14 @@ def resolve_line_stop(line_stop_id, user_id, comment):
     link = get_link('line_stops.detail', id=line_stop.id)
     print(f"\n📢 NOTIFICANDO A TODOS - PARO RESUELTO (line_stop_resolved)")
 
+    # Obtener regla de notificación (para saber si enviar correo)
+    rule = NotificationRule.query.filter_by(event_type='line_stop_resolved', is_active=True).first()
     all_users = User.query.filter_by(is_active=True).all()
+
+    email_recipients = []  # Lista de emails únicos para correo agrupado
+
     for target_user in all_users:
+        # Crear notificación interna (ya no enviará correo por modificación en notifications_helper)
         create_notification(
             user_id=target_user.id,
             title=f"✅ PARO RESUELTO - {line_stop.area}",
@@ -536,6 +544,38 @@ def resolve_line_stop(line_stop_id, user_id, comment):
             related_id=line_stop.id,
             link=link
         )
+        # Recolectar emails de usuarios que tienen canal_email activo para esta regla
+        if rule:
+            pref = UserNotificationPreference.query.filter_by(user_id=target_user.id, rule_id=rule.id).first()
+            if pref and pref.channel_email:
+                email = get_user_email(target_user)
+                if email and email not in email_recipients:
+                    email_recipients.append(email)
+
+    # Enviar un único correo a todos los destinatarios que lo deseen
+    if email_recipients and rule:
+        from app.models.setting import Setting
+        if Setting.get('brevo_enabled') == 'true':
+            context = {
+                'area': line_stop.area,
+                'duration': format_elapsed_time(elapsed),
+                'resolved_by': user.username,
+                'comment': comment,
+                'link': link,
+                'stop_id': line_stop.id
+            }
+            try:
+                send_email_to_multiple_recipients(
+                    to_emails=email_recipients,
+                    subject=f"✅ PARO RESUELTO - {line_stop.area}",
+                    template='email/line_stop_resolved.html',
+                    context=context
+                )
+                print(f"📧 Correo agrupado enviado a {len(email_recipients)} destinatarios")
+            except Exception as e:
+                print(f"❌ Error enviando correo agrupado: {e}")
+    else:
+        print("ℹ️ No hay destinatarios para correo o Brevo deshabilitado")
 
     return line_stop
 

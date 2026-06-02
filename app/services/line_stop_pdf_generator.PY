@@ -4,12 +4,6 @@ from app.services.pdf_generator import WorkOrderPDF, normalize
 from app.utils import format_datetime
 
 
-# app/services/line_stop_pdf_generator.py
-from datetime import datetime
-from app.services.pdf_generator import WorkOrderPDF, normalize
-from app.utils import format_datetime
-
-
 class LineStopPDF(WorkOrderPDF):
     """Generador de PDF para reportes de paros de línea"""
 
@@ -56,13 +50,38 @@ class LineStopPDF(WorkOrderPDF):
             resolution_user = 'jperez'
             resolution_date = format_datetime(datetime.utcnow())
             resolution_comment = 'Se reanudó la operación'
-            history = []
+            # Historial de ejemplo (varios eventos)
+            history = [
+                type('Entry', (), {
+                    'timestamp': datetime(2025, 1, 1, 10, 15, 22),
+                    'user': type('User', (), {'username': 'jperez'}),
+                    'user_role': 'line_leader',
+                    'action': 'start',
+                    'comment': 'Falta de material en estación 3'
+                })(),
+                type('Entry', (), {
+                    'timestamp': datetime(2025, 1, 1, 10, 20, 11),
+                    'user': type('User', (), {'username': 'mrodriguez'}),
+                    'user_role': 'supervisor',
+                    'action': 'supervisor_decision',
+                    'comment': 'Se valida incidencia en almacén',
+                    'decision': True
+                })(),
+                type('Entry', (), {
+                    'timestamp': datetime(2025, 1, 1, 10, 35, 42),
+                    'user': type('User', (), {'username': 'jperez'}),
+                    'user_role': 'line_leader',
+                    'action': 'resolve',
+                    'comment': 'Material recibido y línea operando'
+                })()
+            ]
         else:
             # Datos reales
             table_rows = [
                 ('Número de paro', str(line_stop.id)),
                 ('Área', line_stop.area),
-                ('Iniciado por', f"{line_stop.started_by.username if line_stop.started_by else 'N/A'} ({line_stop.started_by.role if line_stop.started_by else '-'})"),
+                ('Iniciado por',
+                 f"{line_stop.started_by.username if line_stop.started_by else 'N/A'} ({line_stop.started_by.role if line_stop.started_by else '-'})"),
                 ('Fecha inicio', format_datetime(line_stop.started_at)),
                 ('Duración total', self._format_duration(line_stop.total_duration_seconds or 0)),
                 ('Estado', self._get_status_text(line_stop.status)),
@@ -74,7 +93,8 @@ class LineStopPDF(WorkOrderPDF):
                     ('Supervisor', line_stop.supervisor.username if line_stop.supervisor else ''),
                     ('Decisión', 'Confirmado' if line_stop.supervisor_decision else 'Descartado'),
                     ('Comentario', line_stop.supervisor_comment or ''),
-                    ('Fecha', format_datetime(line_stop.supervisor_decided_at) if line_stop.supervisor_decided_at else '')
+                    ('Fecha',
+                     format_datetime(line_stop.supervisor_decided_at) if line_stop.supervisor_decided_at else '')
                 ])
             if line_stop.manager_decision is not None:
                 decisions.extend([
@@ -95,14 +115,13 @@ class LineStopPDF(WorkOrderPDF):
         # Decisiones
         if decisions:
             self.section_title('Decisiones')
-            # Filtrar filas vacías
             decisions = [(k, v) for k, v in decisions if v]
             self.draw_table(decisions)
 
-        # Historial de acciones
+        # ========== HISTORIAL EN FORMATO BITÁCORA ==========
         if history:
             self.section_title('Historial de acciones')
-            self._draw_history_table(history)
+            self._draw_logbook_history(history)
         elif preview_mode:
             self.section_title('Historial de acciones')
             self._draw_wrapped_paragraph('No hay acciones registradas en la vista previa.', width=self.epw)
@@ -115,75 +134,145 @@ class LineStopPDF(WorkOrderPDF):
             self._draw_key_value('Comentario', resolution_comment)
             self.ln(4)
         elif not preview_mode:
-            # Si no está resuelto en modo real, se puede omitir o mostrar mensaje
             pass
 
         # Marca de fin
         self.set_y(self.get_y() + 10)
         self.set_font('Helvetica', 'I', 8)
         self.set_text_color(150, 150, 150)
-        self.cell(0, 5, normalize('Reporte generado automáticamente por el sistema de gestión de mantenimiento'), 0, 0, 'C')
+        self.cell(0, 5, normalize('Reporte generado automáticamente por el sistema de gestión de mantenimiento'), 0, 0,
+                  'C')
 
-    def _draw_history_table(self, history_entries):
-        """Dibuja una tabla con el historial de acciones"""
+    # -------------------------------------------------------------------------
+    # NUEVA FUNCIÓN PARA DIBUJAR HISTORIAL COMO BITÁCORA
+    # -------------------------------------------------------------------------
+    def _draw_logbook_history(self, history_entries):
+        """Dibuja el historial como una bitácora cronológica con formato legible"""
         if not history_entries:
             return
 
-        # Anchos de columna (mm)
-        col_widths = [30, 30, 40, 30, 50]  # Acción, Usuario, Rol, Tiempo, Comentario
-        self.set_font('Helvetica', 'B', 9)
-        self.set_fill_color(240, 240, 240)
-        self.set_draw_color(150, 150, 150)
-
-        # Cabecera
-        x_start = self.l_margin
-        y = self.get_y()
-        headers = ['Acción', 'Usuario', 'Rol', 'Tiempo', 'Comentario']
-        for i, header in enumerate(headers):
-            self.set_xy(x_start, y)
-            self.cell(col_widths[i], 8, normalize(header), 1, 0, 'C', 1)
-            x_start += col_widths[i]
-        self.ln(8)
-
-        # Filas
+        # Configurar fuente base
         self.set_font('Helvetica', '', 9)
-        fill = False
+        line_height = 5
+        separator = '─' * 60
+        comment_label = 'Comentario:'
+        left_margin = self.l_margin
+        available_width = self.epw  # ancho total de la página (márgenes incluidos)
+
         for entry in history_entries:
-            x_start = self.l_margin
-            y = self.get_y()
-            if y + 6 > self.page_break_trigger:
-                self.add_page()
+            # --- Hora ---
+            hora_str = entry.timestamp.strftime('%H:%M:%S') if hasattr(entry, 'timestamp') else '00:00:00'
+            self.set_font('Helvetica', 'B', 10)
+            self.set_x(left_margin)
+            self.cell(0, line_height, normalize(hora_str), 0, 1, 'L')
+
+            # --- Usuario y rol ---
+            user_name = entry.user.username if entry.user else 'Sistema'
+            role_text = self._get_role_name(entry.user_role)
+            self.set_font('Helvetica', '', 9)
+            self.set_x(left_margin)
+            self.cell(0, line_height, normalize(f"{user_name} ({role_text})"), 0, 1, 'L')
+
+            # --- Acción ---
+            action_text = self._get_action_description(entry)
+            self.set_font('Helvetica', 'I', 9)
+            self.set_x(left_margin)
+            self.cell(0, line_height, normalize(action_text), 0, 1, 'L')
+
+            # --- Comentario (si existe) ---
+            comment = entry.comment
+            if comment:
                 self.set_font('Helvetica', 'B', 9)
-                x_start = self.l_margin
-                for i, header in enumerate(headers):
-                    self.set_xy(x_start, self.get_y())
-                    self.cell(col_widths[i], 8, normalize(header), 1, 0, 'C', 1)
-                    x_start += col_widths[i]
-                self.ln(8)
-                x_start = self.l_margin
+                self.set_x(left_margin)
+                self.cell(0, line_height, normalize(comment_label), 0, 1, 'L')
+
                 self.set_font('Helvetica', '', 9)
+                # Escribir el comentario con wrapping
+                self.set_x(left_margin)
+                self.multi_cell(available_width, line_height, normalize(comment), 0, 'L')
 
-            self.set_xy(x_start, self.get_y())
-            self.cell(col_widths[0], 6, normalize(entry.action), 1, 0, 'L', fill)
-            x_start += col_widths[0]
-            self.set_xy(x_start, self.get_y())
-            self.cell(col_widths[1], 6, normalize(entry.user.username if entry.user else ''), 1, 0, 'L', fill)
-            x_start += col_widths[1]
-            self.set_xy(x_start, self.get_y())
-            self.cell(col_widths[2], 6, normalize(entry.user_role or ''), 1, 0, 'L', fill)
-            x_start += col_widths[2]
-            self.set_xy(x_start, self.get_y())
-            self.cell(col_widths[3], 6, normalize(self._format_duration(entry.elapsed_seconds)), 1, 0, 'L', fill)
-            x_start += col_widths[3]
-            self.set_xy(x_start, self.get_y())
-            self.cell(col_widths[4], 6, normalize(entry.comment or ''), 1, 0, 'L', fill)
+            # --- Línea separadora ---
+            self.ln(2)
+            self.set_draw_color(200, 200, 200)
+            self.line(left_margin, self.get_y(), left_margin + available_width, self.get_y())
+            self.ln(3)
 
-            self.ln(6)
-            fill = not fill
-        self.ln(4)
+        self.ln(2)
+        self.set_draw_color(0, 0, 0)  # restaurar color
 
+    def _get_role_name(self, role_slug):
+        """Convierte el slug del rol a texto legible"""
+        roles = {
+            'line_leader': 'Líder',
+            'supervisor': 'Supervisor',
+            'manager': 'Gerente',
+            'admin': 'Administrador'
+        }
+        return roles.get(role_slug, role_slug or 'Usuario')
+
+    def _get_action_description(self, entry):
+        """Devuelve una descripción legible de la acción"""
+        action = entry.action
+        if action == 'start':
+            return 'Inició paro de línea'
+        elif action == 'supervisor_decision':
+            decision = getattr(entry, 'decision', None)
+            if decision is True:
+                return 'Confirmó paro (Supervisor)'
+            elif decision is False:
+                return 'Descartó paro (Supervisor)'
+            return 'Decisión de supervisor'
+        elif action == 'manager_decision':
+            decision = getattr(entry, 'decision', None)
+            if decision is True:
+                return 'Confirmó paro (Gerente)'
+            elif decision is False:
+                return 'Descartó paro (Gerente)'
+            return 'Decisión de gerente'
+        elif action == 'resolve':
+            return 'Resolvió paro'
+        elif action == 'cancel':
+            return 'Canceló paro'
+        elif action == 'closed_without_confirmation':
+            return 'Cerrado sin confirmación'
+        else:
+            return action.replace('_', ' ').capitalize()
+
+    # -------------------------------------------------------------------------
+    # MÉTODO _wrap_text (compatible con clase padre)
+    # -------------------------------------------------------------------------
+    def _wrap_text(self, text, max_width, font_style='', font_size=10):
+        """Divide el texto en líneas que quepan en el ancho dado (en mm)."""
+        if not text:
+            return ['']
+        current_font = self.font_family
+        current_style = self.font_style
+        current_size = self.font_size
+
+        if font_style or font_size != current_size:
+            self.set_font(current_font, font_style, font_size)
+
+        lines = []
+        words = text.split(' ')
+        current_line = ''
+        for word in words:
+            test_line = current_line + (' ' if current_line else '') + word
+            if self.get_string_width(test_line) <= max_width:
+                current_line = test_line
+            else:
+                if current_line:
+                    lines.append(current_line)
+                current_line = word
+        if current_line:
+            lines.append(current_line)
+
+        self.set_font(current_font, current_style, current_size)
+        return lines if lines else ['']
+
+    # -------------------------------------------------------------------------
+    # MÉTODOS AUXILIARES EXISTENTES
+    # -------------------------------------------------------------------------
     def _format_duration(self, seconds):
-        """Formatea segundos a HH:MM:SS"""
         if not seconds:
             return "00:00:00"
         hours = seconds // 3600
@@ -192,11 +281,13 @@ class LineStopPDF(WorkOrderPDF):
         return f"{hours:02d}:{minutes:02d}:{secs:02d}"
 
     def _get_status_text(self, status):
-        """Devuelve texto legible del estado"""
         status_map = {
             'PENDING': 'Pendiente',
             'CONFIRMED': 'Confirmado',
             'RESOLVED': 'Resuelto',
+            'CLOSED': 'Cerrado sin confirmación',
             'DISCARDED': 'Descartado'
         }
-        return status_map.get(status.value if hasattr(status, 'value') else str(status), str(status))
+        key = status.value if hasattr(status, 'value') else str(status)
+        key = key.upper()
+        return status_map.get(key, str(status))

@@ -31,11 +31,17 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
     print(f"   ✅ Regla encontrada: {rule.name} (ID: {rule.id})")
 
     # Verificar preferencias del usuario
-    pref = UserNotificationPreference.query.filter_by(user_id=user_id, rule_id=rule.id).first()
+    pref = UserNotificationPreference.query.filter_by(
+        user_id=user_id,
+        rule_id=rule.id
+    ).first()
 
     # Si no hay preferencias, crearlas por defecto
     if not pref:
-        print(f"   ⚠️ No hay preferencias para usuario {user_id}, regla {rule.id} - creando predeterminadas")
+        print(
+            f"   ⚠️ No hay preferencias para usuario {user_id}, regla {rule.id} - creando predeterminadas"
+        )
+
         pref = UserNotificationPreference(
             user_id=user_id,
             rule_id=rule.id,
@@ -43,26 +49,47 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
             channel_in_app=True,
             channel_email=True
         )
+
         db.session.add(pref)
         db.session.commit()
+
         print(f"   ✅ Preferencias creadas: is_enabled={pref.is_enabled}")
 
     if not pref.is_enabled:
-        print(f"   ⚠️ Usuario {user_id} tiene deshabilitadas las notificaciones para esta regla (is_enabled=False)")
+        print(
+            f"   ⚠️ Usuario {user_id} tiene deshabilitadas las notificaciones para esta regla (is_enabled=False)"
+        )
         return
 
     print(
-        f"   ✅ Preferencias: is_enabled={pref.is_enabled}, channel_in_app={pref.channel_in_app}, channel_email={pref.channel_email}")
+        f"   ✅ Preferencias: is_enabled={pref.is_enabled}, "
+        f"channel_in_app={pref.channel_in_app}, "
+        f"channel_email={pref.channel_email}"
+    )
 
     # Throttling: no repetir en menos de throttling_hours
     if rule.throttling_hours and rule.throttling_hours > 0:
         last_notif = Notification.query.filter_by(
-            user_id=user_id, rule_id=rule.id, related_id=related_id
+            user_id=user_id,
+            rule_id=rule.id,
+            related_id=related_id
         ).order_by(Notification.created_at.desc()).first()
-        if last_notif and last_notif.created_at > datetime.utcnow() - timedelta(hours=rule.throttling_hours):
-            print(f"   ⏱️ Throttling activo: última notificación fue a las {last_notif.created_at}")
+
+        if (
+            last_notif and
+            last_notif.created_at >
+            datetime.utcnow() - timedelta(hours=rule.throttling_hours)
+        ):
+            print(
+                f"   ⏱️ Throttling activo: última notificación fue a las "
+                f"{last_notif.created_at}"
+            )
             return
-        print(f"   ✅ Throttling pasado: última notificación hace más de {rule.throttling_hours} horas")
+
+        print(
+            f"   ✅ Throttling pasado: última notificación hace más de "
+            f"{rule.throttling_hours} horas"
+        )
 
     # Crear notificación in-app
     notif = Notification(
@@ -74,67 +101,128 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         related_id=related_id,
         last_sent_at=datetime.utcnow()
     )
+
     db.session.add(notif)
     db.session.commit()
+
     print(f"   ✅ Notificación creada en BD (ID: {notif.id})")
 
     # ============================================
     # DETERMINAR SI DEBE ENVIARSE CORREO
     # ============================================
     if event_type.startswith('preventive_'):
-        print(f"   📧 Evento preventivo '{event_type}' - No se envía correo (se envía aparte con PDF)")
+        print(
+            f"   📧 Evento preventivo '{event_type}' - "
+            f"No se envía correo (se envía aparte con PDF)"
+        )
         return notif
 
     # ============================================
-    # PREPARAR DATOS PARA CORREO (solo eventos NO preventivos)
+    # NUEVO: evitar correo individual para paro resuelto
+    # ============================================
+    if event_type == 'line_stop_resolved':
+        print(
+            f"   📧 Evento line_stop_resolved - "
+            f"No se envía correo individual (se envía agrupado)"
+        )
+        return notif
+
+    # ============================================
+    # PREPARAR DATOS PARA CORREO
     # ============================================
     template_name = None
+
     user_obj = User.query.get(user_id)
-    template_data = {'user_name': user_obj.username if user_obj else 'Usuario', 'link': link}
+
+    template_data = {
+        'user_name': user_obj.username if user_obj else 'Usuario',
+        'link': link
+    }
 
     if event_type == 'work_order_assigned' and related_id:
         order = WorkOrder.query.get(related_id)
+
         if order:
             template_data.update({
                 'order_number': order.number,
-                'equipment_name': order.equipment.name if order.equipment else 'No especificado',
-                'equipment_location': order.equipment.location if order.equipment else 'No especificada',
+                'equipment_name': (
+                    order.equipment.name
+                    if order.equipment else 'No especificado'
+                ),
+                'equipment_location': (
+                    order.equipment.location
+                    if order.equipment else 'No especificada'
+                ),
                 'problem_description': order.problem_description,
-                'assigned_date': format_datetime(order.assigned_at or order.created_at)
+                'assigned_date': format_datetime(
+                    order.assigned_at or order.created_at
+                )
             })
+
             template_name = 'email/work_order_assigned.html'
-            print(f"   📧 Preparando correo para work_order_assigned")
+
+            print(
+                f"   📧 Preparando correo para work_order_assigned"
+            )
 
     elif event_type == 'work_order_completed' and related_id:
         order = WorkOrder.query.get(related_id)
+
         if order:
             template_data.update({
                 'order_number': order.number,
-                'equipment_name': order.equipment.name if order.equipment else 'No especificado',
-                'technician_name': current_user.username if current_user.is_authenticated else 'Técnico',
+                'equipment_name': (
+                    order.equipment.name
+                    if order.equipment else 'No especificado'
+                ),
+                'technician_name': (
+                    current_user.username
+                    if current_user.is_authenticated
+                    else 'Técnico'
+                ),
                 'resolution': order.resolution or 'No especificada',
                 'downtime_hours': order.downtime_hours or 0
             })
+
             template_name = 'email/work_order_completed.html'
-            print(f"   📧 Preparando correo para work_order_completed")
+
+            print(
+                f"   📧 Preparando correo para work_order_completed"
+            )
 
     elif event_type == 'work_order_overdue' and related_id:
         order = WorkOrder.query.get(related_id)
+
         if order:
             from datetime import date
+
             overdue_days = (
-                        date.today() - order.assigned_at.date()).days if order.assigned_at else rule.threshold_value or 7
+                (date.today() - order.assigned_at.date()).days
+                if order.assigned_at
+                else rule.threshold_value or 7
+            )
+
             template_data.update({
                 'order_number': order.number,
-                'equipment_name': order.equipment.name if order.equipment else 'No especificado',
-                'assigned_date': format_date(order.assigned_at or order.created_at),
+                'equipment_name': (
+                    order.equipment.name
+                    if order.equipment else 'No especificado'
+                ),
+                'assigned_date': format_date(
+                    order.assigned_at or order.created_at
+                ),
                 'overdue_days': overdue_days
             })
+
             template_name = 'email/work_order_overdue.html'
-            print(f"   📧 Preparando correo para work_order_overdue")
+
+            print(
+                f"   📧 Preparando correo para work_order_overdue"
+            )
 
     elif event_type == 'equipment_life_critical' and related_id:
         eq = Equipment.query.get(related_id)
+
         if eq:
             template_data.update({
                 'equipment_code': eq.code,
@@ -144,48 +232,103 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
                 'life_remaining_hours': eq.life_remaining_hours or 0,
                 'equipment_location': eq.location or 'No especificada'
             })
+
             template_name = 'email/equipment_life_critical.html'
-            print(f"   📧 Preparando correo para equipment_life_critical")
+
+            print(
+                f"   📧 Preparando correo para equipment_life_critical"
+            )
 
     # ============================================
-    # ENVIAR CORREO (solo si el usuario tiene habilitado email)
+    # ENVIAR CORREO
     # ============================================
     if pref.channel_email:
         user = User.query.get(user_id)
-        print(f"   📧 Usuario tiene email habilitado: channel_email={pref.channel_email}")
 
-        if rule.recipient_config and rule.recipient_config.get('type') != 'none':
+        print(
+            f"   📧 Usuario tiene email habilitado: "
+            f"channel_email={pref.channel_email}"
+        )
+
+        if (
+            rule.recipient_config and
+            rule.recipient_config.get('type') != 'none'
+        ):
             config = rule.recipient_config
             recipients = []
 
             if config['type'] == 'all':
-                all_users = User.query.filter(User.email.isnot(None)).all()
+                all_users = User.query.filter(
+                    User.email.isnot(None)
+                ).all()
+
                 recipients = [u.email for u in all_users]
+
             elif config['type'] == 'roles':
                 roles = config.get('targets', [])
-                users_in_roles = User.query.filter(User.role.in_(roles), User.email.isnot(None)).all()
+
+                users_in_roles = User.query.filter(
+                    User.role.in_(roles),
+                    User.email.isnot(None)
+                ).all()
+
                 recipients = [u.email for u in users_in_roles]
+
             elif config['type'] == 'users':
                 user_ids = config.get('targets', [])
-                users_list = User.query.filter(User.id.in_(user_ids), User.email.isnot(None)).all()
+
+                users_list = User.query.filter(
+                    User.id.in_(user_ids),
+                    User.email.isnot(None)
+                ).all()
+
                 recipients = [u.email for u in users_list]
+
             elif config['type'] == 'external':
                 recipients = config.get('targets', [])
 
             if recipients:
-                print(f"   📧 Enviando correo a {len(recipients)} destinatarios")
-                send_email(recipients, title, message, template_name, template_data, user_id=None)
+                print(
+                    f"   📧 Enviando correo a "
+                    f"{len(recipients)} destinatarios"
+                )
+
+                send_email(
+                    recipients,
+                    title,
+                    message,
+                    template_name,
+                    template_data,
+                    user_id=None
+                )
+
                 return notif
+
         else:
             if user and user.email:
-                print(f"   📧 Enviando correo individual a {user.email}")
-                send_email(user.email, title, message, template_name, template_data, user_id=user.id)
+                print(
+                    f"   📧 Enviando correo individual a "
+                    f"{user.email}"
+                )
+
+                send_email(
+                    user.email,
+                    title,
+                    message,
+                    template_name,
+                    template_data,
+                    user_id=user.id
+                )
+
     else:
-        print(f"   📧 Usuario NO tiene email habilitado (channel_email=False)")
+        print(
+            f"   📧 Usuario NO tiene email habilitado "
+            f"(channel_email=False)"
+        )
 
     print(f"   ✅ CREATE_NOTIFICATION finalizado exitosamente")
-    return notif
 
+    return notif
 
 def notify_all_users(title, message, event_type, related_id=None, link=None):
     """Envía notificación interna a TODOS los usuarios activos."""

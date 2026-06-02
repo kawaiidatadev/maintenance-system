@@ -138,16 +138,21 @@
                         </div>
                     </div>
                     <div class="col-md-6">
+                        <!-- ==================== TABLA DE DECISIONES ==================== -->
                         <div class="card mb-3">
                             <div class="card-header bg-light">
                                 <i class="fas fa-gavel"></i> Decisiones
                             </div>
                             <div class="card-body">
                                 <table class="table table-sm table-borderless">
+                                    <!-- SUPERVISOR -->
                                     <tr>
                                         <th width="35%">Supervisor:</th>
                                         <td>
-                                            {% if stop_data.supervisor_decision is not none %}
+                                            {% if stop.status.value|lower == 'resolved' %}
+                                                <span class="badge bg-secondary">No aplica (resuelto sin decisión)</span>
+                                                <small class="text-muted d-block">El paro fue resuelto directamente</small>
+                                            {% elif stop_data.supervisor_decision is not none %}
                                                 <span class="badge {% if stop_data.supervisor_decision %}bg-success{% else %}bg-danger{% endif %}">
                                                     {{ 'Confirmado (paro real)' if stop_data.supervisor_decision else 'Descartado (no fue paro)' }}
                                                 </span><br>
@@ -160,10 +165,13 @@
                                             {% endif %}
                                         </td>
                                     </tr>
+                                    <!-- GERENTE -->
                                     <tr>
                                         <th>Gerente:</th>
                                         <td>
-                                            {% if stop_data.manager_decision is not none %}
+                                            {% if stop.status.value|lower == 'resolved' %}
+                                                <span class="badge bg-secondary">No aplica (resuelto sin decisión)</span>
+                                            {% elif stop_data.manager_decision is not none %}
                                                 <span class="badge {% if stop_data.manager_decision %}bg-success{% else %}bg-danger{% endif %}">
                                                     {{ 'Confirmado (paro real)' if stop_data.manager_decision else 'Descartado (no fue paro)' }}
                                                 </span><br>
@@ -176,6 +184,7 @@
                                             {% endif %}
                                         </td>
                                     </tr>
+                                    <!-- RESOLUCIÓN -->
                                     <tr>
                                         <th>Resolución:</th>
                                         <td>
@@ -216,8 +225,8 @@
                 </div>
                 {% endif %}
 
-                <!-- ==================== FORMULARIOS DE ACCIÓN (SOLO SI NO ESTÁ DESCARTADO) ==================== -->
-                {% if stop.status.value|lower != 'discarded' %}
+                <!-- ==================== FORMULARIOS DE ACCIÓN (SOLO SI NO ESTÁ DESCARTADO NI RESUELTO) ==================== -->
+                {% if stop.status.value|lower not in ['discarded', 'resolved'] %}
                     {% if supervisor_form %}
                     <div class="card border-warning mb-3">
                         <div class="card-header bg-warning">
@@ -282,7 +291,7 @@
                             <i class="fas fa-check-circle"></i> Finalizar Paro
                         </div>
                         <div class="card-body">
-                            <p class="text-muted">La línea volvió a operar normalmente? Finalice el paro registrando el tiempo total.</p>
+                            <p class="text-muted">¿La línea volvió a operar normalmente? Finalice el paro registrando el tiempo total.</p>
                             <form method="POST" action="{{ url_for('line_stops.resolve_action', id=stop.id) }}" class="block-on-submit">
                                 {{ resolve_form.hidden_tag() }}
                                 <div class="mb-3">
