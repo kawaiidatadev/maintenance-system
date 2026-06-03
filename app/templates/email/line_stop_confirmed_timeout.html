@@ -1,0 +1,13 @@
+{% extends "email/base_email.html" %}
+
+{% block content %}
+<p>Hola,</p>
+
+<p>El paro de línea <strong>#{{ stop_id }}</strong> en el área <strong>{{ area }}</strong> fue confirmado hace más de <strong>{{ threshold_minutes }} minutos</strong> y aún no se ha resuelto.</p>
+
+<p>Es necesario que se tomen acciones para resolverlo:</p>
+<p><a href="{{ link }}">Ver detalle del paro #{{ stop_id }}</a></p>
+
+<hr>
+<p style="color: #666; font-size: 12px;">Sistema de Gestión de Mantenimiento</p>
+{% endblock %}

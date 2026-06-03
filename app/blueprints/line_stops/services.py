@@ -4,7 +4,8 @@ from app.blueprints.line_stops.models import LineStop, LineStopHistory, LineStop
 from app.models.user import User
 from app.models.areas import Area, AreaResponsible
 from app.models.notification_rule import NotificationRule
-from app.models.user_notification_preference import UserNotificationPreference  # ← Import añadido
+from app.models.user_notification_preference import UserNotificationPreference
+from app.models.setting import Setting
 from app.notifications_helper import create_notification
 from app.email_dispatcher import send_email_to_multiple_recipients
 from flask import url_for, current_app
@@ -52,7 +53,6 @@ def get_managers_by_area_hierarchy(area_id):
     managers = set()
     area = get_area_by_id(area_id)
     current = area
-
     while current:
         responsables = AreaResponsible.query.filter_by(
             area_id=current.id,
@@ -63,7 +63,6 @@ def get_managers_by_area_hierarchy(area_id):
             if resp.user and resp.user.is_active:
                 managers.add(resp.user)
         current = current.parent
-
     return list(managers)
 
 
@@ -126,16 +125,53 @@ def get_link(endpoint, **kwargs):
     return f"{base_url}{url_for(endpoint, **kwargs)}"
 
 
+def send_bulk_email(users, subject, template, context, event_type):
+    """Envía un único correo agrupado a los usuarios que tengan canal_email activo,
+       más el correo central (si está configurado) y respetando que no se duplique."""
+    if not users:
+        return
+    rule = get_notification_rule(event_type)
+    if not rule:
+        return
+
+    email_recipients = []
+
+    # 1. Agregar emails de usuarios con canal_email activo
+    for user in users:
+        pref = UserNotificationPreference.query.filter_by(user_id=user.id, rule_id=rule.id).first()
+        if pref and pref.channel_email:
+            email = get_user_email(user)
+            if email and email not in email_recipients:
+                email_recipients.append(email)
+
+    # 2. AGREGAR CORREO CENTRAL (si existe y aún no está en la lista)
+    central_email = Setting.get('central_notification_email', '')
+    if central_email and central_email not in email_recipients:
+        email_recipients.append(central_email)
+        print(f"📧 Correo central '{central_email}' añadido automáticamente.")
+
+    # 3. Enviar si hay destinatarios y Brevo está activo
+    if email_recipients and Setting.get('brevo_enabled') == 'true':
+        try:
+            send_email_to_multiple_recipients(
+                to_emails=email_recipients,
+                subject=subject,
+                template=template,
+                context=context
+            )
+            print(f"📧 Correo agrupado enviado a {len(email_recipients)} destinatarios para evento '{event_type}'")
+        except Exception as e:
+            print(f"❌ Error enviando correo agrupado para {event_type}: {e}")
+
+
 def notify_users(users, event_type, title_template, message_template, link, related_id, elapsed_seconds=0, area_name=None):
     """
-    Envía notificaciones internas y correos a una lista de usuarios.
+    Envía notificaciones internas y correos a una lista de usuarios (versión antigua, preservada para compatibilidad).
     """
-    from app.models.setting import Setting
     rule = get_notification_rule(event_type)
     if not rule:
         print(f"⚠️ Regla '{event_type}' no encontrada")
         return
-
     recipients = []
     for user in users:
         formatted_message = message_template.format(
@@ -154,9 +190,7 @@ def notify_users(users, event_type, title_template, message_template, link, rela
         email = get_user_email(user)
         if email:
             recipients.append(email)
-
     if recipients and Setting.get('brevo_enabled') == 'true' and rule:
-        from app.models.user_notification_preference import UserNotificationPreference
         any_pref = UserNotificationPreference.query.filter_by(rule_id=rule.id).first()
         if any_pref and any_pref.channel_email:
             context = {
@@ -195,8 +229,8 @@ def notify_specific_user(user_id, title, message, event_type, related_id, link):
 def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
     """
     Crea un nuevo evento de paro de línea.
-    - Si el creador es supervisor: el paro se confirma automáticamente y se notifica a gerentes.
-    - Si el creador es líder/otro: se notifica a supervisores.
+    - Si el creador es supervisor: el paro se confirma automáticamente y se notifica a gerentes y líderes.
+    - Si el creador es líder/otro: se notifica a supervisores y líderes.
     """
     user = User.query.get(leader_id)
     user_role = user.role if user else 'desconocido'
@@ -229,6 +263,13 @@ def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
 
     link = get_link('line_stops.detail', id=line_stop.id)
 
+    # Obtener todos los líderes y supervisores del área (sin excluir a nadie)
+    leaders = []
+    supervisors = []
+    if area_id:
+        leaders = get_line_leaders_by_area(area_id)
+        supervisors = get_supervisors_by_area(area_id)
+
     # ============================================
     # CASO 1: El creador es SUPERVISOR
     # ============================================
@@ -242,69 +283,73 @@ def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
         line_stop.supervisor_id = leader_id
         db.session.commit()
 
-        # Notificar directamente a GERENTES
+        # Destinatarios: gerentes + líderes + supervisores (todos)
         managers = get_managers_by_area_hierarchy(area_id) if area_id else []
-        if managers:
-            print(f"📢 NOTIFICANDO A {len(managers)} GERENTES:")
-            for mgr in managers:
-                print(f"   → Gerente: {mgr.username}")
+        all_recipients = list(set(leaders + supervisors + managers))
+
+        if all_recipients:
+            print(f"\n📢 NOTIFICANDO A {len(all_recipients)} USUARIOS (gerentes, líderes, supervisores):")
+            for recipient in all_recipients:
+                print(f"   → {recipient.username} ({recipient.role})")
                 create_notification(
-                    user_id=mgr.id,
+                    user_id=recipient.id,
                     title=f"⚠️ PARO CREADO POR SUPERVISOR EN {area}",
-                    message=f"Supervisor {user_name} ha iniciado un paro (automáticamente confirmado). Requiere su atención.",
+                    message=f"Supervisor {user_name} ha iniciado un paro (automáticamente confirmado). Requiere atención.",
                     event_type='line_stop_supervisor_created',
                     related_id=line_stop.id,
                     link=link
                 )
+            # Correo agrupado
+            context = {
+                'area': area,
+                'created_by': user_name,
+                'comment': initial_comment or '',
+                'link': link,
+                'stop_id': line_stop.id
+            }
+            send_bulk_email(all_recipients,
+                            subject=f"⚠️ PARO CREADO POR SUPERVISOR EN {area}",
+                            template='email/line_stop_supervisor_created.html',
+                            context=context,
+                            event_type='line_stop_supervisor_created')
         else:
-            print(f"   ⚠️ No hay gerentes asignados al área {area}")
-
-        # También notificar a otros supervisores del área
-        other_supervisors = []
-        if area_id:
-            all_supervisors = get_supervisors_by_area(area_id)
-            other_supervisors = [s for s in all_supervisors if s.id != leader_id]
-
-        if other_supervisors:
-            print(f"📢 NOTIFICANDO A OTROS {len(other_supervisors)} SUPERVISORES:")
-            for sup in other_supervisors:
-                print(f"   → Supervisor: {sup.username}")
-                create_notification(
-                    user_id=sup.id,
-                    title=f"🛑 PARO CREADO POR SUPERVISOR EN {area}",
-                    message=f"Supervisor {user_name} ha iniciado un paro en el área {area}. Ya está confirmado automáticamente.",
-                    event_type='line_stop_supervisor_created',
-                    related_id=line_stop.id,
-                    link=link
-                )
+            print(f"   ⚠️ No hay usuarios asignados al área {area}")
 
     # ============================================
     # CASO 2: El creador NO es supervisor (líder, admin, etc.)
     # ============================================
     else:
-        supervisors = []
-        if area_id:
-            responsables = AreaResponsible.query.filter_by(
-                area_id=area_id,
-                position='supervisor',
-                is_active=True
-            ).all()
-            supervisors = [resp.user for resp in responsables if resp.user and resp.user.is_active]
+        # Destinatarios: líderes + supervisores (todos, incluido el creador si es líder)
+        all_recipients = list(set(leaders + supervisors))
 
-        if supervisors:
-            print(f"\n📢 NOTIFICANDO A {len(supervisors)} SUPERVISORES:")
-            for sup in supervisors:
-                print(f"   → Supervisor: {sup.username}")
+        if all_recipients:
+            print(f"\n📢 NOTIFICANDO A {len(all_recipients)} USUARIOS (líderes y supervisores):")
+            for recipient in all_recipients:
+                print(f"   → {recipient.username} ({recipient.role})")
                 create_notification(
-                    user_id=sup.id,
+                    user_id=recipient.id,
                     title=f"🛑 NUEVO PARO EN {area} - REQUIERE SU ATENCIÓN",
                     message=f"{user_name} ({user_role}) ha iniciado un paro en el área {area}. Comentario: {initial_comment or 'Sin comentario'}",
                     event_type='line_stop_created',
                     related_id=line_stop.id,
                     link=link
                 )
+            # Correo agrupado
+            context = {
+                'area': area,
+                'created_by': user_name,
+                'comment': initial_comment or '',
+                'link': link,
+                'stop_id': line_stop.id,
+                'role': user_role
+            }
+            send_bulk_email(all_recipients,
+                            subject=f"🛑 NUEVO PARO EN {area} - REQUIERE ATENCIÓN",
+                            template='email/line_stop_created.html',
+                            context=context,
+                            event_type='line_stop_created')
         else:
-            print(f"\n   ⚠️ No hay supervisores asignados al área {area}")
+            print(f"\n   ⚠️ No hay líderes ni supervisores asignados al área {area}")
 
     print("\n" + "=" * 70)
     print(f"✅ Paro creado exitosamente. ID: {line_stop.id}, Estado: {line_stop.status.value}")
@@ -316,8 +361,8 @@ def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
 def supervisor_decision(line_stop_id, user_id, is_real, comment):
     """
     Registra la decisión del supervisor.
-    - Si CONFIRMA: notifica a GERENTES usando 'line_stop_confirmed'
-    - Si DESCARTAA: notifica al LÍDER usando 'line_stop_discarded'
+    - Si CONFIRMA: notifica a líderes, supervisores (todos) y gerentes.
+    - Si DESCARTAA: notifica al LÍDER y al SUPERVISOR que lo descartó (y a líderes? mejor notificar a todos igualmente)
     """
     line_stop = LineStop.query.get_or_404(line_stop_id)
     user = User.query.get(user_id)
@@ -332,7 +377,6 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
 
     if line_stop.status != LineStopStatus.PENDING:
         raise ValueError("El evento ya ha sido procesado")
-
     if user.role != 'supervisor':
         raise PermissionError("Solo los supervisores pueden tomar esta decisión")
 
@@ -346,41 +390,71 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
 
     if is_real:
         line_stop.status = LineStopStatus.CONFIRMED
+        # Obtener todos los involucrados: líderes, supervisores y gerentes
+        leaders = get_line_leaders_by_area(line_stop.area_id) if line_stop.area_id else []
+        supervisors = get_supervisors_by_area(line_stop.area_id) if line_stop.area_id else []
+        managers = get_managers_by_area_hierarchy(line_stop.area_id) if line_stop.area_id else []
+        all_recipients = list(set(leaders + supervisors + managers))
 
-        # NOTIFICACIÓN SOLO A GERENTES
-        managers = []
-        if line_stop.area_id:
-            managers = get_managers_by_area_hierarchy(line_stop.area_id)
-
-        if managers:
-            print(f"\n📢 NOTIFICANDO A {len(managers)} GERENTES (line_stop_confirmed):")
-            for mgr in managers:
-                print(f"   → Gerente: {mgr.username}")
+        if all_recipients:
+            print(f"\n📢 NOTIFICANDO A {len(all_recipients)} USUARIOS (líderes, supervisores, gerentes) - PARO CONFIRMADO")
+            for recipient in all_recipients:
                 create_notification(
-                    user_id=mgr.id,
+                    user_id=recipient.id,
                     title=f"⚠️ PARO CONFIRMADO EN {line_stop.area}",
                     message=f"Supervisor {user.username} ha CONFIRMADO el paro #{line_stop.id}. Motivo: {comment}",
                     event_type='line_stop_confirmed',
                     related_id=line_stop.id,
                     link=link
                 )
+            # Correo agrupado
+            context = {
+                'area': line_stop.area,
+                'supervisor': user.username,
+                'comment': comment,
+                'link': link,
+                'stop_id': line_stop.id
+            }
+            send_bulk_email(all_recipients,
+                            subject=f"⚠️ PARO CONFIRMADO EN {line_stop.area}",
+                            template='email/line_stop_confirmed.html',
+                            context=context,
+                            event_type='line_stop_confirmed')
         else:
-            print(f"\n   ⚠️ No hay gerentes asignados para el área {line_stop.area}")
+            print(f"\n   ⚠️ No hay usuarios asignados al área {line_stop.area}")
 
     else:
         line_stop.status = LineStopStatus.DISCARDED
         line_stop.total_duration_seconds = elapsed
+        # Notificar a todos los líderes, supervisores y gerentes también (para que sepan que fue descartado)
+        leaders = get_line_leaders_by_area(line_stop.area_id) if line_stop.area_id else []
+        supervisors = get_supervisors_by_area(line_stop.area_id) if line_stop.area_id else []
+        managers = get_managers_by_area_hierarchy(line_stop.area_id) if line_stop.area_id else []
+        all_recipients = list(set(leaders + supervisors + managers))
 
-        # NOTIFICACIÓN SOLO AL LÍDER
-        print(f"\n📢 NOTIFICANDO AL LÍDER ({line_stop.started_by_id}) (line_stop_discarded):")
-        notify_specific_user(
-            user_id=line_stop.started_by_id,
-            title=f"❌ PARO DESCARTADO - {line_stop.area}",
-            message=f"Supervisor {user.username} ha DESCARTADO su paro #{line_stop.id}. Motivo: {comment}",
-            event_type='line_stop_discarded',
-            related_id=line_stop.id,
-            link=link
-        )
+        if all_recipients:
+            print(f"\n📢 NOTIFICANDO A {len(all_recipients)} USUARIOS - PARO DESCARTADO POR SUPERVISOR")
+            for recipient in all_recipients:
+                create_notification(
+                    user_id=recipient.id,
+                    title=f"❌ PARO DESCARTADO - {line_stop.area}",
+                    message=f"Supervisor {user.username} ha DESCARTADO el paro #{line_stop.id}. Motivo: {comment}",
+                    event_type='line_stop_discarded',
+                    related_id=line_stop.id,
+                    link=link
+                )
+            context = {
+                'area': line_stop.area,
+                'supervisor': user.username,
+                'comment': comment,
+                'link': link,
+                'stop_id': line_stop.id
+            }
+            send_bulk_email(all_recipients,
+                            subject=f"❌ PARO DESCARTADO - {line_stop.area}",
+                            template='email/line_stop_discarded.html',
+                            context=context,
+                            event_type='line_stop_discarded')
 
     db.session.commit()
     add_history_entry(
@@ -396,15 +470,14 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
     print("\n" + "=" * 70)
     print(f"✅ Decisión de supervisor registrada")
     print("=" * 70 + "\n")
-
     return line_stop
 
 
 def manager_decision(line_stop_id, user_id, is_real, comment):
     """
     Registra la decisión del gerente.
-    - Si CONFIRMA: notifica a TODOS usando 'line_stop_official'
-    - Si DESCARTAA: notifica al LÍDER y al SUPERVISOR usando 'line_stop_manager_discarded'
+    - Si CONFIRMA: notifica a TODOS los usuarios.
+    - Si DESCARTAA: notifica al LÍDER y al SUPERVISOR (y también a líderes y supervisores? mejor a todos)
     """
     line_stop = LineStop.query.get_or_404(line_stop_id)
     user = User.query.get(user_id)
@@ -419,7 +492,6 @@ def manager_decision(line_stop_id, user_id, is_real, comment):
 
     if line_stop.status != LineStopStatus.CONFIRMED:
         raise ValueError("El evento debe estar confirmado por supervisor")
-
     if user.role != 'manager':
         raise PermissionError("Solo los gerentes pueden tomar esta decisión")
 
@@ -434,37 +506,41 @@ def manager_decision(line_stop_id, user_id, is_real, comment):
     if not is_real:
         line_stop.status = LineStopStatus.DISCARDED
         line_stop.total_duration_seconds = elapsed
+        # Notificar a todos los líderes, supervisores y gerentes
+        leaders = get_line_leaders_by_area(line_stop.area_id) if line_stop.area_id else []
+        supervisors = get_supervisors_by_area(line_stop.area_id) if line_stop.area_id else []
+        managers = get_managers_by_area_hierarchy(line_stop.area_id) if line_stop.area_id else []
+        all_recipients = list(set(leaders + supervisors + managers))
 
-        # NOTIFICACIÓN AL LÍDER Y SUPERVISOR
-        print(f"\n📢 NOTIFICANDO AL LÍDER Y SUPERVISOR - PARO DESCARTADO (line_stop_manager_discarded)")
-
-        notify_specific_user(
-            user_id=line_stop.started_by_id,
-            title=f"❌ PARO DESCARTADO POR GERENTE - {line_stop.area}",
-            message=f"Gerente {user.username} ha DESCARTADO el paro #{line_stop.id}. Motivo: {comment}",
-            event_type='line_stop_manager_discarded',
-            related_id=line_stop.id,
-            link=link
-        )
-
-        if line_stop.supervisor_id:
-            notify_specific_user(
-                user_id=line_stop.supervisor_id,
-                title=f"❌ PARO DESCARTADO POR GERENTE - {line_stop.area}",
-                message=f"Gerente {user.username} ha DESCARTADO el paro #{line_stop.id}. Motivo: {comment}",
-                event_type='line_stop_manager_discarded',
-                related_id=line_stop.id,
-                link=link
-            )
+        if all_recipients:
+            print(f"\n📢 NOTIFICANDO A {len(all_recipients)} USUARIOS - PARO DESCARTADO POR GERENTE")
+            for recipient in all_recipients:
+                create_notification(
+                    user_id=recipient.id,
+                    title=f"❌ PARO DESCARTADO POR GERENTE - {line_stop.area}",
+                    message=f"Gerente {user.username} ha DESCARTADO el paro #{line_stop.id}. Motivo: {comment}",
+                    event_type='line_stop_manager_discarded',
+                    related_id=line_stop.id,
+                    link=link
+                )
+            context = {
+                'area': line_stop.area,
+                'manager': user.username,
+                'comment': comment,
+                'link': link,
+                'stop_id': line_stop.id
+            }
+            send_bulk_email(all_recipients,
+                            subject=f"❌ PARO DESCARTADO POR GERENTE - {line_stop.area}",
+                            template='email/line_stop_manager_discarded.html',
+                            context=context,
+                            event_type='line_stop_manager_discarded')
     else:
         line_stop.status = LineStopStatus.CONFIRMED
-
-        # NOTIFICACIÓN A TODOS LOS USUARIOS
+        # NOTIFICACIÓN A TODOS LOS USUARIOS ACTIVOS
         print(f"\n📢 NOTIFICANDO A TODOS LOS USUARIOS - PARO OFICIAL (line_stop_official)")
-
         all_users = User.query.filter_by(is_active=True).all()
         print(f"   Total usuarios: {len(all_users)}")
-
         for target_user in all_users:
             create_notification(
                 user_id=target_user.id,
@@ -474,6 +550,20 @@ def manager_decision(line_stop_id, user_id, is_real, comment):
                 related_id=line_stop.id,
                 link=link
             )
+        # Correo agrupado a todos los usuarios
+        context = {
+            'area': line_stop.area,
+            'manager': user.username,
+            'comment': comment,
+            'link': link,
+            'stop_id': line_stop.id,
+            'duration': format_elapsed_time(elapsed)
+        }
+        send_bulk_email(all_users,
+                        subject=f"✅ PARO OFICIALMENTE CONFIRMADO - {line_stop.area}",
+                        template='email/line_stop_official.html',
+                        context=context,
+                        event_type='line_stop_official')
 
     db.session.commit()
     add_history_entry(
@@ -489,7 +579,6 @@ def manager_decision(line_stop_id, user_id, is_real, comment):
     print("\n" + "=" * 70)
     print(f"✅ Decisión de gerente registrada")
     print("=" * 70 + "\n")
-
     return line_stop
 
 
@@ -528,14 +617,11 @@ def resolve_line_stop(line_stop_id, user_id, comment):
     link = get_link('line_stops.detail', id=line_stop.id)
     print(f"\n📢 NOTIFICANDO A TODOS - PARO RESUELTO (line_stop_resolved)")
 
-    # Obtener regla de notificación (para saber si enviar correo)
-    rule = NotificationRule.query.filter_by(event_type='line_stop_resolved', is_active=True).first()
+    rule = get_notification_rule('line_stop_resolved')
     all_users = User.query.filter_by(is_active=True).all()
-
-    email_recipients = []  # Lista de emails únicos para correo agrupado
+    email_recipients = []
 
     for target_user in all_users:
-        # Crear notificación interna (ya no enviará correo por modificación en notifications_helper)
         create_notification(
             user_id=target_user.id,
             title=f"✅ PARO RESUELTO - {line_stop.area}",
@@ -544,7 +630,6 @@ def resolve_line_stop(line_stop_id, user_id, comment):
             related_id=line_stop.id,
             link=link
         )
-        # Recolectar emails de usuarios que tienen canal_email activo para esta regla
         if rule:
             pref = UserNotificationPreference.query.filter_by(user_id=target_user.id, rule_id=rule.id).first()
             if pref and pref.channel_email:
@@ -552,28 +637,20 @@ def resolve_line_stop(line_stop_id, user_id, comment):
                 if email and email not in email_recipients:
                     email_recipients.append(email)
 
-    # Enviar un único correo a todos los destinatarios que lo deseen
     if email_recipients and rule:
-        from app.models.setting import Setting
-        if Setting.get('brevo_enabled') == 'true':
-            context = {
-                'area': line_stop.area,
-                'duration': format_elapsed_time(elapsed),
-                'resolved_by': user.username,
-                'comment': comment,
-                'link': link,
-                'stop_id': line_stop.id
-            }
-            try:
-                send_email_to_multiple_recipients(
-                    to_emails=email_recipients,
-                    subject=f"✅ PARO RESUELTO - {line_stop.area}",
-                    template='email/line_stop_resolved.html',
-                    context=context
-                )
-                print(f"📧 Correo agrupado enviado a {len(email_recipients)} destinatarios")
-            except Exception as e:
-                print(f"❌ Error enviando correo agrupado: {e}")
+        context = {
+            'area': line_stop.area,
+            'duration': format_elapsed_time(elapsed),
+            'resolved_by': user.username,
+            'comment': comment,
+            'link': link,
+            'stop_id': line_stop.id
+        }
+        send_bulk_email(all_users,
+                        subject=f"✅ PARO RESUELTO - {line_stop.area}",
+                        template='email/line_stop_resolved.html',
+                        context=context,
+                        event_type='line_stop_resolved')
     else:
         print("ℹ️ No hay destinatarios para correo o Brevo deshabilitado")
 
@@ -612,34 +689,35 @@ def cancel_line_stop(line_stop_id, user_id, comment):
     print(f"\n📢 NOTIFICANDO A SUPERVISORES Y GERENTES - PARO CANCELADO (line_stop_cancelled)")
 
     notified_users = set()
-
     if line_stop.area_id:
         supervisors = get_supervisors_by_area(line_stop.area_id)
         managers = get_managers_by_area_hierarchy(line_stop.area_id)
+        all_recipients = list(set(supervisors + managers))
 
-        for sup in supervisors:
-            if sup.id not in notified_users:
-                notified_users.add(sup.id)
+        for recipient in all_recipients:
+            if recipient.id not in notified_users:
+                notified_users.add(recipient.id)
                 create_notification(
-                    user_id=sup.id,
+                    user_id=recipient.id,
                     title=f"🛑 PARO CANCELADO - {line_stop.area}",
                     message=f"{user.username} ha CANCELADO el paro #{line_stop.id}. Motivo: {comment or 'Cancelado por el líder'}",
                     event_type='line_stop_cancelled',
                     related_id=line_stop.id,
                     link=link
                 )
-
-        for mgr in managers:
-            if mgr.id not in notified_users:
-                notified_users.add(mgr.id)
-                create_notification(
-                    user_id=mgr.id,
-                    title=f"🛑 PARO CANCELADO - {line_stop.area}",
-                    message=f"{user.username} ha CANCELADO el paro #{line_stop.id}. Motivo: {comment or 'Cancelado por el líder'}",
-                    event_type='line_stop_cancelled',
-                    related_id=line_stop.id,
-                    link=link
-                )
+        # Correo agrupado a supervisores+gerentes
+        context = {
+            'area': line_stop.area,
+            'cancelled_by': user.username,
+            'comment': comment or '',
+            'link': link,
+            'stop_id': line_stop.id
+        }
+        send_bulk_email(all_recipients,
+                        subject=f"🛑 PARO CANCELADO - {line_stop.area}",
+                        template='email/line_stop_cancelled.html',
+                        context=context,
+                        event_type='line_stop_cancelled')
 
     return line_stop
 

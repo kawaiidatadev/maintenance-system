@@ -266,10 +266,16 @@
                                             <input type="checkbox" name="rule_{{ rule.id }}_email" {% if pref.channel_email %}checked{% endif %} class="form-check-input">
                                         </td>
                                         <td class="text-center">
-                                            <button type="button" class="btn btn-sm btn-outline-info configure-recipients"
-                                                    data-rule-id="{{ rule.id }}" data-rule-name="{{ rule.name }}">
-                                                <i class="fas fa-users"></i> Configurar
-                                            </button>
+                                            {% if rule.event_type.startswith('line_stop_') %}
+                                                <span class="badge bg-secondary" title="Los destinatarios se determinan automáticamente según el área del paro y los roles asignados.">
+                                                    <i class="fas fa-robot me-1"></i> Automático por área
+                                                </span>
+                                            {% else %}
+                                                <button type="button" class="btn btn-sm btn-outline-info configure-recipients"
+                                                        data-rule-id="{{ rule.id }}" data-rule-name="{{ rule.name }}">
+                                                    <i class="fas fa-users"></i> Configurar
+                                                </button>
+                                            {% endif %}
                                         </td>
                                     </tr>
                                     {% endfor %}

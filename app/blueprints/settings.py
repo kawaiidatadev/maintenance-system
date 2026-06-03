@@ -297,6 +297,13 @@ def test_brevo():
 def get_recipient_config(rule_id):
     from app.models.notification_rule import NotificationRule
     rule = NotificationRule.query.get_or_404(rule_id)
+
+    if rule.event_type.startswith('line_stop_'):
+        return jsonify({
+            'success': False,
+            'message': 'Los destinatarios son automáticos según el área.'
+        }), 400
+
     config = rule.recipient_config if rule.recipient_config else None
     return jsonify({'success': True, 'config': config})
 
@@ -310,6 +317,14 @@ def save_recipient_config():
     rule_id = data.get('rule_id')
     config = data.get('config')
     rule = NotificationRule.query.get_or_404(rule_id)
+
+    # 🔴 Bloquear configuración manual para reglas de paros de línea
+    if rule.event_type.startswith('line_stop_'):
+        return jsonify({
+            'success': False,
+            'error': 'Las notificaciones de paros de línea utilizan destinatarios automáticos por área.'
+        }), 400
+
     rule.recipient_config = config
     db.session.commit()
     return jsonify({'success': True})

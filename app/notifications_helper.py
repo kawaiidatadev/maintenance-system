@@ -118,12 +118,12 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         return notif
 
     # ============================================
-    # NUEVO: evitar correo individual para paro resuelto
+    # EVITAR CORREO INDIVIDUAL PARA TODOS LOS EVENTOS DE PAROS DE LÍNEA
     # ============================================
-    if event_type == 'line_stop_resolved':
+    if event_type.startswith('line_stop_'):
         print(
-            f"   📧 Evento line_stop_resolved - "
-            f"No se envía correo individual (se envía agrupado)"
+            f"   📧 Evento de paro '{event_type}' - "
+            f"No se envía correo individual (se envía agrupado desde services.py)"
         )
         return notif
 
@@ -329,6 +329,7 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
     print(f"   ✅ CREATE_NOTIFICATION finalizado exitosamente")
 
     return notif
+
 
 def notify_all_users(title, message, event_type, related_id=None, link=None):
     """Envía notificación interna a TODOS los usuarios activos."""
