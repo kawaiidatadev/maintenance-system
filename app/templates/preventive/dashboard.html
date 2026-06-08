@@ -37,7 +37,7 @@
                                 {% elif task.group.freq_type == 'months' %}meses
                                 {% else %}años{% endif %}
                             </td>
-                            <td>{{ task.next_date.strftime('%d/%m/%Y') }}</td>
+                            <td>{{ format_date(task.next_date) }}</td>
                             <td>{{ task.days_left }} días</td>
                             <td>
                                 {% if task.group.responsible_role == 'specialized' %}

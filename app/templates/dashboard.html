@@ -172,7 +172,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="align-middle text-center">{{ g.equipment_count }}</td>
-                                <td class="align-middle">{{ g.next_date.strftime('%d/%m/%Y') }}</td>
+                                <td class="align-middle">{{ format_date(g.next_date) }}</td>
                                 <td class="align-middle">
                                     {% if g.days_left < 0 %}
                                         <span class="text-danger"><i class="fas fa-exclamation-triangle"></i> Atrasado ({{ -g.days_left }} días)</span>

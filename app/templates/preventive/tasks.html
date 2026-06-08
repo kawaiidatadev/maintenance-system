@@ -14,7 +14,7 @@
                     <div>
                         <h5 class="mb-1">{{ task.group.name }}</h5>
                         <p class="mb-1">Equipo: {{ task.equipment.name }} ({{ task.equipment.code }})</p>
-                        <small>Vence: {{ task.next_date.strftime('%d/%m/%Y') }} ({{ task.days_left }} días)</small>
+                        <small>Vence: {{ format_date(task.next_date) }} ({{ task.days_left }} días)</small>
                     </div>
                     <a href="{{ url_for('preventive.execute_group_for_equipment', group_id=task.group.id, equipment_id=task.equipment.id) }}" class="btn btn-sm btn-success">Ejecutar</a>
                 </div>

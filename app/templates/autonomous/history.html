@@ -8,7 +8,7 @@
             <tbody>
                 {% for ex in executions %}
                 <tr>
-                    <td>{{ ex.executed_date.strftime('%d/%m/%Y') }}</td>
+                    <td>{{ format_date(ex.executed_date) }}</td>
                     <td>{{ ex.activity.equipment.code }}</td>
                     <td>{{ ex.activity.name }}</td>
                     <td>{{ ex.responsible.username }}</td>

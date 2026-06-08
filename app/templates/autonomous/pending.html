@@ -59,7 +59,7 @@
                                 <tr>
                                     <td>{{ activity.equipment.code }} - {{ activity.equipment.name }}</td>
                                     <td>{{ activity.name }}</td>
-                                    <td>{{ next_date.strftime('%d/%m/%Y') }}</td>
+                                    <td>{{ format_date(next_date) }}</td>
                                     <td>{{ activity.instructions or '—' }}</td>
                                     <td>
                                         {% if current_user.role in ['admin', 'supervisor', 'tecnico'] %}

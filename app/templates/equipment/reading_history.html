@@ -22,7 +22,7 @@
                         <tbody>
                             {% for reading in readings %}
                             <tr>
-                                <td>{{ reading.reading_date.strftime('%d/%m/%Y %H:%M') }}</td>
+                                <td>{{ format_datetime(reading.reading_date) }}</td>
                                 <td>{{ reading.reading_value }}</td>
                                 <td>{{ reading.operator.username if reading.operator else '-' }}</td>
                                 <td>{{ reading.notes or '-' }}</td>

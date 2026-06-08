@@ -65,7 +65,7 @@
 
     <div class="content">
         <h3>Reporte de Orden de Trabajo #{{ ot.id }}</h3>
-        <p><strong>Fecha de cierre:</strong> {{ generated_at.strftime('%d/%m/%Y %H:%M') }}</p>
+        <p><strong>Fecha de cierre:</strong> {{ format_datetime(generated_at) }}</p>
         <p><strong>Equipo:</strong> {{ equipment.name if equipment else 'N/A' }}</p>
         <p><strong>Técnico asignado:</strong> {{ ot.assigned_to.username if ot.assigned_to else 'No asignado' }}</p>
         <p><strong>Descripción del trabajo:</strong></p>
