@@ -202,7 +202,7 @@ def check_preventive_tasks():
                         create_notification(
                             user_id=user.id,
                             title=f"📋 Mantenimiento programado: {group.name}",
-                            message=f"El mantenimiento '{group.name}' para el equipo {equipment.code} está programado para el {schedule.next_due_date.strftime('%d/%m/%Y')} (en {days_left} días).",
+                            message=f"El mantenimiento '{group.name}' para el equipo {equipment.code} está programado para el {format_date(schedule.next_due_date)} (en {days_left} días).",
                             event_type='preventive_due_soon',
                             related_id=group.id,
                             link=url_for(
@@ -234,7 +234,7 @@ def check_preventive_tasks():
                     create_notification(
                         user_id=user.id,
                         title=f"⚠️ Mantenimiento vencido: {group.name}",
-                        message=f"El mantenimiento '{group.name}' para el equipo {equipment.code} venció el {schedule.next_due_date.strftime('%d/%m/%Y')}.",
+                        message=f"El mantenimiento '{group.name}' para el equipo {equipment.code} venció el {format_date(schedule.next_due_date)}.",
                         event_type='preventive_overdue',
                         related_id=group.id,
                         link=url_for(

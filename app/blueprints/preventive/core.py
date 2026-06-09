@@ -215,7 +215,7 @@ def execute_group_for_equipment(group_id, equipment_id):
         'freq_value': group.freq_value,
         'freq_type': group.freq_type,
         'freq_display': group.frequency_suggested,
-        'scheduled_date': schedule.next_due_date.strftime('%d/%m/%Y') if schedule and schedule.next_due_date else 'N/A'
+        'scheduled_date': format_date(schedule.next_due_date) if schedule and schedule.next_due_date else 'N/A'
     }
 
     # =========================
@@ -375,7 +375,7 @@ def postpone(schedule_id):
         schedule.postpone_reason = reason
         schedule.postponed_by_id = current_user.id
         db.session.commit()
-        flash(f'Actividad reprogramada para {schedule.next_due_date.strftime("%d/%m/%Y")}', 'info')
+        flash(f'Actividad reprogramada para {format_date(schedule.next_due_date)}', 'info')
 
     # NOTIFICACIÓN EN TIEMPO REAL (reprogramación)
     from app.models.notification_rule import NotificationRule
@@ -390,7 +390,7 @@ def postpone(schedule_id):
             create_notification(
                 user_id=user.id,
                 title=f"📅 Mantenimiento reprogramado",
-                message=f"El mantenimiento del grupo {group.name if group else 'N/A'} fue reprogramado para {schedule.next_due_date.strftime('%d/%m/%Y')}. Motivo: {reason or 'No especificado'}",
+                message=f"El mantenimiento del grupo {group.name if group else 'N/A'} fue reprogramado para {format_date(schedule.next_due_date)}. Motivo: {reason or 'No especificado'}",
                 event_type='preventive_rescheduled',
                 related_id=schedule.group_id,
                 link=url_for('preventive.tasks', _external=True)
