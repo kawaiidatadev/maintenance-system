@@ -10,6 +10,10 @@ from app.models.equipment_reading import EquipmentReading
 from datetime import datetime
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
+from app.models.work_order import WorkOrder
+from app.models.equipment import Equipment
+from datetime import datetime, date
+from sqlalchemy import func
 
 equipment_bp = Blueprint('equipment', __name__, url_prefix='/equipment')
 
@@ -42,8 +46,18 @@ def list_equipment():
 @equipment_bp.route('/<int:id>')
 @login_required
 def view_equipment(id):
+    from app.services.ram_service import get_ram_indicators
     equipment = Equipment.query.get_or_404(id)
-    return render_template('equipment/view.html', equipment=equipment)
+
+    ram_data = get_ram_indicators(equipment.id)
+    # Obtener últimas lecturas si existen
+    readings = EquipmentReading.query.filter_by(equipment_id=id).order_by(EquipmentReading.reading_date.desc()).limit(
+        5).all()
+
+    return render_template('equipment/view.html',
+                           equipment=equipment,
+                           readings=readings,
+                           ram_data=ram_data)
 
 
 @equipment_bp.route('/create', methods=['GET', 'POST'])
@@ -330,4 +344,28 @@ def create_system():
             'name': system.name,
             'description': system.description
         }
+    })
+
+
+@equipment_bp.route('/<int:id>/ram-data', methods=['POST'])
+@login_required
+def ram_data(id):
+    """API para obtener datos RAM con filtro de fechas"""
+    from app.services.ram_service import calculate_ram_indicators
+    import json
+
+    equipment = Equipment.query.get_or_404(id)
+    data = request.get_json()
+
+    date_from = data.get('date_from')
+    date_to = data.get('date_to')
+
+    mtbf, mttr, availability, failure_count = calculate_ram_indicators(id, date_from, date_to)
+
+    return jsonify({
+        'success': True,
+        'mtbf': mtbf,
+        'mttr': mttr,
+        'availability': availability,
+        'failure_count': failure_count
     })

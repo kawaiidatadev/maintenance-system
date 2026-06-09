@@ -299,6 +299,45 @@ def start_scheduler(app):
         id='line_stop_alerts'
     )
 
+    # Job para actualizar horas de operación de equipos (cada 24 horas)
+    scheduler.add_job(
+        func=lambda: run_with_context(app, scheduled_update_operating_hours),
+        trigger="interval",
+        hours=24,
+        id='update_operating_hours',
+        next_run_time=datetime.now() + timedelta(seconds=10)  # primera ejecución en 10 segundos
+    )
+
+
     scheduler.start()
 
     return scheduler
+
+
+# app/scheduler.py - Agregar al final del archivo
+
+def scheduled_update_operating_hours():
+    """Tarea programada para actualizar horas de operación de equipos."""
+    from app.models.equipment import Equipment
+    from datetime import date
+    from app import db
+
+    print(f"[{datetime.now()}] 🔄 Ejecutando actualización programada de horas de operación...")
+
+    equipments = Equipment.query.all()
+    updated_count = 0
+
+    for eq in equipments:
+        old_hours = eq.total_operating_hours
+        if eq.operating_time_method == 'manual_fixed' and eq.commissioning_date:
+            eq.total_operating_hours = eq.calculate_operating_hours(reference_date=date.today())
+            if old_hours != eq.total_operating_hours:
+                updated_count += 1
+        elif eq.operating_time_method == 'counter_reading':
+            eq.total_operating_hours = eq.calculate_operating_hours()
+            if old_hours != eq.total_operating_hours:
+                updated_count += 1
+        db.session.add(eq)
+
+    db.session.commit()
+    print(f"[{datetime.now()}] ✅ Horas actualizadas para {updated_count} equipos.")

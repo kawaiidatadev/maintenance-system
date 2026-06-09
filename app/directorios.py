@@ -3,8 +3,38 @@ import os
 PROJECT_ROOT = r"C:\Users\lmacias\PycharmProjects\pythonProject"
 
 TARGET_FILES = [
-    "app/templates/settings/_notifications.html",
-    "app/blueprints/settings.py",
+    # Modelo de Equipment
+    "app/models/equipment.py",
+
+    # Modelo de WorkOrder
+    "app/models/work_order.py",
+
+    # Formulario de Equipment
+    "app/blueprints/equipment/forms.py",
+
+    # Rutas de Equipment
+    "app/blueprints/equipment/routes.py",
+
+    # Templates de Equipment
+    "app/templates/equipment/create.html",
+    "app/templates/equipment/edit.html",
+
+    # Modelo de Criticality (posibles ubicaciones)
+    "app/models/criticality.py",
+    "app/blueprints/criticality/models.py",
+
+    # Preventive Schedule
+    "app/models/preventive_schedule.py",
+
+    # Lecturas de equipos
+    "app/models/equipment_reading.py",
+
+    # Servicios relacionados
+    "app/services/equipment_service.py",
+
+    # Dashboard
+    "app/templates/dashboard.html",
+    "app/blueprints/dashboard.py",
 ]
 
 def print_separator(title=""):
@@ -26,6 +56,8 @@ def print_full_file(path):
     print(read_file(path))
 
 def main():
+
+    print_separator("REVISIÓN DE ARCHIVOS DE EQUIPMENT / CRITICALITY / DASHBOARD")
 
     for relative_path in TARGET_FILES:
 

@@ -32,9 +32,10 @@ def create_app(config_class=None):
             'remaining_spare_parts': LicenseService.get_remaining('spare_parts'),
             'remaining_preventive_groups': LicenseService.get_remaining('preventive_groups'),
             'remaining_users': LicenseService.get_remaining('users'),
-            'work_orders_percent': LicenseService.get_usage_percent('work_orders'),  # ← CORREGIDO
-            'equipment_percent': LicenseService.get_usage_percent('equipment'),  # ← CORREGIDO
+            'work_orders_percent': LicenseService.get_usage_percent('work_orders'),
+            'equipment_percent': LicenseService.get_usage_percent('equipment'),
         }
+
     # ============================================
     # AGREGAR CABECERAS PARA EVITAR CACHÉ DEL NAVEGADOR
     # ============================================
@@ -80,9 +81,6 @@ def create_app(config_class=None):
     from app.blueprints.minutes import minutes_bp
     from app.blueprints.line_stops import line_stops_bp
 
-
-
-
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(dashboard_bp, url_prefix='/')
@@ -99,6 +97,12 @@ def create_app(config_class=None):
     app.register_blueprint(autonomous_bp)
     app.register_blueprint(minutes_bp)
     app.register_blueprint(line_stops_bp)
+
+    # ============================================
+    # REGISTRAR COMANDOS CLI
+    # ============================================
+    from app.cli import register_commands
+    register_commands(app)
 
     # ============================================
     # INICIALIZAR CONFIGURACIONES POR DEFECTO

@@ -156,8 +156,10 @@
                                 <input type="number" class="form-control" id="operating_days_per_week" name="operating_days_per_week" value="{{ equipment.operating_days_per_week or '' }}" min="1" max="7">
                             </div>
                             <div class="col-md-4 mb-3">
-                                <label class="form-label">Horas calculadas</label>
-                                <input type="text" class="form-control" readonly value="{{ equipment.total_operating_hours|round|int if equipment.total_operating_hours else '0' }} horas">
+                                <label class="form-label">Horas calculadas (estimación)</label>
+                                <input type="text" class="form-control" id="preview_horas_calculadas" readonly value="{{ equipment.total_operating_hours|round|int if equipment.total_operating_hours else '0' }} horas">
+                                <input type="hidden" id="calculated_hours_value" name="total_operating_hours" value="{{ equipment.total_operating_hours if equipment.total_operating_hours else '' }}">
+                                <small class="text-muted">Se actualiza automáticamente al cambiar los datos.</small>
                             </div>
                         </div>
                     </div>
@@ -175,7 +177,9 @@
                             </div>
                             <div class="col-md-4 mb-3">
                                 <label class="form-label">Horas calculadas</label>
-                                <input type="text" class="form-control" readonly value="{{ equipment.total_operating_hours|round|int if equipment.total_operating_hours else '0' }} horas">
+                                <input type="text" class="form-control" id="preview_horas_calculadas_counter" readonly value="{{ equipment.total_operating_hours|round|int if equipment.total_operating_hours else '0' }} horas">
+                                <input type="hidden" id="calculated_hours_value_counter" name="total_operating_hours" value="{{ equipment.total_operating_hours if equipment.total_operating_hours else '' }}">
+                                <small class="text-muted">Se actualiza automáticamente al cambiar los datos.</small>
                             </div>
                         </div>
                         <div class="row">
@@ -196,23 +200,124 @@
 </div>
 
 <script>
+    // Función principal: muestra/oculta los campos según el método seleccionado
     function toggleOperatingFields() {
-        const method = document.getElementById('operating_time_method').value;
+        const methodSelect = document.getElementById('operating_time_method');
+        if (!methodSelect) return;
+
+        const method = methodSelect.value;
         const manualDiv = document.getElementById('manual_fixed_fields');
         const counterDiv = document.getElementById('counter_reading_fields');
 
-        manualDiv.style.display = 'none';
-        counterDiv.style.display = 'none';
+        if (manualDiv) manualDiv.style.display = 'none';
+        if (counterDiv) counterDiv.style.display = 'none';
+
+        if (method === 'manual_fixed' && manualDiv) {
+            manualDiv.style.display = 'block';
+        } else if (method === 'counter_reading' && counterDiv) {
+            counterDiv.style.display = 'block';
+        }
+
+        // Actualizar el cálculo de horas después de cambiar el método
+        actualizarHorasCalculadas();
+    }
+
+    // Función que calcula las horas estimadas en tiempo real
+    function actualizarHorasCalculadas() {
+        const methodSelect = document.getElementById('operating_time_method');
+        if (!methodSelect) return;
+
+        const method = methodSelect.value;
+
+        let previewInput, hiddenInput;
 
         if (method === 'manual_fixed') {
-            manualDiv.style.display = 'block';
+            previewInput = document.getElementById('preview_horas_calculadas');
+            hiddenInput = document.getElementById('calculated_hours_value');
+
+            // Obtener valores del formulario
+            const horasPorDia = parseFloat(document.getElementById('daily_operating_hours')?.value) || 0;
+            const diasPorSemana = parseFloat(document.getElementById('operating_days_per_week')?.value) || 0;
+            const fechaPuesta = document.querySelector('[name="commissioning_date"]')?.value;
+
+            // Validar que tengamos todos los datos necesarios
+            if (fechaPuesta && horasPorDia > 0 && diasPorSemana > 0 && previewInput) {
+                const hoy = new Date();
+                const puesta = new Date(fechaPuesta);
+
+                // Calcular días totales desde la puesta en marcha
+                const diasTotales = Math.floor((hoy - puesta) / (1000 * 60 * 60 * 24));
+                const semanas = diasTotales / 7;
+
+                // Calcular horas estimadas
+                const horas = semanas * diasPorSemana * horasPorDia;
+                const horasRounded = Math.round(horas);
+
+                previewInput.value = horasRounded + ' horas estimadas';
+                if (hiddenInput) hiddenInput.value = horasRounded;
+            } else if (previewInput) {
+                previewInput.value = '⚠️ Datos incompletos (fecha, horas/día y días/semana)';
+                if (hiddenInput) hiddenInput.value = '';
+            }
+
         } else if (method === 'counter_reading') {
-            counterDiv.style.display = 'block';
+            previewInput = document.getElementById('preview_horas_calculadas_counter');
+            hiddenInput = document.getElementById('calculated_hours_value_counter');
+
+            // Obtener valores del contador
+            const inicial = parseFloat(document.getElementById('initial_counter_value')?.value) || 0;
+            const ultimo = parseFloat(document.getElementById('last_counter_value')?.value) || 0;
+
+            const horas = ultimo - inicial;
+            const horasRounded = Math.round(horas);
+
+            if (horas >= 0 && previewInput) {
+                previewInput.value = horasRounded + ' horas (lectura contador)';
+                if (hiddenInput) hiddenInput.value = horasRounded;
+            } else if (previewInput) {
+                previewInput.value = '⚠️ Error: La última lectura debe ser mayor que la inicial';
+                if (hiddenInput) hiddenInput.value = '';
+            }
         }
     }
 
-    document.getElementById('operating_time_method').addEventListener('change', toggleOperatingFields);
-    // Ejecutar al cargar
-    toggleOperatingFields();
+    // Esperar a que el DOM esté completamente cargado
+    document.addEventListener('DOMContentLoaded', function() {
+        // Agregar event listeners solo si los elementos existen
+        const methodSelect = document.getElementById('operating_time_method');
+        if (methodSelect) {
+            methodSelect.addEventListener('change', toggleOperatingFields);
+        }
+
+        // Campos para método manual_fixed
+        const dailyHours = document.getElementById('daily_operating_hours');
+        if (dailyHours) {
+            dailyHours.addEventListener('input', actualizarHorasCalculadas);
+        }
+
+        const daysWeek = document.getElementById('operating_days_per_week');
+        if (daysWeek) {
+            daysWeek.addEventListener('input', actualizarHorasCalculadas);
+        }
+
+        const commissioningDate = document.querySelector('[name="commissioning_date"]');
+        if (commissioningDate) {
+            commissioningDate.addEventListener('change', actualizarHorasCalculadas);
+        }
+
+        // Campos para método counter_reading
+        const initialCounter = document.getElementById('initial_counter_value');
+        if (initialCounter) {
+            initialCounter.addEventListener('input', actualizarHorasCalculadas);
+        }
+
+        const lastCounter = document.getElementById('last_counter_value');
+        if (lastCounter) {
+            lastCounter.addEventListener('input', actualizarHorasCalculadas);
+        }
+
+        // Inicializar la interfaz
+        toggleOperatingFields();
+    });
 </script>
 {% endblock %}
