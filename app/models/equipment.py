@@ -90,18 +90,32 @@ class Equipment(db.Model):
 
     def _calculate_manual_fixed(self, reference_date=None):
         """Método: cálculo automático por horario fijo"""
+        from datetime import datetime, date
+
         if not self.commissioning_date:
             return 0
         if not self.daily_operating_hours or not self.operating_days_per_week:
             return 0
 
-        from datetime import date
-        end_date = reference_date or date.today()
+        # Convertir commissioning_date a datetime si es date
         start_date = self.commissioning_date
+        if isinstance(start_date, date):
+            start_date = datetime.combine(start_date, datetime.min.time())
 
+        # Determinar fecha de fin
+        if reference_date is None:
+            end_date = datetime.utcnow()
+        else:
+            if isinstance(reference_date, date) and not isinstance(reference_date, datetime):
+                end_date = datetime.combine(reference_date, datetime.min.time())
+            else:
+                end_date = reference_date
+
+        # Validar fechas
         if end_date < start_date:
             return 0
 
+        # Calcular horas
         delta_days = (end_date - start_date).days
         weeks = delta_days / 7.0
         operating_days = weeks * self.operating_days_per_week

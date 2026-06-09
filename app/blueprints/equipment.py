@@ -43,21 +43,26 @@ def list_equipment():
     return render_template('equipment/list.html', equipments=equipments)
 
 
+from app.services.ram_service import calculate_ram_indicators
 @equipment_bp.route('/<int:id>')
 @login_required
 def view_equipment(id):
-    from app.services.ram_service import get_ram_indicators
     equipment = Equipment.query.get_or_404(id)
 
-    ram_data = get_ram_indicators(equipment.id)
+    # Calcular indicadores RAM (solo una vez)
+    ram_data = calculate_ram_indicators(equipment.id)
+
     # Obtener últimas lecturas si existen
-    readings = EquipmentReading.query.filter_by(equipment_id=id).order_by(EquipmentReading.reading_date.desc()).limit(
-        5).all()
+    readings = EquipmentReading.query.filter_by(equipment_id=id).order_by(
+        EquipmentReading.reading_date.desc()
+    ).limit(5).all()
 
     return render_template('equipment/view.html',
                            equipment=equipment,
                            readings=readings,
                            ram_data=ram_data)
+
+
 
 
 @equipment_bp.route('/create', methods=['GET', 'POST'])

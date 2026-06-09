@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <h2 class="mt-3"><i class="fas fa-chart-line"></i> Dashboard RAM interactivo</h2>
+            <p class="text-muted">Indicadores actualizados en tiempo real | Última actualización: <span id="lastUpdate"></span></p>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="row mb-3">
+        <div class="col-md-3">
+            <label>Equipo</label>
+            <select id="equipmentSelect" class="form-select">
+                <option value="">Todos</option>
+                {% for eq in equipments %}
+                <option value="{{ eq.id }}">{{ eq.code }} - {{ eq.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label>Período</label>
+            <select id="periodSelect" class="form-select">
+                <option value="all">Todo el historial</option>
+                <option value="12m">Últimos 12 meses</option>
+                <option value="6m">Últimos 6 meses</option>
+                <option value="90d">Últimos 90 días</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex align-items-end">
+            <button id="refreshBtn" class="btn btn-primary w-100"><i class="fas fa-sync-alt"></i> Refrescar</button>
+        </div>
+    </div>
+
+    <!-- KPIs principales -->
+    <div class="row mb-4" id="kpiCards">
+        <div class="col-md-3">
+            <div class="card text-white bg-info">
+                <div class="card-body">
+                    <h5 class="card-title">MTBF promedio</h5>
+                    <p class="card-text display-6" id="avgMtbf">-</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-white bg-warning">
+                <div class="card-body">
+                    <h5 class="card-title">MTTR promedio</h5>
+                    <p class="card-text display-6" id="avgMttr">-</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-white bg-success">
+                <div class="card-body">
+                    <h5 class="card-title">Disponibilidad promedio</h5>
+                    <p class="card-text display-6" id="avgAvailability">-</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-white bg-dark">
+                <div class="card-body">
+                    <h5 class="card-title">Health Score promedio</h5>
+                    <p class="card-text display-6" id="avgHealth">-</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gráficos -->
+    <div class="row">
+        <div class="col-md-6 mb-3">
+            <div class="card">
+                <div class="card-header">MTBF por equipo (últimos 12 meses)</div>
+                <div class="card-body">
+                    <canvas id="mtbfChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <div class="card">
+                <div class="card-header">Disponibilidad por equipo</div>
+                <div class="card-body">
+                    <canvas id="availabilityChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6 mb-3">
+            <div class="card">
+                <div class="card-header">Health Score por equipo</div>
+                <div class="card-body">
+                    <canvas id="healthChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 mb-3">
+            <div class="card">
+                <div class="card-header">Top fallas por tipo (Pareto)</div>
+                <div class="card-body" id="paretoContainer">
+                    <canvas id="paretoChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Historial de fallas (tabla) -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">Historial de fallas (últimas 20)</div>
+                <div class="card-body table-responsive">
+                    <table class="table table-sm" id="failuresTable">
+                        <thead><tr><th>Equipo</th><th>OT</th><th>Fecha</th><th>Tipo falla</th><th>Downtime (h)</th><th>Acción</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{{ url_for('static', filename='js/ram_dashboard.js') }}"></script>
+{% endblock %}
