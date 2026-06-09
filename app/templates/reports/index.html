@@ -44,7 +44,7 @@
                         <td>{{ report.work_order_id }}</td>
                         <td>{{ report.work_order.equipment.name if report.work_order.equipment else '-' }}</td>
                         <td>{{ report.work_order.assigned_to.username if report.work_order.assigned_to else '-' }}</td>
-                        <td>{{ report.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td>{{ format_datetime(report.created_at) }}</td>
                         <td>{{ (report.file_size / 1024)|round(1) }} KB</td>
                         <td>
                             <a href="{{ url_for('reports.download', report_id=report.id) }}" class="btn btn-sm btn-success">

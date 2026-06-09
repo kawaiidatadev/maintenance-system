@@ -63,7 +63,7 @@
                 <tbody>
                     {% for m in movements %}
                     <tr>
-                        <td>{{ m.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td>{{ format_datetime(m.created_at) }}</td>
                         <td>
                             <a href="{{ url_for('spare_parts.view', id=m.spare_part_id) }}">
                                 {{ m.spare_part.code if m.spare_part else 'ID ' + m.spare_part_id|string }} - {{ m.spare_part.name if m.spare_part else '?' }}

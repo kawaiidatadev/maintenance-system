@@ -21,7 +21,7 @@
                 <tbody>
                     {% for m in movements %}
                     <tr class="{% if m.movement_type == 'in' %}table-success{% else %}table-warning{% endif %}">
-                        <td>{{ m.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                        <td>{{ format_datetime(m.created_at) }}</td>
                         <td>{{ '📥 Entrada' if m.movement_type == 'in' else '📤 Salida' }}</td>
                         <td><strong>{{ m.quantity }}</strong> {{ part.unit }}</td>
                         <td>{{ m.reference_number or '-' }}</td>

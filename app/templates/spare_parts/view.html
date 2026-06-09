@@ -72,7 +72,10 @@
                                     <tr><th>Stock máximo:</th><td>{{ stock.maximum_stock }} {{ part.unit }}</td></tr>
                                     <tr><th>Punto de reorden:</th><td>{{ stock.reorder_point }} {{ part.unit }}</td></td>
                                     <tr><th>Ubicación:</th><td><i class="fas fa-map-marker-alt text-muted"></i> {{ stock.location_shelf or 'No especificada' }}</td></tr>
-                                    <tr><th>Último conteo:</th><td>{{ stock.last_count_date.strftime('%d/%m/%Y') if stock.last_count_date else 'No registrado' }}</td></td>
+                                    <tr>
+                                        <th>Último conteo:</th>
+                                        <td>{{ format_date(stock.last_count_date) if stock.last_count_date else 'No registrado' }}</td>
+                                    </tr>
                                 </table>
                                 {% else %}
                                 <p class="text-muted text-center py-3">Sin inventario registrado.</p>
@@ -225,7 +228,7 @@
                                 <tbody>
                                     {% for m in movements %}
                                     <tr class="{% if m.movement_type == 'in' %}table-success{% else %}table-warning{% endif %}">
-                                        <td>{{ m.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                                        <td>{{ format_datetime(m.created_at) }}</td>
                                         <td>
                                             {% if m.movement_type == 'in' %}
                                                 <i class="fas fa-arrow-down text-success"></i> Entrada
@@ -300,7 +303,7 @@
                                 <td>{{ doc.description or '-' }}</td>
                                 <td>{{ (doc.file_size / 1024)|round|int }} KB</td>
                                 <td>{{ doc.uploaded_by.username if doc.uploaded_by else '-' }}</td>
-                                <td>{{ doc.uploaded_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                                <td>{{ format_datetime(doc.uploaded_at) }}</td>
                                 <td>
                                     <div class="btn-group btn-group-sm">
                                         <a href="{{ url_for('spare_parts.download_document', doc_id=doc.id) }}" class="btn btn-sm btn-success" title="Descargar">

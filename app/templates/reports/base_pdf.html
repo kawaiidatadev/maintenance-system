@@ -85,7 +85,7 @@
                 {% for log in ot.status_logs|sort(attribute='created_at') %}
                 <tr>
                     <td>{{ log.status }}</td>
-                    <td>{{ log.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                    <td>{{ format_datetime(log.created_at) }}</td>
                     <td>{{ log.comment or '' }}</td>
                 </tr>
                 {% endfor %}
