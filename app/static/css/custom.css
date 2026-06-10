@@ -446,3 +446,122 @@ body.dark-mode .chartjs-tooltip {
     color: #fff !important;
     border: 1px solid #555 !important;
 }
+
+
+/* Animaciones para el corazón */
+@keyframes heartbeat-fast {
+    0% { transform: scale(1); }
+    15% { transform: scale(1.4); }
+    30% { transform: scale(1.1); }
+    45% { transform: scale(1.3); }
+    60% { transform: scale(1); }
+    100% { transform: scale(1); }
+}
+
+@keyframes heartbeat-medium {
+    0% { transform: scale(1); }
+    25% { transform: scale(1.3); }
+    50% { transform: scale(1); }
+    75% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+}
+
+@keyframes heartbeat-slow {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.2); }
+    60% { transform: scale(1); }
+    100% { transform: scale(1); }
+}
+
+@keyframes pulse-glow {
+    0% { text-shadow: 0 0 0px rgba(231, 76, 60, 0); }
+    50% { text-shadow: 0 0 20px rgba(231, 76, 60, 0.8); }
+    100% { text-shadow: 0 0 0px rgba(231, 76, 60, 0); }
+}
+
+.heartbeat-fast {
+    animation: heartbeat-fast 0.6s ease-in-out infinite;
+    transform-origin: center;
+}
+
+.heartbeat-medium {
+    animation: heartbeat-medium 1s ease-in-out infinite;
+    transform-origin: center;
+}
+
+.heartbeat-slow {
+    animation: heartbeat-slow 1.5s ease-in-out infinite;
+    transform-origin: center;
+}
+
+.heartbeat-none {
+    animation: none;
+}
+
+.heart-glow {
+    animation: pulse-glow 1.5s ease-in-out infinite;
+}
+
+/* Transición suave para el corazón */
+#animatedHeart {
+    transition: color 0.3s ease, transform 0.2s ease;
+    cursor: pointer;
+}
+
+#animatedHeart:hover {
+    transform: scale(1.05);
+}
+
+
+/* Animaciones para el corazón */
+@keyframes heartbeat-fast {
+    0% { transform: scale(1); }
+    15% { transform: scale(1.4); }
+    30% { transform: scale(1.1); }
+    45% { transform: scale(1.3); }
+    60% { transform: scale(1); }
+    100% { transform: scale(1); }
+}
+
+@keyframes heartbeat-medium {
+    0% { transform: scale(1); }
+    25% { transform: scale(1.3); }
+    50% { transform: scale(1); }
+    75% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+}
+
+@keyframes heartbeat-slow {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.2); }
+    60% { transform: scale(1); }
+    100% { transform: scale(1); }
+}
+
+.heartbeat-fast {
+    animation: heartbeat-fast 0.6s ease-in-out infinite;
+    transform-origin: center;
+}
+
+.heartbeat-medium {
+    animation: heartbeat-medium 1s ease-in-out infinite;
+    transform-origin: center;
+}
+
+.heartbeat-slow {
+    animation: heartbeat-slow 1.5s ease-in-out infinite;
+    transform-origin: center;
+}
+
+.heartbeat-none {
+    animation: none;
+}
+
+#animatedHeart {
+    transition: color 0.3s ease, transform 0.2s ease;
+    cursor: pointer;
+}
+
+#animatedHeart:hover {
+    transform: scale(1.05);
+}
