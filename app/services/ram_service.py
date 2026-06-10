@@ -5,10 +5,16 @@ from app.models.equipment import Equipment
 import numpy as np
 from collections import Counter
 
+
 def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
     """
     Calcula indicadores RAM con enfoque de diagnóstico.
     Retorna diccionario con variables base, indicadores, tendencias, ranking, Pareto, health score, etc.
+
+    Parámetros:
+        equipment_id: ID del equipo
+        start_date: Fecha de inicio para filtrar órdenes (datetime)
+        end_date: Fecha de fin para filtrar órdenes (datetime)
     """
     equipment = Equipment.query.get(equipment_id)
     if not equipment:
@@ -33,6 +39,9 @@ def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
     n = len(orders)
     if n == 0:
         return None
+
+    # Última fecha de falla
+    last_failure_date = max(o.created_at for o in orders)
 
     # -----------------------------------------------------------------
     # 2. Variables base
@@ -127,7 +136,6 @@ def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
 
     horizontes = [100, 250, 500, 720, 1000, 2000]
     reliability_values = {f'R_{h}': reliability_exp(h) for h in horizontes}
-    # Si el equipo tiene un intervalo de PM programado, añadirlo
     pm_interval = getattr(equipment, 'pm_interval_hours', None)
     if pm_interval and pm_interval > 0:
         reliability_values[f'R_PM_{pm_interval}'] = reliability_exp(pm_interval)
@@ -140,7 +148,7 @@ def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
     expected_annual_failure_cost = failures_per_year * avg_failure_cost
 
     # -----------------------------------------------------------------
-    # 9. Impacto económico (antes "criticidad")
+    # 9. Impacto económico
     # -----------------------------------------------------------------
     impacto_economico = failures_per_year * downtime_cost_per_hour
     if impacto_economico < 5000:
@@ -194,16 +202,27 @@ def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
     top_failures = [{'id': o.id, 'number': o.number, 'downtime': o.downtime_hours} for o in worst_failures]
 
     # -----------------------------------------------------------------
-    # 12. Pareto
+    # 12. Pareto (con porcentaje acumulado para el frontend)
     # -----------------------------------------------------------------
     failure_type_counts = Counter(o.failure_type for o in orders if o.failure_type)
-    failure_type_pareto = [{'tipo': k, 'count': v, 'porcentaje': v/n*100} for k, v in failure_type_counts.most_common()]
+    failure_type_pareto = [{'tipo': k, 'count': v, 'porcentaje': round(v / n * 100, 1)} for k, v in failure_type_counts.most_common()]
+
+    # Calcular porcentaje acumulado para Pareto
+    cumulative = 0
+    for item in failure_type_pareto:
+        cumulative += item['porcentaje']
+        item['porcentaje_acumulado'] = round(cumulative, 1)
 
     root_cause_counts = Counter(o.root_cause for o in orders if o.root_cause)
-    root_cause_pareto = [{'causa': k, 'count': v, 'porcentaje': v/n*100} for k, v in root_cause_counts.most_common()]
+    root_cause_pareto = [{'causa': k, 'count': v, 'porcentaje': round(v / n * 100, 1)} for k, v in root_cause_counts.most_common()]
+
+    cumulative = 0
+    for item in root_cause_pareto:
+        cumulative += item['porcentaje']
+        item['porcentaje_acumulado'] = round(cumulative, 1)
 
     # -----------------------------------------------------------------
-    # 13. Disponibilidad por períodos (con advertencia)
+    # 13. Disponibilidad por períodos (opcional)
     # -----------------------------------------------------------------
     def availability_in_period(period_start, period_end):
         period_orders = [o for o in orders if period_start <= o.created_at <= period_end]
@@ -222,11 +241,11 @@ def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
     now = datetime.utcnow()
     availability_12m = availability_in_period(now - timedelta(days=365), now)
     availability_90d = availability_in_period(now - timedelta(days=90), now)
-    availability_2025 = availability_in_period(datetime(2025,1,1), datetime(2025,12,31)) if now.year >= 2025 else None
-    availability_2024 = availability_in_period(datetime(2024,1,1), datetime(2024,12,31))
+    availability_2025 = availability_in_period(datetime(2025, 1, 1), datetime(2025, 12, 31)) if now.year >= 2025 else None
+    availability_2024 = availability_in_period(datetime(2024, 1, 1), datetime(2024, 12, 31))
 
     # -----------------------------------------------------------------
-    # 14. Health Score (corregido)
+    # 14. Health Score
     # -----------------------------------------------------------------
     score_availability = min(1, operational_availability / 95) * 40 if operational_availability else 0
     score_mtbf = min(1, mtbf_real / 1000) * 30 if mtbf_real else 0
@@ -274,7 +293,7 @@ def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
             return "🟢 Disponibilidad excelente."
 
     # -----------------------------------------------------------------
-    # 16. Resumen ejecutivo mejorado
+    # 16. Resumen ejecutivo
     # -----------------------------------------------------------------
     general_score = (operational_availability / 100 * 40 +
                      min(100, mtbf_real / 1000 * 30) +
@@ -327,11 +346,13 @@ def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
     # 17. Resultado final
     # -----------------------------------------------------------------
     result = {
+        # Variables base
         'n': n,
         'total_downtime': total_downtime,
         'period_operating_hours': period_operating_hours,
         'downtime_cost_per_hour': downtime_cost_per_hour,
         'first_failure_date': first_failure_date,
+        'last_failure_date': last_failure_date,
         'commissioning_date': commissioning_date,
         'ttf': ttf,
         # MTTR

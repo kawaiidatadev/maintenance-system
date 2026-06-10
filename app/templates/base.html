@@ -263,6 +263,7 @@
                             <li><a class="dropdown-item" href="{{ url_for('line_stops.list_stops') }}">
                                 <i class="fas fa-stop-circle me-2"></i> Paros de Línea
                             </a></li>
+
                             <li><hr class="dropdown-divider"></li>
 
                             <!-- Minutas (con submenú colapsable) -->
@@ -370,6 +371,12 @@
                             <li><a class="dropdown-item" href="{{ url_for('criticality.index') }}">
                                 <i class="fas fa-chart-line me-2"></i> Criticidad de equipos
                             </a></li>
+                            <!-- ========== AGREGAR ESTA LÍNEA ========== -->
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{{ url_for('ram_dashboard.index') }}">
+                                <i class="fas fa-chart-simple me-2"></i> Dashboard RAM
+                            </a></li>
+                            <!-- ======================================= -->
                         </ul>
                     </li>
 

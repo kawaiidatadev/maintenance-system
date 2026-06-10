@@ -1,87 +1,237 @@
 {% extends "base.html" %}
+
 {% block content %}
 <div class="container-fluid">
+    <!-- ============================================ -->
+    <!-- CABECERA Y ESTADO GENERAL DE LA FLOTA -->
+    <!-- ============================================ -->
     <div class="row">
-        <div class="col-12">
+        <div class="col-12 d-flex justify-content-between align-items-center flex-wrap">
             <h2 class="mt-3"><i class="fas fa-chart-line"></i> Dashboard RAM interactivo</h2>
-            <p class="text-muted">Indicadores actualizados en tiempo real | Última actualización: <span id="lastUpdate"></span></p>
-        </div>
-    </div>
-
-    <!-- Filtros -->
-    <div class="row mb-3">
-        <div class="col-md-3">
-            <label>Equipo</label>
-            <select id="equipmentSelect" class="form-select">
-                <option value="">Todos</option>
-                {% for eq in equipments %}
-                <option value="{{ eq.id }}">{{ eq.code }} - {{ eq.name }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="col-md-3">
-            <label>Período</label>
-            <select id="periodSelect" class="form-select">
-                <option value="all">Todo el historial</option>
-                <option value="12m">Últimos 12 meses</option>
-                <option value="6m">Últimos 6 meses</option>
-                <option value="90d">Últimos 90 días</option>
-            </select>
-        </div>
-        <div class="col-md-2 d-flex align-items-end">
-            <button id="refreshBtn" class="btn btn-primary w-100"><i class="fas fa-sync-alt"></i> Refrescar</button>
-        </div>
-    </div>
-
-    <!-- KPIs principales -->
-    <div class="row mb-4" id="kpiCards">
-        <div class="col-md-3">
-            <div class="card text-white bg-info">
-                <div class="card-body">
-                    <h5 class="card-title">MTBF promedio</h5>
-                    <p class="card-text display-6" id="avgMtbf">-</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-warning">
-                <div class="card-body">
-                    <h5 class="card-title">MTTR promedio</h5>
-                    <p class="card-text display-6" id="avgMttr">-</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-success">
-                <div class="card-body">
-                    <h5 class="card-title">Disponibilidad promedio</h5>
-                    <p class="card-text display-6" id="avgAvailability">-</p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-dark">
-                <div class="card-body">
-                    <h5 class="card-title">Health Score promedio</h5>
-                    <p class="card-text display-6" id="avgHealth">-</p>
+            <div class="d-flex gap-2">
+                <button id="exportExcelBtn" class="btn btn-outline-success" title="Exportar a Excel">
+                    <i class="fas fa-file-excel"></i> Exportar Excel
+                </button>
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="themeSwitch">
+                    <label class="form-check-label" for="themeSwitch">Modo oscuro</label>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Gráficos -->
-    <div class="row">
-        <div class="col-md-6 mb-3">
+    <!-- Estado general de la flota -->
+    <div class="row mt-2 mb-3">
+        <div class="col-12">
+            <div class="alert alert-success" id="fleetStatus">
+                <i class="fas fa-chart-simple me-2"></i>
+                <strong>Estado general de la flota:</strong>
+                <span id="fleetStatusText">Cargando datos...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- FILTROS DENTRO DE TARJETA -->
+    <!-- ============================================ -->
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold"><i class="fas fa-microchip me-1"></i> Equipo</label>
+                    <select id="equipmentSelect" class="form-select">
+                        <option value="">Todos los equipos</option>
+                        {% for eq in equipments %}
+                        <option value="{{ eq.id }}">{{ eq.code }} - {{ eq.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold"><i class="fas fa-calendar-alt me-1"></i> Período</label>
+                    <select id="periodSelect" class="form-select">
+                        <option value="all">Todo el historial</option>
+                        <option value="12m">Últimos 12 meses</option>
+                        <option value="6m">Últimos 6 meses</option>
+                        <option value="90d">Últimos 90 días</option>
+                    </select>
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <button id="refreshBtn" class="btn btn-primary">
+                        <i class="fas fa-sync-alt me-1"></i> Actualizar
+                    </button>
+                </div>
+            </div>
+            <!-- Filtros activos -->
+            <div class="row mt-2">
+                <div class="col-12">
+                    <small class="text-muted" id="activeFilters">
+                        <i class="fas fa-filter me-1"></i> Filtros activos: <span>Todos los equipos | Todo el historial</span>
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- KPIS PRINCIPALES (REORDENADOS) -->
+    <!-- ============================================ -->
+    <div class="row mb-4 g-3" id="kpiCards">
+        <!-- Disponibilidad (1º) -->
+        <div class="col-md-3">
+            <div class="card h-100" id="kpiAvailabilityCard">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0">Disponibilidad</h5>
+                            <p class="card-text display-6 mt-2 mb-0" id="avgAvailability">-</p>
+                            <small id="availTrend" class="opacity-75"></small>
+                            <small class="d-block text-muted" id="availTarget">Objetivo: 95%</small>
+                        </div>
+                        <i class="fas fa-percent fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- MTBF (2º) -->
+        <div class="col-md-3">
+            <div class="card h-100" id="kpiMtbfCard">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0">MTBF</h5>
+                            <p class="card-text display-6 mt-2 mb-0" id="avgMtbf">-</p>
+                            <small id="mtbfTrend" class="opacity-75"></small>
+                            <small class="d-block text-muted" id="mtbfTarget">Objetivo: 500 h</small>
+                        </div>
+                        <i class="fas fa-chart-line fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Health Score (3º) -->
+        <div class="col-md-3">
+            <div class="card h-100" id="kpiHealthCard">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0">Health Score</h5>
+                            <p class="card-text display-6 mt-2 mb-0" id="avgHealth">-</p>
+                            <small id="healthTrend" class="opacity-75"></small>
+                        </div>
+                        <i class="fas fa-heartbeat fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- MTTR (4º) -->
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0">MTTR</h5>
+                            <p class="card-text display-6 mt-2 mb-0" id="avgMttr">-</p>
+                            <small class="opacity-75">Tiempo medio de reparación</small>
+                        </div>
+                        <i class="fas fa-wrench fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- RANKING DE EQUIPOS (MEJORES Y PEORES) -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-success text-white">
+                    <i class="fas fa-trophy me-1"></i> TOP 5 mejores equipos (Health Score)
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0" id="topEquipmentsTable">
+                        <thead class="table-light"><tr><th>Equipo</th><th>Health Score</th></tr></thead>
+                        <tbody id="topEquipmentsBody">
+                            <tr><td colspan="2" class="text-center text-muted">Cargando datos...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-danger text-white">
+                    <i class="fas fa-exclamation-triangle me-1"></i> TOP 5 peores equipos (Health Score)
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0" id="worstEquipmentsTable">
+                        <thead class="table-light"><tr><th>Equipo</th><th>Health Score</th></tr></thead>
+                        <tbody id="worstEquipmentsBody">
+                            <tr><td colspan="2" class="text-center text-muted">Cargando datos...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- EQUIPOS CRÍTICOS -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-12">
             <div class="card">
-                <div class="card-header">MTBF por equipo (últimos 12 meses)</div>
+                <div class="card-header bg-danger text-white">
+                    <i class="fas fa-bell me-1"></i> Equipos Críticos (Health Score &lt; 50)
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0" id="criticalEquipmentsTable">
+                        <thead class="table-light"><tr><th>Equipo</th><th>Health Score</th><th>MTBF (h)</th><th>Disponibilidad (%)</th></tr></thead>
+                        <tbody id="criticalEquipmentsBody">
+                            <tr><td colspan="4" class="text-center text-muted">Cargando datos...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- INSIGHTS AUTOMÁTICOS -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <i class="fas fa-lightbulb me-1"></i> Insights automáticos
+                </div>
+                <div class="card-body" id="insightsContainer">
+                    <p class="text-muted mb-0">Cargando análisis de datos...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- ANÁLISIS RAM (Gráficos principales) -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-primary text-white">
+                    <i class="fas fa-chart-bar me-1"></i> MTBF por equipo
+                </div>
                 <div class="card-body">
                     <canvas id="mtbfChart" height="250"></canvas>
                 </div>
             </div>
         </div>
-        <div class="col-md-6 mb-3">
-            <div class="card">
-                <div class="card-header">Disponibilidad por equipo</div>
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-success text-white">
+                    <i class="fas fa-chart-bar me-1"></i> Disponibilidad por equipo
+                </div>
                 <div class="card-body">
                     <canvas id="availabilityChart" height="250"></canvas>
                 </div>
@@ -89,34 +239,89 @@
         </div>
     </div>
 
-    <div class="row">
-        <div class="col-md-6 mb-3">
-            <div class="card">
-                <div class="card-header">Health Score por equipo</div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-info text-white">
+                    <i class="fas fa-chart-line me-1"></i> Curva de Bañera (tasa de fallas)
+                    <button class="btn btn-sm btn-outline-light ms-2" id="bathtubHelpBtn" title="¿Qué significa?">
+                        <i class="fas fa-question-circle"></i>
+                    </button>
+                </div>
                 <div class="card-body">
-                    <canvas id="healthChart" height="250"></canvas>
+                    <canvas id="bathtubChart" height="250"></canvas>
+                    <small class="text-muted mt-2 d-block">
+                        <i class="fas fa-info-circle"></i>
+                        Muestra la evolución de la tasa de fallas a lo largo del tiempo (trimestres).
+                    </small>
                 </div>
             </div>
         </div>
-        <div class="col-md-6 mb-3">
-            <div class="card">
-                <div class="card-header">Top fallas por tipo (Pareto)</div>
-                <div class="card-body" id="paretoContainer">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-warning text-dark">
+                    <i class="fas fa-chart-bar me-1"></i> Pareto de tipos de falla
+                    <span class="badge bg-dark ms-2" id="pareto80text">80%</span>
+                </div>
+                <div class="card-body">
                     <canvas id="paretoChart" height="250"></canvas>
+                    <small class="text-muted mt-2 d-block">
+                        <i class="fas fa-info-circle"></i>
+                        Principales tipos de falla que contribuyen a la indisponibilidad.
+                    </small>
+                    <div class="alert alert-warning mt-2 small" id="paretoInsight" style="display: none;">
+                        <i class="fas fa-chart-pie me-1"></i>
+                        El <strong>80% de las fallas</strong> se concentran en los tipos mostrados arriba.
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Historial de fallas (tabla) -->
-    <div class="row">
+    <!-- ============================================ -->
+    <!-- HEALTH SCORE (detallado) -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-12">
+            <div class="card h-100">
+                <div class="card-header bg-secondary text-white">
+                    <i class="fas fa-chart-bar me-1"></i> Health Score por equipo (ordenado)
+                </div>
+                <div class="card-body">
+                    <canvas id="healthChart" height="300"></canvas>
+                    <small class="text-muted mt-2 d-block">
+                        <i class="fas fa-info-circle"></i>
+                        Puntuación de salud del equipo (0-100). Mayor es mejor.
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- HISTORIAL DE FALLAS -->
+    <!-- ============================================ -->
+    <div class="row g-3">
         <div class="col-12">
             <div class="card">
-                <div class="card-header">Historial de fallas (últimas 20)</div>
+                <div class="card-header bg-dark text-white">
+                    <i class="fas fa-history me-1"></i> Historial de fallas (últimas 20)
+                </div>
                 <div class="card-body table-responsive">
-                    <table class="table table-sm" id="failuresTable">
-                        <thead><tr><th>Equipo</th><th>OT</th><th>Fecha</th><th>Tipo falla</th><th>Downtime (h)</th><th>Acción</th></tr></thead>
-                        <tbody></tbody>
+                    <table class="table table-hover table-sm" id="failuresTable">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Equipo</th>
+                                <th>OT</th>
+                                <th>Fecha</th>
+                                <th>Tipo falla</th>
+                                <th>Downtime (h)</th>
+                                <th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="failuresTableBody">
+                            <tr><td colspan="6" class="text-center text-muted">Seleccione un equipo para ver su historial</td></tr>
+                        </tbody>
                     </table>
                 </div>
             </div>
@@ -124,7 +329,171 @@
     </div>
 </div>
 
+<!-- Mensajes de estado (flotantes) -->
+<div id="loadingMessage" class="alert alert-info text-center position-fixed top-50 start-50 translate-middle shadow-lg" style="display: none; z-index: 1050; min-width: 250px;">
+    <i class="fas fa-spinner fa-spin me-2"></i> Cargando datos...
+</div>
+<div id="errorMessage" class="alert alert-danger text-center position-fixed top-50 start-50 translate-middle shadow-lg" style="display: none; z-index: 1050; min-width: 300px;">
+    <i class="fas fa-exclamation-triangle me-2"></i> Error al cargar los datos.
+    <button id="retryBtn" class="btn btn-sm btn-outline-danger ms-2">Reintentar</button>
+</div>
+<div id="noDataMessage" class="alert alert-warning text-center position-fixed top-50 start-50 translate-middle shadow-lg" style="display: none; z-index: 1050; min-width: 300px;">
+    <i class="fas fa-info-circle me-2"></i> No hay datos disponibles para los filtros seleccionados.
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 <script src="{{ url_for('static', filename='js/ram_dashboard.js') }}"></script>
+
+<style>
+    /* Estilos adicionales para mejorar la visualización */
+    .card {
+        border: none;
+        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+        transition: transform 0.2s;
+    }
+    .card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+    }
+    .display-6 {
+        font-size: 1.75rem;
+        font-weight: 600;
+    }
+    .form-select, .btn {
+        border-radius: 0.5rem;
+    }
+
+    /* Semaforización de KPIs */
+    .kpi-good {
+        border-left: 4px solid #28a745 !important;
+    }
+    .kpi-warning {
+        border-left: 4px solid #ffc107 !important;
+    }
+    .kpi-critical {
+        border-left: 4px solid #dc3545 !important;
+    }
+    .bg-info, .bg-warning, .bg-success, .bg-dark {
+        transition: all 0.3s;
+    }
+
+    /* Modo oscuro - estilos adicionales */
+    body.dark-mode .card {
+        background-color: #1e1e1e;
+        border-color: #333;
+    }
+    body.dark-mode .card-header {
+        background-color: #2c2c2c !important;
+        border-bottom-color: #444;
+    }
+    body.dark-mode .table {
+        color: #e0e0e0;
+    }
+    body.dark-mode .table-light {
+        background-color: #2c2c2c;
+        color: #e0e0e0;
+    }
+    body.dark-mode .form-select,
+    body.dark-mode .form-control {
+        background-color: #333;
+        color: #e0e0e0;
+        border-color: #555;
+    }
+    body.dark-mode .bg-light {
+        background-color: #2c2c2c !important;
+    }
+    body.dark-mode .text-muted {
+        color: #aaa !important;
+    }
+    body.dark-mode .btn-outline-info {
+        color: #66d9ff;
+        border-color: #66d9ff;
+    }
+    body.dark-mode .btn-outline-info:hover {
+        background-color: #66d9ff;
+        color: #000;
+    }
+    body.dark-mode .alert-info {
+        background-color: #1a3a4a;
+        border-color: #2a5a6a;
+        color: #8dd0ff;
+    }
+    body.dark-mode .alert-warning {
+        background-color: #4a3a1a;
+        border-color: #6a5a2a;
+        color: #ffd966;
+    }
+    body.dark-mode .alert-danger {
+        background-color: #4a1a1a;
+        border-color: #6a2a2a;
+        color: #ff9999;
+    }
+    body.dark-mode .alert-success {
+        background-color: #1a4a1a;
+        border-color: #2a6a2a;
+        color: #99ff99;
+    }
+
+    /* Asegurar que los canvas tengan fondo transparente */
+    canvas {
+        background-color: transparent !important;
+    }
+
+    /* Tooltips personalizados para tendencias */
+    .text-success {
+        color: #28a745 !important;
+    }
+    .text-danger {
+        color: #dc3545 !important;
+    }
+    .opacity-75 {
+        opacity: 0.75;
+    }
+
+    /* Tooltip flotante para ayuda */
+    .floating-tooltip {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        background: #2c2c2c;
+        color: #fff;
+        padding: 15px 25px;
+        border-radius: 8px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        z-index: 1100;
+        max-width: 350px;
+        text-align: center;
+    }
+    .floating-tooltip button {
+        margin-top: 10px;
+    }
+</style>
+
+<script>
+    // Tooltip para curva de bañera
+    document.getElementById('bathtubHelpBtn')?.addEventListener('click', function() {
+        const tooltip = document.createElement('div');
+        tooltip.className = 'floating-tooltip';
+        tooltip.innerHTML = `
+            <strong>¿Qué es la Curva de Bañera?</strong><br><br>
+            Representa la tasa de fallas a lo largo del tiempo:<br><br>
+            📉 <strong>Fase 1 (Rodaje):</strong> Fallas iniciales por defectos de fabricación o instalación.<br>
+            📊 <strong>Fase 2 (Vida útil):</strong> Tasa de fallas constante y baja.<br>
+            📈 <strong>Fase 3 (Desgaste):</strong> Aumento de fallas por envejecimiento.<br><br>
+            <button class="btn btn-sm btn-light" onclick="this.parentElement.remove()">Cerrar</button>
+        `;
+        document.body.appendChild(tooltip);
+    });
+
+    // Función para actualizar filtros activos (será llamada desde JS)
+    function updateActiveFilters(equipmentName, periodName) {
+        const filterSpan = document.querySelector('#activeFilters span');
+        if (filterSpan) {
+            filterSpan.innerHTML = `${equipmentName} | ${periodName}`;
+        }
+    }
+</script>
+
 {% endblock %}
