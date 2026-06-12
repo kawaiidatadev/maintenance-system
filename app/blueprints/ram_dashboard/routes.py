@@ -469,7 +469,7 @@ Formato: texto claro, con viñetas y subsecciones. Sé específico y cuantifica 
         analysis = result.get('response', 'No se pudo generar el análisis.')
         print(f"✅ Análisis generado exitosamente")
         print(f"📏 Longitud del análisis: {len(analysis)} caracteres")
-        print(f"📝 Primeros 200 caracteres del análisis:\n{analysis[:200]}...")
+        print(f"📝 Primeros 5000 caracteres del análisis:\n{analysis[:5000]}...")
 
     except requests.exceptions.ConnectionError as e:
         print(f"❌ Error de conexión: No se pudo conectar a Ollama")
