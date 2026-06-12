@@ -2,64 +2,204 @@
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-6">
-        <div class="card">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
             <div class="card-header bg-warning">
-                <h4><i class="fas fa-edit"></i> Editar Usuario</h4>
+                <h4><i class="fas fa-edit"></i> Editar Usuario: {{ user.username }}</h4>
             </div>
             <div class="card-body">
                 <form method="POST">
-                    <div class="mb-3">
-                        <label for="username" class="form-label">Usuario</label>
-                        <input type="text" class="form-control" id="username" name="username" value="{{ user.username }}" required>
+                    <input type="hidden" name="user_id" value="{{ user.id }}">
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="full_name" class="form-label">Nombre completo</label>
+                            <input type="text" class="form-control" id="full_name" name="full_name"
+                                   value="{{ form_data.full_name if form_data else user.full_name or '' }}"
+                                   placeholder="Opcional">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="username" class="form-label">Usuario *</label>
+                            <input type="text" class="form-control" id="username" name="username"
+                                   value="{{ form_data.username if form_data else user.username }}" required>
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label for="email" class="form-label">Email</label>
-                        <input type="email" class="form-control" id="email" name="email" value="{{ user.email }}" required>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="email" class="form-label">Email *</label>
+                            <input type="email" class="form-control" id="email" name="email"
+                                   value="{{ form_data.email if form_data else user.email }}" required>
+                            {% if '@gmail.com' not in (form_data.email if form_data else user.email)|lower %}
+                            <small class="text-warning">⚠️ Se recomienda usar Gmail para notificaciones</small>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="alternative_email" class="form-label">Correo alternativo</label>
+                            <input type="email" class="form-control" id="alternative_email" name="alternative_email"
+                                   value="{{ alternative_email }}" placeholder="Opcional">
+                            <small class="text-muted">Para notificaciones</small>
+                        </div>
                     </div>
-                    <div class="mb-3">
-                        <label for="alternative_email" class="form-label">Correo alternativo para notificaciones (opcional)</label>
-                        <input type="email" class="form-control" id="alternative_email" name="alternative_email" value="{{ alternative_email }}">
-                        <small class="text-muted">Si se especifica, las notificaciones por correo se enviarán a esta dirección en lugar del correo principal.</small>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="mobile_phone" class="form-label">Teléfono móvil</label>
+                            <input type="tel" class="form-control" id="mobile_phone" name="mobile_phone"
+                                   value="{{ form_data.mobile_phone if form_data else user.mobile_phone or '' }}"
+                                   placeholder="Opcional">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="phone" class="form-label">Teléfono fijo</label>
+                            <input type="tel" class="form-control" id="phone" name="phone"
+                                   value="{{ form_data.phone if form_data else user.phone or '' }}"
+                                   placeholder="Opcional">
+                        </div>
                     </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label for="hire_date" class="form-label">Fecha de ingreso</label>
+                            <input type="date" class="form-control" id="hire_date" name="hire_date"
+                                   value="{{ form_data.hire_date if form_data else (user.hire_date.strftime('%Y-%m-%d') if user.hire_date else '') }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="birth_date" class="form-label">Fecha de nacimiento</label>
+                            <input type="date" class="form-control" id="birth_date" name="birth_date"
+                                   value="{{ form_data.birth_date if form_data else (user.birth_date.strftime('%Y-%m-%d') if user.birth_date else '') }}">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="department" class="form-label">Departamento</label>
+                        <input type="text" class="form-control" id="department" name="department"
+                               value="{{ form_data.department if form_data else user.department or '' }}"
+                               placeholder="Opcional">
+                    </div>
+
                     <div class="mb-3">
                         <label for="area" class="form-label">Área / Línea de producción</label>
-                        <select class="form-control" id="area" name="area">
+                        <select class="form-select" id="area" name="area">
                             <option value="">-- Sin área --</option>
                             {% for area in areas %}
-                            <option value="{{ area.name }}" {% if user.area == area.name %}selected{% endif %}>{{ area.name }}</option>
+                            <option value="{{ area.name }}"
+                                    {% if form_data %}
+                                        {% if form_data.area == area.name %}selected{% endif %}
+                                    {% else %}
+                                        {% if user.area == area.name %}selected{% endif %}
+                                    {% endif %}>
+                                {{ area.name }}
+                            </option>
                             {% endfor %}
                         </select>
                         <small class="text-muted">Seleccione un área existente.</small>
                     </div>
+
                     <div class="mb-3">
                         <label for="role" class="form-label">Rol</label>
-                        <select class="form-control" id="role" name="role">
-                            <option value="tecnico" {% if user.role == 'tecnico' %}selected{% endif %}>Técnico</option>
-                            <option value="supervisor" {% if user.role == 'supervisor' %}selected{% endif %}>Supervisor</option>
-                            <option value="manager" {% if user.role == 'manager' %}selected{% endif %}>Gerente</option>
-                            <option value="line_leader" {% if user.role == 'line_leader' %}selected{% endif %}>Líder de Línea</option>
-                            <option value="viewer" {% if user.role == 'viewer' %}selected{% endif %}>Visualizador</option>
-                            <option value="admin" {% if user.role == 'admin' %}selected{% endif %}>Administrador</option>
+                        <select class="form-select" id="role" name="role">
+                            <option value="tecnico"
+                                    {% if form_data %}
+                                        {% if form_data.role == 'tecnico' %}selected{% endif %}
+                                    {% else %}
+                                        {% if user.role == 'tecnico' %}selected{% endif %}
+                                    {% endif %}>Técnico</option>
+                            <option value="supervisor"
+                                    {% if form_data %}
+                                        {% if form_data.role == 'supervisor' %}selected{% endif %}
+                                    {% else %}
+                                        {% if user.role == 'supervisor' %}selected{% endif %}
+                                    {% endif %}>Supervisor</option>
+                            <option value="manager"
+                                    {% if form_data %}
+                                        {% if form_data.role == 'manager' %}selected{% endif %}
+                                    {% else %}
+                                        {% if user.role == 'manager' %}selected{% endif %}
+                                    {% endif %}>Gerente</option>
+                            <option value="line_leader"
+                                    {% if form_data %}
+                                        {% if form_data.role == 'line_leader' %}selected{% endif %}
+                                    {% else %}
+                                        {% if user.role == 'line_leader' %}selected{% endif %}
+                                    {% endif %}>Líder de Línea</option>
+                            <option value="viewer"
+                                    {% if form_data %}
+                                        {% if form_data.role == 'viewer' %}selected{% endif %}
+                                    {% else %}
+                                        {% if user.role == 'viewer' %}selected{% endif %}
+                                    {% endif %}>Visualizador</option>
+                            <option value="admin"
+                                    {% if form_data %}
+                                        {% if form_data.role == 'admin' %}selected{% endif %}
+                                    {% else %}
+                                        {% if user.role == 'admin' %}selected{% endif %}
+                                    {% endif %}>Administrador</option>
                         </select>
                     </div>
+
                     <div class="mb-3">
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="is_active" id="is_active" {% if user.is_active %}checked{% endif %}>
+                            <input class="form-check-input" type="checkbox" name="is_active" id="is_active"
+                                   {% if form_data %}
+                                        {% if form_data.is_active %}checked{% endif %}
+                                   {% else %}
+                                        {% if user.is_active %}checked{% endif %}
+                                   {% endif %}>
                             <label class="form-check-label" for="is_active">
                                 Usuario activo
                             </label>
                         </div>
                     </div>
+
                     <div class="mb-3">
-                        <label for="password" class="form-label">Nueva contraseña (dejar en blanco para no cambiar)</label>
-                        <input type="password" class="form-control" id="password" name="password">
+                        <label for="password" class="form-label">Nueva contraseña</label>
+                        <input type="password" class="form-control" id="password" name="password"
+                               placeholder="Dejar en blanco para no cambiar">
+                        <small class="text-muted">Solo si deseas cambiar la contraseña actual</small>
                     </div>
-                    <button type="submit" class="btn btn-primary">Guardar cambios</button>
-                    <a href="{{ url_for('admin.users') }}" class="btn btn-secondary">Cancelar</a>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save"></i> Guardar cambios
+                        </button>
+                        <a href="{{ url_for('admin.users') }}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-left"></i> Cancelar
+                        </a>
+                    </div>
                 </form>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+    // Validación antes de enviar
+    document.querySelector('form').addEventListener('submit', function(e) {
+        const username = document.getElementById('username').value.trim();
+        const email = document.getElementById('email').value.trim();
+
+        if (!username) {
+            e.preventDefault();
+            alert('El nombre de usuario es obligatorio');
+            return false;
+        }
+
+        if (!email) {
+            e.preventDefault();
+            alert('El correo electrónico es obligatorio');
+            return false;
+        }
+
+        // Confirmar cambio de estado si se va a desactivar
+        const isActive = document.getElementById('is_active').checked;
+        const wasActive = {{ user.is_active|lower }};
+
+        if (!isActive && wasActive && {{ user.id }} != {{ current_user.id }}) {
+            if (!confirm('¿Estás seguro de desactivar este usuario? Podrá ser reactivado después.')) {
+                e.preventDefault();
+                return false;
+            }
+        }
+    });
+</script>
 {% endblock %}

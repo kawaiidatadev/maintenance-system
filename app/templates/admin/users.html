@@ -5,14 +5,15 @@
     <div class="col-12">
         <h1><i class="fas fa-users-cog"></i> Gestión de Usuarios</h1>
         <hr>
-        <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
             <div>
                 <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newUserModal">
                     <i class="fas fa-plus"></i> Nuevo Usuario
                 </button>
             </div>
             <div>
-                <a href="{{ url_for('admin.inactive_users') }}" class="btn btn-outline-secondary">
+                <input type="text" id="searchUser" class="form-control" placeholder="🔍 Buscar usuario..." style="width: 250px; display: inline-block;">
+                <a href="{{ url_for('admin.inactive_users') }}" class="btn btn-outline-secondary ms-2">
                     <i class="fas fa-users-slash"></i> Ver desactivados
                 </a>
             </div>
@@ -22,28 +23,38 @@
 
 <div class="row">
     <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                <h5>Usuarios Activos del Sistema</h5>
+        <div class="card shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">Usuarios Activos del Sistema</h5>
             </div>
-            <div class="card-body">
+            <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-striped">
-                        <thead>
+                    <table class="table table-hover mb-0" id="usersTable">
+                        <thead class="table-light">
                             <tr>
                                 <th>ID</th>
+                                <th>Nombre completo</th>
                                 <th>Usuario</th>
                                 <th>Email</th>
+                                <th>Teléfono</th>
                                 <th>Área</th>
                                 <th>Rol</th>
+                                <th>Ingreso</th>
                                 <th>Estado</th>
                                 <th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for user in users %}
-                            <tr>
+                            <tr class="user-row">
                                 <td>{{ user.id }}</td>
+                                <td>
+                                    {% if user.full_name %}
+                                        {{ user.full_name }}
+                                    {% else %}
+                                        <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
                                 <td>{{ user.username }}</td>
                                 <td>
                                     {{ user.email }}
@@ -51,9 +62,16 @@
                                     <i class="fas fa-exclamation-triangle text-warning ms-1" title="Las notificaciones por correo podrían no llegar a esta dirección. Se recomienda usar Gmail."></i>
                                     {% endif %}
                                 </td>
-                                <!-- Área -->
+                                <td>
+                                    {% if user.mobile_phone %}
+                                        {{ user.mobile_phone }}
+                                    {% elif user.phone %}
+                                        {{ user.phone }}
+                                    {% else %}
+                                        <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
                                 <td>{{ user.area or '-' }}</td>
-                                <!-- Rol -->
                                 <td>
                                     {% if user.role == 'admin' %}
                                         <span class="badge bg-danger">Administrador</span>
@@ -71,7 +89,13 @@
                                         <span class="badge bg-secondary">{{ user.role }}</span>
                                     {% endif %}
                                 </td>
-                                <!-- Estado -->
+                                <td>
+                                    {% if user.hire_date %}
+                                        {{ user.hire_date.strftime('%d/%m/%Y') }}
+                                    {% else %}
+                                        <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
                                 <td>
                                     {% if user.is_active %}
                                         <span class="badge bg-success">Activo</span>
@@ -79,15 +103,14 @@
                                         <span class="badge bg-danger">Inactivo</span>
                                     {% endif %}
                                 </td>
-                                <!-- Acciones -->
                                 <td>
                                     <a href="{{ url_for('admin.edit_user', id=user.id) }}" class="btn btn-sm btn-warning">
-                                        <i class="fas fa-edit"></i> Editar
+                                        <i class="fas fa-edit"></i>
                                     </a>
                                     {% if user.id != current_user.id %}
                                     <form method="POST" action="{{ url_for('admin.delete_user', id=user.id) }}" style="display: inline;" onsubmit="return confirm('¿Desactivar usuario {{ user.username }}? Se puede reactivar después.')">
                                         <button type="submit" class="btn btn-sm btn-danger">
-                                            <i class="fas fa-user-slash"></i> Desactivar
+                                            <i class="fas fa-user-slash"></i>
                                         </button>
                                     </form>
                                     {% endif %}
@@ -95,7 +118,7 @@
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="7" class="text-center">No hay usuarios activos registrados</td>
+                                <td colspan="10" class="text-center py-4 text-muted">No hay usuarios activos registrados</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -108,39 +131,71 @@
 
 <!-- Modal Nuevo Usuario -->
 <div class="modal fade" id="newUserModal" tabindex="-1">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Nuevo Usuario</h5>
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fas fa-user-plus"></i> Nuevo Usuario</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form method="POST" action="{{ url_for('admin.create_user') }}">
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label>Usuario</label>
-                        <input type="text" name="username" class="form-control" required>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label>Nombre completo</label>
+                            <input type="text" name="full_name" class="form-control" placeholder="Opcional">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label>Usuario *</label>
+                            <input type="text" name="username" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label>Email *</label>
+                            <input type="email" name="email" class="form-control" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label>Contraseña *</label>
+                            <input type="password" name="password" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label>Teléfono móvil</label>
+                            <input type="tel" name="mobile_phone" class="form-control" placeholder="Opcional">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label>Teléfono fijo</label>
+                            <input type="tel" name="phone" class="form-control" placeholder="Opcional">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label>Fecha de ingreso</label>
+                            <input type="date" name="hire_date" class="form-control">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label>Fecha de nacimiento</label>
+                            <input type="date" name="birth_date" class="form-control">
+                        </div>
                     </div>
                     <div class="mb-3">
-                        <label>Email</label>
-                        <input type="email" name="email" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label>Contraseña</label>
-                        <input type="password" name="password" class="form-control" required>
+                        <label>Departamento</label>
+                        <input type="text" name="department" class="form-control" placeholder="Opcional">
                     </div>
                     <div class="mb-3">
                         <label>Área / Línea de producción</label>
-                        <select name="area" class="form-control">
+                        <select name="area" class="form-select">
                             <option value="">-- Sin área --</option>
                             {% for area in areas %}
                             <option value="{{ area.name }}">{{ area.name }}</option>
                             {% endfor %}
                         </select>
-                        <small class="text-muted">Seleccione un área existente. Si no hay áreas, créelas primero en "Áreas".</small>
+                        <small class="text-muted">Seleccione un área existente.</small>
                     </div>
                     <div class="mb-3">
                         <label>Rol</label>
-                        <select name="role" class="form-control">
+                        <select name="role" class="form-select">
                             <option value="tecnico">Técnico</option>
                             <option value="supervisor">Supervisor</option>
                             <option value="manager">Gerente</option>
@@ -149,13 +204,30 @@
                             <option value="admin">Administrador</option>
                         </select>
                     </div>
+                    <div class="mb-3">
+                        <label>Correo alternativo (para notificaciones)</label>
+                        <input type="email" name="alternative_email" class="form-control" placeholder="Opcional">
+                        <small class="text-muted">Si se especifica, las notificaciones se enviarán aquí.</small>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary">Crear</button>
+                    <button type="submit" class="btn btn-primary">Crear Usuario</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+
+<script>
+    // Búsqueda en tabla
+    document.getElementById('searchUser').addEventListener('keyup', function() {
+        const filter = this.value.toLowerCase();
+        const rows = document.querySelectorAll('#usersTable tbody .user-row');
+        rows.forEach(row => {
+            const text = row.innerText.toLowerCase();
+            row.style.display = text.includes(filter) ? '' : 'none';
+        });
+    });
+</script>
 {% endblock %}

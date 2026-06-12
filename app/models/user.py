@@ -13,12 +13,19 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(200), nullable=False)
     role = db.Column(db.String(20), default='tecnico')
 
-    # Campos nuevos
-    area = db.Column(db.String(100), nullable=True, comment='Área o línea de producción asignada (texto libre, para compatibilidad)')
-    area_id = db.Column(db.Integer, db.ForeignKey('areas.id'), nullable=True, comment='Área normalizada (jerárquica)')
+    # Datos personales
     full_name = db.Column(db.String(150), nullable=True, comment='Nombre completo del usuario')
-    phone = db.Column(db.String(20), nullable=True)
-    department = db.Column(db.String(100), nullable=True)
+    phone = db.Column(db.String(20), nullable=True, comment='Teléfono fijo')
+    mobile_phone = db.Column(db.String(20), nullable=True, comment='Teléfono móvil')
+    department = db.Column(db.String(100), nullable=True, comment='Departamento')
+
+    # Fechas importantes (RH)
+    hire_date = db.Column(db.Date, nullable=True, comment='Fecha de ingreso a la empresa')
+    birth_date = db.Column(db.Date, nullable=True, comment='Fecha de nacimiento')
+
+    # Área (relación con áreas)
+    area = db.Column(db.String(100), nullable=True, comment='Área o línea de producción (texto libre)')
+    area_id = db.Column(db.Integer, db.ForeignKey('areas.id'), nullable=True, comment='Área normalizada (jerárquica)')
 
     # Estado
     is_active = db.Column(db.Boolean, default=True)
@@ -63,4 +70,4 @@ class User(UserMixin, db.Model):
         return icons.get(self.role, 'fas fa-user')
 
     def __repr__(self):
-        return f'<User {self.username}>'
+        return f'<User {self.username} ({self.full_name or self.username})>'
