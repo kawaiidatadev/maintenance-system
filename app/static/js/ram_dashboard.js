@@ -405,41 +405,295 @@ async function syncFloatingHeart() {
     }
 }
 
-// Inicializar eventos del corazón flotante
-function initFloatingHeartEvents() {
-    const equipmentSelect = document.getElementById('equipmentSelect');
-    if (equipmentSelect) {
-        equipmentSelect.addEventListener('change', () => {
-            setTimeout(syncFloatingHeart, 100);
+// Configuración del corazón flotante arrastrable
+// Configuración del corazón flotante arrastrable
+class DraggableFloatingHeart {
+    constructor() {
+        this.heart = document.getElementById('floatingHeartIcon');
+        this.isDragging = false;
+        this.dragOffset = { x: 0, y: 0 };
+        this.position = { x: 0, y: 0 };
+        this.hasMoved = false; // Mover aquí como propiedad de la clase
+
+        if (this.heart) {
+            console.log('Corazón encontrado, inicializando arrastre...'); // Debug
+            this.loadPosition(); // Cargar posición guardada
+            this.initEvents();
+            this.makeDraggable();
+        } else {
+            console.error('No se encontró el elemento floatingHeartIcon');
+        }
+    }
+
+    // Cargar posición guardada en localStorage
+    loadPosition() {
+        const savedPosition = localStorage.getItem('floatingHeartPosition');
+        if (savedPosition) {
+            try {
+                const pos = JSON.parse(savedPosition);
+                this.position = pos;
+                this.heart.style.position = 'fixed';
+                this.heart.style.left = `${pos.x}px`;
+                this.heart.style.top = `${pos.y}px`;
+                this.heart.style.right = 'auto';
+                this.heart.style.bottom = 'auto';
+                this.heart.style.cursor = 'grab';
+                console.log('Posición cargada:', this.position); // Debug
+            } catch (e) {
+                console.warn('Error al cargar posición:', e);
+                this.setDefaultPosition();
+            }
+        } else {
+            this.setDefaultPosition();
+        }
+    }
+
+    // Posición por defecto (esquina inferior derecha)
+    setDefaultPosition() {
+        this.position = {
+            x: window.innerWidth - 80,
+            y: window.innerHeight - 80
+        };
+        this.heart.style.position = 'fixed';
+        this.heart.style.left = `${this.position.x}px`;
+        this.heart.style.top = `${this.position.y}px`;
+        this.heart.style.right = 'auto';
+        this.heart.style.bottom = 'auto';
+        this.heart.style.cursor = 'grab';
+        this.savePosition();
+        console.log('Posición por defecto establecida:', this.position); // Debug
+    }
+
+    // Guardar posición en localStorage
+    savePosition() {
+        localStorage.setItem('floatingHeartPosition', JSON.stringify(this.position));
+    }
+
+    // Inicializar eventos de arrastre
+    makeDraggable() {
+        // Prevenir selección de texto mientras se arrastra
+        this.heart.addEventListener('dragstart', (e) => {
+            e.preventDefault();
+            return false;
+        });
+
+        // Mouse down - comenzar arrastre
+        this.heart.addEventListener('mousedown', this.startDrag.bind(this));
+
+        // Click handler separado
+        this.heart.addEventListener('click', (e) => {
+            // Solo ejecutar si no hubo movimiento de arrastre
+            if (!this.hasMoved) {
+                this.handleHeartClick();
+            }
+            // Resetear el flag después del click
+            setTimeout(() => {
+                this.hasMoved = false;
+            }, 100);
         });
     }
 
-    // Click en el corazón flotante - scroll al historial
-    const floatingHeart = document.getElementById('floatingHeartIcon');
-    if (floatingHeart) {
-        floatingHeart.addEventListener('click', () => {
-            const equipmentId = document.getElementById('equipmentSelect')?.value;
-            if (equipmentId) {
-                const detailSection = document.getElementById('failuresTable');
-                if (detailSection) {
-                    detailSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    detailSection.style.transition = 'background-color 0.3s';
-                    detailSection.style.backgroundColor = '#fff3cd';
-                    setTimeout(() => {
-                        detailSection.style.backgroundColor = '';
-                    }, 1500);
-                }
-            } else {
-                // Si no hay equipo seleccionado, mostrar alerta
-                const alertMsg = document.createElement('div');
-                alertMsg.className = 'alert alert-warning position-fixed top-50 start-50 translate-middle shadow-lg';
-                alertMsg.style.zIndex = '1060';
-                alertMsg.innerHTML = '<i class="fas fa-info-circle me-2"></i> Selecciona un equipo primero';
-                document.body.appendChild(alertMsg);
-                setTimeout(() => alertMsg.remove(), 2000);
+    startDrag(e) {
+        // Solo arrastrar con click izquierdo
+        if (e.button !== 0) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        this.isDragging = true;
+        this.hasMoved = false;
+
+        // Calcular offset del mouse respecto al elemento
+        const rect = this.heart.getBoundingClientRect();
+        this.dragOffset.x = e.clientX - rect.left;
+        this.dragOffset.y = e.clientY - rect.top;
+
+        // Cambiar cursor durante el arrastre
+        this.heart.style.cursor = 'grabbing';
+        this.heart.style.transition = 'none';
+
+        // Prevenir selección de texto
+        document.body.style.userSelect = 'none';
+
+        // Agregar event listeners globales (usando bind con bind para mantener el contexto)
+        this.onDragBound = this.onDrag.bind(this);
+        this.stopDragBound = this.stopDrag.bind(this);
+
+        document.addEventListener('mousemove', this.onDragBound);
+        document.addEventListener('mouseup', this.stopDragBound);
+
+        console.log('Inicio arrastre'); // Debug
+    }
+
+    onDrag(e) {
+        if (!this.isDragging) return;
+
+        // Marcar que hubo movimiento
+        this.hasMoved = true;
+
+        // Calcular nueva posición
+        let newX = e.clientX - this.dragOffset.x;
+        let newY = e.clientY - this.dragOffset.y;
+
+        // Limitar dentro de los bordes de la ventana
+        const heartWidth = this.heart.offsetWidth;
+        const heartHeight = this.heart.offsetHeight;
+
+        newX = Math.max(10, Math.min(newX, window.innerWidth - heartWidth - 10));
+        newY = Math.max(10, Math.min(newY, window.innerHeight - heartHeight - 10));
+
+        // Aplicar nueva posición
+        this.heart.style.left = `${newX}px`;
+        this.heart.style.top = `${newY}px`;
+
+        // Actualizar posición actual
+        this.position = { x: newX, y: newY };
+    }
+
+    stopDrag() {
+        if (!this.isDragging) return;
+
+        this.isDragging = false;
+
+        // Restaurar cursor
+        this.heart.style.cursor = 'grab';
+        this.heart.style.transition = '';
+
+        // Restaurar selección de texto
+        document.body.style.userSelect = '';
+
+        // Guardar posición final SOLO si hubo movimiento
+        if (this.hasMoved) {
+            this.savePosition();
+            console.log('Posición guardada:', this.position); // Debug
+        }
+
+        // Remover event listeners globales
+        document.removeEventListener('mousemove', this.onDragBound);
+        document.removeEventListener('mouseup', this.stopDragBound);
+
+        // No resetear hasMoved aquí, se reseteará en el próximo click
+    }
+
+    // Manejar el click normal del corazón
+    handleHeartClick() {
+        console.log('Click en corazón'); // Debug
+
+        const equipmentSelect = document.getElementById('equipmentSelect');
+        const equipmentId = equipmentSelect?.value;
+
+        if (!equipmentId) {
+            this.showAlert('Selecciona un equipo primero', 'warning');
+            return;
+        }
+
+        const detailSection = document.getElementById('failuresTable');
+        if (!detailSection) return;
+
+        // Scroll con offset
+        const offset = 80;
+        const elementPosition = detailSection.getBoundingClientRect().top;
+        const offsetPosition = elementPosition + window.pageYOffset - offset;
+
+        window.scrollTo({
+            top: offsetPosition,
+            behavior: 'smooth'
+        });
+
+        this.highlightElement(detailSection);
+    }
+
+    // Mostrar alerta temporal
+    showAlert(message, type = 'warning') {
+        const alert = document.createElement('div');
+        alert.className = `alert alert-${type} position-fixed top-50 start-50 translate-middle shadow-lg`;
+        alert.style.zIndex = '1060';
+        alert.style.minWidth = '250px';
+        alert.style.textAlign = 'center';
+        alert.style.zIndex = '9999';
+        alert.innerHTML = `<i class="fas fa-info-circle me-2"></i> ${message}`;
+
+        document.body.appendChild(alert);
+
+        alert.style.opacity = '0';
+        alert.style.transform = 'translate(-50%, -50%) scale(0.9)';
+        alert.style.transition = 'all 0.2s ease';
+
+        setTimeout(() => {
+            alert.style.opacity = '1';
+            alert.style.transform = 'translate(-50%, -50%) scale(1)';
+        }, 10);
+
+        setTimeout(() => {
+            alert.style.opacity = '0';
+            alert.style.transform = 'translate(-50%, -50%) scale(0.9)';
+            setTimeout(() => alert.remove(), 200);
+        }, 2000);
+    }
+
+    // Resaltar elemento
+    highlightElement(element) {
+        const originalBackground = element.style.backgroundColor;
+        element.style.transition = 'background-color 0.3s ease';
+        element.style.backgroundColor = '#fff3cd';
+
+        setTimeout(() => {
+            element.style.backgroundColor = originalBackground;
+        }, 1500);
+    }
+
+    // Inicializar eventos adicionales
+    initEvents() {
+        // Recalcular posición si cambia el tamaño de la ventana
+        window.addEventListener('resize', () => {
+            const heartWidth = this.heart.offsetWidth;
+            const heartHeight = this.heart.offsetHeight;
+
+            let newX = Math.min(this.position.x, window.innerWidth - heartWidth - 10);
+            let newY = Math.min(this.position.y, window.innerHeight - heartHeight - 10);
+
+            if (newX !== this.position.x || newY !== this.position.y) {
+                this.position = { x: newX, y: newY };
+                this.heart.style.left = `${newX}px`;
+                this.heart.style.top = `${newY}px`;
+                this.savePosition();
             }
         });
+
+        // Estilos adicionales para mejor UX
+        this.heart.style.transition = 'transform 0.1s ease';
+        this.heart.style.zIndex = '1050';
+
+        // Asegurar que el corazón sea clickeable/arrastrable
+        this.heart.style.userSelect = 'none';
+        this.heart.style.webkitUserSelect = 'none';
+
+        // Efecto hover
+        this.heart.addEventListener('mouseenter', () => {
+            if (!this.isDragging) {
+                this.heart.style.transform = 'scale(1.1)';
+            }
+        });
+
+        this.heart.addEventListener('mouseleave', () => {
+            if (!this.isDragging) {
+                this.heart.style.transform = 'scale(1)';
+            }
+        });
+
+        console.log('Eventos del corazón inicializados'); // Debug
     }
+}
+
+// Inicializar cuando el DOM esté listo
+document.addEventListener('DOMContentLoaded', () => {
+    window.draggableHeart = new DraggableFloatingHeart();
+});
+
+// Si necesitas la función syncFloatingHeart para otros propósitos
+function syncFloatingHeart() {
+    // Tu lógica de sincronización existente
+    console.log('Sincronizando corazón flotante...');
 }
 
 // ========== CARGAR DATOS PRINCIPALES ==========
@@ -797,6 +1051,7 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(syncFloatingHeart, 200);
         });
     }
+
     const periodSelect = document.getElementById('periodSelect');
     if (periodSelect) {
         periodSelect.addEventListener('change', () => {
@@ -806,13 +1061,22 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(syncFloatingHeart, 200);
         });
     }
+
     const refreshBtn = document.getElementById('refreshBtn');
     if (refreshBtn) refreshBtn.addEventListener('click', () => loadData());
 
     setTimeout(() => {
         initCharts();
         initTheme();
-        initFloatingHeartEvents();  // Inicializar eventos del corazón flotante
+
+        // IMPORTANTE: Inicializar el corazón flotante arrastrable
+        if (typeof DraggableFloatingHeart !== 'undefined' && document.getElementById('floatingHeartIcon')) {
+            window.draggableHeart = new DraggableFloatingHeart();
+            console.log('Corazón flotante arrastrable inicializado');
+        } else {
+            console.warn('DraggableFloatingHeart no está definido o no se encontró floatingHeartIcon');
+        }
+
         loadData();
         startAutoRefresh();
 

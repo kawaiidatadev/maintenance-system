@@ -565,3 +565,29 @@ body.dark-mode .chartjs-tooltip {
 #animatedHeart:hover {
     transform: scale(1.05);
 }
+
+
+/* Estilos para el corazón flotante */
+#floatingHeartIcon {
+    position: fixed;
+    cursor: grab;
+    user-select: none;
+    z-index: 1050;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.2));
+    transition: transform 0.2s ease;
+}
+
+#floatingHeartIcon:active {
+    cursor: grabbing;
+}
+
+/* Animación sutil para indicar que es arrastrable */
+@keyframes subtlePulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+}
+
+#floatingHeartIcon:hover {
+    animation: subtlePulse 1s infinite;
+}

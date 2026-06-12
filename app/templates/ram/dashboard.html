@@ -358,9 +358,9 @@
 </div>
 
 <!-- ============================================ -->
-<!-- CORAZÓN FLOTANTE (SIEMPRE VISIBLE) -->
+<!-- CORAZÓN FLOTANTE ARRASTRABLE -->
 <!-- ============================================ -->
-<div id="floatingHeart" class="floating-heart">
+<div id="floatingHeartIcon" class="floating-heart-draggable">
     <div class="heart-tooltip" id="heartTooltip">
         <strong id="floatingHeartEquipment">Seleccione un equipo</strong><br>
         <span id="floatingHeartStatus">Health Score: --</span>
@@ -368,11 +368,12 @@
             <div id="floatingHeartProgress" class="heart-mini-progress-bar" style="width: 0%;"></div>
         </div>
     </div>
-    <div class="heart-icon-wrapper" id="floatingHeartIcon">
+    <div class="heart-icon-wrapper">
         <i class="fas fa-heart" id="floatingAnimatedHeart"></i>
         <span class="heart-badge" id="heartBadge">?</span>
     </div>
 </div>
+
 
 <!-- ============================================ -->
 <!-- MENSAJES DE ESTADO (FLOTANTES) -->
@@ -464,13 +465,20 @@
     /* ============================================ */
     /* CORAZÓN FLOTANTE - ESTILOS */
     /* ============================================ */
-    .floating-heart {
+        /* ============================================ */
+    /* CORAZÓN FLOTANTE ARRASTRABLE - ESTILOS */
+    /* ============================================ */
+    .floating-heart-draggable {
         position: fixed;
-        top: 20px;
-        right: 20px;
-        z-index: 1000;
-        cursor: pointer;
-        transition: all 0.3s ease;
+        z-index: 1050;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+        transition: transform 0.1s ease;
+    }
+
+    .floating-heart-draggable:active {
+        cursor: grabbing;
     }
 
     .heart-icon-wrapper {
@@ -534,7 +542,7 @@
         border: 1px solid rgba(255,255,255,0.2);
     }
 
-    .floating-heart:hover .heart-tooltip {
+    .floating-heart-draggable:hover .heart-tooltip {
         opacity: 1;
         visibility: visible;
         right: 80px;
@@ -576,11 +584,6 @@
         0%, 100% { transform: scale(1); }
         40% { transform: scale(1.2); }
         70% { transform: scale(1); }
-    }
-
-    @keyframes pulse-glow {
-        0%, 100% { filter: drop-shadow(0 0 0px rgba(231, 76, 60, 0)); }
-        50% { filter: drop-shadow(0 0 8px rgba(231, 76, 60, 0.8)); }
     }
 
     .heartbeat-fast-floating {
