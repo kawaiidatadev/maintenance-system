@@ -1,0 +1,25 @@
+{% if service.documents %}
+<table class="table table-sm">
+    <thead>
+        <tr><th>Tipo</th><th>Archivo</th><th>Descripción</th><th>Subido por</th><th>Acción</th></tr>
+    </thead>
+    <tbody>
+        {% for doc in service.documents %}
+        <tr>
+            <td>{{ doc.document_type|replace('cotizacion','Cotización')|replace('factura','Factura')|replace('evidencia','Evidencia')|replace('otros','Otros') }}</td>
+            <td>{{ doc.original_filename }}</td>
+            <td>{{ doc.description or '-' }}</td>
+            <td>{{ doc.uploaded_by.username if doc.uploaded_by else '-' }}</td>
+            <td>
+                <a href="{{ url_for('external_services.download_document', doc_id=doc.id) }}" class="btn btn-sm btn-info"><i class="fas fa-download"></i></a>
+                <form method="POST" action="{{ url_for('external_services.delete_document', doc_id=doc.id) }}" style="display:inline;">
+                    <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('¿Eliminar este documento?')"><i class="fas fa-trash"></i></button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="text-muted">No hay documentos adjuntos.</p>
+{% endif %}

@@ -67,3 +67,8 @@ def register_pdf_types():
     PDFRegistry.register('line_stop_report', 'Reporte de Paro de Línea',  # ← Agregar esta línea
                          'Reporte detallado de paros de línea',
                          generator_class=LineStopPDF)
+
+    from app.services.external_service_pdf_generator import ExternalServicePDF
+
+    PDFRegistry.register('external_service_report', 'Reporte de Servicio Externo',
+                         'Reporte para servicios de mantenimiento externo', generator_class=ExternalServicePDF)

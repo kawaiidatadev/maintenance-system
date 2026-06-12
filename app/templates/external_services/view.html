@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1><i class="fas fa-truck"></i> Servicio Externo: {{ service.code }}</h1>
+    <div>
+        {% if service.status == 'en_proceso' %}
+        <form method="POST" action="{{ url_for('external_services.finalize', id=service.id) }}" style="display:inline;">
+            <button type="submit" class="btn btn-success" onclick="return confirm('¿Finalizar este servicio? Se creará una OT correctiva si afecta RAM.')">
+                <i class="fas fa-check-circle"></i> Finalizar
+            </button>
+        </form>
+        <a href="{{ url_for('external_services.edit_service', id=service.id) }}" class="btn btn-warning">
+            <i class="fas fa-edit"></i> Editar
+        </a>
+        {% endif %}
+        <a href="{{ url_for('external_services.download_pdf', id=service.id) }}" class="btn btn-danger">
+            <i class="fas fa-file-pdf"></i> PDF
+        </a>
+        <a href="{{ url_for('external_services.list_services') }}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Volver
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card shadow-sm mb-3">
+            <div class="card-header bg-secondary text-white">Datos generales</div>
+            <div class="card-body">
+                <table class="table table-sm">
+                    <tr><th>Título</th><td>{{ service.title }}</td></tr>
+                    <tr><th>Descripción</th><td>{{ service.description or '-' }}</td></tr>
+                    <tr><th>Proveedor</th><td>{{ service.provider_name or '-' }}</td></tr>
+                    <tr><th>Contacto</th><td>{{ service.provider_contact or '-' }}</td></tr>
+                    <tr><th>Costo</th><td>{{ "$ {:,.2f}".format(service.cost) if service.cost else '-' }}</td></tr>
+                    <tr><th>Fechas</th><td>{{ format_date(service.start_date) if service.start_date }} - {{ format_date(service.end_date) if service.end_date }}</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card shadow-sm mb-3">
+            <div class="card-header bg-secondary text-white">RAM y vinculación</div>
+            <div class="card-body">
+                <table class="table table-sm">
+                    <tr><th>Equipo asociado</th>
+                        <td>{% if service.equipment %}<a href="{{ url_for('equipment.view_equipment', id=service.equipment.id) }}">{{ service.equipment.code }}</a>{% else %}—{% endif %}</td>
+                    </tr>
+                    <tr><th>Afecta RAM</th><td>{% if service.affects_ram %}<span class="badge bg-danger">Sí</span>{% else %}<span class="badge bg-secondary">No</span>{% endif %}</td></tr>
+                    <tr><th>OT generada</th>
+                        <td>{% if service.work_order %}<a href="{{ url_for('work_orders.view_order', id=service.work_order.id) }}">{{ service.work_order.number }}</a>{% else %}—{% endif %}</td>
+                    </tr>
+                    <tr><th>Estado</th>
+                        <td>{% if service.status == 'en_proceso' %}<span class="badge bg-warning">En proceso</span>{% else %}<span class="badge bg-success">Finalizado</span>{% endif %}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-header bg-secondary text-white">Documentos adjuntos</div>
+    <div class="card-body">
+        {% include "external_services/_documents.html" %}
+        <hr>
+        <form method="POST" action="{{ url_for('external_services.upload_document', id=service.id) }}" enctype="multipart/form-data">
+            {{ doc_form.hidden_tag() }}
+            <div class="row">
+                <div class="col-md-3 mb-2">
+                    {{ doc_form.document_type(class="form-select") }}
+                </div>
+                <div class="col-md-5 mb-2">
+                    <input type="file" name="document_file" class="form-control" accept=".pdf,.jpg,.jpeg,.png,.gif,.doc,.docx,.xls,.xlsx" required>
+                </div>
+                <div class="col-md-3 mb-2">
+                    {{ doc_form.description(class="form-control", placeholder="Descripción (opcional)") }}
+                </div>
+                <div class="col-md-1 mb-2">
+                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-upload"></i></button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
