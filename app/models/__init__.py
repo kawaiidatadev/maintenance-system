@@ -14,3 +14,4 @@ from app.models.preventive_execution_log import PreventiveExecutionLog
 from app.blueprints.minutes.models import Minute, MinuteParticipant, MinuteTask, MinuteComment
 from .license_limit import LicenseLimit
 from .activation_code import ActivationCode
+from .currency import Currency, UserCurrencyPreference

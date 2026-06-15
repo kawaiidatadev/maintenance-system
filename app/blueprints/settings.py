@@ -1,3 +1,4 @@
+# C:\Users\lmacias\PycharmProjects\pythonProject\app\blueprints\settings.py
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app
 from flask_login import login_required, current_user
 from app import db
@@ -12,6 +13,8 @@ import os
 from datetime import datetime, date
 from werkzeug.utils import secure_filename
 from app.models.activation_code import ActivationCode
+from app.models.currency import Currency
+
 
 settings_bp = Blueprint('settings', __name__, url_prefix='/settings')
 
@@ -59,7 +62,6 @@ def index():
             inventory_rules.append(rule)
         elif rule.event_type.startswith('line_stop_'):
             line_stop_rules.append(rule)
-        # Otras reglas (si las hay) se pueden ignorar o agregar a corrective
 
     print(
         f"📊 Reglas cargadas: Correctivas={len(corrective_rules)}, Preventivas={len(preventive_rules)}, Inventario={len(inventory_rules)}, Paros={len(line_stop_rules)}")
@@ -100,6 +102,14 @@ def index():
     remaining_spare_parts = LicenseService.get_remaining('spare_parts')
     work_orders_percent = LicenseService.get_usage_percent('work_orders')
 
+    # ============================================
+    # CONFIGURACIÓN DE MONEDAS (NUEVO)
+    # ============================================
+    from app.models.currency import Currency
+    currencies = Currency.query.order_by(Currency.code).all()
+    base_currency_id = Setting.get('base_currency_id')
+    force_currency = Setting.get('force_currency') == 'true'
+
     return render_template('settings/index.html',
                            timezone=timezone,
                            date_format=date_format,
@@ -119,7 +129,11 @@ def index():
                            remaining_work_orders=remaining_work_orders,
                            remaining_equipment=remaining_equipment,
                            remaining_spare_parts=remaining_spare_parts,
-                           work_orders_percent=work_orders_percent)
+                           work_orders_percent=work_orders_percent,
+                           # Nuevas variables para monedas
+                           currencies=currencies,
+                           base_currency_id=int(base_currency_id) if base_currency_id else None,
+                           force_currency=force_currency)
 
 
 @settings_bp.route('/update', methods=['POST'])
@@ -509,3 +523,210 @@ def activate_with_code():
     LicenseService.upgrade_to_unlimited()
     flash('✅ ¡Licencia activada correctamente! Ahora todo es ilimitado.', 'success')
     return redirect(url_for('dashboard.index'))
+
+# ========== GESTIÓN DE MONEDAS ==========
+
+@settings_bp.route('/currencies')
+@login_required
+@admin_required
+def get_currencies():
+    """Lista todas las monedas"""
+    currencies = Currency.query.order_by(Currency.code).all()
+    return jsonify({
+        'success': True,
+        'currencies': [{
+            'id': c.id,
+            'code': c.code,
+            'name': c.name,
+            'symbol': c.symbol,
+            'decimal_places': c.decimal_places,
+            'decimal_separator': c.decimal_separator,
+            'thousands_separator': c.thousands_separator,
+            'is_active': c.is_active
+        } for c in currencies]
+    })
+
+
+@settings_bp.route('/currencies/<int:id>')
+@login_required
+@admin_required
+def get_currency(id):
+    currency = Currency.query.get_or_404(id)
+    return jsonify({
+        'success': True,
+        'currency': {
+            'id': currency.id,
+            'code': currency.code,
+            'name': currency.name,
+            'symbol': currency.symbol,
+            'decimal_places': currency.decimal_places,
+            'decimal_separator': currency.decimal_separator,
+            'thousands_separator': currency.thousands_separator,
+            'is_active': currency.is_active
+        }
+    })
+
+
+@settings_bp.route('/currencies', methods=['POST'])
+@login_required
+@admin_required
+def create_currency():
+    data = request.get_json()
+    # Validaciones
+    if not data.get('code') or not data.get('name') or not data.get('symbol'):
+        return jsonify({'success': False, 'error': 'Faltan campos obligatorios'}), 400
+    # Verificar duplicado
+    if Currency.query.filter_by(code=data['code'].upper()).first():
+        return jsonify({'success': False, 'error': 'El código de moneda ya existe'}), 400
+    currency = Currency(
+        code=data['code'].upper(),
+        name=data['name'],
+        symbol=data['symbol'],
+        decimal_places=data.get('decimal_places', 2),
+        decimal_separator=data.get('decimal_separator', '.'),
+        thousands_separator=data.get('thousands_separator', ','),
+        is_active=data.get('is_active', True)
+    )
+    db.session.add(currency)
+    db.session.commit()
+    return jsonify({'success': True})
+
+
+@settings_bp.route('/currencies/<int:id>', methods=['PUT'])
+@login_required
+@admin_required
+def update_currency(id):
+    currency = Currency.query.get_or_404(id)
+    data = request.get_json()
+    # Validar código único (excluyendo el actual)
+    if data.get('code') and data['code'].upper() != currency.code:
+        if Currency.query.filter_by(code=data['code'].upper()).first():
+            return jsonify({'success': False, 'error': 'El código de moneda ya existe'}), 400
+        currency.code = data['code'].upper()
+    currency.name = data.get('name', currency.name)
+    currency.symbol = data.get('symbol', currency.symbol)
+    currency.decimal_places = data.get('decimal_places', currency.decimal_places)
+    currency.decimal_separator = data.get('decimal_separator', currency.decimal_separator)
+    currency.thousands_separator = data.get('thousands_separator', currency.thousands_separator)
+    currency.is_active = data.get('is_active', currency.is_active)
+    db.session.commit()
+    return jsonify({'success': True})
+
+
+@settings_bp.route('/currencies/<int:id>', methods=['DELETE'])
+@login_required
+@admin_required
+def delete_currency(id):
+    currency = Currency.query.get_or_404(id)
+    # No permitir eliminar si es la moneda base configurada
+    base_id = Setting.get('base_currency_id')
+    if base_id and int(base_id) == id:
+        return jsonify({'success': False, 'error': 'No se puede eliminar la moneda base del sistema'}), 400
+    # Verificar si algún usuario la tiene como preferencia (opcional)
+    db.session.delete(currency)
+    db.session.commit()
+    return jsonify({'success': True})
+
+
+@settings_bp.route('/set_base_currency', methods=['POST'])
+@login_required
+@admin_required
+def set_base_currency():
+    data = request.get_json()
+    currency_id = data.get('currency_id')
+    force = data.get('force', False)
+    if currency_id:
+        currency = Currency.query.get(currency_id)
+        if not currency:
+            return jsonify({'success': False, 'error': 'Moneda no válida'}), 400
+        Setting.set('base_currency_id', str(currency_id))
+    else:
+        Setting.set('base_currency_id', '')
+    Setting.set('force_currency', 'true' if force else 'false')
+    return jsonify({'success': True})
+
+
+@settings_bp.route('/get_base_currency', methods=['GET'])
+@login_required
+@admin_required
+def get_base_currency():
+    base_currency_id = Setting.get('base_currency_id')
+    return jsonify({
+        'success': True,
+        'base_currency_id': int(base_currency_id) if base_currency_id else None
+    })
+
+
+@settings_bp.route('/currencies/create', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def create_currency_page():
+    if request.method == 'POST':
+        code = request.form.get('code', '').strip().upper()
+        name = request.form.get('name', '').strip()
+        symbol = request.form.get('symbol', '').strip()
+        decimal_places = int(request.form.get('decimal_places', 2))
+        decimal_separator = request.form.get('decimal_separator', '.')
+        thousands_separator = request.form.get('thousands_separator', ',')
+        is_active = 'is_active' in request.form
+
+        if not code or not name or not symbol:
+            flash('Código, nombre y símbolo son obligatorios', 'danger')
+            return redirect(url_for('settings.create_currency_page'))
+
+        if Currency.query.filter_by(code=code).first():
+            flash('El código de moneda ya existe', 'danger')
+            return redirect(url_for('settings.create_currency_page'))
+
+        currency = Currency(
+            code=code,
+            name=name,
+            symbol=symbol,
+            decimal_places=decimal_places,
+            decimal_separator=decimal_separator,
+            thousands_separator=thousands_separator,
+            is_active=is_active
+        )
+        db.session.add(currency)
+        db.session.commit()
+        flash(f'Moneda {code} creada correctamente', 'success')
+        return redirect(url_for('settings.index') + '#currencies')
+
+    return render_template('settings/currency_form.html', title='Nueva moneda', currency=None)
+
+
+@settings_bp.route('/currencies/edit/<int:id>', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_currency_page(id):
+    currency = Currency.query.get_or_404(id)
+
+    if request.method == 'POST':
+        code = request.form.get('code', '').strip().upper()
+        name = request.form.get('name', '').strip()
+        symbol = request.form.get('symbol', '').strip()
+        decimal_places = int(request.form.get('decimal_places', 2))
+        decimal_separator = request.form.get('decimal_separator', '.')
+        thousands_separator = request.form.get('thousands_separator', ',')
+        is_active = 'is_active' in request.form
+
+        if not code or not name or not symbol:
+            flash('Código, nombre y símbolo son obligatorios', 'danger')
+            return redirect(url_for('settings.edit_currency_page', id=id))
+
+        if code != currency.code and Currency.query.filter_by(code=code).first():
+            flash('El código de moneda ya existe', 'danger')
+            return redirect(url_for('settings.edit_currency_page', id=id))
+
+        currency.code = code
+        currency.name = name
+        currency.symbol = symbol
+        currency.decimal_places = decimal_places
+        currency.decimal_separator = decimal_separator
+        currency.thousands_separator = thousands_separator
+        currency.is_active = is_active
+        db.session.commit()
+        flash(f'Moneda {code} actualizada correctamente', 'success')
+        return redirect(url_for('settings.index') + '#currencies')
+
+    return render_template('settings/currency_form.html', title='Editar moneda', currency=currency)

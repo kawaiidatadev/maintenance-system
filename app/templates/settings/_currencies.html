@@ -1,0 +1,116 @@
+<!-- PESTAÑA MONEDAS -->
+<div class="tab-pane fade" id="currencies" role="tabpanel">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5><i class="fas fa-coins"></i> Monedas del sistema</h5>
+        <a href="{{ url_for('settings.create_currency_page') }}" class="btn btn-sm btn-primary">
+            <i class="fas fa-plus"></i> Nueva moneda
+        </a>
+    </div>
+
+    <div class="alert alert-info">
+        <i class="fas fa-info-circle"></i> La moneda base se usará en todos los reportes y en la interfaz por defecto.
+        Los usuarios podrán seleccionar su moneda preferida en su perfil (próximamente).
+    </div>
+
+    <!-- Moneda base -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <label class="form-label fw-bold">Moneda base del sistema</label>
+            <select id="base_currency" class="form-select">
+                <option value="">-- Seleccionar --</option>
+                {% for currency in currencies %}
+                <option value="{{ currency.id }}" {% if base_currency_id == currency.id %}selected{% endif %}>
+                    {{ currency.code }} - {{ currency.name }} ({{ currency.symbol }})
+                </option>
+                {% endfor %}
+            </select>
+            <div class="form-check mt-2">
+                <input type="checkbox" class="form-check-input" id="force_currency" {% if force_currency %}checked{% endif %}>
+                <label class="form-check-label" for="force_currency">
+                    Forzar esta moneda a todos los usuarios (ignorar preferencias personales)
+                </label>
+            </div>
+            <button id="saveBaseCurrencyBtn" class="btn btn-sm btn-primary mt-2">Guardar configuración</button>
+        </div>
+    </div>
+
+    <!-- Listado de monedas -->
+    <div class="table-responsive">
+        <table class="table table-sm table-hover" id="currenciesTable">
+            <thead class="table-light">
+                <tr>
+                    <th>Código</th><th>Nombre</th><th>Símbolo</th><th>Decimales</th><th>Sep. decimal</th><th>Sep. miles</th><th>Activo</th><th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cur in currencies %}
+                <tr>
+                    <td>{{ cur.code }}</td>
+                    <td>{{ cur.name }}</td>
+                    <td>{{ cur.symbol }}</td>
+                    <td class="text-center">{{ cur.decimal_places }}</td>
+                    <td class="text-center">{{ cur.decimal_separator }}</td>
+                    <td class="text-center">{{ cur.thousands_separator if cur.thousands_separator != 'none' else '—' }}</td>
+                    <td class="text-center">
+                        {% if cur.is_active %}
+                            <span class="badge bg-success">Activa</span>
+                        {% else %}
+                            <span class="badge bg-secondary">Inactiva</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">
+                        <a href="{{ url_for('settings.edit_currency_page', id=cur.id) }}" class="btn btn-sm btn-warning"><i class="fas fa-edit"></i></a>
+                        <button type="button" class="btn btn-sm btn-danger delete-currency-btn" data-id="{{ cur.id }}" data-name="{{ cur.name }}"><i class="fas fa-trash"></i></button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Eliminar moneda (confirmación y fetch)
+        document.querySelectorAll('.delete-currency-btn').forEach(btn => {
+            btn.addEventListener('click', async function(e) {
+                const id = this.getAttribute('data-id');
+                const name = this.getAttribute('data-name');
+                if (!confirm(`¿Eliminar la moneda ${name}? No se puede deshacer.`)) return;
+                try {
+                    const res = await fetch(`/settings/currencies/${id}`, { method: 'DELETE' });
+                    const data = await res.json();
+                    if (data.success) {
+                        location.reload();
+                    } else {
+                        alert('Error: ' + data.error);
+                    }
+                } catch (err) {
+                    alert('Error de conexión');
+                }
+            });
+        });
+
+        // Guardar configuración base
+        document.getElementById('saveBaseCurrencyBtn')?.addEventListener('click', async function() {
+            const baseCurrencyId = document.getElementById('base_currency').value;
+            const forceCurrency = document.getElementById('force_currency').checked;
+            try {
+                const res = await fetch('/settings/set_base_currency', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ currency_id: baseCurrencyId, force: forceCurrency })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('Configuración guardada');
+                    location.reload();
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (err) {
+                alert('Error de conexión');
+            }
+        });
+    });
+</script>

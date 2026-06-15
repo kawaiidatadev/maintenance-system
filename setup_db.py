@@ -19,6 +19,75 @@ DEFAULT_SETTINGS = {
 }
 
 # ============================================
+# DATOS DE MONEDAS POR DEFECTO
+# ============================================
+DEFAULT_CURRENCIES = [
+    {
+        'code': 'MXN',
+        'name': 'Peso Mexicano',
+        'symbol': '$',
+        'decimal_places': 2,
+        'decimal_separator': '.',
+        'thousands_separator': ',',
+        'is_active': True
+    },
+    {
+        'code': 'USD',
+        'name': 'Dólar Estadounidense',
+        'symbol': 'US$',
+        'decimal_places': 2,
+        'decimal_separator': '.',
+        'thousands_separator': ',',
+        'is_active': True
+    },
+    {
+        'code': 'EUR',
+        'name': 'Euro',
+        'symbol': '€',
+        'decimal_places': 2,
+        'decimal_separator': '.',
+        'thousands_separator': ',',
+        'is_active': True
+    },
+    {
+        'code': 'BTC',
+        'name': 'Bitcoin',
+        'symbol': '₿',
+        'decimal_places': 8,
+        'decimal_separator': '.',
+        'thousands_separator': ' ',
+        'is_active': False
+    },
+    {
+        'code': 'JPY',
+        'name': 'Yen Japonés',
+        'symbol': '¥',
+        'decimal_places': 0,
+        'decimal_separator': '.',
+        'thousands_separator': ',',
+        'is_active': False
+    },
+    {
+        'code': 'GBP',
+        'name': 'Libra Esterlina',
+        'symbol': '£',
+        'decimal_places': 2,
+        'decimal_separator': '.',
+        'thousands_separator': ',',
+        'is_active': False
+    },
+    {
+        'code': 'CAD',
+        'name': 'Dólar Canadiense',
+        'symbol': 'C$',
+        'decimal_places': 2,
+        'decimal_separator': '.',
+        'thousands_separator': ',',
+        'is_active': False
+    }
+]
+
+# ============================================
 # DATOS DE REGLAS DE NOTIFICACIÓN (TODAS LAS NECESARIAS)
 # ============================================
 RULES_DATA = [
@@ -40,7 +109,7 @@ RULES_DATA = [
     ('Punto de pedido alcanzado', 'Notifica cuando el stock actual es menor o igual al punto de pedido', 'inventory_reorder_point', 1, 24, None, None, None, None, 1, 'supervisor,admin', None),
 
     # ==========================================================
-    # PAROS DE LÍNEA (todas las reglas, incluyendo las que faltaban)
+    # PAROS DE LÍNEA (todas las reglas)
     # ==========================================================
     # 1. Alertas programadas (scheduler)
     ('Paro pendiente sin confirmar', 'Notifica a supervisores cuando un paro lleva X minutos sin confirmar', 'line_stop_pending_timeout', 1, 1, None, None, 30, 'minutes', 1, 'supervisor', None),
@@ -67,10 +136,14 @@ RULES_DATA = [
     ('Paro resuelto', 'Cuando se finaliza un paro de línea', 'line_stop_resolved', 1, 1, None, None, None, None, 1, 'supervisor,manager,admin', None),
     ('Paro cancelado', 'Cuando se cancela un paro pendiente', 'line_stop_cancelled', 1, 1, None, None, None, None, 1, 'supervisor,manager,admin', None),
 
-    # Notificaciones específicas de la UI (no usadas en código pero pueden servir)
+    # Notificaciones específicas de la UI
     ('Paro confirmado por supervisor (UI)', 'Cuando un supervisor confirma un paro como real (notifica a todos)', 'line_stop_supervisor_confirmed', 1, 1, None, None, None, None, 1, 'all', None),
     ('Paro descartado por supervisor (UI)', 'Cuando un supervisor descarta un paro (notifica a todos)', 'line_stop_supervisor_discarded', 1, 1, None, None, None, None, 1, 'all', None),
 ]
+
+# ============================================
+# FUNCIONES DE INICIALIZACIÓN
+# ============================================
 
 def seed_settings():
     """Inserta configuraciones generales por defecto si no existen."""
@@ -81,6 +154,42 @@ def seed_settings():
             print(f"✅ Configuración '{key}' = '{value}' insertada.")
         else:
             print(f"⚠️ Configuración '{key}' ya existe (valor actual: '{existing}'), no se modificó.")
+
+def seed_currencies():
+    """Inserta monedas por defecto si no existen."""
+    from app.models.currency import Currency
+    for curr_data in DEFAULT_CURRENCIES:
+        existing = Currency.query.filter_by(code=curr_data['code']).first()
+        if not existing:
+            currency = Currency(
+                code=curr_data['code'],
+                name=curr_data['name'],
+                symbol=curr_data['symbol'],
+                decimal_places=curr_data['decimal_places'],
+                decimal_separator=curr_data['decimal_separator'],
+                thousands_separator=curr_data['thousands_separator'],
+                is_active=curr_data['is_active']
+            )
+            db.session.add(currency)
+            print(f"💰 Moneda insertada: {curr_data['code']} - {curr_data['name']}")
+        else:
+            print(f"⚠️ Moneda {curr_data['code']} ya existe, no se modificó")
+    db.session.commit()
+
+def seed_base_currency():
+    """Configura la moneda base por defecto (MXN) si no existe."""
+    base_currency_id = Setting.get('base_currency_id')
+    if not base_currency_id:
+        from app.models.currency import Currency
+        mxn = Currency.query.filter_by(code='MXN', is_active=True).first()
+        if mxn:
+            Setting.set('base_currency_id', str(mxn.id))
+            print("✅ Moneda base configurada: MXN (Peso Mexicano)")
+        else:
+            any_currency = Currency.query.filter_by(is_active=True).first()
+            if any_currency:
+                Setting.set('base_currency_id', str(any_currency.id))
+                print(f"✅ Moneda base configurada: {any_currency.code}")
 
 def seed_notification_rules():
     """Inserta reglas de notificación por defecto si no existen."""
@@ -103,9 +212,6 @@ def seed_notification_rules():
             )
             db.session.add(rule)
             print(f"📌 Regla insertada: {event_type}")
-        else:
-            # Opcional: actualizar si cambian los valores por defecto (evitamos duplicados)
-            pass
     db.session.commit()
     print("✅ Reglas de notificación insertadas/verificadas")
 
@@ -147,7 +253,6 @@ def assign_initial_responsibles():
     if admin_user and AreaResponsible.query.count() == 0:
         areas = Area.query.all()
         for area in areas:
-            # Asignar al admin como gerente y supervisor de cada área (solo para que exista alguien)
             resp_mgr = AreaResponsible(area_id=area.id, user_id=admin_user.id, position='manager', is_active=True)
             db.session.add(resp_mgr)
             resp_sup = AreaResponsible(area_id=area.id, user_id=admin_user.id, position='supervisor', is_active=True)
@@ -165,21 +270,24 @@ with app.app_context():
     db.create_all()
     print("✅ Tablas creadas/actualizadas exitosamente")
 
-    # ============================================
-    # 1.5 INICIALIZAR LÍMITES DE LICENCIA (NUEVO)
-    # ============================================
+    # 2. Inicializar límites de licencia
     from app.services.license_service import LicenseService
-
     LicenseService.init_default_limits()
     print("✅ Límites de licencia inicializados (versión gratuita)")
 
-    # 2. Insertar configuraciones generales
+    # 3. Insertar configuraciones generales
     seed_settings()
 
-    # 3. Insertar reglas de notificación
+    # 4. Insertar monedas por defecto (NUEVO)
+    seed_currencies()
+
+    # 5. Configurar moneda base por defecto (NUEVO)
+    seed_base_currency()
+
+    # 6. Insertar reglas de notificación
     seed_notification_rules()
 
-    # 4. Crear usuario administrador si no existe
+    # 7. Crear usuario administrador si no existe
     admin = User.query.filter_by(username='admin').first()
     if not admin:
         admin = User(
@@ -195,13 +303,13 @@ with app.app_context():
     else:
         print("⚠️ Usuario admin ya existe")
 
-    # 5. Crear preferencias de notificación para el admin
+    # 8. Crear preferencias de notificación para el admin
     seed_user_preferences(admin.id)
 
-    # 6. (Opcional) Poblar áreas si está vacío
+    # 9. Poblar áreas si está vacío
     seed_areas()
 
-    # 7. (Opcional) Asignar responsables al admin
+    # 10. Asignar responsables al admin
     assign_initial_responsibles()
 
     print("\n🎉 Inicialización completa. Base de datos lista.")
