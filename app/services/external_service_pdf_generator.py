@@ -1,7 +1,7 @@
 import re
 from app.services.pdf_generator import WorkOrderPDF, normalize
 from app.utils import format_datetime, format_date
-
+from app.utils.currency_utils import format_amount  # Importación añadida
 
 class ExternalServicePDF(WorkOrderPDF):
     def draw_report(self, objeto=None, preview_mode=False, **kwargs):
@@ -18,11 +18,12 @@ class ExternalServicePDF(WorkOrderPDF):
         self.ln(6)
 
         if preview_mode:
+            # Usar format_amount para el ejemplo
             self.draw_table([
                 ('Código', 'SX-2025-XXXX'),
                 ('Título', 'Ejemplo de servicio externo'),
                 ('Proveedor', 'Proveedor de ejemplo'),
-                ('Costo total', '$1,234.56 MXN'),
+                ('Costo total', format_amount(15000, currency='MXN')),  # Ejemplo
                 ('Fecha inicio', '01/01/2025'),
                 ('Fecha fin', '15/01/2025'),
                 ('Equipo', 'EQ-001 - Compresor'),
@@ -31,21 +32,8 @@ class ExternalServicePDF(WorkOrderPDF):
             self.section_title('Descripción')
             self._draw_wrapped_paragraph('Este es un ejemplo de descripción del servicio.')
         else:
-            # Formatear costo correctamente (extraer número aunque tenga USD)
-            costo_formateado = ''
-            if objeto.cost:
-                try:
-                    costo_str = str(objeto.cost)
-                    # Extraer solo números, puntos y comas
-                    numeros = re.findall(r'[\d,\.]+', costo_str)
-                    if numeros:
-                        numero_limpio = numeros[0].replace(',', '')
-                        costo_num = float(numero_limpio)
-                        costo_formateado = f"${costo_num:,.2f} MXN"
-                    else:
-                        costo_formateado = str(objeto.cost)
-                except:
-                    costo_formateado = str(objeto.cost)
+            # Formatear costo usando format_amount
+            costo_formateado = format_amount(objeto.cost) if objeto.cost else ''
 
             rows = [
                 ('Código', objeto.code),
@@ -53,7 +41,7 @@ class ExternalServicePDF(WorkOrderPDF):
                 ('Descripción', objeto.description or ''),
                 ('Proveedor', objeto.provider_name or ''),
                 ('Contacto', objeto.provider_contact or ''),
-                ('Costo total', costo_formateado),
+                ('Costo total', costo_formateado),   # Usa format_amount
                 ('Fecha inicio', format_date(objeto.start_date) if objeto.start_date else ''),
                 ('Fecha fin', format_date(objeto.end_date) if objeto.end_date else ''),
                 ('Equipo asociado', objeto.equipment.code if objeto.equipment else ''),

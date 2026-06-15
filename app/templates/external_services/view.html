@@ -33,7 +33,7 @@
                     <tr><th>Descripción</th><td>{{ service.description or '-' }}</td></tr>
                     <tr><th>Proveedor</th><td>{{ service.provider_name or '-' }}</td></tr>
                     <tr><th>Contacto</th><td>{{ service.provider_contact or '-' }}</td></tr>
-                    <tr><th>Costo</th><td>{{ "$ {:,.2f}".format(service.cost) if service.cost else '-' }}</td></tr>
+                    <tr><th>Costo total</th><td>{{ format_amount(service.cost) if service.cost else '-' }}<!-- MODIFICADO -->
                     <tr><th>Fechas</th><td>{{ format_date(service.start_date) if service.start_date }} - {{ format_date(service.end_date) if service.end_date }}</td></tr>
                 </table>
             </div>

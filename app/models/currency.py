@@ -21,11 +21,10 @@ class Currency(db.Model):
 
 class UserCurrencyPreference(db.Model):
     __tablename__ = 'user_currency_preferences'
-
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), unique=True, nullable=False)
     currency_id = db.Column(db.Integer, db.ForeignKey('currencies.id'), nullable=False)
-    custom_decimal_separator = db.Column(db.String(1), nullable=True)   # opcional, sobreescribe el de la moneda
+    custom_decimal_separator = db.Column(db.String(1), nullable=True)
     custom_thousands_separator = db.Column(db.String(1), nullable=True)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

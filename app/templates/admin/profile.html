@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h4><i class="fas fa-user-cog"></i> Mi Perfil</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <div class="mb-3">
+                        <label class="form-label">Moneda preferida</label>
+                        <select name="currency_id" class="form-select">
+                            <option value="">-- Moneda base del sistema --</option>
+                            {% for cur in currencies %}
+                            <option value="{{ cur.id }}" {% if user_pref and user_pref.currency_id == cur.id %}selected{% endif %}>
+                                {{ cur.code }} - {{ cur.name }} ({{ cur.symbol }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">Selecciona tu moneda favorita para ver los montos en ese formato. Si no seleccionas ninguna, se usará la moneda base del sistema.</small>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Guardar preferencia</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -44,7 +44,7 @@
                         <td>{{ s.title[:50] }}{% if s.title|length > 50 %}...{% endif %}</td>
                         <td>{{ s.provider_name or '-' }}</td>
                         <td>{{ s.equipment.code if s.equipment else '-' }}</td>
-                        <td>{{ "$ {:,.2f}".format(s.cost) if s.cost else '-' }}</td>
+                        <td>{{ format_amount(s.cost) if s.cost else '-' }}<!-- MODIFICADO -->
                         <td>
                             {% if s.start_date %}{{ format_date(s.start_date) }}{% endif %}
                             {% if s.end_date %} - {{ format_date(s.end_date) }}{% endif %}

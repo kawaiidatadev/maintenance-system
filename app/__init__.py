@@ -82,6 +82,7 @@ def create_app(config_class=None):
     from app.blueprints.line_stops import line_stops_bp
     from app.blueprints.ram_dashboard import ram_dashboard_bp
     from app.blueprints.external_services import external_services_bp
+    from app.utils.currency_utils import format_amount
 
 
     # Registrar blueprints
@@ -165,12 +166,14 @@ def create_app(config_class=None):
     def utility_processor():
         from app.utils import format_datetime, format_date, localize_datetime, time_ago
         from app.blueprints.line_stops.services import get_elapsed_seconds
+        from app.utils.currency_utils import format_amount
         return dict(
             format_datetime=format_datetime,
             format_date=format_date,
             localize_datetime=localize_datetime,
             time_ago=time_ago,
-            get_elapsed_seconds=get_elapsed_seconds
+            get_elapsed_seconds=get_elapsed_seconds,
+            format_amount=format_amount
         )
 
     # Filtro para formato de moneda

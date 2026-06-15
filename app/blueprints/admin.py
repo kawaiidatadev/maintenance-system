@@ -477,3 +477,33 @@ def remove_area_responsible():
         db.session.delete(responsible)
         db.session.commit()
     return jsonify({'success': True})
+
+@admin_bp.route('/profile', methods=['GET', 'POST'])
+@login_required
+def profile():
+    from app.models.currency import UserCurrencyPreference
+    from app.models.currency import Currency
+    currencies = Currency.query.filter_by(is_active=True).order_by(Currency.code).all()
+    pref = UserCurrencyPreference.query.filter_by(user_id=current_user.id).first()
+    if request.method == 'POST':
+        currency_id = request.form.get('currency_id')
+        if currency_id:
+            currency = Currency.query.get(int(currency_id))
+            if currency:
+                if pref:
+                    pref.currency_id = currency.id
+                else:
+                    pref = UserCurrencyPreference(user_id=current_user.id, currency_id=currency.id)
+                    db.session.add(pref)
+                db.session.commit()
+                flash(f'Moneda preferida actualizada a {currency.code}', 'success')
+            else:
+                flash('Moneda no válida', 'danger')
+        else:
+            # Eliminar preferencia
+            if pref:
+                db.session.delete(pref)
+                db.session.commit()
+                flash('Preferencia de moneda eliminada. Usarás la moneda base del sistema.', 'info')
+        return redirect(url_for('admin.profile'))
+    return render_template('admin/profile.html', currencies=currencies, user_pref=pref)
