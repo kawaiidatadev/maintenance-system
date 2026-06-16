@@ -1,5 +1,5 @@
 // ============================================
-// RAM DASHBOARD - JavaScript COMPLETO CON SPARKLINES
+// RAM DASHBOARD - JavaScript COMPLETO CON SPARKLINES (SIN MODO OSCURO)
 // ============================================
 
 // ========== VARIABLES GLOBALES ==========
@@ -7,7 +7,6 @@ let mtbfChart, availabilityChart, paretoChart, bathtubChart;
 let refreshInterval;
 let selectedEquipment = '';
 let selectedPeriod = 'all';
-let darkMode = false;
 let chartsInitialized = false;
 let autoRefreshEnabled = true;
 let currentFullData = [];
@@ -16,37 +15,21 @@ let currentFullData = [];
 let globalMtbfTarget = 500;
 let globalAvailTarget = 95;
 
-// ========== PALETAS DE COLORES ==========
+// ========== PALETAS DE COLORES (SIEMPRE MODO CLARO) ==========
 const getColorPalette = () => {
-    if (darkMode) {
-        return {
-            barBackground: 'rgba(54, 162, 235, 0.8)',
-            barBorder: 'rgb(54, 162, 235)',
-            availBackground: 'rgba(75, 192, 192, 0.8)',
-            availBorder: 'rgb(75, 192, 192)',
-            paretoBackground: 'rgba(255, 206, 86, 0.8)',
-            paretoBorder: 'rgb(255, 206, 86)',
-            bathtubBackground: 'rgba(153, 102, 255, 0.3)',
-            bathtubBorder: 'rgb(153, 102, 255)',
-            targetLineColor: '#ff9800',
-            textColor: '#ffffff',
-            gridColor: 'rgba(255,255,255,0.1)'
-        };
-    } else {
-        return {
-            barBackground: 'rgba(54, 162, 235, 0.6)',
-            barBorder: 'rgb(54, 162, 235)',
-            availBackground: 'rgba(75, 192, 192, 0.6)',
-            availBorder: 'rgb(75, 192, 192)',
-            paretoBackground: 'rgba(255, 206, 86, 0.6)',
-            paretoBorder: 'rgb(255, 206, 86)',
-            bathtubBackground: 'rgba(153, 102, 255, 0.2)',
-            bathtubBorder: 'rgb(153, 102, 255)',
-            targetLineColor: '#ff9800',
-            textColor: '#333333',
-            gridColor: 'rgba(0,0,0,0.1)'
-        };
-    }
+    return {
+        barBackground: 'rgba(54, 162, 235, 0.6)',
+        barBorder: 'rgb(54, 162, 235)',
+        availBackground: 'rgba(75, 192, 192, 0.6)',
+        availBorder: 'rgb(75, 192, 192)',
+        paretoBackground: 'rgba(255, 206, 86, 0.6)',
+        paretoBorder: 'rgb(255, 206, 86)',
+        bathtubBackground: 'rgba(153, 102, 255, 0.2)',
+        bathtubBorder: 'rgb(153, 102, 255)',
+        targetLineColor: '#ff9800',
+        textColor: '#333333',
+        gridColor: 'rgba(0,0,0,0.1)'
+    };
 };
 
 // ========== FUNCIÓN PARA CREAR SPARKLINES (MINI GRÁFICOS) ==========
@@ -867,19 +850,23 @@ async function loadBathtub(equipmentId) {
 
 // ========== TEMAS Y PERSISTENCIA ==========
 function applyTheme(theme) {
-    darkMode = theme === 'dark';
-    document.body.classList.toggle('dark-mode', darkMode);
-    if (chartsInitialized) updateChartsTheme();
-    localStorage.setItem('ram_theme', theme);
+    // Modo oscuro eliminado - siempre claro
+    document.body.classList.remove('dark-mode');
+    localStorage.setItem('ram_theme', 'light');
 }
 
 function initTheme() {
-    const saved = localStorage.getItem('ram_theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    // Siempre modo claro
+    applyTheme('light');
     const themeSwitch = document.getElementById('themeSwitch');
-    const shouldBeDark = saved === 'dark' || (!saved && prefersDark);
-    applyTheme(shouldBeDark ? 'dark' : 'light');
-    if (themeSwitch) { themeSwitch.checked = shouldBeDark; themeSwitch.addEventListener('change', e => applyTheme(e.target.checked ? 'dark' : 'light')); }
+    if (themeSwitch) {
+        themeSwitch.checked = false;
+        themeSwitch.addEventListener('change', () => {
+            // Forzar siempre claro
+            applyTheme('light');
+            themeSwitch.checked = false;
+        });
+    }
 }
 
 // ========== AUTO REFRESH ==========
