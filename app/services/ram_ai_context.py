@@ -1,25 +1,150 @@
-# app/services/ram_ai_context.py
 from app import db
 from app.models.equipment import Equipment
 from app.models.work_order import WorkOrder
 from app.models.user import User
 from app.blueprints.spare_parts.models import SparePart, SparePartMovement
+from app.blueprints.external_services.models import ExternalService
 from app.models.preventive_schedule import PreventiveSchedule
 from app.models.frequency_group import FrequencyGroup
 from app.models.preventive_activity import PreventiveActivity
-from sqlalchemy import func
-from datetime import datetime
+from sqlalchemy import func, desc, asc
+from datetime import datetime, timedelta
+import numpy as np
+from decimal import Decimal
+from collections import Counter
 
 
-def get_inventory_summary(equipment_id, limit=5):
+def get_work_orders_aggregated(equipment_id):
     """
-    Resumen de refacciones y consumibles usados en órdenes de este equipo.
-    Calcula el costo total como (cantidad * precio de la refacción).
+    Estadísticas agregadas de órdenes de trabajo (sin enviar cada orden individual).
+    Retorna: promedios, percentiles, top outliers, tendencias.
     """
-    # Obtener movimientos de tipo 'out' (salidas) relacionados con órdenes del equipo
+    equipment = Equipment.query.get(equipment_id)
+    if not equipment:
+        return None
+
+    downtime_cost = equipment.downtime_cost_mxn or 0
+
+    orders = WorkOrder.query.filter(
+        WorkOrder.equipment_id == equipment_id,
+        WorkOrder.work_type == 'corrective',
+        WorkOrder.status == 'closed',
+        WorkOrder.downtime_hours.isnot(None),
+        WorkOrder.downtime_hours > 0
+    ).all()
+
+    if not orders:
+        return None
+
+    n = len(orders)
+    downtimes = [float(o.downtime_hours) for o in orders if o.downtime_hours]
+    costs = [dt * downtime_cost for dt in downtimes]
+
+    total_downtime = sum(downtimes)
+    total_cost = sum(costs)
+    avg_downtime = total_downtime / n if n > 0 else 0
+    avg_cost = total_cost / n if n > 0 else 0
+
+    percentiles = {
+        'p10': np.percentile(downtimes, 10) if downtimes else 0,
+        'p25': np.percentile(downtimes, 25) if downtimes else 0,
+        'p50': np.percentile(downtimes, 50) if downtimes else 0,
+        'p75': np.percentile(downtimes, 75) if downtimes else 0,
+        'p90': np.percentile(downtimes, 90) if downtimes else 0,
+        'p95': np.percentile(downtimes, 95) if downtimes else 0,
+        'p99': np.percentile(downtimes, 99) if downtimes else 0,
+    }
+
+    sorted_orders = sorted(orders, key=lambda x: x.downtime_hours or 0, reverse=True)
+    top_5 = sorted_orders[:5]
+
+    top_failures = [{
+        'number': o.number,
+        'downtime': float(o.downtime_hours or 0),
+        'cost': float((o.downtime_hours or 0) * downtime_cost),
+        'failure_type': o.failure_type or 'N/A',
+        'date': o.created_at.strftime('%Y-%m-%d') if o.created_at else 'N/A'
+    } for o in top_5]
+
+    now = datetime.utcnow()
+    last_12m_start = now - timedelta(days=365)
+    previous_12m_start = now - timedelta(days=730)
+
+    orders_last_12m = [o for o in orders if o.created_at and o.created_at >= last_12m_start]
+    orders_previous = [o for o in orders if o.created_at and previous_12m_start <= o.created_at < last_12m_start]
+
+    trend_downtime = 0
+    if orders_previous:
+        avg_prev = sum(float(o.downtime_hours or 0) for o in orders_previous) / len(orders_previous) if orders_previous else 0
+        avg_current = sum(float(o.downtime_hours or 0) for o in orders_last_12m) / len(orders_last_12m) if orders_last_12m else 0
+        if avg_prev > 0:
+            trend_downtime = ((avg_current - avg_prev) / avg_prev) * 100
+
+    if orders:
+        first_date = min(o.created_at for o in orders if o.created_at)
+        years = max(1, (now - first_date).days / 365.25)
+        failures_per_year = n / years
+    else:
+        failures_per_year = 0
+
+    failure_types = Counter(o.failure_type for o in orders if o.failure_type)
+    top_failure_types = [{'type': k, 'count': v, 'percentage': round(v/n*100, 1)} for k, v in failure_types.most_common(3)]
+
+    return {
+        'total_orders': n,
+        'total_downtime_hours': round(total_downtime, 1),
+        'total_cost': round(total_cost, 2),
+        'avg_downtime': round(avg_downtime, 1),
+        'avg_cost': round(avg_cost, 2),
+        'downtime_cost_per_hour': downtime_cost,
+        'failures_per_year': round(failures_per_year, 2),
+        'percentiles': {k: round(v, 1) for k, v in percentiles.items()},
+        'top_5_failures': top_failures,
+        'trend': {
+            'change_percent': round(trend_downtime, 1),
+            'direction': 'aumentando' if trend_downtime > 5 else 'disminuyendo' if trend_downtime < -5 else 'estable'
+        },
+        'top_failure_types': top_failure_types
+    }
+
+
+def get_external_services_aggregated(equipment_id):
+    """Estadísticas agregadas de servicios externos (sin enviar todos)"""
+    services = ExternalService.query.filter(
+        ExternalService.equipment_id == equipment_id,
+        ExternalService.status == 'finalizado'
+    ).all()
+
+    if not services:
+        return None
+
+    n = len(services)
+    costs = [float(s.cost or 0) for s in services if s.cost]
+    total_cost = sum(costs)
+    avg_cost = total_cost / n if n > 0 else 0
+
+    sorted_services = sorted(services, key=lambda x: x.cost or 0, reverse=True)
+    top_3 = sorted_services[:3]
+
+    return {
+        'total_services': n,
+        'total_cost': round(total_cost, 2),
+        'avg_cost': round(avg_cost, 2),
+        'top_3_services': [{
+            'code': s.code,
+            'title': s.title,
+            'cost': float(s.cost or 0),
+            'provider': s.provider_name or 'N/A'
+        } for s in top_3]
+    }
+
+
+def get_inventory_aggregated(equipment_id):
+    """Estadísticas agregadas de consumos de refacciones (sin enviar todos)"""
     movements = db.session.query(
         SparePartMovement.spare_part_id,
-        func.sum(SparePartMovement.quantity).label('total_quantity')
+        func.sum(SparePartMovement.quantity).label('total_quantity'),
+        func.count(SparePartMovement.id).label('movement_count')
     ).join(WorkOrder, SparePartMovement.work_order_id == WorkOrder.id)\
      .filter(
          WorkOrder.equipment_id == equipment_id,
@@ -27,31 +152,106 @@ def get_inventory_summary(equipment_id, limit=5):
      )\
      .group_by(SparePartMovement.spare_part_id)\
      .order_by(func.sum(SparePartMovement.quantity).desc())\
-     .limit(limit).all()
+     .limit(10).all()
 
     if not movements:
-        return []
+        return None
 
-    summary = []
+    total_cost = 0
+    top_items = []
     for m in movements:
         spare = SparePart.query.get(m.spare_part_id)
         if spare:
-            # Calcular costo total: cantidad * precio_unitario (asumiendo que existe unit_price)
             unit_price = getattr(spare, 'unit_price', 0) or getattr(spare, 'price', 0) or 0
-            total_cost = (m.total_quantity or 0) * unit_price
-            summary.append({
-                'nombre': spare.name,
-                'codigo': spare.code,
-                'total_usado': round(float(m.total_quantity), 1) if m.total_quantity else 0,
-                'costo_total': round(total_cost, 2)
+            cost = (m.total_quantity or 0) * unit_price
+            total_cost += cost
+            top_items.append({
+                'name': spare.name,
+                'code': spare.code,
+                'total_used': round(float(m.total_quantity or 0), 1),
+                'unit_price': round(unit_price, 2),
+                'total_cost': round(cost, 2)
             })
-    return summary
 
+    total_units = sum(m.total_quantity or 0 for m in movements)
+
+    return {
+        'total_items_used': len(movements),
+        'total_units': round(float(total_units), 1),
+        'total_cost': round(total_cost, 2),
+        'top_items': top_items[:5]
+    }
+
+
+def get_financial_summary_optimized(equipment_id):
+    """
+    Resumen financiero optimizado para IA.
+    No envía datos uno por uno, solo estadísticas agregadas y outliers.
+    """
+    equipment = Equipment.query.get(equipment_id)
+    if not equipment:
+        return None
+
+    work_orders = get_work_orders_aggregated(equipment_id)
+    external_services = get_external_services_aggregated(equipment_id)
+    inventory = get_inventory_aggregated(equipment_id)
+
+    total_work_order_cost = work_orders['total_cost'] if work_orders else 0
+    total_external_cost = external_services['total_cost'] if external_services else 0
+    total_inventory_cost = inventory['total_cost'] if inventory else 0
+    grand_total = total_work_order_cost + total_external_cost + total_inventory_cost
+
+    annualized_cost = 0
+    if work_orders and work_orders['failures_per_year'] > 0:
+        avg_cost_per_failure = work_orders['avg_cost'] if work_orders['total_orders'] > 0 else 0
+        annualized_cost = avg_cost_per_failure * work_orders['failures_per_year']
+
+    total = grand_total if grand_total > 0 else 1
+    distribution = {
+        'ordenes_trabajo': round((total_work_order_cost / total) * 100, 1),
+        'servicios_externos': round((total_external_cost / total) * 100, 1),
+        'refacciones': round((total_inventory_cost / total) * 100, 1)
+    }
+
+    return {
+        'work_orders': work_orders,
+        'external_services': external_services,
+        'inventory': inventory,
+        'grand_total': round(grand_total, 2),
+        'annualized_cost': round(annualized_cost, 2),
+        'cost_distribution': distribution,
+        'cost_per_failure': round(work_orders['avg_cost'], 2) if work_orders else 0
+    }
+
+
+def get_full_equipment_context(equipment_id):
+    """Versión optimizada que incluye solo datos agregados para IA"""
+    equipment = Equipment.query.get(equipment_id)
+    if not equipment:
+        return {}
+
+    context = {
+        'equipo': {
+            'codigo': equipment.code,
+            'nombre': equipment.name,
+            'criticidad': equipment.criticality,
+            'modelo_mto': equipment.maintenance_model,
+            'estado': equipment.status
+        },
+        'preventivo': get_preventive_summary(equipment_id),
+        'carcas': get_carcas_analysis(equipment),
+        'tecnicos': get_technician_summary(equipment_id),
+        'costos_base': get_criticality_and_costs(equipment),
+        'finanzas': get_financial_summary_optimized(equipment_id)
+    }
+    return context
+
+
+# ============================================
+# FUNCIONES AUXILIARES (sin cambios)
+# ============================================
 
 def get_preventive_summary(equipment_id):
-    """
-    Grupos preventivos que incluyen este equipo y sus actividades.
-    """
     schedules = PreventiveSchedule.query.filter_by(equipment_id=equipment_id).all()
     if not schedules:
         return []
@@ -72,9 +272,6 @@ def get_preventive_summary(equipment_id):
 
 
 def get_carcas_analysis(equipment):
-    """
-    Análisis Reparar vs Sustituir (CAR/CAS) basado en datos del equipo.
-    """
     if not equipment.equipment_cost_mxn:
         return None
 
@@ -99,9 +296,6 @@ def get_carcas_analysis(equipment):
 
 
 def get_technician_summary(equipment_id):
-    """
-    Técnicos que más han trabajado en este equipo (basado en órdenes cerradas).
-    """
     tech_counts = db.session.query(
         WorkOrder.assigned_to_id,
         func.count(WorkOrder.id).label('total_orders')
@@ -127,9 +321,6 @@ def get_technician_summary(equipment_id):
 
 
 def get_criticality_and_costs(equipment):
-    """
-    Datos de criticidad y costos económicos del equipo.
-    """
     return {
         'criticidad': equipment.criticality or 'No definida',
         'costo_equipo': round(equipment.equipment_cost_mxn or 0, 2),
@@ -137,54 +328,3 @@ def get_criticality_and_costs(equipment):
         'disponibilidad_requerida': equipment.availability_level or 'No definida',
         'modelo_mantenimiento': equipment.maintenance_model or 'No definido'
     }
-
-
-def get_last_movements_summary(equipment_id, limit=5):
-    """
-    Últimos movimientos de inventario relacionados con este equipo (solo salidas).
-    """
-    movements = SparePartMovement.query.join(
-        WorkOrder, SparePartMovement.work_order_id == WorkOrder.id
-    ).filter(
-        WorkOrder.equipment_id == equipment_id,
-        SparePartMovement.movement_type == 'out'
-    ).order_by(SparePartMovement.created_at.desc()).limit(limit).all()
-
-    if not movements:
-        return []
-
-    summary = []
-    for m in movements:
-        spare = SparePart.query.get(m.spare_part_id)
-        summary.append({
-            'fecha': m.created_at.strftime('%Y-%m-%d') if m.created_at else 'N/A',
-            'refaccion': spare.name if spare else 'N/A',
-            'cantidad': m.quantity,
-            'usuario': m.performed_by.username if hasattr(m, 'performed_by') and m.performed_by else 'Sistema'
-        })
-    return summary
-
-def get_full_equipment_context(equipment_id):
-    """
-    Obtiene todo el contexto de un equipo para análisis inteligente.
-    Retorna un diccionario con todas las secciones.
-    """
-    equipment = Equipment.query.get(equipment_id)
-    if not equipment:
-        return {}
-
-    context = {
-        'equipo': {
-            'codigo': equipment.code,
-            'nombre': equipment.name,
-            'criticidad': equipment.criticality,
-            'modelo_mto': equipment.maintenance_model
-        },
-        'inventario': get_inventory_summary(equipment_id),
-        'preventivo': get_preventive_summary(equipment_id),
-        'carcas': get_carcas_analysis(equipment),
-        'tecnicos': get_technician_summary(equipment_id),
-        'costos': get_criticality_and_costs(equipment),
-        'ultimos_movimientos': get_last_movements_summary(equipment_id)
-    }
-    return context

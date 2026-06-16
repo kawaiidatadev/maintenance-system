@@ -156,7 +156,7 @@
                         </div>
                     </div>
 
-                    <!-- ==================== PESTAÑA ANÁLISIS RAM ==================== -->
+                    <!-- ==================== PESTAÑA ANÁLISIS RAM (CORREGIDA) ==================== -->
                     <div class="tab-pane fade" id="ram" role="tabpanel">
                         {% if ram_data and ram_data.n > 0 %}
                             <!-- TARJETAS DE INDICADORES PRINCIPALES -->
@@ -307,7 +307,7 @@
                                 </div>
                             </div>
 
-                            <!-- ==================== RESUMEN EJECUTIVO MEJORADO ==================== -->
+                            <!-- ==================== RESUMEN EJECUTIVO ==================== -->
                             <div class="card mt-3 border-0 shadow-sm">
                                 <div class="card-header bg-gradient-primary text-black">
                                     <h5 class="mb-0"><i class="fas fa-chalkboard-user me-2"></i>Resumen ejecutivo del análisis RAM</h5>
@@ -370,7 +370,7 @@
                                         </div>
                                     </div>
 
-                                    <!-- Indicadores detallados en grid -->
+                                    <!-- Indicadores detallados -->
                                     <div class="row g-0 border-bottom">
                                         <div class="col-md-6 border-end">
                                             <div class="p-3">
@@ -416,108 +416,6 @@
                                                 <small class="text-muted">Índice: {{ "%.0f"|format(ram_data.impacto_economico.indice) }} (fallas/año × costo/hora)</small>
                                             </div>
                                         </div>
-                                        <div class="col-md-6 border-end">
-                                            <div class="p-3">
-                                                <i class="fas fa-chart-simple text-info me-1"></i>
-                                                <strong>Tendencia de confiabilidad:</strong>
-                                                <span class="float-end">
-                                                    {% if ram_data.tendencia %}
-                                                        {% if 'Mejora' in ram_data.tendencia %}
-                                                            <span class="badge bg-success"><i class="fas fa-arrow-up"></i> {{ ram_data.tendencia }}</span>
-                                                        {% elif 'Empeora' in ram_data.tendencia %}
-                                                            <span class="badge bg-danger"><i class="fas fa-arrow-down"></i> {{ ram_data.tendencia }}</span>
-                                                        {% else %}
-                                                            <span class="badge bg-secondary"><i class="fas fa-minus"></i> {{ ram_data.tendencia }}</span>
-                                                        {% endif %}
-                                                    {% else %}
-                                                        <span class="badge bg-secondary">Sin datos</span>
-                                                    {% endif %}
-                                                </span>
-                                                <div class="clearfix"></div>
-                                                <small class="text-muted">Comparación últimos 12 meses vs período anterior</small>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <div class="p-3">
-                                                <i class="fas fa-heartbeat text-danger me-1"></i>
-                                                <strong>Salud del activo:</strong>
-                                                <span class="float-end">
-                                                    <span class="badge
-                                                        {% if ram_data.health_score >= 70 %}bg-success
-                                                        {% elif ram_data.health_score >= 50 %}bg-warning text-dark
-                                                        {% else %}bg-danger{% endif %}">
-                                                        {{ ram_data.health_status }} ({{ "%.1f"|format(ram_data.health_score) }}/100)
-                                                    </span>
-                                                </span>
-                                                <div class="clearfix"></div>
-                                                <small class="text-muted">Health Score compuesto por disponibilidad, MTBF, MTTR y costos</small>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- Costo anual y top fallas -->
-                                    <div class="row g-0 border-bottom">
-                                        <div class="col-md-6 border-end p-3">
-                                            <div class="d-flex justify-content-between align-items-center">
-                                                <div>
-                                                    <i class="fas fa-chart-line text-danger me-1"></i>
-                                                    <strong>Costo anual esperado de fallas:</strong>
-                                                </div>
-                                                <div>
-                                                    <span class="h5 text-danger mb-0">{{ "%.0f"|format(ram_data.expected_annual_failure_cost) }}</span>
-                                                    <span class="text-muted">MXN</span>
-                                                </div>
-                                            </div>
-                                            <div class="progress mt-2" style="height: 4px;">
-                                                <div class="progress-bar bg-danger" style="width: {{ [100, (ram_data.expected_annual_failure_cost / 500000 * 100)|round|int]|min }}%;"></div>
-                                            </div>
-                                            <small class="text-muted">Proyección anual basada en la frecuencia actual de fallas y costo promedio de reparación.</small>
-                                        </div>
-                                        <div class="col-md-6 p-3">
-                                            <div class="d-flex justify-content-between align-items-center">
-                                                <div>
-                                                    <i class="fas fa-list text-warning me-1"></i>
-                                                    <strong>Top 3 fallas más largas:</strong>
-                                                </div>
-                                            </div>
-                                            <div class="mt-2">
-                                                <ul class="list-unstyled mb-0 small">
-                                                    {% for f in ram_data.top_failures[:3] %}
-                                                    <li class="mb-1">
-                                                        <i class="fas fa-exclamation-triangle text-danger me-1"></i>
-                                                        <a href="{{ url_for('work_orders.view_order', id=f.id) }}" class="text-decoration-none" target="_blank">
-                                                            <strong>OT #{{ f.number }}</strong>
-                                                        </a>
-                                                        - {{ "%.1f"|format(f.downtime) }} horas de paro
-                                                    </li>
-                                                    {% endfor %}
-                                                </ul>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- Pareto y causa raíz -->
-                                    <div class="row g-0 border-bottom">
-                                        <div class="col-md-6 border-end p-3">
-                                            <i class="fas fa-chart-pie text-info me-1"></i>
-                                            <strong>Falla más frecuente:</strong>
-                                            <span class="float-end">
-                                                <span class="badge bg-secondary">{{ ram_data.failure_type_pareto[0]['tipo'] if ram_data.failure_type_pareto else 'N/A' }}</span>
-                                                <span class="badge bg-info ms-1">{{ "%.1f"|format(ram_data.failure_type_pareto[0]['porcentaje'] if ram_data.failure_type_pareto else 0) }}%</span>
-                                            </span>
-                                            <div class="clearfix"></div>
-                                            <small class="text-muted">Tipo de falla con mayor frecuencia</small>
-                                        </div>
-                                        <div class="col-md-6 p-3">
-                                            <i class="fas fa-search text-info me-1"></i>
-                                            <strong>Causa raíz principal:</strong>
-                                            <span class="float-end">
-                                                <span class="badge bg-secondary">{{ ram_data.root_cause_pareto[0]['causa'] if ram_data.root_cause_pareto else 'N/A' }}</span>
-                                                <span class="badge bg-info ms-1">{{ "%.1f"|format(ram_data.root_cause_pareto[0]['porcentaje'] if ram_data.root_cause_pareto else 0) }}%</span>
-                                            </span>
-                                            <div class="clearfix"></div>
-                                            <small class="text-muted">Causa raíz que más contribuye a las fallas</small>
-                                        </div>
                                     </div>
 
                                     <!-- Recomendación -->
@@ -530,19 +428,18 @@
                                                 <strong class="d-block mb-1">📊 Recomendación priorizada</strong>
                                                 <p class="mb-0 small">
                                                     {% if ram_data.mtbf_real < 100 %}
-                                                        🔴 <strong>Prioridad crítica:</strong> Reducir frecuencia de fallas. Implementar análisis de causas raíz (RCA) y revisar plan de mantenimiento predictivo. Enfocar recursos en el análisis de <strong>{{ ram_data.failure_type_pareto[0]['tipo'] if ram_data.failure_type_pareto else 'fallas' }}</strong> que representa el {{ "%.1f"|format(ram_data.failure_type_pareto[0]['porcentaje'] if ram_data.failure_type_pareto else 0) }}% del total.
+                                                        🔴 <strong>Prioridad crítica:</strong> Reducir frecuencia de fallas. Implementar análisis de causas raíz (RCA) y revisar plan de mantenimiento predictivo.
                                                     {% elif ram_data.mttr > 12 %}
-                                                        🟡 <strong>Oportunidad de mejora:</strong> Reducir tiempo de reparación. Optimizar inventario de repuestos críticos y capacitar al personal. Prestar atención a las fallas de tipo <strong>{{ ram_data.failure_type_pareto[0]['tipo'] if ram_data.failure_type_pareto else 'N/A' }}</strong>.
+                                                        🟡 <strong>Oportunidad de mejora:</strong> Reducir tiempo de reparación. Optimizar inventario de repuestos críticos y capacitar al personal.
                                                     {% elif ram_data.operational_availability < 90 %}
                                                         🟠 <strong>Atención requerida:</strong> La disponibilidad está por debajo del objetivo. Revisar procedimientos de mantenimiento y la estrategia actual.
                                                     {% else %}
-                                                        🟢 <strong>Mantener estrategia:</strong> El equipo presenta buen desempeño. Continuar con el plan de mantenimiento actual y monitorear tendencias. La causa raíz principal ({{ ram_data.root_cause_pareto[0]['causa'] if ram_data.root_cause_pareto else 'N/A' }}) representa una oportunidad para futuras mejoras.
+                                                        🟢 <strong>Mantener estrategia:</strong> El equipo presenta buen desempeño. Continuar con el plan de mantenimiento actual y monitorear tendencias.
                                                     {% endif %}
                                                 </p>
                                             </div>
                                         </div>
                                     </div>
-
                                 </div>
                             </div>
 
@@ -552,14 +449,19 @@
                                 {% if ram_data.first_failure_date %}Primera falla registrada: {{ format_datetime(ram_data.first_failure_date) }}.{% endif %}
                             </div>
 
-                        {% elif ram_data and ram_data.n == 0 %}
-                            <div class="alert alert-warning text-center">
-                                <i class="fas fa-exclamation-triangle"></i> No hay órdenes de trabajo correctivas cerradas para este equipo.
-                                <br>El análisis RAM requiere al menos una falla registrada.
-                            </div>
                         {% else %}
-                            <div class="alert alert-light text-center">
-                                <i class="fas fa-spinner fa-pulse"></i> Cargando datos...
+                            <!-- NO HAY DATOS - MENSAJE CORREGIDO -->
+                            <div class="alert alert-warning text-center">
+                                <i class="fas fa-exclamation-triangle fa-2x mb-3 d-block"></i>
+                                <h5>No hay órdenes de trabajo correctivas cerradas para este equipo</h5>
+                                <p>El análisis RAM requiere al menos una falla registrada y cerrada.</p>
+                                <hr>
+                                <p class="mb-0 text-muted small">
+                                    Para generar datos, crea una <strong>Orden de Trabajo correctiva</strong> y ciérrala con un tiempo de paro.
+                                </p>
+                                <a href="{{ url_for('work_orders.create_order') }}?equipment_id={{ equipment.id }}" class="btn btn-primary mt-3">
+                                    <i class="fas fa-plus"></i> Crear OT correctiva
+                                </a>
                             </div>
                         {% endif %}
                     </div>
@@ -754,46 +656,107 @@
 <!-- JAVASCRIPT -->
 <!-- ============================================ -->
 <script>
-    // Análisis CAR/CAS
+    // ============================================
+    // VARIABLE GLOBAL PARA EQUIPMENT DATA
+    // ============================================
+    const equipmentData = {
+        id: {{ equipment.id }},
+        code: '{{ equipment.code }}',
+        name: '{{ equipment.name }}',
+        criticality: '{{ equipment.criticality or 'C' }}',
+        availability_level: '{{ equipment.availability_level or 'No definida' }}',
+        maintenance_model: '{{ equipment.maintenance_model or 'No definido' }}',
+        equipment_cost_mxn: {{ equipment.equipment_cost_mxn or 0 }},
+        repair_cost_mxn: {{ equipment.repair_cost_mxn or 0 }},
+        downtime_cost_mxn: {{ equipment.downtime_cost_mxn or 0 }}
+    };
+
+    // ============================================
+    // ANÁLISIS CAR/CAS (CORREGIDO CON MANEJO DE NULOS)
+    // ============================================
     document.getElementById('calculateBtn')?.addEventListener('click', function() {
+        // Obtener valores con manejo de nulos
         const cr = parseFloat(document.getElementById('cr').value) || 0;
         const cs = parseFloat(document.getElementById('cs').value) || 0;
         const umbral = parseFloat(document.getElementById('umbral').value) || 70;
+        const rul = parseFloat(document.getElementById('rul').value) || 0;
+        const newLife = parseFloat(document.getElementById('new_life').value) || 0;
+        const funds = document.getElementById('funds')?.value || 'adequate';
+        const risk = document.getElementById('risk')?.value || 'low';
 
-        if (cr <= 0 || cs <= 0) {
-            alert('Por favor, ingrese valores válidos para Costo de Reparación (CR) y Costo de Sustitución (CS)');
+        // Validar datos
+        if (cr <= 0 && cs <= 0) {
+            alert('⚠️ Por favor, ingresa al menos el Costo de Reparación (CR) o el Costo de Sustitución (CS)');
             return;
         }
 
-        const relacion = (cr / cs) * 100;
-        let decision = '';
-        let recomendacion = '';
-        let color = '';
-
-        if (relacion > umbral) {
-            decision = 'SUSTITUIR';
-            recomendacion = `El costo de reparación (${cr.toLocaleString()} MXN) representa el ${relacion.toFixed(1)}% del costo de sustitución (${cs.toLocaleString()} MXN), superando el umbral del ${umbral}%. Se recomienda adquirir un equipo nuevo.`;
-            color = 'danger';
-        } else {
-            decision = 'REPARAR';
-            recomendacion = `El costo de reparación (${cr.toLocaleString()} MXN) representa solo el ${relacion.toFixed(1)}% del costo de sustitución (${cs.toLocaleString()} MXN), por debajo del umbral del ${umbral}%. Se recomienda reparar el equipo existente.`;
-            color = 'success';
+        // Calcular relación CR/CS (solo si ambos existen)
+        let relacion = 'N/A';
+        let relacionNumerica = null;
+        if (cr > 0 && cs > 0) {
+            relacionNumerica = (cr / cs) * 100;
+            relacion = relacionNumerica.toFixed(1) + '%';
         }
 
-        document.getElementById('analisisTexto').innerHTML = `
-            <div class="alert alert-${color}">
-                <h5 class="alert-heading">Decisión: ${decision}</h5>
-                <p>${recomendacion}</p>
-                <hr>
-                <strong>Detalles del cálculo:</strong><br>
-                CR: ${cr.toLocaleString()} MXN | CS: ${cs.toLocaleString()} MXN<br>
-                Relación CR/CS: ${relacion.toFixed(1)}% (umbral: ${umbral}%)
-            </div>
-        `;
+        // Determinar decisión
+        let decision = '';
+        let color = '';
+        let recomendacion = '';
 
-        document.getElementById('resultadoAnalisis').style.display = 'block';
-        document.getElementById('exportBtn').disabled = false;
+        if (cr > 0 && cs > 0 && relacionNumerica !== null && relacionNumerica > umbral) {
+            decision = '✅ SUSTITUIR (umbral)';
+            color = 'danger';
+            recomendacion = `El costo de reparación (${cr.toLocaleString()} MXN) representa el ${relacion} del costo de sustitución (${cs.toLocaleString()} MXN), superando el umbral del ${umbral}%. Se recomienda adquirir un equipo nuevo.`;
+        } else if (cr > 0 && cs > 0) {
+            decision = '✅ REPARAR';
+            color = 'success';
+            recomendacion = `El costo de reparación (${cr.toLocaleString()} MXN) representa solo el ${relacion} del costo de sustitución (${cs.toLocaleString()} MXN), por debajo del umbral del ${umbral}%. Se recomienda reparar el equipo existente.`;
+        } else if (cr > 0 && cs <= 0) {
+            decision = '⚠️ REPARAR (sin CS)';
+            color = 'warning';
+            recomendacion = `Costo de reparación: ${cr.toLocaleString()} MXN. No se especificó costo de sustitución (CS). Se recomienda reparar si el equipo aún es funcional.`;
+        } else if (cs > 0 && cr <= 0) {
+            decision = '⚠️ EVALUAR SUSTITUCIÓN';
+            color = 'info';
+            recomendacion = `Costo de sustitución: ${cs.toLocaleString()} MXN. No se especificó costo de reparación (CR). Se recomienda evaluar el estado del equipo.`;
+        } else {
+            decision = '⚠️ DATOS INSUFICIENTES';
+            color = 'secondary';
+            recomendacion = 'Faltan datos para realizar el análisis. Ingresa al menos CR o CS.';
+        }
+
+        // Mostrar resultado
+        const resultadoDiv = document.getElementById('resultadoAnalisis');
+        const analisisTexto = document.getElementById('analisisTexto');
+
+        if (resultadoDiv && analisisTexto) {
+            analisisTexto.innerHTML = `
+                <div class="alert alert-${color}">
+                    <h5 class="alert-heading">Decisión: ${decision}</h5>
+                    <p>${recomendacion}</p>
+                    <hr>
+                    <strong>Detalles del cálculo:</strong><br>
+                    CR: ${cr > 0 ? cr.toLocaleString() + ' MXN' : 'No especificado'}<br>
+                    CS: ${cs > 0 ? cs.toLocaleString() + ' MXN' : 'No especificado'}<br>
+                    ${cr > 0 && cs > 0 ? 'Relación CR/CS: ' + relacion + ' (umbral: ' + umbral + '%)' : ''}
+                    ${rul > 0 ? '<br>RUL: ' + rul + ' años' : ''}
+                    ${newLife > 0 ? '<br>Vida útil nueva: ' + newLife + ' años' : ''}
+                    <br><br>
+                    <strong>Factores cualitativos:</strong><br>
+                    • Criticidad: ${equipmentData.criticality === 'A' ? 'Crítico' : equipmentData.criticality === 'B' ? 'Importante' : 'Prescindible'}<br>
+                    • Riesgo: ${risk === 'high' ? 'Alto' : 'Bajo'}<br>
+                    • Fondos: ${funds === 'adequate' ? 'Adecuados' : 'Limitados'}
+                </div>
+            `;
+            resultadoDiv.style.display = 'block';
+            document.getElementById('exportBtn').disabled = false;
+        }
     });
+
+    // ============================================
+    // INICIALIZAR ANÁLISIS CAR/CAS
+    // ============================================
+    console.log('✅ Análisis CAR/CAS inicializado para equipo:', equipmentData.code);
 </script>
 
 {% endblock %}

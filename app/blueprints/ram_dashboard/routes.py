@@ -11,17 +11,19 @@ import json
 
 # Configuración de Ollama
 OLLAMA_URL = "http://localhost:11434/api/generate"
-OLLAMA_MODEL = "llama3.2:3b"  # el modelo que descargaste
+OLLAMA_MODEL = "llama3.2:3b"
 
 # Importar funciones de contexto ampliado para IA
 from app.services.ram_ai_context import (
-    get_inventory_summary,
     get_preventive_summary,
     get_carcas_analysis,
     get_technician_summary,
     get_criticality_and_costs,
-    get_last_movements_summary
+    get_full_equipment_context
 )
+
+# Importar utilidades de moneda
+from app.utils.currency_utils import format_amount, get_system_base_currency, get_user_currency
 
 
 @ram_dashboard_bp.route('/')
@@ -35,15 +37,10 @@ def index():
 @ram_dashboard_bp.route('/data')
 @login_required
 def get_data():
-    """
-    Endpoint JSON con indicadores RAM para todos los equipos.
-    Soporta filtro de período: all, 12m, 6m, 90d
-    Devuelve también valores del período anterior para calcular tendencias.
-    """
+    """Endpoint JSON con indicadores RAM para todos los equipos."""
     period = request.args.get('period', 'all')
     equipments = Equipment.query.filter(Equipment.status != 'Fuera de Servicio').all()
     result = []
-
     now = datetime.utcnow()
 
     if period == '12m':
@@ -63,9 +60,17 @@ def get_data():
         previous_start = None
         previous_end = None
 
+    if not equipments:
+        return jsonify({
+            'data': [],
+            'has_data': False,
+            'message': 'No hay equipos registrados en el sistema',
+            'total_equipments': 0,
+            'total_with_data': 0
+        })
+
     for eq in equipments:
         ram_current = calculate_ram_indicators(eq.id, start_date=current_start, end_date=now)
-
         if not ram_current or ram_current.get('n', 0) == 0:
             continue
 
@@ -99,7 +104,13 @@ def get_data():
 
         result.append(item)
 
-    return jsonify(result)
+    return jsonify({
+        'data': result,
+        'has_data': len(result) > 0,
+        'message': f'{len(result)} equipos con datos RAM' if result else 'No hay datos suficientes para el período seleccionado',
+        'total_equipments': len(equipments),
+        'total_with_data': len(result)
+    })
 
 
 @ram_dashboard_bp.route('/equipment/<int:equipment_id>')
@@ -121,9 +132,12 @@ def get_equipment_detail(equipment_id):
     ram = calculate_ram_indicators(equipment_id, start_date=start_date, end_date=now)
 
     if not ram or ram.get('n', 0) == 0:
-        return jsonify({'error': f'No hay datos suficientes para el período seleccionado ({period})'}), 404
+        return jsonify({
+            'error': f'No hay datos suficientes para el período seleccionado ({period})',
+            'has_data': False,
+            'message': 'Este equipo no tiene órdenes de trabajo correctivas cerradas en el período seleccionado.'
+        }), 404
 
-    # Pareto de tipos de falla con acumulado
     pareto_failure_types = ram.get('failure_type_pareto', [])
     if pareto_failure_types:
         cumulative = 0
@@ -132,7 +146,6 @@ def get_equipment_detail(equipment_id):
             cumulative += porcentaje
             item['porcentaje_acumulado'] = round(cumulative, 1)
 
-    # Pareto de causas raíz con acumulado
     pareto_root_causes = ram.get('root_cause_pareto', [])
     if pareto_root_causes:
         cumulative = 0
@@ -141,7 +154,6 @@ def get_equipment_detail(equipment_id):
             cumulative += porcentaje
             item['porcentaje_acumulado'] = round(cumulative, 1)
 
-    # Histórico de fallas
     query = WorkOrder.query.filter(
         WorkOrder.equipment_id == equipment_id,
         WorkOrder.work_type == 'corrective',
@@ -171,6 +183,7 @@ def get_equipment_detail(equipment_id):
             'code': eq.code,
             'name': eq.name
         },
+        'has_data': True,
         'ram': {
             'mtbf': ram.get('mtbf_real', 0),
             'mttr': ram.get('mttr', 0),
@@ -210,7 +223,14 @@ def bathtub_data(equipment_id):
     ).order_by(WorkOrder.created_at).all()
 
     if not orders:
-        return jsonify({'error': 'No hay datos de fallas'}), 404
+        return jsonify({
+            'periods': [],
+            'failure_rates': [],
+            'current_failure_rate': 0,
+            'total_operating_hours': 0,
+            'has_data': False,
+            'message': 'No hay datos de fallas para generar la curva de bañera'
+        })
 
     now = datetime.utcnow()
     total_seconds = (now - start_date).total_seconds()
@@ -238,19 +258,21 @@ def bathtub_data(equipment_id):
         periods.append(f"Trimestre {i + 1}")
         failure_rates.append(round(failure_rate, 2))
 
-    total_operating_hours = equipment.calculate_operating_hours(reference_date=now) - equipment.calculate_operating_hours(reference_date=start_date)
+    total_operating_hours = equipment.calculate_operating_hours(
+        reference_date=now) - equipment.calculate_operating_hours(reference_date=start_date)
     current_failure_rate = round((len(orders) / total_operating_hours) * 8760, 2) if total_operating_hours > 0 else 0
 
     return jsonify({
         'periods': periods,
         'failure_rates': failure_rates,
         'current_failure_rate': current_failure_rate,
-        'total_operating_hours': round(total_operating_hours, 0)
+        'total_operating_hours': round(total_operating_hours, 0),
+        'has_data': True
     })
 
 
 # ============================================
-# ANÁLISIS CON IA - CONTEXTO COMPLETO
+# ANÁLISIS CON IA
 # ============================================
 @ram_dashboard_bp.route('/smart-summary/<int:equipment_id>')
 @login_required
@@ -259,13 +281,11 @@ def smart_summary(equipment_id):
     summary = generate_smart_summary(equipment_id)
     return jsonify({'summary': summary})
 
+
 @ram_dashboard_bp.route('/ai-analysis/<int:equipment_id>')
 @login_required
 def ai_analysis(equipment_id):
-    """
-    Genera un análisis completo del equipo usando IA (Ollama).
-    Recopila todos los datos RAM, inventario, preventivo, técnicos, etc.
-    """
+    """Genera un análisis completo del equipo usando IA (Ollama)."""
     print("\n" + "=" * 80)
     print("🤖 ANÁLISIS CON IA - INICIO")
     print(f"📊 Equipo ID: {equipment_id}")
@@ -285,40 +305,176 @@ def ai_analysis(equipment_id):
     equipment = Equipment.query.get(equipment_id)
     print(f"✅ Equipo: {equipment.code if equipment else 'N/A'} - {equipment.name if equipment else 'N/A'}")
 
-    # 3. Obtener contexto ampliado
-    print("📡 Obteniendo contexto ampliado (inventario, preventivo, técnicos, etc.)...")
-    inventory = get_inventory_summary(equipment_id)
-    preventive = get_preventive_summary(equipment_id)
-    carcas = get_carcas_analysis(equipment)
-    technicians = get_technician_summary(equipment_id)
-    criticality_costs = get_criticality_and_costs(equipment)
-    last_movements = get_last_movements_summary(equipment_id)
+    # 3. Obtener contexto completo
+    print("📡 Obteniendo contexto ampliado optimizado...")
+    context = get_full_equipment_context(equipment_id)
 
-    print(f"   - Inventario: {len(inventory)} refacciones encontradas")
-    print(f"   - Preventivo: {len(preventive)} grupos encontrados")
-    print(f"   - Técnicos: {len(technicians)} técnicos identificados")
-    print(f"   - Movimientos: {len(last_movements)} registros recientes")
+    finanzas = context.get('finanzas')
+    preventive = context.get('preventivo', [])
+    carcas = context.get('carcas')
+    technicians = context.get('tecnicos', [])
+    costos_base = context.get('costos_base', {})
 
-    # 4. Construir textos resumidos
-    inv_text = "\n".join([f"- {i['nombre']} ({i['codigo']}): {i['total_usado']} unidades - Costo total: ${i['costo_total']:,.2f}" for i in inventory]) if inventory else "No hay registros de refacciones asociadas."
-    prev_text = "\n".join([f"- Grupo '{p['grupo']}' (cada {p['frecuencia']}) - Próxima: {p['proxima_fecha']} - Actividades: {', '.join([a['nombre'] for a in p['actividades']])}" for p in preventive]) if preventive else "No hay mantenimiento preventivo registrado."
-    tech_text = "\n".join([f"- {t['nombre']}: {t['ordenes_completadas']} órdenes completadas" for t in technicians]) if technicians else "Sin técnicos asignados históricamente."
-    mov_text = "\n".join([f"- {m['fecha']}: {m['cantidad']} x {m['refaccion']} (por {m['usuario']})" for m in last_movements]) if last_movements else "No hay movimientos recientes."
+    print(f"   - Finanzas: {'✅ disponible' if finanzas else '❌ sin datos'}")
+    print(f"   - Preventivo: {len(preventive)} grupos")
+    print(f"   - Técnicos: {len(technicians)} técnicos")
 
-    carcas_text = f"""
+    # 4. Construir textos resumidos (SIN format_amount_advanced)
+    finanzas_text = ""
+    if finanzas:
+        work_orders = finanzas.get('work_orders')
+        external = finanzas.get('external_services')
+        inventory = finanzas.get('inventory')
+
+        # Función simple para formatear montos
+        def fmt(amount):
+            if amount is None:
+                return 'N/A'
+            return f"${amount:,.2f} MXN"
+
+        # Work Orders
+        wo_text = ""
+        if work_orders:
+            total_orders = work_orders.get('total_orders', 0)
+            total_downtime = work_orders.get('total_downtime_hours', 0)
+            total_cost = work_orders.get('total_cost', 0)
+            failures_per_year = work_orders.get('failures_per_year', 0)
+            percentiles = work_orders.get('percentiles', {})
+            top_failures = work_orders.get('top_5_failures', [])
+            top_types = work_orders.get('top_failure_types', [])
+
+            wo_text = f"""
+    DETALLE DE ÓRDENES DE TRABAJO:
+      • Total de órdenes: {total_orders}
+      • Total downtime: {total_downtime} horas
+      • Costo total de paro: {fmt(total_cost)}
+      • Fallas por año: {failures_per_year}
+
+      Percentiles de downtime:
+        • P10: {percentiles.get('p10', 0)}h | P50: {percentiles.get('p50', 0)}h | P90: {percentiles.get('p90', 0)}h
+
+      Top 5 fallas más costosas:
+    """
+            if top_failures:
+                for f in top_failures:
+                    wo_text += f"    • OT #{f['number']}: {f['downtime']}h → {fmt(f['cost'])} ({f['failure_type']})\n"
+            else:
+                wo_text += "    • No hay datos\n"
+
+            wo_text += "\n  Tipos de falla más comunes:\n"
+            if top_types:
+                for t in top_types:
+                    wo_text += f"    • {t['type']}: {t['count']} fallas ({t['percentage']}%)\n"
+            else:
+                wo_text += "    • No hay datos\n"
+        else:
+            wo_text = "  • No hay órdenes de trabajo registradas\n"
+
+        # External Services
+        ext_text = ""
+        if external:
+            total_services = external.get('total_services', 0)
+            total_cost_ext = external.get('total_cost', 0)
+            avg_cost_ext = external.get('avg_cost', 0)
+            top_services = external.get('top_3_services', [])
+
+            ext_text = f"""
+    SERVICIOS EXTERNOS:
+      • Total servicios: {total_services}
+      • Costo total: {fmt(total_cost_ext)}
+      • Costo promedio: {fmt(avg_cost_ext)}
+
+      Top 3 servicios más costosos:
+    """
+            if top_services:
+                for s in top_services:
+                    ext_text += f"    • {s['code']}: {s['title']} → {fmt(s['cost'])} ({s['provider']})\n"
+            else:
+                ext_text += "    • No hay datos\n"
+        else:
+            ext_text = "  • No hay servicios externos registrados\n"
+
+        # Inventory
+        inv_text = ""
+        if inventory:
+            total_items = inventory.get('total_items_used', 0)
+            total_units = inventory.get('total_units', 0)
+            total_cost_inv = inventory.get('total_cost', 0)
+            top_items = inventory.get('top_items', [])
+
+            inv_text = f"""
+    REFACCIONES Y CONSUMIBLES:
+      • Ítems diferentes usados: {total_items}
+      • Total unidades: {total_units}
+      • Costo total: {fmt(total_cost_inv)}
+
+      Top 5 refacciones más usadas:
+    """
+            if top_items:
+                for item in top_items:
+                    inv_text += f"    • {item['name']} ({item['code']}): {item['total_used']} uds → {fmt(item['total_cost'])}\n"
+            else:
+                inv_text += "    • No hay datos\n"
+        else:
+            inv_text = "  • No hay consumos de refacciones registrados\n"
+
+        grand_total = finanzas.get('grand_total', 0)
+        annualized_cost = finanzas.get('annualized_cost', 0)
+        cost_per_failure = finanzas.get('cost_per_failure', 0)
+        cost_dist = finanzas.get('cost_distribution', {})
+
+        finanzas_text = f"""
+    === RESUMEN FINANCIERO AGREGADO ===
+    Costo total acumulado: {fmt(grand_total)}
+    Costo anualizado estimado: {fmt(annualized_cost)}/año
+    Costo por falla (promedio): {fmt(cost_per_failure)}
+
+    Distribución de costos:
+      • Órdenes de trabajo: {cost_dist.get('ordenes_trabajo', 0)}%
+      • Servicios externos: {cost_dist.get('servicios_externos', 0)}%
+      • Refacciones: {cost_dist.get('refacciones', 0)}%
+
+    {wo_text}
+    {ext_text}
+    {inv_text}
+    """
+    else:
+        finanzas_text = "⚠️ No hay datos financieros disponibles para este equipo."
+
+    # Texto de preventivo
+    prev_text = ""
+    if preventive:
+        prev_text = "\n".join([f"- Grupo '{p['grupo']}' (cada {p['frecuencia']}) - Próxima: {p['proxima_fecha']}" for p in preventive])
+    else:
+        prev_text = "No hay mantenimiento preventivo registrado."
+
+    # Texto de técnicos
+    tech_text = ""
+    if technicians:
+        tech_text = "\n".join([f"- {t['nombre']}: {t['ordenes_completadas']} órdenes completadas" for t in technicians])
+    else:
+        tech_text = "Sin técnicos asignados históricamente."
+
+    # Texto de CAR/CAS
+    carcas_text = ""
+    if carcas:
+        carcas_text = f"""
 - Costo estimado de reparación: ${carcas['costo_reparacion']:,.2f}
 - Costo estimado de sustitución: ${carcas['costo_sustitucion']:,.2f}
 - Vida útil remanente: {carcas['vida_util_remanente']:.0f} horas
 - Decisión sugerida: {carcas['decision_sugerida']}
-    """
+"""
+    else:
+        carcas_text = "No hay datos para análisis CAR/CAS."
 
+    # Texto de costos base
     criticidad_text = f"""
-- Nivel de criticidad: {criticality_costs['criticidad']}
-- Costo del equipo: ${criticality_costs['costo_equipo']:,.2f}
-- Costo hora de parada: ${criticality_costs['costo_hora_parada']:,.2f}
-- Disponibilidad requerida: {criticality_costs['disponibilidad_requerida']}
-- Modelo de mantenimiento: {criticality_costs['modelo_mantenimiento']}
-    """
+- Nivel de criticidad: {costos_base.get('criticidad', 'No definida')}
+- Costo del equipo: ${costos_base.get('costo_equipo', 0):,.2f}
+- Costo hora de parada: ${costos_base.get('costo_hora_parada', 0):,.2f}
+- Disponibilidad requerida: {costos_base.get('disponibilidad_requerida', 'No definida')}
+- Modelo de mantenimiento: {costos_base.get('modelo_mantenimiento', 'No definido')}
+"""
 
     # 5. Construir prompt completo
     print("📝 Construyendo prompt para IA...")
@@ -328,6 +484,7 @@ Eres un experto en confiabilidad industrial y mantenimiento. Analiza el siguient
 === DATOS DEL EQUIPO ===
 Código: {equipment.code if equipment else 'N/A'}
 Nombre: {equipment.name if equipment else 'N/A'}
+Estado: {equipment.status if equipment else 'N/A'}
 Ubicación: {equipment.location or 'No especificada'}
 Categoría: {equipment.category or 'No especificada'}
 Fecha de puesta en marcha: {equipment.commissioning_date if equipment.commissioning_date else 'No registrada'}
@@ -349,22 +506,14 @@ MTTR promedio: {ram['mttr']:.1f} horas
 MTTR máximo: {ram['mttr_max']:.1f} horas
 MTTR mínimo: {ram['mttr_min']:.1f} horas
 Desviación estándar MTTR: {ram['mttr_std']:.2f} horas
-Outliers en MTTR: {ram['outlier_count']}
 
 === DISPONIBILIDAD ===
 Disponibilidad inherente: {ram['inherent_availability']:.2f}%
 Disponibilidad operacional: {ram['operational_availability']:.2f}%
 
-=== COSTOS ===
-Costo hora de parada: ${ram['downtime_cost_per_hour']:,.2f} MXN
-Costo total de paro: ${ram['total_downtime_cost']:,.2f} MXN
-Costo promedio por falla: ${ram['avg_failure_cost']:,.2f} MXN
-Costo anual esperado: ${ram['expected_annual_failure_cost']:,.2f} MXN
-
 === INDICADORES DE DIAGNÓSTICO ===
 Health Score: {ram['health_score']:.1f}/100 ({ram['health_status']})
 Tendencia de confiabilidad: {ram.get('tendencia', 'Sin datos')}
-Tiempo hasta primera falla (TTF): {ram['ttf']:.0f} horas
 
 === ANÁLISIS DE FALLAS ===
 Tipos de falla más frecuentes (Pareto):
@@ -373,33 +522,20 @@ Tipos de falla más frecuentes (Pareto):
 Causas raíz principales:
 {chr(10).join([f"- {c['causa']}: {c['count']} fallas ({c['porcentaje']:.1f}%)" for c in ram['root_cause_pareto'][:5]])}
 
-Top 3 fallas más largas (en horas de paro):
-{chr(10).join([f"- OT #{f['number']}: {f['downtime']:.1f} horas" for f in ram['top_failures'][:3]])}
+=== DATOS FINANCIEROS AGREGADOS ===
+{finanzas_text}
 
-=== CONFIABILIDAD EXPONENCIAL ===
-Probabilidad de operar sin fallar:
-- R(100h): {ram['reliability'].get('R_100', 0):.2f}%
-- R(500h): {ram['reliability'].get('R_500', 0):.2f}%
-- R(1000h): {ram['reliability'].get('R_1000', 0):.2f}%
-
-=== CONTEXTO OPERATIVO Y ECONÓMICO DEL EQUIPO ===
-
-**Refacciones más utilizadas (top 5):**
-{inv_text}
-
+=== CONTEXTO OPERATIVO ===
 **Mantenimiento preventivo programado:**
 {prev_text}
 
 **Técnicos que más han intervenido:**
 {tech_text}
 
-**Últimos movimientos de inventario relacionados:**
-{mov_text}
-
 **Análisis Reparar vs. Sustituir (CAR/CAS):**
 {carcas_text}
 
-**Datos de criticidad y costos:**
+**Datos de criticidad y costos base:**
 {criticidad_text}
 
 === TAREAS SOLICITADAS ===
@@ -416,12 +552,13 @@ Genera un informe estructurado con las siguientes secciones:
 
 3. **ANÁLISIS DE MANTENIBILIDAD**
    - Eficiencia de las reparaciones
-   - Detección de fallas atípicas que distorsionan el MTTR
+   - Detección de fallas atípicas
 
-4. **IMPACTO ECONÓMICO**
-   - Costo actual de las fallas
-   - Proyección de costos futuros
-   - Análisis de refacciones más costosas
+4. **IMPACTO ECONÓMICO** (basado en datos agregados)
+   - Costo total acumulado del equipo
+   - Desglose por tipo de costo (órdenes, servicios externos, refacciones)
+   - Costo anualizado y proyección a futuro
+   - Identificar los mayores generadores de costo
 
 5. **CAUSAS RAÍZ Y RECOMENDACIONES PRIORIZADAS**
    - Principales causas de fallas identificadas
@@ -452,45 +589,36 @@ Formato: texto claro, con viñetas y subsecciones. Sé específico y cuantifica 
                 "stream": False,
                 "options": {
                     "temperature": 0.3,
-                    "num_predict": 4096  # Aumentado para respuestas más largas
+                    "num_predict": 4096
                 }
             },
-            timeout=180  # Aumentado a 3 minutos para contexto más grande
+            timeout=180
         )
 
-        print(f"📡 Respuesta de Ollama - Status code: {response.status_code}")
-
         if response.status_code != 200:
-            print(f"❌ Error: Ollama respondió con código {response.status_code}")
-            print(f"   Respuesta: {response.text[:200]}")
             return jsonify({'error': f'Ollama respondió con error {response.status_code}'}), 500
 
         result = response.json()
         analysis = result.get('response', 'No se pudo generar el análisis.')
+
         print(f"✅ Análisis generado exitosamente")
         print(f"📏 Longitud del análisis: {len(analysis)} caracteres")
-        print(f"📝 Primeros 5000 caracteres del análisis:\n{analysis[:5000]}...")
 
     except requests.exceptions.ConnectionError as e:
         print(f"❌ Error de conexión: No se pudo conectar a Ollama")
-        print(f"   Detalle: {str(e)}")
-        print("   Solución: Ejecuta 'ollama serve' en otra terminal")
-        return jsonify({'error': 'No se pudo conectar a Ollama. ¿Está ejecutándose? Verifica con "ollama serve"'}), 500
-
+        return jsonify({'error': 'No se pudo conectar a Ollama. ¿Está ejecutándose?'}), 500
     except requests.exceptions.Timeout as e:
         print(f"❌ Timeout: El análisis tomó demasiado tiempo")
-        print(f"   Detalle: {str(e)}")
-        return jsonify({'error': 'El análisis tomó demasiado tiempo. Intenta con un modelo más pequeño o reduce los datos.'}), 500
-
+        return jsonify({'error': 'El análisis tomó demasiado tiempo.'}), 500
     except Exception as e:
         print(f"❌ Error inesperado: {str(e)}")
         import traceback
-        print(f"   Traceback: {traceback.format_exc()}")
+        traceback.print_exc()
         return jsonify({'error': f'Error inesperado: {str(e)}'}), 500
 
     print("=" * 80)
-    print("🤖 ANÁLISIS CON IA - FINALIZADO EXITOSAMENTE")
-    print("=" * 80 + "\n")
+    print("🤖 ANÁLISIS CON IA - FINALIZADO")
+    print("=" * 80)
 
     return jsonify({
         'analysis': analysis,
@@ -498,8 +626,3 @@ Formato: texto claro, con viñetas y subsecciones. Sé específico y cuantifica 
         'equipment_code': equipment.code if equipment else 'N/A',
         'equipment_name': equipment.name if equipment else 'N/A'
     })
-
-
-
-
-
