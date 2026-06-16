@@ -44,7 +44,8 @@
                         <td>{{ s.title[:50] }}{% if s.title|length > 50 %}...{% endif %}</td>
                         <td>{{ s.provider_name or '-' }}</td>
                         <td>{{ s.equipment.code if s.equipment else '-' }}</td>
-                        <td>{{ format_amount(s.cost) if s.cost else '-' }}<!-- MODIFICADO -->
+                        <!-- Costo con format_amount_advanced y modo del usuario -->
+                        <td>{{ format_amount_advanced(s.cost, s.currency_code, s.exchange_rate_to_base, conversion_mode=user_conversion_mode) if s.cost else '-' }}</td>
                         <td>
                             {% if s.start_date %}{{ format_date(s.start_date) }}{% endif %}
                             {% if s.end_date %} - {{ format_date(s.end_date) }}{% endif %}
@@ -64,7 +65,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" class="text-center">No hay servicios externos registrados.</td>
+                        <td colspan="8" class="text-center">No hay servicios externos registrados.穷
                     </tr>
                     {% endfor %}
                 </tbody>

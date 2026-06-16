@@ -12,7 +12,14 @@ class ExternalService(db.Model):
 
     provider_name = db.Column(db.String(200), nullable=True)
     provider_contact = db.Column(db.String(100), nullable=True)
-    cost = db.Column(db.Numeric(10, 2), nullable=True)  # costo total
+    cost = db.Column(db.Numeric(20, 16), nullable=True)  # costo total (20 dígitos, 16 decimales para soportar monedas)
+
+    # Campos de moneda
+    currency_code = db.Column(db.String(3), db.ForeignKey('currencies.code'), nullable=True,
+                              comment='Moneda original del costo')
+    exchange_rate_to_base = db.Column(db.Numeric(20, 10), nullable=True,
+                                      comment='Tasa de cambio de currency_code a moneda base en el momento del registro')
+    base_amount = db.Column(db.Numeric(20, 16), nullable=True, comment='Monto convertido a moneda base (opcional)')
 
     start_date = db.Column(db.Date, nullable=True)
     end_date = db.Column(db.Date, nullable=True)

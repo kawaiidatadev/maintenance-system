@@ -82,8 +82,7 @@ def create_app(config_class=None):
     from app.blueprints.line_stops import line_stops_bp
     from app.blueprints.ram_dashboard import ram_dashboard_bp
     from app.blueprints.external_services import external_services_bp
-    from app.utils.currency_utils import format_amount
-
+    from app.utils.currency_utils import format_amount, format_amount_advanced
 
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -103,7 +102,6 @@ def create_app(config_class=None):
     app.register_blueprint(line_stops_bp)
     app.register_blueprint(ram_dashboard_bp)
     app.register_blueprint(external_services_bp)
-
 
     # ============================================
     # REGISTRAR COMANDOS CLI
@@ -166,15 +164,31 @@ def create_app(config_class=None):
     def utility_processor():
         from app.utils import format_datetime, format_date, localize_datetime, time_ago
         from app.blueprints.line_stops.services import get_elapsed_seconds
-        from app.utils.currency_utils import format_amount
+        from app.utils.currency_utils import format_amount, format_amount_advanced
         return dict(
             format_datetime=format_datetime,
             format_date=format_date,
             localize_datetime=localize_datetime,
             time_ago=time_ago,
             get_elapsed_seconds=get_elapsed_seconds,
-            format_amount=format_amount
+            format_amount=format_amount,
+            format_amount_advanced=format_amount_advanced
         )
+
+    @app.context_processor
+    def inject_conversion_mode():
+        mode = 'original'
+        if current_user.is_authenticated:
+            pref = getattr(current_user, 'currency_preference', None)
+            # Si es una lista, tomar el primer elemento (solo debería haber uno)
+            if pref is not None:
+                if isinstance(pref, list):
+                    pref = pref[0] if len(pref) > 0 else None
+                if pref is not None and hasattr(pref, 'conversion_mode'):
+                    mode = pref.conversion_mode
+        # Para debug (verás esto en la consola de Flask)
+        print(f"🔍 [DEBUG] inject_conversion_mode → modo = {mode}")
+        return {'user_conversion_mode': mode}
 
     # Filtro para formato de moneda
     @app.template_filter('format_currency')

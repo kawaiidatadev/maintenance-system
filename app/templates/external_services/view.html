@@ -29,12 +29,30 @@
             <div class="card-header bg-secondary text-white">Datos generales</div>
             <div class="card-body">
                 <table class="table table-sm">
-                    <tr><th>Título</th><td>{{ service.title }}</td></tr>
-                    <tr><th>Descripción</th><td>{{ service.description or '-' }}</td></tr>
-                    <tr><th>Proveedor</th><td>{{ service.provider_name or '-' }}</td></tr>
-                    <tr><th>Contacto</th><td>{{ service.provider_contact or '-' }}</td></tr>
-                    <tr><th>Costo total</th><td>{{ format_amount(service.cost) if service.cost else '-' }}<!-- MODIFICADO -->
-                    <tr><th>Fechas</th><td>{{ format_date(service.start_date) if service.start_date }} - {{ format_date(service.end_date) if service.end_date }}</td></tr>
+                    <tr>
+                        <th>Título</th>
+                        <td>{{ service.title }}</td>
+                    </tr>
+                    <tr>
+                        <th>Descripción</th>
+                        <td>{{ service.description or '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>Proveedor</th>
+                        <td>{{ service.provider_name or '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>Contacto</th>
+                        <td>{{ service.provider_contact or '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>Costo total</th>
+                        <td>{{ format_amount_advanced(service.cost, service.currency_code, service.exchange_rate_to_base, conversion_mode=user_conversion_mode) if service.cost else '-' }}</td>
+                    </tr>
+                    <tr>
+                        <th>Fechas</th>
+                        <td>{{ format_date(service.start_date) if service.start_date }} - {{ format_date(service.end_date) if service.end_date }}</td>
+                    </tr>
                 </table>
             </div>
         </div>
@@ -44,14 +62,20 @@
             <div class="card-header bg-secondary text-white">RAM y vinculación</div>
             <div class="card-body">
                 <table class="table table-sm">
-                    <tr><th>Equipo asociado</th>
+                    <tr>
+                        <th>Equipo asociado</th>
                         <td>{% if service.equipment %}<a href="{{ url_for('equipment.view_equipment', id=service.equipment.id) }}">{{ service.equipment.code }}</a>{% else %}—{% endif %}</td>
                     </tr>
-                    <tr><th>Afecta RAM</th><td>{% if service.affects_ram %}<span class="badge bg-danger">Sí</span>{% else %}<span class="badge bg-secondary">No</span>{% endif %}</td></tr>
-                    <tr><th>OT generada</th>
+                    <tr>
+                        <th>Afecta RAM</th>
+                        <td>{% if service.affects_ram %}<span class="badge bg-danger">Sí</span>{% else %}<span class="badge bg-secondary">No</span>{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <th>OT generada</th>
                         <td>{% if service.work_order %}<a href="{{ url_for('work_orders.view_order', id=service.work_order.id) }}">{{ service.work_order.number }}</a>{% else %}—{% endif %}</td>
                     </tr>
-                    <tr><th>Estado</th>
+                    <tr>
+                        <th>Estado</th>
                         <td>{% if service.status == 'en_proceso' %}<span class="badge bg-warning">En proceso</span>{% else %}<span class="badge bg-success">Finalizado</span>{% endif %}</td>
                     </tr>
                 </table>

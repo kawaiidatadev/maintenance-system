@@ -19,8 +19,31 @@
                             </option>
                             {% endfor %}
                         </select>
-                        <small class="text-muted">Selecciona tu moneda favorita para ver los montos en ese formato. Si no seleccionas ninguna, se usará la moneda base del sistema.</small>
+                        <small class="text-muted">
+                            Los montos se mostrarán en esta moneda (si hay tasa de cambio disponible).
+                        </small>
                     </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Modo de visualización de montos</label>
+                        <select name="conversion_mode" class="form-select">
+                            <option value="original" {% if user_pref and user_pref.conversion_mode == 'original' %}selected{% endif %}>
+                                Mostrar en moneda original (sin conversión)
+                            </option>
+                            <option value="historical" {% if user_pref and user_pref.conversion_mode == 'historical' %}selected{% endif %}>
+                                Convertir usando tasa histórica (valor al momento de la transacción)
+                            </option>
+                            <option value="current" {% if user_pref and user_pref.conversion_mode == 'current' %}selected{% endif %}>
+                                Convertir usando tasa actual (valor aproximado hoy)
+                            </option>
+                        </select>
+                        <small class="text-muted">
+                            📌 El modo histórico muestra el valor equivalente en tu moneda preferida según la tasa de cambio del día que se registró la transacción.<br>
+                            📌 El modo actual usa la tasa de cambio más reciente.<br>
+                            📌 El modo original no convierte, muestra el monto en su moneda original.
+                        </small>
+                    </div>
+
                     <button type="submit" class="btn btn-primary">Guardar preferencia</button>
                 </form>
             </div>
