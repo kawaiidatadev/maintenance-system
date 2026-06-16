@@ -1,24 +1,44 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h1><i class="fas fa-truck"></i> Mantenimiento Externo</h1>
-    <a href="{{ url_for('external_services.create') }}" class="btn btn-primary">
-        <i class="fas fa-plus"></i> Nuevo servicio
-    </a>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('external_services.list_services') }}"
+           class="btn btn-sm {% if not show_deleted %}btn-secondary active{% else %}btn-outline-secondary{% endif %}">
+            <i class="fas fa-list"></i> Activos
+            <span class="badge bg-light text-dark ms-1">{{ services|length }}</span>
+        </a>
+        <a href="{{ url_for('external_services.list_services', deleted='true') }}"
+           class="btn btn-sm {% if show_deleted %}btn-secondary active{% else %}btn-outline-secondary{% endif %}">
+            <i class="fas fa-trash"></i> Eliminados
+        </a>
+        <a href="{{ url_for('external_services.create') }}" class="btn btn-primary btn-sm">
+            <i class="fas fa-plus"></i> Nuevo servicio
+        </a>
+    </div>
 </div>
 
 <div class="card shadow-sm">
     <div class="card-header bg-white">
         <ul class="nav nav-tabs card-header-tabs">
             <li class="nav-item">
-                <a class="nav-link {% if not status_filter %}active{% endif %}" href="{{ url_for('external_services.list_services') }}">Todos</a>
+                <a class="nav-link {% if not status_filter %}active{% endif %}"
+                   href="{{ url_for('external_services.list_services', deleted='true' if show_deleted else None) }}">
+                    Todos
+                </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {% if status_filter == 'en_proceso' %}active{% endif %}" href="{{ url_for('external_services.list_services', status='en_proceso') }}">En proceso</a>
+                <a class="nav-link {% if status_filter == 'en_proceso' %}active{% endif %}"
+                   href="{{ url_for('external_services.list_services', status='en_proceso', deleted='true' if show_deleted else None) }}">
+                    En proceso
+                </a>
             </li>
             <li class="nav-item">
-                <a class="nav-link {% if status_filter == 'finalizado' %}active{% endif %}" href="{{ url_for('external_services.list_services', status='finalizado') }}">Finalizados</a>
+                <a class="nav-link {% if status_filter == 'finalizado' %}active{% endif %}"
+                   href="{{ url_for('external_services.list_services', status='finalizado', deleted='true' if show_deleted else None) }}">
+                    Finalizados
+                </a>
             </li>
         </ul>
     </div>
@@ -39,33 +59,71 @@
                 </thead>
                 <tbody>
                     {% for s in services %}
-                    <tr>
+                    <tr {% if s.is_deleted %}class="table-secondary text-muted"{% endif %}>
                         <td><strong>{{ s.code }}</strong></td>
-                        <td>{{ s.title[:50] }}{% if s.title|length > 50 %}...{% endif %}</td>
+                        <td>
+                            {{ s.title[:50] }}{% if s.title|length > 50 %}...{% endif %}
+                            {% if s.is_deleted %}
+                                <span class="badge bg-danger ms-1">Eliminado</span>
+                            {% endif %}
+                        </td>
                         <td>{{ s.provider_name or '-' }}</td>
                         <td>{{ s.equipment.code if s.equipment else '-' }}</td>
-                        <!-- Costo con format_amount_advanced y modo del usuario -->
                         <td>{{ format_amount_advanced(s.cost, s.currency_code, s.exchange_rate_to_base, conversion_mode=user_conversion_mode) if s.cost else '-' }}</td>
                         <td>
                             {% if s.start_date %}{{ format_date(s.start_date) }}{% endif %}
                             {% if s.end_date %} - {{ format_date(s.end_date) }}{% endif %}
                         </td>
                         <td>
-                            {% if s.status == 'en_proceso' %}
+                            {% if s.is_deleted %}
+                                <span class="badge bg-secondary">Eliminado</span>
+                            {% elif s.status == 'en_proceso' %}
                                 <span class="badge bg-warning">En proceso</span>
                             {% else %}
                                 <span class="badge bg-success">Finalizado</span>
                             {% endif %}
                         </td>
                         <td>
-                            <a href="{{ url_for('external_services.view_service', id=s.id) }}" class="btn btn-sm btn-outline-secondary">
-                                <i class="fas fa-eye"></i>
-                            </a>
+                            <div class="d-flex gap-1">
+                                <a href="{{ url_for('external_services.view_service', id=s.id) }}"
+                                   class="btn btn-sm btn-outline-secondary" title="Ver detalle">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                {% if not show_deleted %}
+                                    <!-- Editar siempre visible (excepto eliminados) -->
+                                    <a href="{{ url_for('external_services.edit_service', id=s.id) }}"
+                                       class="btn btn-sm btn-outline-warning" title="Editar">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <!-- Eliminar solo si no está eliminado -->
+                                    <form method="POST" action="{{ url_for('external_services.delete', id=s.id) }}"
+                                          style="display:inline;"
+                                          onsubmit="return confirm('¿Eliminar el servicio {{ s.code }}? Puede ser restaurado después.')">
+                                        <button class="btn btn-sm btn-outline-danger" title="Eliminar">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <form method="POST" action="{{ url_for('external_services.restore', id=s.id) }}"
+                                          style="display:inline;">
+                                        <button class="btn btn-sm btn-outline-success" title="Restaurar"
+                                                onclick="return confirm('¿Restaurar el servicio {{ s.code }}?')">
+                                            <i class="fas fa-undo"></i>
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" class="text-center">No hay servicios externos registrados.穷
+                        <td colspan="8" class="text-center py-4">
+                            {% if show_deleted %}
+                                No hay servicios eliminados.
+                            {% else %}
+                                No hay servicios activos registrados.
+                            {% endif %}
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -73,7 +131,11 @@
         </div>
         {% if pagination and pagination.pages > 1 %}
         <div class="card-footer bg-white">
-            <nav>{% from "macros/pagination.html" import render_pagination %}{{ render_pagination(pagination, 'external_services.list_services') }}</nav>
+            <nav>
+                {% from "macros/pagination.html" import render_pagination %}
+                {{ render_pagination(pagination, 'external_services.list_services',
+                     status=status_filter, deleted='true' if show_deleted else None) }}
+            </nav>
         </div>
         {% endif %}
     </div>

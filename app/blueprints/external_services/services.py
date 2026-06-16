@@ -4,8 +4,9 @@ from flask import current_app, url_for
 from flask_login import current_user
 from werkzeug.utils import secure_filename
 import os
+import json
 from app import db
-from app.blueprints.external_services.models import ExternalService, ExternalServiceDocument
+from app.blueprints.external_services.models import ExternalService, ExternalServiceDocument, ExternalServiceHistory
 from app.models.work_order import WorkOrder
 from app.models.equipment import Equipment
 from app.utils import format_datetime
@@ -17,6 +18,48 @@ from app.models.currency import Currency, ExchangeRate
 from app.utils.currency_utils import get_system_base_currency, fetch_and_save_rate
 
 
+# ============================================
+# FUNCIONES PARA HISTORIAL
+# ============================================
+
+def log_history(service, action, field_name=None, old_value=None, new_value=None):
+    """Registra una entrada en el historial del servicio"""
+    entry = ExternalServiceHistory(
+        service_id=service.id,
+        user_id=current_user.id,
+        action=action,
+        field_name=field_name,
+        old_value=old_value,
+        new_value=new_value
+    )
+    db.session.add(entry)
+    return entry
+
+
+def get_changes(old_obj, new_data, fields):
+    """
+    Compara un objeto existente con nuevos datos y devuelve los cambios.
+    Retorna lista de (field_name, old_value, new_value)
+    """
+    changes = []
+    for field in fields:
+        old_val = getattr(old_obj, field, None)
+        new_val = new_data.get(field)
+        # Convertir para comparación
+        if isinstance(old_val, Decimal):
+            old_val = str(old_val)
+        if isinstance(new_val, Decimal):
+            new_val = str(new_val)
+        if old_val != new_val:
+            changes.append(
+                (field, str(old_val) if old_val is not None else None, str(new_val) if new_val is not None else None))
+    return changes
+
+
+# ============================================
+# FUNCIONES DE TASAS DE CAMBIO
+# ============================================
+
 def get_exchange_rate_for_date(from_currency, to_currency, target_date):
     """
     Obtiene la tasa de cambio más cercana a la fecha (menor o igual)
@@ -25,7 +68,6 @@ def get_exchange_rate_for_date(from_currency, to_currency, target_date):
     if not from_currency or not to_currency:
         return Decimal(1)
 
-    # Asegurar que target_date sea date
     if isinstance(target_date, datetime):
         target_date = target_date.date()
 
@@ -38,7 +80,6 @@ def get_exchange_rate_for_date(from_currency, to_currency, target_date):
     if rate_entry:
         return rate_entry.rate
 
-    # Si no hay histórica, intentar obtener actual
     rate = fetch_and_save_rate(from_currency, to_currency, target_date)
     return rate if rate else Decimal(1)
 
@@ -65,13 +106,11 @@ def set_exchange_rate(service, trans_date=None):
         service.base_amount = service.cost if service.cost else None
         return
 
-    # Determinar fecha de transacción
     if trans_date is None:
         trans_date = service.start_date or datetime.utcnow().date()
     elif isinstance(trans_date, datetime):
         trans_date = trans_date.date()
 
-    # Obtener tasa
     rate = get_exchange_rate_for_date(from_curr, to_curr, trans_date)
     service.exchange_rate_to_base = rate
 
@@ -81,8 +120,12 @@ def set_exchange_rate(service, trans_date=None):
         service.base_amount = service.cost * rate
 
 
+# ============================================
+# CRUD PRINCIPAL
+# ============================================
+
 def create_external_service(form_data):
-    """Crea un nuevo servicio externo sin notificaciones"""
+    """Crea un nuevo servicio externo con historial"""
     service = ExternalService()
     service.code = service.generate_code()
     service.title = form_data['title']
@@ -97,18 +140,44 @@ def create_external_service(form_data):
     service.equipment_id = form_data.get('equipment_id') if form_data.get('equipment_id') != 0 else None
     service.created_by_id = current_user.id
     service.status = 'en_proceso'
+    service.is_deleted = False
 
-    # Calcular tasas de cambio históricas (usando fecha de inicio o hoy)
     trans_date = service.start_date or datetime.utcnow().date()
     set_exchange_rate(service, trans_date)
 
     db.session.add(service)
+    db.session.flush()  # Para obtener el ID
+
+    # Registrar creación en historial
+    log_history(service, 'create', None, None, json.dumps({
+        'title': service.title,
+        'cost': str(service.cost),
+        'currency_code': service.currency_code,
+        'provider_name': service.provider_name
+    }))
+
     db.session.commit()
     return service
 
 
 def update_external_service(service, form_data):
-    """Actualiza un servicio externo existente"""
+    """Actualiza un servicio externo con historial de cambios"""
+    # Guardar valores anteriores para comparar
+    old_data = {
+        'title': service.title,
+        'description': service.description,
+        'provider_name': service.provider_name,
+        'provider_contact': service.provider_contact,
+        'cost': str(service.cost) if service.cost else None,
+        'currency_code': service.currency_code,
+        'start_date': service.start_date.isoformat() if service.start_date else None,
+        'end_date': service.end_date.isoformat() if service.end_date else None,
+        'affects_ram': service.affects_ram,
+        'equipment_id': service.equipment_id,
+        'status': service.status
+    }
+
+    # Aplicar cambios
     service.title = form_data['title']
     service.description = form_data.get('description')
     service.provider_name = form_data.get('provider_name')
@@ -124,8 +193,95 @@ def update_external_service(service, form_data):
     trans_date = service.start_date or datetime.utcnow().date()
     set_exchange_rate(service, trans_date)
 
+    # Registrar cambios
+    fields = ['title', 'description', 'provider_name', 'provider_contact', 'cost', 'currency_code',
+              'start_date', 'end_date', 'affects_ram', 'equipment_id', 'status']
+
+    new_data = {
+        'title': service.title,
+        'description': service.description,
+        'provider_name': service.provider_name,
+        'provider_contact': service.provider_contact,
+        'cost': str(service.cost) if service.cost else None,
+        'currency_code': service.currency_code,
+        'start_date': service.start_date.isoformat() if service.start_date else None,
+        'end_date': service.end_date.isoformat() if service.end_date else None,
+        'affects_ram': service.affects_ram,
+        'equipment_id': service.equipment_id,
+        'status': service.status
+    }
+
+    for field in fields:
+        old_val = old_data.get(field)
+        new_val = new_data.get(field)
+        if old_val != new_val:
+            log_history(service, 'update', field, old_val, new_val)
+
     db.session.commit()
     return service
+
+
+def delete_external_service(service, delete_ot=False, cancel_ot=False, disconnect_ot=False):
+    """
+    Elimina un servicio externo (soft delete).
+    """
+    if service.is_deleted:
+        return False, "El servicio ya está eliminado.", None
+
+    impact_summary = {
+        'has_work_order': False,
+        'work_order_number': None,
+        'downtime_hours': 0,
+        'affects_ram': service.affects_ram,
+        'action_taken': None,
+        'ram_impact': 'Sin afectación'
+    }
+
+    # Verificar si tiene OT asociada
+    if service.work_order_id:
+        work_order = service.work_order
+        impact_summary['has_work_order'] = True
+        impact_summary['work_order_number'] = work_order.number
+        impact_summary['downtime_hours'] = work_order.downtime_hours or 0
+
+        # Opción 1: Cancelar OT
+        if cancel_ot:
+            # Cambiar estado de la OT a 'cancelled'
+            work_order.status = 'cancelled'
+            # Guardar comentario en el campo resolution_summary
+            work_order.resolution_summary = f"{work_order.resolution_summary or ''}\n[{datetime.utcnow().strftime('%Y-%m-%d %H:%M')}] OT cancelada por eliminación del servicio externo {service.code} (Usuario: {current_user.username})"
+            impact_summary['action_taken'] = 'cancel_ot'
+            impact_summary['ram_impact'] = f"OT {work_order.number} cancelada. Se restarán {work_order.downtime_hours or 0}h de los cálculos RAM."
+
+        # Opción 2: Desvincular OT (la OT queda como estaba)
+        elif disconnect_ot:
+            service.work_order_id = None
+            impact_summary['action_taken'] = 'disconnect_ot'
+            impact_summary['ram_impact'] = f"OT {work_order.number} desvinculada del servicio. No se modifican cálculos RAM."
+
+        # Opción 3: Soft delete de la OT
+        elif delete_ot:
+            work_order.is_deleted = True
+            impact_summary['action_taken'] = 'delete_ot'
+            impact_summary['ram_impact'] = f"OT {work_order.number} eliminada (soft delete). Se restarán {work_order.downtime_hours or 0}h de los cálculos RAM."
+
+    # Soft delete del servicio
+    service.is_deleted = True
+    log_history(service, 'delete')
+
+    if not impact_summary['has_work_order']:
+        impact_summary['ram_impact'] = "El servicio no tenía OT asociada. No afecta cálculos RAM."
+
+    db.session.commit()
+    return True, f"Servicio {service.code} eliminado correctamente.", impact_summary
+
+
+def restore_external_service(service):
+    """Restaura un servicio eliminado (soft delete)"""
+    service.is_deleted = False
+    log_history(service, 'restore')
+    db.session.commit()
+    return True
 
 
 def finalize_service(service):
@@ -133,28 +289,27 @@ def finalize_service(service):
     if service.status == 'finalizado':
         return service
 
+    old_status = service.status
     service.status = 'finalizado'
+
+    # Registrar cambio de estado en historial
+    log_history(service, 'update', 'status', old_status, 'finalizado')
 
     # Si afecta RAM y tiene equipo asociado, crear OT correctiva
     if service.affects_ram and service.equipment_id:
         # Calcular downtime si existen fechas
-        downtime = None
+        downtime = 0
         if service.start_date and service.end_date:
             delta = service.end_date - service.start_date
-            downtime = delta.days * 24  # horas
-        else:
-            downtime = 0
+            downtime = delta.days * 24
 
         # Construir mensaje de costo con moneda si está disponible
         costo_texto = f" {service.cost} {service.currency_code or 'MXN'}" if service.cost else ''
 
-        # ============================================
-        # GENERAR NÚMERO DE ORDEN ÚNICO
-        # ============================================
+        # Generar número de orden único
         from app.models.work_order import WorkOrder
         current_year = datetime.utcnow().year
 
-        # Buscar la última orden del año actual
         last_order = WorkOrder.query.filter(
             WorkOrder.number.like(f'OT-{current_year}-%')
         ).order_by(WorkOrder.id.desc()).first()
@@ -172,7 +327,7 @@ def finalize_service(service):
 
         # Crear la OT correctiva
         work_order = WorkOrder(
-            number=new_number,  # ← AHORA CON NÚMERO GENERADO
+            number=new_number,
             equipment_id=service.equipment_id,
             problem_description=f"SERVICIO EXTERNO: {service.title}\n\n{service.description or ''}",
             work_type='corrective',
@@ -189,12 +344,19 @@ def finalize_service(service):
             work_performed=f"Según factura/evidencia del servicio externo. Costo:{costo_texto}"
         )
         db.session.add(work_order)
-        db.session.flush()  # Para obtener el ID
+        db.session.flush()
         service.work_order_id = work_order.id
+
+        # Registrar creación de OT en historial
+        log_history(service, 'update', 'work_order_id', None, str(work_order.id))
 
     db.session.commit()
     return service
 
+
+# ============================================
+# DOCUMENTOS Y PDF
+# ============================================
 
 def save_document(service, file, doc_type, description):
     """Guarda un documento asociado al servicio externo"""

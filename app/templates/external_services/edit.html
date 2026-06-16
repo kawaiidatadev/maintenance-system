@@ -10,59 +10,140 @@
             <div class="card-body">
                 <form method="POST">
                     {{ form.hidden_tag() }}
+
                     <div class="mb-3">
                         {{ form.title.label(class="form-label") }}
-                        {{ form.title(class="form-control") }}
+                        {{ form.title(class="form-control" + (' is-invalid' if form.title.errors else '')) }}
+                        {% if form.title.errors %}
+                            <div class="invalid-feedback">
+                                {% for error in form.title.errors %}
+                                    {{ error }}
+                                {% endfor %}
+                            </div>
+                        {% endif %}
                     </div>
+
                     <div class="mb-3">
                         {{ form.description.label(class="form-label") }}
-                        {{ form.description(class="form-control", rows=4) }}
+                        {{ form.description(class="form-control" + (' is-invalid' if form.description.errors else ''), rows=4) }}
+                        {% if form.description.errors %}
+                            <div class="invalid-feedback">
+                                {% for error in form.description.errors %}
+                                    {{ error }}
+                                {% endfor %}
+                            </div>
+                        {% endif %}
                     </div>
+
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             {{ form.provider_name.label(class="form-label") }}
-                            {{ form.provider_name(class="form-control") }}
+                            {{ form.provider_name(class="form-control" + (' is-invalid' if form.provider_name.errors else '')) }}
+                            {% if form.provider_name.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in form.provider_name.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                         </div>
                         <div class="col-md-6 mb-3">
                             {{ form.provider_contact.label(class="form-label") }}
-                            {{ form.provider_contact(class="form-control") }}
+                            {{ form.provider_contact(class="form-control" + (' is-invalid' if form.provider_contact.errors else '')) }}
+                            {% if form.provider_contact.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in form.provider_contact.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                         </div>
                     </div>
+
                     <div class="row">
                         <div class="col-md-4 mb-3">
                             {{ form.cost.label(class="form-label") }}
-                            {{ form.cost(class="form-control", step="0.01") }}
+                            {{ form.cost(class="form-control" + (' is-invalid' if form.cost.errors else ''), step="0.01") }}
+                            {% if form.cost.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in form.cost.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                         </div>
                         <div class="col-md-4 mb-3">
                             {{ form.currency_code.label(class="form-label") }}
-                            {{ form.currency_code(class="form-select") }}
+                            {{ form.currency_code(class="form-select" + (' is-invalid' if form.currency_code.errors else '')) }}
+                            {% if form.currency_code.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in form.currency_code.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                         </div>
                         <div class="col-md-4 mb-3">
                             {{ form.start_date.label(class="form-label") }}
-                            {{ form.start_date(class="form-control", type="date") }}
+                            {{ form.start_date(class="form-control" + (' is-invalid' if form.start_date.errors else ''), type="date") }}
+                            {% if form.start_date.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in form.start_date.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                         </div>
                     </div>
+
                     <div class="row">
                         <div class="col-md-4 mb-3">
                             {{ form.end_date.label(class="form-label") }}
-                            {{ form.end_date(class="form-control", type="date") }}
+                            {{ form.end_date(class="form-control" + (' is-invalid' if form.end_date.errors else ''), type="date") }}
+                            {% if form.end_date.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in form.end_date.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                         </div>
                     </div>
+
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             {{ form.equipment_id.label(class="form-label") }}
-                            {{ form.equipment_id(class="form-select") }}
+                            {{ form.equipment_id(class="form-select" + (' is-invalid' if form.equipment_id.errors else '')) }}
+                            {% if form.equipment_id.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in form.equipment_id.errors %}
+                                        {{ error }}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
                         </div>
                         <div class="col-md-6 mb-3">
                             <div class="form-check form-switch mt-4">
-                                {{ form.affects_ram(class="form-check-input") }}
+                                {{ form.affects_ram(class="form-check-input" + (' is-invalid' if form.affects_ram.errors else '')) }}
                                 {{ form.affects_ram.label(class="form-check-label") }}
+                                {% if form.affects_ram.errors %}
+                                    <div class="invalid-feedback d-block">
+                                        {% for error in form.affects_ram.errors %}
+                                            {{ error }}
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
                             </div>
                         </div>
                     </div>
-                    <div class="d-flex gap-2">
-                        <button type="submit" class="btn btn-primary">Guardar cambios</button>
-                        <a href="{{ url_for('external_services.view_service', id=service.id) }}" class="btn btn-secondary">Cancelar</a>
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save"></i> Guardar cambios
+                        </button>
+                        <a href="{{ url_for('external_services.view_service', id=service.id) }}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Cancelar
+                        </a>
                     </div>
                 </form>
             </div>

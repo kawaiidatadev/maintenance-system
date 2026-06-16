@@ -12,7 +12,7 @@ class ExternalService(db.Model):
 
     provider_name = db.Column(db.String(200), nullable=True)
     provider_contact = db.Column(db.String(100), nullable=True)
-    cost = db.Column(db.Numeric(20, 16), nullable=True)  # costo total (20 dígitos, 16 decimales para soportar monedas)
+    cost = db.Column(db.Numeric(20, 16), nullable=True)  # costo total (20 dígitos, 16 decimales)
 
     # Campos de moneda
     currency_code = db.Column(db.String(3), db.ForeignKey('currencies.code'), nullable=True,
@@ -30,6 +30,7 @@ class ExternalService(db.Model):
     work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=True)  # OT generada al finalizar
 
     status = db.Column(db.Enum('en_proceso', 'finalizado', name='external_service_status'), default='en_proceso')
+    is_deleted = db.Column(db.Boolean, default=False)  # Soft delete
 
     created_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -40,19 +41,36 @@ class ExternalService(db.Model):
     work_order = db.relationship('WorkOrder', foreign_keys=[work_order_id], backref='external_service')
     created_by = db.relationship('User', foreign_keys=[created_by_id])
 
+    # Relación con historial
+    history_entries = db.relationship('ExternalServiceHistory', backref='service', lazy='dynamic')
+
     def generate_code(self):
         """Genera un código único basado en el año y un contador"""
         year = datetime.utcnow().year
+
+        # Buscar el último código del año (incluyendo eliminados)
         last = ExternalService.query.filter(
             ExternalService.code.like(f'SX-{year}-%')
         ).order_by(ExternalService.id.desc()).first()
+
         if last:
-            last_num = int(last.code.split('-')[-1])
-            new_num = last_num + 1
+            try:
+                last_num = int(last.code.split('-')[-1])
+                new_num = last_num + 1
+            except (ValueError, IndexError):
+                new_num = 1
         else:
             new_num = 1
-        return f'SX-{year}-{new_num:04d}'
 
+        # Verificar que el código generado no exista ya (por si hay duplicados)
+        new_code = f'SX-{year}-{new_num:04d}'
+
+        # Si el código ya existe, incrementar hasta encontrar uno libre
+        while ExternalService.query.filter_by(code=new_code).first():
+            new_num += 1
+            new_code = f'SX-{year}-{new_num:04d}'
+
+        return new_code
     def __repr__(self):
         return f'<ExternalService {self.code}>'
 
@@ -77,3 +95,22 @@ class ExternalServiceDocument(db.Model):
 
     def __repr__(self):
         return f'<ExternalServiceDocument {self.original_filename}>'
+
+
+class ExternalServiceHistory(db.Model):
+    """Historial de cambios en servicios externos"""
+    __tablename__ = 'external_service_history'
+
+    id = db.Column(db.Integer, primary_key=True)
+    service_id = db.Column(db.Integer, db.ForeignKey('external_services.id', ondelete='CASCADE'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    action = db.Column(db.Enum('create', 'update', 'delete', 'restore', name='history_action'), nullable=False)
+    field_name = db.Column(db.String(100), nullable=True)
+    old_value = db.Column(db.Text, nullable=True)
+    new_value = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user = db.relationship('User', foreign_keys=[user_id])
+
+    def __repr__(self):
+        return f'<ExternalServiceHistory {self.service_id} - {self.action}>'

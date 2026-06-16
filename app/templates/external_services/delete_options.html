@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-danger text-white">
+                <h4><i class="fas fa-exclamation-triangle"></i> Eliminar Servicio: {{ service.code }}</h4>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-warning">
+                    <i class="fas fa-info-circle"></i>
+                    <strong>Resumen del servicio:</strong>
+                    <ul class="mb-0 mt-2">
+                        <li><strong>Título:</strong> {{ service.title }}</li>
+                        <li><strong>Proveedor:</strong> {{ service.provider_name or '-' }}</li>
+                        <li><strong>Costo:</strong> {{ format_amount(service.cost, currency=service.currency_code) if service.cost else '-' }}</li>
+                        <li><strong>Estado:</strong>
+                            {% if service.status == 'en_proceso' %}
+                                <span class="badge bg-warning">En proceso</span>
+                            {% else %}
+                                <span class="badge bg-success">Finalizado</span>
+                            {% endif %}
+                        </li>
+                        {% if service.work_order %}
+                            <li><strong>OT asociada:</strong>
+                                <a href="{{ url_for('work_orders.view_order', id=service.work_order.id) }}">
+                                    {{ service.work_order.number }}
+                                </a>
+                                <span class="badge bg-secondary">{{ service.work_order.status }}</span>
+                                <br>
+                                <small class="text-muted">Downtime: {{ service.work_order.downtime_hours or 0 }} horas</small>
+                            </li>
+                        {% endif %}
+                        {% if service.affects_ram %}
+                            <li><strong>⚠️ Afecta RAM:</strong> <span class="badge bg-danger">Sí</span></li>
+                        {% endif %}
+                    </ul>
+                </div>
+
+                <form method="POST" id="deleteForm">
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <strong>¡Advertencia!</strong> Esta acción no se puede deshacer fácilmente.
+                    </div>
+
+                    {% if service.work_order %}
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">El servicio tiene una OT asociada. ¿Cómo deseas manejarla?</label>
+                            <div class="form-check mb-2">
+                                <input type="radio" name="ot_action" id="cancel_ot" value="cancel_ot" class="form-check-input" required>
+                                <label class="form-check-label" for="cancel_ot">
+                                    <strong>Cancelar OT</strong>
+                                    <br>
+                                    <small class="text-muted">
+                                        La OT cambiará a estado "cancelada". Se restarán las horas de downtime de los cálculos RAM.
+                                    </small>
+                                </label>
+                            </div>
+                            <div class="form-check mb-2">
+                                <input type="radio" name="ot_action" id="disconnect_ot" value="disconnect_ot" class="form-check-input">
+                                <label class="form-check-label" for="disconnect_ot">
+                                    <strong>Desvincular OT</strong>
+                                    <br>
+                                    <small class="text-muted">
+                                        La OT quedará como "cerrada" pero sin relación al servicio. No se modifican cálculos RAM.
+                                    </small>
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input type="radio" name="ot_action" id="delete_ot" value="delete_ot" class="form-check-input">
+                                <label class="form-check-label" for="delete_ot">
+                                    <strong>Eliminar OT (soft delete)</strong>
+                                    <br>
+                                    <small class="text-muted">
+                                        La OT se marcará como eliminada. Se restarán las horas de downtime de los cálculos RAM.
+                                    </small>
+                                </label>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle"></i>
+                            Este servicio no tiene OT asociada. Se eliminará sin afectar cálculos RAM.
+                        </div>
+                    {% endif %}
+
+                    <div class="alert alert-info">
+                        <i class="fas fa-calculator"></i>
+                        <strong>Impacto en cálculos RAM:</strong>
+                        <ul class="mb-0 mt-2">
+                            {% if service.work_order %}
+                                <li>El servicio genera OT con {{ service.work_order.downtime_hours or 0 }}h de downtime</li>
+                                <li>MTBF actual: <span id="mtbf_preview">-</span></li>
+                                <li>Disponibilidad actual: <span id="availability_preview">-</span></li>
+                            {% else %}
+                                <li>No hay impacto en cálculos RAM</li>
+                            {% endif %}
+                        </ul>
+                    </div>
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-danger" onclick="return confirm('¿Estás seguro de eliminar este servicio?')">
+                            <i class="fas fa-trash"></i> Confirmar eliminación
+                        </button>
+                        <a href="{{ url_for('external_services.view_service', id=service.id) }}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Cancelar
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
