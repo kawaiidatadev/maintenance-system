@@ -1,4 +1,4 @@
-from flask import render_template, redirect, url_for, flash, request, send_file, abort
+from flask import render_template, redirect, url_for, flash, request, send_file
 from flask_login import login_required, current_user
 from app import db
 from . import external_services_bp
@@ -12,6 +12,8 @@ from .services import (
 from app.utils import format_datetime, format_date
 import os
 from flask import current_app, send_from_directory
+from app.models.work_order import WorkOrder
+from datetime import datetime
 
 
 @external_services_bp.route('/')
@@ -71,7 +73,6 @@ def view_service(id):
     if service.is_deleted:
         flash('Este servicio ha sido eliminado.', 'warning')
     doc_form = DocumentUploadForm()
-    # Obtener historial
     history = service.history_entries.order_by(ExternalServiceHistory.created_at.desc()).limit(50).all()
     return render_template('external_services/view.html',
                            service=service,
@@ -137,29 +138,22 @@ def delete(id):
         flash('Este servicio ya está eliminado.', 'warning')
         return redirect(url_for('external_services.list_services'))
 
-    # Verificar permisos
     if current_user.role != 'admin' and service.created_by_id != current_user.id:
         flash('No tienes permiso para eliminar este servicio.', 'danger')
         return redirect(url_for('external_services.view_service', id=id))
 
-    # GET - Mostrar opciones de eliminación
     if request.method == 'GET':
         return render_template('external_services/delete_options.html', service=service)
 
-    # POST - Procesar eliminación
     ot_action = request.form.get('ot_action')
-
-    # Si tiene OT, validar que se seleccionó una opción
     if service.work_order_id and not ot_action:
         flash('Debes seleccionar una opción para manejar la OT asociada.', 'danger')
         return redirect(url_for('external_services.delete', id=id))
 
-    # Determinar las acciones basadas en ot_action
-    delete_ot = (ot_action == 'delete_ot')
     cancel_ot = (ot_action == 'cancel_ot')
     disconnect_ot = (ot_action == 'disconnect_ot')
 
-    success, message, impact = delete_external_service(service, delete_ot, cancel_ot, disconnect_ot)
+    success, message, impact = delete_external_service(service, cancel_ot, disconnect_ot)
 
     if success:
         flash(message, 'success')
@@ -170,7 +164,8 @@ def delete(id):
         flash(message, 'danger')
         return redirect(url_for('external_services.view_service', id=id))
 
-@external_services_bp.route('/<int:id>/restore', methods=['POST'])
+
+@external_services_bp.route('/<int:id>/restore', methods=['GET', 'POST'])
 @login_required
 def restore(id):
     service = ExternalService.query.get_or_404(id)
@@ -182,9 +177,26 @@ def restore(id):
         flash('No tienes permiso para restaurar este servicio.', 'danger')
         return redirect(url_for('external_services.view_service', id=id))
 
-    restore_external_service(service)
-    flash(f'Servicio {service.code} restaurado.', 'success')
-    return redirect(url_for('external_services.list_services', deleted='true'))
+    if request.method == 'GET':
+        work_order = None
+        if service.work_order_id:
+            work_order = WorkOrder.query.get(service.work_order_id)
+        return render_template('external_services/restore_options.html',
+                               service=service,
+                               work_order=work_order)
+
+    # POST - procesar restauración
+    restore_ot = request.form.get('restore_ot') == 'on'
+    success, message, impact = restore_external_service(service, restore_ot)
+
+    if success:
+        flash(message, 'success')
+        if impact and impact['has_work_order']:
+            flash(f"📊 Impacto: {impact['ram_impact']}", 'info')
+        return redirect(url_for('external_services.list_services'))
+    else:
+        flash(message, 'danger')
+        return redirect(url_for('external_services.view_service', id=id))
 
 
 @external_services_bp.route('/<int:id>/upload', methods=['POST'])
@@ -263,41 +275,3 @@ def download_pdf(id):
         download_name=f'servicio_externo_{service.code}.pdf',
         mimetype='application/pdf'
     )
-
-
-@external_services_bp.route('/<int:id>/delete-with-options', methods=['POST'])
-@login_required
-def delete_with_options(id):
-    service = ExternalService.query.get_or_404(id)
-    option = request.form.get('option')
-
-    if option == 'detach':
-        # Desvincular: eliminar solo el servicio, pero mantener la OT
-        # 1. Quitar la referencia en la OT
-        if service.work_order:
-            service.work_order.external_service_id = None
-            # Opcional: agregar nota en la OT
-            service.work_order.problem_description += f"\n\n[Servicio externo {service.code} desvinculado el {datetime.now().strftime('%d/%m/%Y')}]"
-        # 2. Eliminar el servicio (soft delete)
-        delete_external_service(service)
-        flash(f'Servicio {service.code} eliminado. La OT ha quedado sin referencia al servicio externo.', 'success')
-
-    elif option == 'full':
-        # Eliminación completa: servicio + OT
-        # 1. Registrar que se está eliminando la OT
-        if service.work_order:
-            work_order = service.work_order
-            # Guardar referencia antes de eliminar (para logs)
-            ot_number = work_order.number
-            # Eliminar la OT físicamente (o soft delete dependiendo de tu sistema)
-            db.session.delete(work_order)
-            flash(f'La OT {ot_number} ha sido eliminada junto con el servicio.', 'warning')
-        # 2. Eliminar el servicio
-        delete_external_service(service, permanent=True)  # eliminación física
-        flash(f'Servicio {service.code} y su OT asociada eliminados permanentemente.', 'danger')
-
-    else:
-        flash('Opción no válida.', 'danger')
-        return redirect(url_for('external_services.view_service', id=id))
-
-    return redirect(url_for('external_services.list_services'))

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-success text-white">
+                <h4><i class="fas fa-undo"></i> Restaurar Servicio: {{ service.code }}</h4>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle"></i>
+                    <strong>Resumen del servicio eliminado:</strong>
+                    <ul>
+                        <li><strong>Título:</strong> {{ service.title }}</li>
+                        <li><strong>Proveedor:</strong> {{ service.provider_name or '-' }}</li>
+                        <li><strong>Costo:</strong> {{ format_amount(service.cost, currency=service.currency_code) if service.cost else '-' }}</li>
+                        {% if work_order %}
+                            <li><strong>OT asociada:</strong> {{ work_order.number }}
+                                <span class="badge {% if work_order.status == 'cancelled' %}bg-danger{% else %}bg-secondary{% endif %}">
+                                    {{ work_order.status }}
+                                </span>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </div>
+
+                <form method="POST">
+                    <div class="alert alert-warning">
+                        <strong>Restauración del servicio</strong>
+                        <br>Al restaurar, el servicio volverá a estar activo.
+                    </div>
+
+                    {% if work_order and work_order.status == 'cancelled' %}
+                        <div class="mb-3">
+                            <div class="form-check">
+                                <input type="checkbox" name="restore_ot" id="restore_ot" value="on" class="form-check-input">
+                                <label class="form-check-label" for="restore_ot">
+                                    <strong>Restaurar también la OT</strong>
+                                    <br>
+                                    <small class="text-muted">
+                                        La OT cancelada volverá a estado "cerrada". Se sumarán las horas de downtime a los cálculos RAM.
+                                    </small>
+                                </label>
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-success" onclick="return confirm('¿Restaurar el servicio {{ service.code }}?')">
+                            <i class="fas fa-undo"></i> Confirmar restauración
+                        </button>
+                        <a href="{{ url_for('external_services.list_services', deleted='true') }}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Cancelar
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

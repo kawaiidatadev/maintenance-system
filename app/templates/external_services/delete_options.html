@@ -38,7 +38,7 @@
                     </ul>
                 </div>
 
-                <form method="POST" id="deleteForm">
+                <form method="POST">
                     <div class="alert alert-danger">
                         <i class="fas fa-exclamation-circle"></i>
                         <strong>¡Advertencia!</strong> Esta acción no se puede deshacer fácilmente.
@@ -57,23 +57,13 @@
                                     </small>
                                 </label>
                             </div>
-                            <div class="form-check mb-2">
+                            <div class="form-check">
                                 <input type="radio" name="ot_action" id="disconnect_ot" value="disconnect_ot" class="form-check-input">
                                 <label class="form-check-label" for="disconnect_ot">
                                     <strong>Desvincular OT</strong>
                                     <br>
                                     <small class="text-muted">
                                         La OT quedará como "cerrada" pero sin relación al servicio. No se modifican cálculos RAM.
-                                    </small>
-                                </label>
-                            </div>
-                            <div class="form-check">
-                                <input type="radio" name="ot_action" id="delete_ot" value="delete_ot" class="form-check-input">
-                                <label class="form-check-label" for="delete_ot">
-                                    <strong>Eliminar OT (soft delete)</strong>
-                                    <br>
-                                    <small class="text-muted">
-                                        La OT se marcará como eliminada. Se restarán las horas de downtime de los cálculos RAM.
                                     </small>
                                 </label>
                             </div>
@@ -91,8 +81,6 @@
                         <ul class="mb-0 mt-2">
                             {% if service.work_order %}
                                 <li>El servicio genera OT con {{ service.work_order.downtime_hours or 0 }}h de downtime</li>
-                                <li>MTBF actual: <span id="mtbf_preview">-</span></li>
-                                <li>Disponibilidad actual: <span id="availability_preview">-</span></li>
                             {% else %}
                                 <li>No hay impacto en cálculos RAM</li>
                             {% endif %}

@@ -221,9 +221,11 @@ def update_external_service(service, form_data):
     return service
 
 
-def delete_external_service(service, delete_ot=False, cancel_ot=False, disconnect_ot=False):
+def delete_external_service(service, cancel_ot=False, disconnect_ot=False):
     """
     Elimina un servicio externo (soft delete).
+    - cancel_ot: si True, cambia la OT a estado 'cancelled'
+    - disconnect_ot: si True, desvincula la OT (work_order_id = None)
     """
     if service.is_deleted:
         return False, "El servicio ya está eliminado.", None
@@ -237,35 +239,23 @@ def delete_external_service(service, delete_ot=False, cancel_ot=False, disconnec
         'ram_impact': 'Sin afectación'
     }
 
-    # Verificar si tiene OT asociada
     if service.work_order_id:
         work_order = service.work_order
         impact_summary['has_work_order'] = True
         impact_summary['work_order_number'] = work_order.number
         impact_summary['downtime_hours'] = work_order.downtime_hours or 0
 
-        # Opción 1: Cancelar OT
         if cancel_ot:
-            # Cambiar estado de la OT a 'cancelled'
             work_order.status = 'cancelled'
-            # Guardar comentario en el campo resolution_summary
             work_order.resolution_summary = f"{work_order.resolution_summary or ''}\n[{datetime.utcnow().strftime('%Y-%m-%d %H:%M')}] OT cancelada por eliminación del servicio externo {service.code} (Usuario: {current_user.username})"
             impact_summary['action_taken'] = 'cancel_ot'
             impact_summary['ram_impact'] = f"OT {work_order.number} cancelada. Se restarán {work_order.downtime_hours or 0}h de los cálculos RAM."
 
-        # Opción 2: Desvincular OT (la OT queda como estaba)
         elif disconnect_ot:
             service.work_order_id = None
             impact_summary['action_taken'] = 'disconnect_ot'
             impact_summary['ram_impact'] = f"OT {work_order.number} desvinculada del servicio. No se modifican cálculos RAM."
 
-        # Opción 3: Soft delete de la OT
-        elif delete_ot:
-            work_order.is_deleted = True
-            impact_summary['action_taken'] = 'delete_ot'
-            impact_summary['ram_impact'] = f"OT {work_order.number} eliminada (soft delete). Se restarán {work_order.downtime_hours or 0}h de los cálculos RAM."
-
-    # Soft delete del servicio
     service.is_deleted = True
     log_history(service, 'delete')
 
@@ -276,12 +266,131 @@ def delete_external_service(service, delete_ot=False, cancel_ot=False, disconnec
     return True, f"Servicio {service.code} eliminado correctamente.", impact_summary
 
 
-def restore_external_service(service):
-    """Restaura un servicio eliminado (soft delete)"""
+def restore_external_service(service, restore_ot=False, reconnect_ot=False, restore_deleted_ot=False):
+    """
+    Restaura un servicio eliminado (soft delete).
+    Maneja la restauración de la OT asociada según el caso.
+
+    Parámetros:
+    - service: el servicio a restaurar
+    - restore_ot: si True, restaura la OT cancelada (cambia de 'cancelled' a 'closed' o 'completed')
+    - reconnect_ot: si True, vuelve a vincular la OT que fue desvinculada
+    - restore_deleted_ot: si True, restaura la OT que fue eliminada (soft delete)
+    """
+    if not service.is_deleted:
+        return False, "El servicio no está eliminado.", None
+
+    impact_summary = {
+        'has_work_order': False,
+        'work_order_number': None,
+        'downtime_hours': 0,
+        'affects_ram': service.affects_ram,
+        'action_taken': None,
+        'ram_impact': 'Sin afectación'
+    }
+
+    # Buscar la OT asociada (incluso si está eliminada o desvinculada)
+    # Si la OT fue desvinculada, service.work_order_id es None, pero aún existe
+    # Necesitamos rastrear la OT original; para simplificar, usamos el id guardado en historial o buscamos por número
+    # Como no guardamos el ID original al desvincular, podemos buscar por el código del servicio o usar un campo de relación
+
+    # Para simplificar, si la OT fue cancelada, la encontramos por el ID que aún tiene service.work_order_id
+    work_order = None
+    if service.work_order_id:
+        work_order = WorkOrder.query.get(service.work_order_id)
+
+    # Si no hay work_order pero antes sí existía (desvinculada), podríamos buscarla por número en historial
+    # Para este ejemplo, asumimos que la desvinculación no se puede restaurar automáticamente;
+    # necesitaríamos guardar el id original en historial o en un campo adicional.
+
+    if work_order:
+        impact_summary['has_work_order'] = True
+        impact_summary['work_order_number'] = work_order.number
+        impact_summary['downtime_hours'] = work_order.downtime_hours or 0
+
+        # Caso 1: Restaurar OT cancelada (cambiar 'cancelled' a 'closed')
+        if restore_ot and work_order.status == 'cancelled':
+            work_order.status = 'closed'
+            work_order.resolution_summary = f"{work_order.resolution_summary or ''}\n[{datetime.utcnow().strftime('%Y-%m-%d %H:%M')}] OT restaurada al cerrar por restauración del servicio externo {service.code} (Usuario: {current_user.username})"
+            impact_summary['action_taken'] = 'restore_ot'
+            impact_summary[
+                'ram_impact'] = f"OT {work_order.number} restaurada a 'closed'. Se sumarán {work_order.downtime_hours or 0}h a los cálculos RAM."
+
+        # Caso 2: Re-conectar OT desvinculada (service.work_order_id es None, pero work_order existe)
+        elif reconnect_ot and service.work_order_id is None:
+            # Necesitamos el ID de la OT original; si no lo tenemos, no podemos reconectar
+            # Podríamos buscar por código de servicio en el historial, pero es complejo.
+            # Por ahora, asumimos que el usuario debe especificar el ID manualmente o que guardamos el ID en un campo adicional.
+            # Para simplificar, dejamos este caso como no implementado y mostramos un mensaje.
+            return False, "La reconexión de una OT desvinculada no está disponible automáticamente. Debes vincularla manualmente.", impact_summary
+
+        # Caso 3: Restaurar OT eliminada (soft delete)
+        elif restore_deleted_ot and work_order.is_deleted:
+            work_order.is_deleted = False
+            impact_summary['action_taken'] = 'restore_deleted_ot'
+            impact_summary[
+                'ram_impact'] = f"OT {work_order.number} restaurada (soft delete). Se sumarán {work_order.downtime_hours or 0}h a los cálculos RAM."
+
+        # Si no se seleccionó ninguna opción, pero la OT existe y no está cancelada/eliminada, simplemente restaurar el servicio
+        elif not restore_ot and not reconnect_ot and not restore_deleted_ot:
+            # Solo restaurar el servicio, la OT queda como está
+            impact_summary['action_taken'] = 'restore_only_service'
+            impact_summary['ram_impact'] = f"Servicio restaurado. OT {work_order.number} no modificada."
+
+    # Restaurar el servicio
     service.is_deleted = False
     log_history(service, 'restore')
+
+    if not impact_summary['has_work_order']:
+        impact_summary['ram_impact'] = "El servicio no tenía OT asociada. No afecta cálculos RAM."
+
     db.session.commit()
-    return True
+    return True, f"Servicio {service.code} restaurado correctamente.", impact_summary
+
+
+
+def restore_external_service(service, restore_ot=False, reconnect_ot=False):
+    """
+    Restaura un servicio eliminado (soft delete).
+    - restore_ot: si True, restaura la OT cancelada (cambia 'cancelled' a 'closed')
+    - reconnect_ot: si True, vuelve a vincular la OT desvinculada (si se guardó el ID original, pero no lo tenemos, así que no lo implementamos)
+    """
+    if not service.is_deleted:
+        return False, "El servicio no está eliminado.", None
+
+    impact_summary = {
+        'has_work_order': False,
+        'work_order_number': None,
+        'downtime_hours': 0,
+        'affects_ram': service.affects_ram,
+        'action_taken': None,
+        'ram_impact': 'Sin afectación'
+    }
+
+    # Buscar la OT si existe (puede estar cancelada)
+    work_order = None
+    if service.work_order_id:
+        work_order = WorkOrder.query.get(service.work_order_id)
+        if work_order:
+            impact_summary['has_work_order'] = True
+            impact_summary['work_order_number'] = work_order.number
+            impact_summary['downtime_hours'] = work_order.downtime_hours or 0
+
+            if restore_ot and work_order.status == 'cancelled':
+                work_order.status = 'closed'
+                work_order.resolution_summary = f"{work_order.resolution_summary or ''}\n[{datetime.utcnow().strftime('%Y-%m-%d %H:%M')}] OT restaurada a 'closed' por restauración del servicio {service.code} (Usuario: {current_user.username})"
+                impact_summary['action_taken'] = 'restore_ot'
+                impact_summary['ram_impact'] = f"OT {work_order.number} restaurada a 'closed'. Se sumarán {work_order.downtime_hours or 0}h a los cálculos RAM."
+
+    # Si no se encontró OT o no se restauró, solo restaurar el servicio
+    service.is_deleted = False
+    log_history(service, 'restore')
+
+    if not impact_summary['has_work_order']:
+        impact_summary['ram_impact'] = "El servicio no tenía OT asociada. No afecta cálculos RAM."
+
+    db.session.commit()
+    return True, f"Servicio {service.code} restaurado correctamente.", impact_summary
 
 
 def finalize_service(service):
