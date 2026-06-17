@@ -220,13 +220,13 @@
             </div>
 
             <!-- ============================================ -->
-            <!-- SECCIÓN 4: PAROS DE LÍNEA -->
+            <!-- SECCIÓN 4: PAROS DE LÍNEA (SOLO 3 REGLAS CON UMBRAL) -->
             <!-- ============================================ -->
             <div class="accordion-item">
                 <h2 class="accordion-header" id="headingLineStop">
                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseLineStop" aria-expanded="false" aria-controls="collapseLineStop">
                         <i class="fas fa-stop-circle me-2"></i> Paros de Línea
-                        <span class="badge bg-primary ms-2">{{ line_stop_rules|length }}</span>
+                        <span class="badge bg-primary ms-2">3</span>
                     </button>
                 </h2>
                 <div id="collapseLineStop" class="accordion-collapse collapse" data-bs-parent="#notificationsAccordion">
@@ -244,7 +244,13 @@
                                     </tr>
                                 </thead>
                                 <tbody>
+                                    {% set line_stop_timeout_rules = [] %}
                                     {% for rule in line_stop_rules %}
+                                        {% if rule.event_type in ['line_stop_pending_timeout', 'line_stop_confirmed_timeout', 'line_stop_pending_escalation'] %}
+                                            {% set _ = line_stop_timeout_rules.append(rule) %}
+                                        {% endif %}
+                                    {% endfor %}
+                                    {% for rule in line_stop_timeout_rules %}
                                     {% set pref = user_prefs[rule.id] %}
                                     <tr data-rule-id="{{ rule.id }}" data-event-type="{{ rule.event_type }}" data-threshold-unit="{{ rule.threshold_unit }}">
                                         <td><strong>{{ rule.name }}</strong></td>
@@ -266,19 +272,19 @@
                                             <input type="checkbox" name="rule_{{ rule.id }}_email" {% if pref.channel_email %}checked{% endif %} class="form-check-input">
                                         </td>
                                         <td class="text-center">
-                                            {% if rule.event_type.startswith('line_stop_') %}
-                                                <span class="badge bg-secondary" title="Los destinatarios se determinan automáticamente según el área del paro y los roles asignados.">
-                                                    <i class="fas fa-robot me-1"></i> Automático por área
-                                                </span>
-                                            {% else %}
-                                                <button type="button" class="btn btn-sm btn-outline-info configure-recipients"
-                                                        data-rule-id="{{ rule.id }}" data-rule-name="{{ rule.name }}">
-                                                    <i class="fas fa-users"></i> Configurar
-                                                </button>
-                                            {% endif %}
+                                            <span class="badge bg-secondary" title="Los destinatarios se determinan automáticamente según el área del paro y los roles asignados.">
+                                                <i class="fas fa-robot me-1"></i> Automático por área
+                                            </span>
                                         </td>
                                     </tr>
                                     {% endfor %}
+                                    {% if not line_stop_timeout_rules %}
+                                    <tr>
+                                        <td colspan="6" class="text-center text-muted py-3">
+                                            <i class="fas fa-info-circle me-1"></i> No hay reglas de paros de línea configuradas.
+                                        </td>
+                                    </tr>
+                                    {% endif %}
                                 </tbody>
                             </table>
                         </div>

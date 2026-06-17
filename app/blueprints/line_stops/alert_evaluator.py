@@ -18,6 +18,9 @@ def evaluate_custom_alerts():
     """
     Función llamada por el scheduler para evaluar todas las alertas activas.
     Ahora respeta la frecuencia de revisión configurada por el usuario.
+    Soporta dos tipos de condición:
+    - 'count': basada en cantidad de paros resueltos
+    - 'time': basada en tiempo acumulado de paros (total_duration_seconds)
     """
     from app.blueprints.line_stops.models import CustomAlert, CustomAlertRecipient
 
@@ -38,8 +41,7 @@ def evaluate_custom_alerts():
         print("-" * 60)
         print(f"🔍 Procesando alerta: ID={alert.id}, Nombre='{alert.name}'")
         print(f"   Is Active: {alert.is_active}")
-        print(f"   Period Type: {alert.period_type}")
-        print(f"   Threshold: {alert.threshold}, Comparison: {alert.comparison}")
+        print(f"   Condition Type: {alert.condition_type}")
         print(f"   Review Frequency: {alert.review_frequency_value} {alert.review_frequency_unit}")
         print(f"   Last Evaluated (BD): {alert.last_evaluated_at}")
         print(f"   Last Notification (BD): {alert.last_notification_at}")
@@ -57,7 +59,6 @@ def evaluate_custom_alerts():
                 print(f"   ⏱️ Tiempo desde última evaluación (calculado): {time_since_eval:.0f} segundos")
                 if time_since_eval < interval_seconds:
                     print(f"   ⏳ Aún no es momento de evaluar (faltan {interval_seconds - time_since_eval:.0f} segundos)")
-                    # No actualizamos last_evaluated_at aquí
                     continue
                 else:
                     print(f"   ✅ Ya pasó el intervalo, evaluando...")
@@ -70,23 +71,53 @@ def evaluate_custom_alerts():
             db.session.commit()
 
             # ==========================================
-            # 1. Calcular el período de tiempo
+            # 1. DETERMINAR PERÍODO Y EVALUAR SEGÚN TIPO
             # ==========================================
             end_date = datetime.utcnow()
-            start_date = get_period_start(alert, end_date)
-            print(f"   📅 Período: {format_date(start_date)} al {format_date(end_date)}")
+            metric_value = 0
+            metric_label = ''
+            start_date = None
 
-            # ==========================================
-            # 2. Contar paros RESUELTOS en ese período según el ámbito
-            # ==========================================
-            count = count_resolved_line_stops(alert, start_date, end_date)
-            print(f"   📊 Paros RESUELTOS contados: {count}")
+            if alert.condition_type == 'count':
+                # ---------- CONDICIÓN POR CANTIDAD ----------
+                start_date = get_period_start(alert, end_date)
+                print(f"   📅 Período (cantidad): {format_date(start_date)} al {format_date(end_date)}")
 
-            # ==========================================
-            # 3. Evaluar condición
-            # ==========================================
-            condition_met = evaluate_condition(count, alert.threshold, alert.comparison)
-            print(f"   🎯 Condición ({alert.comparison} {alert.threshold}): {condition_met}")
+                count, total_time = count_or_sum_line_stops(alert, start_date, end_date)
+                print(f"   📊 Paros RESUELTOS contados: {count}")
+                print(f"   ⏱️ Tiempo total acumulado: {total_time:.2f} horas")
+
+                metric_value = count
+                metric_label = f"{count} paros"
+                condition_met = evaluate_condition(count, alert.threshold, alert.comparison)
+
+                print(f"   🎯 Condición (cantidad): {count} {alert.comparison} {alert.threshold} → {condition_met}")
+
+            else:  # 'time'
+                # ---------- CONDICIÓN POR TIEMPO ----------
+                # Obtener el período específico para tiempo
+                time_start = get_period_start_from_config(
+                    alert.time_period_type,
+                    alert.time_period_days,
+                    end_date
+                )
+                time_end = end_date
+                start_date = time_start
+                print(f"   📅 Período (tiempo): {format_date(time_start)} al {format_date(time_end)}")
+
+                count, total_time = count_or_sum_line_stops(alert, time_start, time_end)
+                print(f"   📊 Paros RESUELTOS contados: {count}")
+                print(f"   ⏱️ Tiempo total acumulado: {total_time:.2f} horas")
+
+                metric_value = total_time
+                metric_label = f"{total_time:.2f} horas"
+                condition_met = evaluate_condition(
+                    total_time,
+                    alert.time_threshold or 0,
+                    alert.time_comparison or '>='
+                )
+
+                print(f"   🎯 Condición (tiempo): {total_time:.2f}h {alert.time_comparison} {alert.time_threshold}h → {condition_met}")
 
             if condition_met:
                 print(f"   ✅ CONDICIÓN CUMPLIDA!")
@@ -121,7 +152,8 @@ def evaluate_custom_alerts():
                     continue
 
                 # 6. Enviar correo usando send_bulk_email
-                subject = f"⚠️ Alerta: {alert.name} - {count} paros resueltos en el período"
+                condition_type_label = "paros resueltos" if alert.condition_type == 'count' else "horas de paro"
+                subject = f"⚠️ Alerta: {alert.name} - {metric_value:.2f} {condition_type_label} en el período"
 
                 # Calcular la próxima revisión
                 next_review = datetime.utcnow() + timedelta(seconds=interval_seconds)
@@ -130,17 +162,19 @@ def evaluate_custom_alerts():
                     'alert_id': alert.id,
                     'alert_name': alert.name,
                     'description': alert.description or 'Sin descripción',
-                    'count': count,
-                    'threshold': alert.threshold,
-                    'comparison': alert.comparison,
+                    'count': metric_value if alert.condition_type == 'count' else count,
+                    'total_time': metric_value if alert.condition_type == 'time' else None,
+                    'threshold': alert.threshold if alert.condition_type == 'count' else alert.time_threshold,
+                    'comparison': alert.comparison if alert.condition_type == 'count' else alert.time_comparison,
+                    'condition_type': alert.condition_type,
                     'period_start': format_date(start_date),
                     'period_end': format_date(end_date),
+                    'period_type': get_period_description(alert) if alert.condition_type == 'count' else get_time_period_description(alert),
                     'scope': get_scope_description(alert),
-                    'period_type': get_period_description(alert),
                     'review_frequency': alert.get_review_interval_description(),
                     'last_evaluated': format_datetime(alert.last_evaluated_at) if alert.last_evaluated_at else 'Nunca',
                     'next_review': format_datetime(next_review),
-                    'current_user': None,  # 🔥 Evita error de renderizado
+                    'current_user': None,
                 }
 
                 template = 'email/custom_alert.html'
@@ -179,7 +213,9 @@ def evaluate_custom_alerts():
 
             else:
                 # No se cumplió la condición
-                msg = f"Condición no cumplida: {count} {alert.comparison} {alert.threshold}"
+                comparison = alert.comparison if alert.condition_type == 'count' else alert.time_comparison
+                threshold = alert.threshold if alert.condition_type == 'count' else alert.time_threshold
+                msg = f"Condición no cumplida: {metric_value:.2f} {comparison} {threshold}"
                 print(f"   ❌ {msg}")
                 alert.last_check_status = 'success'  # No es un error, solo no se cumple
                 alert.last_check_message = msg
@@ -200,8 +236,12 @@ def evaluate_custom_alerts():
     print("=" * 80)
 
 
+# ==========================================
+# FUNCIONES AUXILIARES
+# ==========================================
+
 def get_period_start(alert, end_date):
-    """Calcula la fecha de inicio del período según la configuración."""
+    """Calcula la fecha de inicio del período según la configuración de la alerta."""
     if alert.period_type == 'daily':
         return end_date.replace(hour=0, minute=0, second=0, microsecond=0)
     elif alert.period_type == 'weekly':
@@ -214,48 +254,69 @@ def get_period_start(alert, end_date):
         return end_date - timedelta(days=30)
 
 
-def count_resolved_line_stops(alert, start_date, end_date):
+def get_period_start_from_config(period_type, period_days, end_date):
     """
-    Cuenta SOLO los paros RESUELTOS (estado RESOLVED) en el período según el ámbito.
+    Calcula la fecha de inicio según la configuración de período.
+    Útil para la condición de tiempo que tiene su propio período.
     """
-    print(f"   🔍 count_resolved_line_stops - Ámbito: {alert.scope_type}, ID: {alert.scope_id}")
+    if period_type == 'daily':
+        return end_date.replace(hour=0, minute=0, second=0, microsecond=0)
+    elif period_type == 'weekly':
+        return end_date - timedelta(days=end_date.weekday())
+    elif period_type == 'monthly':
+        return end_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    elif period_type == 'custom' and period_days:
+        return end_date - timedelta(days=period_days)
+    else:
+        return end_date - timedelta(days=30)
 
+
+def count_or_sum_line_stops(alert, start_date, end_date):
+    """
+    Retorna (cantidad, suma_tiempo) de paros RESUELTOS en el período.
+    El tiempo se calcula a partir de total_duration_seconds (convertido a horas).
+    """
     query = LineStop.query.filter(
         LineStop.started_at >= start_date,
         LineStop.started_at <= end_date,
         LineStop.status == LineStopStatus.RESOLVED
     )
 
+    # Aplicar ámbito
     if alert.scope_type == 'area' and alert.scope_id:
         area_ids = get_all_descendant_ids(alert.scope_id)
-        print(f"      Área IDs (incluyendo subáreas): {area_ids}")
         query = query.filter(LineStop.area_id.in_(area_ids))
     elif alert.scope_type == 'line' and alert.scope_id:
-        print(f"      Línea ID: {alert.scope_id}")
         query = query.filter(LineStop.area_id == alert.scope_id)
-    else:
-        print(f"      Ámbito GLOBAL - contando todos los paros")
 
-    stops = query.limit(5).all()
-    print(f"      Primeros 5 paros encontrados:")
-    for s in stops:
-        print(f"         - ID={s.id}, Área={s.area}, Status={s.status}, Started={s.started_at}")
+    # Obtener resultados
+    stops = query.all()
+    count = len(stops)
+    # 🔥 USAR total_duration_seconds (en segundos) y convertir a horas
+    total_seconds = sum(s.total_duration_seconds or 0 for s in stops)
+    total_hours = total_seconds / 3600.0
 
-    count = query.count()
-    print(f"      Total: {count} paros RESUELTOS")
-    return count
+    # Mostrar algunos paros para depuración
+    print(f"      Paros encontrados en el período:")
+    for s in stops[:5]:
+        duration_hours = (s.total_duration_seconds or 0) / 3600.0
+        print(f"         - ID={s.id}, Área={s.area}, Status={s.status}, Started={s.started_at}, Duración={duration_hours:.2f}h")
+    if len(stops) > 5:
+        print(f"         ... y {len(stops) - 5} más")
+
+    return count, total_hours
 
 
-def evaluate_condition(count, threshold, comparison):
+def evaluate_condition(value, threshold, comparison):
     """Evalúa si se cumple la condición del umbral."""
     if comparison == '>=':
-        return count >= threshold
+        return value >= threshold
     elif comparison == '>':
-        return count > threshold
+        return value > threshold
     elif comparison == '=':
-        return count == threshold
+        return value == threshold
     elif comparison == '<=':
-        return count <= threshold
+        return value <= threshold
     return False
 
 
@@ -273,7 +334,7 @@ def get_scope_description(alert):
 
 
 def get_period_description(alert):
-    """Obtiene una descripción legible del período."""
+    """Obtiene una descripción legible del período para la condición por cantidad."""
     if alert.period_type == 'daily':
         return 'Diario (día actual)'
     elif alert.period_type == 'weekly':
@@ -282,6 +343,21 @@ def get_period_description(alert):
         return 'Mensual (mes actual)'
     elif alert.period_type == 'custom' and alert.period_days:
         return f'Últimos {alert.period_days} días'
+    return 'Personalizado'
+
+
+def get_time_period_description(alert):
+    """Obtiene una descripción legible del período para la condición por tiempo."""
+    if not alert.time_period_type:
+        return 'No definido'
+    if alert.time_period_type == 'daily':
+        return 'Diario (día actual)'
+    elif alert.time_period_type == 'weekly':
+        return 'Semanal (lunes a domingo)'
+    elif alert.time_period_type == 'monthly':
+        return 'Mensual (mes actual)'
+    elif alert.time_period_type == 'custom' and alert.time_period_days:
+        return f'Últimos {alert.time_period_days} días'
     return 'Personalizado'
 
 

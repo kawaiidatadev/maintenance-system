@@ -130,6 +130,9 @@ def get_link(endpoint, **kwargs):
 def send_bulk_email(users, subject, template, context, event_type, force_send_all=False):
     """
     Envía un único correo agrupado a los usuarios.
+    - El correo central (si existe) se coloca como destinatario principal (To).
+    - Los demás usuarios van en copia (CC).
+    - El correo central SIEMPRE se incluye si está configurado.
     Retorna True si el correo se envió exitosamente, False en caso contrario.
     """
     if not users:
@@ -137,58 +140,71 @@ def send_bulk_email(users, subject, template, context, event_type, force_send_al
         return False
 
     rule = get_notification_rule(event_type) if event_type else None
-    email_recipients = []
+    email_recipients = []  # Estos irán en CC
+    central_email = Setting.get('central_notification_email', '')
 
     print(f"\n📧 Preparando correo para evento '{event_type}'")
     print(f"   Asunto: {subject}")
     print(f"   Template: {template}")
     print(f"   Usuarios disponibles: {len(users)}")
 
+    # 🔥 Recopilar destinatarios (excepto el central, que irá en To)
     for user in users:
         if not user.is_active:
             continue
 
         if force_send_all:
             email = get_user_email(user)
-            if email and email not in email_recipients:
+            if email and email not in email_recipients and email != central_email:
                 email_recipients.append(email)
-                print(f"   + {user.username} ({email}) - forzado")
+                print(f"   + {user.username} ({email}) - forzado (CC)")
         else:
             if rule:
                 pref = UserNotificationPreference.query.filter_by(user_id=user.id, rule_id=rule.id).first()
                 if pref and pref.channel_email:
                     email = get_user_email(user)
-                    if email and email not in email_recipients:
+                    if email and email not in email_recipients and email != central_email:
                         email_recipients.append(email)
-                        print(f"   + {user.username} ({email}) - por preferencia")
+                        print(f"   + {user.username} ({email}) - por preferencia (CC)")
             else:
                 email = get_user_email(user)
-                if email and email not in email_recipients:
+                if email and email not in email_recipients and email != central_email:
                     email_recipients.append(email)
-                    print(f"   + {user.username} ({email}) - sin regla")
+                    print(f"   + {user.username} ({email}) - sin regla (CC)")
 
-    # Agregar correo central
-    central_email = Setting.get('central_notification_email', '')
-    if central_email and central_email not in email_recipients:
-        email_recipients.append(central_email)
-        print(f"📧 Correo central '{central_email}' añadido automáticamente.")
+    # 🔥 Determinar el destinatario principal (To)
+    to_emails = []
+    if central_email:
+        to_emails = [central_email]
+        print(f"📧 Correo central '{central_email}' como destinatario principal (To)")
+    else:
+        # Si no hay central, el primer destinatario de la lista será To
+        if email_recipients:
+            to_emails = [email_recipients.pop(0)]
+            print(f"📧 No hay correo central, usando '{to_emails[0]}' como destinatario principal (To)")
 
-    if not email_recipients:
-        print(f"ℹ️ No hay destinatarios con correo habilitado para '{event_type}'")
+    # Si no hay destinatarios en CC y no hay To, fallar
+    if not to_emails and not email_recipients:
+        print(f"ℹ️ No hay destinatarios para '{event_type}'")
         return False
+
+    # Si no hay To pero hay CC, mover el primer CC a To
+    if not to_emails and email_recipients:
+        to_emails = [email_recipients.pop(0)]
+        print(f"📧 No hay correo central, usando '{to_emails[0]}' como destinatario principal (To)")
 
     if Setting.get('brevo_enabled') != 'true':
         print(f"ℹ️ Brevo no está habilitado, no se envió correo para '{event_type}'")
         return False
 
-    # Enviar correo
-    print(f"\n📤 Enviando correo a {len(email_recipients)} destinatarios...")
-    print(f"   Destinatarios: {', '.join(email_recipients)}")
-    print(f"   Contexto: {context}")
+    print(f"\n📤 Enviando correo a {len(to_emails)} destinatario(s) principal(es) (To) y {len(email_recipients)} en copia (CC)...")
+    print(f"   To: {', '.join(to_emails)}")
+    print(f"   CC: {', '.join(email_recipients) if email_recipients else 'Ninguno'}")
 
     try:
         success = send_email_to_multiple_recipients(
-            to_emails=email_recipients,
+            to_emails=to_emails,
+            cc_emails=email_recipients if email_recipients else None,
             subject=subject,
             template=template,
             context=context

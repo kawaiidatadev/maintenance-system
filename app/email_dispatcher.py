@@ -497,10 +497,19 @@ def send_preventive_completed_email(work_order, pdf_path):
 # ============================================
 # NUEVA FUNCIÓN PARA ENVIAR CORREOS SIN ADJUNTOS A MÚLTIPLES DESTINATARIOS
 # ============================================
-def send_email_to_multiple_recipients(to_emails, subject, template, context):
+def send_email_to_multiple_recipients(to_emails, subject, template, context, cc_emails=None):
     """
     Envía un correo a múltiples destinatarios usando una plantilla HTML (sin adjuntos).
-    Retorna True si se envió correctamente, False en caso contrario.
+
+    Args:
+        to_emails: Lista de destinatarios principales (TO)
+        subject: Asunto del correo
+        template: Nombre de la plantilla HTML (ej. 'email/custom_alert.html')
+        context: Contexto para renderizar la plantilla
+        cc_emails: Lista de destinatarios en copia (CC) - opcional
+
+    Retorna:
+        bool: True si se envió correctamente, False en caso contrario
     """
     if not to_emails:
         print("⚠️ send_email_to_multiple_recipients: No hay destinatarios.")
@@ -525,11 +534,12 @@ def send_email_to_multiple_recipients(to_emails, subject, template, context):
         print("❌ Faltan API key o correo remitente")
         return False
 
-    # ✅ Renderizar HTML capturando errores
+    # 🔥 Asegurar que current_user no cause error en el template
+    if 'current_user' not in context:
+        context['current_user'] = None
+
+    # Renderizar HTML capturando errores
     try:
-        # Agregar current_user=None al contexto si no existe, para evitar errores
-        if 'current_user' not in context:
-            context['current_user'] = None
         html_content = render_template(template, **context)
     except Exception as e:
         print(f"⚠️ Error al renderizar template: {e}")
@@ -537,18 +547,31 @@ def send_email_to_multiple_recipients(to_emails, subject, template, context):
         traceback.print_exc()
         return False
 
-    recipients_list = [{"email": email} for email in to_emails if email]
+    # Preparar destinatarios principales (TO)
+    to_list = [{"email": email} for email in to_emails if email]
 
-    if not recipients_list:
-        print("⚠️ No hay destinatarios válidos después de filtrar.")
+    if not to_list:
+        print("⚠️ No hay destinatarios válidos en TO.")
         return False
 
+    # Preparar destinatarios en copia (CC) - opcional
+    cc_list = []
+    if cc_emails:
+        for email in cc_emails:
+            if email and email not in to_emails:  # Evitar duplicados con TO
+                cc_list.append({"email": email})
+
+    # Construir payload
     payload = {
         "sender": {"name": from_name, "email": from_email},
-        "to": recipients_list,
+        "to": to_list,
         "subject": subject,
         "htmlContent": html_content
     }
+
+    # Agregar CC si hay
+    if cc_list:
+        payload["cc"] = cc_list
 
     headers = {"api-key": api_key, "content-type": "application/json"}
     url = "https://api.brevo.com/v3/smtp/email"
@@ -558,12 +581,13 @@ def send_email_to_multiple_recipients(to_emails, subject, template, context):
 
     for attempt in range(max_retries):
         try:
-            print(f"📡 Intento {attempt + 1} de enviar correo a {len(recipients_list)} destinatarios...")
+            print(
+                f"📡 Intento {attempt + 1} de enviar correo a {len(to_list)} destinatarios (TO) + {len(cc_list)} (CC)...")
             response = requests.post(url, json=payload, headers=headers, timeout=60)
 
             if response.status_code == 201:
                 increment_today_count()
-                print(f"✅ Correo enviado a {len(recipients_list)} destinatarios en el intento {attempt + 1}")
+                print(f"✅ Correo enviado a {len(to_list)} destinatarios en el intento {attempt + 1}")
                 return True
             else:
                 print(f"❌ Error Brevo (intento {attempt + 1}): {response.status_code} - {response.text}")

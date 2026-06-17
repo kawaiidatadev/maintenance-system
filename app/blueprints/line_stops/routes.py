@@ -795,50 +795,57 @@ def create_alert():
     """Crear nueva alerta personalizada."""
     from app.blueprints.line_stops.models import CustomAlert, CustomAlertRecipient
     from app.models.areas import Area
-    from app.models.equipment import Equipment
     from app.models.user import User
     from .forms import CustomAlertForm
 
     form = CustomAlertForm()
 
-    # Cargar opciones para los selects
+    # ✅ Cargar opciones para los selects (SOLO ÁREAS, NO EQUIPOS)
     form.scope_id.choices = [('', '-- Seleccionar --')] + [
         (str(area.id), f'🏭 {area.name}') for area in Area.query.filter_by(is_active=True).order_by(Area.name).all()
-    ] + [
-                                (str(eq.id), f'🔧 {eq.name}') for eq in Equipment.query.order_by(Equipment.name).all()
-                                # ✅ SIN is_active
-                            ]
+    ]
 
     form.recipients.choices = [
         (str(user.id), f'{user.username} ({user.email})')
         for user in User.query.filter_by(is_active=True).order_by(User.username).all()
     ]
 
-    # 🔥 CORREGIDO: En GET, establecer scope_id.data a '' para evitar error de coerción
     if request.method == 'GET':
         form.scope_id.data = ''
         form.recipients.data = []
 
     if form.validate_on_submit():
-        # Convertir a entero solo si tiene valor
         scope_id_value = int(form.scope_id.data) if form.scope_id.data and form.scope_id.data != '' else None
 
         alert = CustomAlert(
             name=form.name.data,
             description=form.description.data,
+
+            # Campos de cantidad
             period_type=form.period_type.data,
             period_days=form.period_days.data if form.period_type.data == 'custom' else None,
             threshold=form.threshold.data,
             comparison=form.comparison.data,
+
+            # Tipo de condición
+            condition_type=form.condition_type.data,
+
+            # Campos de tiempo
+            time_threshold=form.time_threshold.data,
+            time_comparison=form.time_comparison.data if form.time_comparison.data else '>=',
+            time_period_type=form.time_period_type.data if form.time_period_type.data else 'daily',
+            time_period_days=form.time_period_days.data if form.time_period_days.data else None,
+
+            # Ámbito (SOLO ÁREAS)
             scope_type=form.scope_type.data,
             scope_id=scope_id_value,
+
             is_active=form.is_active.data == '1',
             created_by_id=current_user.id
         )
         db.session.add(alert)
         db.session.flush()
 
-        # Agregar destinatarios
         for user_id_str in form.recipients.data:
             if user_id_str and user_id_str != '':
                 user_id = int(user_id_str)
@@ -848,6 +855,11 @@ def create_alert():
         db.session.commit()
         flash('Alerta creada exitosamente.', 'success')
         return redirect(url_for('line_stops.list_alerts'))
+
+    if form.errors:
+        for field, errors in form.errors.items():
+            for error in errors:
+                flash(f'Error en {field}: {error}', 'danger')
 
     return render_template('line_stops/alerts/create.html', form=form)
 
@@ -859,18 +871,15 @@ def edit_alert(id):
     """Editar alerta personalizada."""
     from app.blueprints.line_stops.models import CustomAlert, CustomAlertRecipient
     from app.models.areas import Area
-    from app.models.equipment import Equipment
     from app.models.user import User
     from .forms import CustomAlertForm
 
     alert = CustomAlert.query.get_or_404(id)
     form = CustomAlertForm(obj=alert)
 
-    # Cargar opciones para los selects
+    # ✅ Cargar opciones para los selects (SOLO ÁREAS, NO EQUIPOS)
     form.scope_id.choices = [('', '-- Seleccionar --')] + [
         (str(area.id), f'🏭 {area.name}') for area in Area.query.filter_by(is_active=True).order_by(Area.name).all()
-    ] + [
-        (str(eq.id), f'🔧 {eq.name}') for eq in Equipment.query.order_by(Equipment.name).all()
     ]
 
     form.recipients.choices = [
@@ -878,7 +887,6 @@ def edit_alert(id):
         for user in User.query.filter_by(is_active=True).order_by(User.username).all()
     ]
 
-    # Preseleccionar destinatarios actuales
     current_recipients = [str(r.user_id) for r in alert.recipients.all()]
     form.recipients.data = current_recipients
 
@@ -886,25 +894,38 @@ def edit_alert(id):
         form.scope_id.data = ''
 
     if form.validate_on_submit():
+        scope_id_value = int(form.scope_id.data) if form.scope_id.data and form.scope_id.data != '' else None
+
         alert.name = form.name.data
         alert.description = form.description.data
+
+        # Campos de cantidad
         alert.period_type = form.period_type.data
         alert.period_days = form.period_days.data if form.period_type.data == 'custom' else None
         alert.threshold = form.threshold.data
         alert.comparison = form.comparison.data
+
+        # Tipo de condición
+        alert.condition_type = form.condition_type.data
+
+        # Campos de tiempo
+        alert.time_threshold = form.time_threshold.data
+        alert.time_comparison = form.time_comparison.data if form.time_comparison.data else '>='
+        alert.time_period_type = form.time_period_type.data if form.time_period_type.data else 'daily'
+        alert.time_period_days = form.time_period_days.data if form.time_period_days.data else None
+
+        # Ámbito (SOLO ÁREAS)
         alert.scope_type = form.scope_type.data
-        alert.scope_id = form.scope_id.data if form.scope_type.data in ['area', 'line'] else None
+        alert.scope_id = scope_id_value
+
         alert.is_active = form.is_active.data == '1'
         alert.updated_at = datetime.utcnow()
 
-        # ==========================================
-        # 🔥 CAMBIO CLAVE: Guardar frecuencia de revisión
-        # ==========================================
         alert.review_frequency_value = form.review_frequency_value.data
         alert.review_frequency_unit = form.review_frequency_unit.data
 
-        # Actualizar destinatarios
-        new_recipient_ids = [int(user_id_str) for user_id_str in form.recipients.data if user_id_str and user_id_str != '']
+        new_recipient_ids = [int(user_id_str) for user_id_str in form.recipients.data if
+                             user_id_str and user_id_str != '']
         for recipient in alert.recipients.all():
             if recipient.user_id not in new_recipient_ids:
                 db.session.delete(recipient)

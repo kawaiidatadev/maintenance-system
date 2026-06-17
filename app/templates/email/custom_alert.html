@@ -17,12 +17,24 @@
         <td style="padding: 8px 12px; border: 1px solid #ddd;">{{ period_type }}: {{ period_start }} al {{ period_end }}</td>
     </tr>
     <tr>
-        <td style="padding: 8px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Paros registrados</td>
-        <td style="padding: 8px 12px; border: 1px solid #ddd; color: #dc3545; font-weight: bold; font-size: 18px;">{{ count }}</td>
+        <td style="padding: 8px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Métrica activada</td>
+        <td style="padding: 8px 12px; border: 1px solid #ddd;">
+            {% if condition_type == 'count' %}
+                <span style="color: #0d6efd; font-weight: bold;">📊 {{ count }} paros</span>
+            {% else %}
+                <span style="color: #0d6efd; font-weight: bold;">⏱️ {{ total_time|round(2) }} horas</span>
+            {% endif %}
+        </td>
     </tr>
     <tr>
         <td style="padding: 8px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Umbral</td>
-        <td style="padding: 8px 12px; border: 1px solid #ddd;">{{ comparison }} {{ threshold }}</td>
+        <td style="padding: 8px 12px; border: 1px solid #ddd;">
+            {% if condition_type == 'count' %}
+                {{ comparison }} {{ threshold }} paros
+            {% else %}
+                {{ time_comparison }} {{ time_threshold|round(2) }} horas
+            {% endif %}
+        </td>
     </tr>
     <tr>
         <td style="padding: 8px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Ámbito</td>

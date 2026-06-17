@@ -1,7 +1,7 @@
 # app/blueprints/line_stops/forms.py
 
 from flask_wtf import FlaskForm
-from wtforms import StringField, TextAreaField, SelectField, BooleanField, IntegerField, SelectMultipleField
+from wtforms import StringField, TextAreaField, SelectField, BooleanField, IntegerField, SelectMultipleField, DecimalField
 from wtforms.validators import DataRequired, Length, Optional, NumberRange, ValidationError
 
 
@@ -40,12 +40,15 @@ class CustomAlertForm(FlaskForm):
     """
     Formulario para crear/editar alertas personalizadas de paros de línea.
 
-    Permite a los administradores definir objetivos de desempeño (ej. "no más de 5 paros al mes")
-    que serán evaluados periódicamente por el scheduler. Cuando se supera el umbral,
-    se envía una notificación por correo a los destinatarios seleccionados.
+    Permite a los administradores definir objetivos de desempeño para paros de línea.
+    Soporta dos tipos de condiciones (excluyentes):
+    - Cantidad de paros: cuando el número de paros supera un umbral.
+    - Tiempo acumulado: cuando la suma de duraciones de paros supera un umbral (en horas).
     """
 
-    # ========== DATOS BÁSICOS ==========
+    # ==========================================
+    # DATOS BÁSICOS
+    # ==========================================
     name = StringField(
         'Nombre de la alerta',
         validators=[DataRequired(), Length(max=100)],
@@ -58,26 +61,23 @@ class CustomAlertForm(FlaskForm):
         description="Descripción opcional del propósito de la alerta"
     )
 
-    # ========== CONFIGURACIÓN DEL PERÍODO DE DATOS A EVALUAR ==========
-    period_type = SelectField(
-        'Período de datos a evaluar',
+    # ==========================================
+    # TIPO DE CONDICIÓN (excluyente)
+    # ==========================================
+    condition_type = SelectField(
+        'Tipo de condición',
         choices=[
-            ('daily', '📅 Diario (hoy)'),
-            ('weekly', '📅 Semanal (lunes a domingo)'),
-            ('monthly', '📅 Mensual (mes actual)'),
-            ('custom', '📅 Personalizado (últimos X días)')
+            ('count', '🔢 Cantidad de paros'),
+            ('time', '⏱️ Tiempo acumulado de paros')
         ],
         validators=[DataRequired()],
-        description="Rango de tiempo que el sistema analizará para contar paros"
+        default='count',
+        description="Elige la métrica que activará la alerta (solo una puede estar activa)"
     )
 
-    period_days = IntegerField(
-        'Días (si es personalizado)',
-        validators=[Optional(), NumberRange(min=1, max=365)],
-        description="Número de días hacia atrás que se evaluarán"
-    )
-
-    # ========== FRECUENCIA DE REVISIÓN (NUEVO) ==========
+    # ==========================================
+    # FRECUENCIA DE REVISIÓN
+    # ==========================================
     review_frequency_value = IntegerField(
         'Cada cuánto revisar',
         validators=[DataRequired(), NumberRange(min=1, max=100)],
@@ -98,48 +98,111 @@ class CustomAlertForm(FlaskForm):
         description="Unidad de tiempo para la frecuencia de revisión"
     )
 
-    # ========== UMBRAL Y CONDICIÓN ==========
+    # ==========================================
+    # CONDICIÓN POR CANTIDAD DE PAROS
+    # ==========================================
+    period_type = SelectField(
+        'Período de datos a evaluar (cantidad)',
+        choices=[
+            ('daily', '📅 Diario (hoy)'),
+            ('weekly', '📅 Semanal (lunes a domingo)'),
+            ('monthly', '📅 Mensual (mes actual)'),
+            ('custom', '📅 Personalizado (últimos X días)')
+        ],
+        validators=[Optional()],
+        description="Rango de tiempo que el sistema analizará para contar paros"
+    )
+
+    period_days = IntegerField(
+        'Días (si es personalizado)',
+        validators=[Optional(), NumberRange(min=1, max=365)],
+        description="Número de días hacia atrás que se evaluarán"
+    )
+
     threshold = IntegerField(
         'Umbral (cantidad de paros)',
-        validators=[DataRequired(), NumberRange(min=0)],
+        validators=[Optional(), NumberRange(min=0)],
         description="Cantidad de paros que activarán la alerta"
     )
 
     comparison = SelectField(
-        'Condición de activación',
+        'Condición de activación (cantidad)',
         choices=[
             ('>=', 'Mayor o igual que (≥)'),
             ('>', 'Mayor que (>)'),
             ('=', 'Igual a (=)'),
             ('<=', 'Menor o igual que (≤)')
         ],
-        validators=[DataRequired()],
+        validators=[Optional()],
         description="Condición que debe cumplirse para activar la alerta"
     )
 
-    # ========== ÁMBITO DE APLICACIÓN ==========
+    # ==========================================
+    # CONDICIÓN POR TIEMPO ACUMULADO
+    # ==========================================
+    time_period_type = SelectField(
+        'Período de datos a evaluar (tiempo)',
+        choices=[
+            ('daily', '📅 Diario (hoy)'),
+            ('weekly', '📅 Semanal (lunes a domingo)'),
+            ('monthly', '📅 Mensual (mes actual)'),
+            ('custom', '📅 Personalizado (últimos X días)')
+        ],
+        validators=[Optional()],
+        default='daily',
+        description="Rango de tiempo que el sistema analizará para sumar tiempo de paros"
+    )
+
+    time_period_days = IntegerField(
+        'Días (si es personalizado - tiempo)',
+        validators=[Optional(), NumberRange(min=1, max=365)],
+        description="Número de días hacia atrás que se evaluarán"
+    )
+
+    time_threshold = DecimalField(
+        'Umbral (horas)',
+        validators=[Optional(), NumberRange(min=0)],
+        places=2,
+        description="Cantidad de horas de paro que activarán la alerta"
+    )
+
+    time_comparison = SelectField(
+        'Condición de activación (tiempo)',
+        choices=[
+            ('>=', 'Mayor o igual que (≥)'),
+            ('>', 'Mayor que (>)'),
+            ('=', 'Igual a (=)'),
+            ('<=', 'Menor o igual que (≤)')
+        ],
+        validators=[Optional()],
+        default='>=',
+        description="Condición que debe cumplirse para activar la alerta"
+    )
+
+    # ==========================================
+    # ÁMBITO DE APLICACIÓN (SOLO GLOBAL Y ÁREA)
+    # ==========================================
     scope_type = SelectField(
         'Ámbito de aplicación',
         choices=[
             ('global', '🌐 Global (todas las áreas)'),
-            ('area', '🏭 Área específica'),
-            ('line', '🔧 Línea/Equipo específico')
+            ('area', '🏭 Área específica')
         ],
         validators=[DataRequired()],
-        description="Alcance de la alerta: global, por área o por línea específica"
+        description="Alcance de la alerta: global o por área específica"
     )
 
-    # 🔥 CORREGIDO: coerce=str para evitar error con valores vacíos
     scope_id = SelectField(
-        'Seleccionar área/línea',
+        'Seleccionar área',
         coerce=str,
         choices=[('', '-- Seleccionar --')],
         validators=[Optional()],
-        description="Área o línea específica a la que aplica la alerta"
+        description="Área específica a la que aplica la alerta"
     )
 
-    # ========== DESTINATARIOS ==========
-    # 🔥 CORREGIDO: coerce=str para evitar error con valores vacíos
+    # ==========================================
+    # DESTINATARIOS
+    # ==========================================
     recipients = SelectMultipleField(
         'Destinatarios',
         coerce=str,
@@ -147,7 +210,9 @@ class CustomAlertForm(FlaskForm):
         description="Usuarios que recibirán la notificación por correo"
     )
 
-    # ========== ESTADO ==========
+    # ==========================================
+    # ESTADO
+    # ==========================================
     is_active = SelectField(
         'Estado de la alerta',
         choices=[
@@ -158,18 +223,17 @@ class CustomAlertForm(FlaskForm):
         description="Activa o pausa la evaluación de la alerta"
     )
 
-    # ========== VALIDACIÓN PERSONALIZADA ==========
+    # ==========================================
+    # VALIDACIONES PERSONALIZADAS
+    # ==========================================
 
     def validate_scope_id(self, field):
         """
         Valida que se seleccione un ámbito específico cuando se requiere.
-
-        Si el usuario selecciona 'area' o 'line' como ámbito, debe seleccionar
-        un elemento específico (no puede quedar vacío).
         """
-        if self.scope_type.data in ['area', 'line']:
+        if self.scope_type.data == 'area':
             if not field.data or field.data == '':
-                raise ValidationError('Debes seleccionar un área o línea específica.')
+                raise ValidationError('Debes seleccionar un área específica.')
 
     def validate_period_days(self, field):
         """
@@ -177,7 +241,15 @@ class CustomAlertForm(FlaskForm):
         """
         if self.period_type.data == 'custom':
             if not field.data or field.data < 1:
-                raise ValidationError('Debes especificar el número de días para el período personalizado.')
+                raise ValidationError('Debes especificar el número de días para el período personalizado de cantidad.')
+
+    def validate_time_period_days(self, field):
+        """
+        Valida que se especifiquen los días cuando se selecciona período personalizado para tiempo.
+        """
+        if self.time_period_type.data == 'custom':
+            if not field.data or field.data < 1:
+                raise ValidationError('Debes especificar el número de días para el período personalizado de tiempo.')
 
     def validate_recipients(self, field):
         """
@@ -193,7 +265,6 @@ class CustomAlertForm(FlaskForm):
         if not field.data or field.data < 1:
             raise ValidationError('La frecuencia debe ser al menos 1.')
 
-        # Validación adicional según la unidad
         unit = self.review_frequency_unit.data
         value = field.data
 
@@ -207,3 +278,43 @@ class CustomAlertForm(FlaskForm):
             raise ValidationError('Para días, el valor máximo es 30 (1 mes).')
         elif unit == 'weeks' and value > 4:
             raise ValidationError('Para semanas, el valor máximo es 4 (1 mes).')
+
+    def validate_condition_type(self, field):
+        """
+        Valida que los campos correspondientes al tipo de condición seleccionado estén completos.
+        """
+        if field.data == 'count':
+            # Validar campos de cantidad
+            if self.threshold.data is None:
+                raise ValidationError('Debes especificar un umbral de cantidad de paros.')
+            if not self.comparison.data:
+                raise ValidationError('Debes seleccionar una condición para la cantidad de paros.')
+            if not self.period_type.data:
+                raise ValidationError('Debes seleccionar un período para la condición de cantidad.')
+            if self.period_type.data == 'custom' and (not self.period_days.data or self.period_days.data < 1):
+                raise ValidationError('Debes especificar el número de días para el período personalizado de cantidad.')
+
+        elif field.data == 'time':
+            # Validar campos de tiempo
+            if not self.time_threshold.data or self.time_threshold.data < 0:
+                raise ValidationError('Debes especificar un umbral de tiempo válido (>= 0 horas).')
+            if not self.time_comparison.data:
+                raise ValidationError('Debes seleccionar una condición para el tiempo acumulado.')
+            if not self.time_period_type.data:
+                raise ValidationError('Debes seleccionar un período para la condición de tiempo.')
+            if self.time_period_type.data == 'custom' and (not self.time_period_days.data or self.time_period_days.data < 1):
+                raise ValidationError('Debes especificar el número de días para el período personalizado de tiempo.')
+
+    def validate_threshold(self, field):
+        """
+        Valida que el umbral de cantidad esté presente si la condición es por cantidad.
+        """
+        if self.condition_type.data == 'count' and field.data is None:
+            raise ValidationError('El umbral de cantidad es requerido.')
+
+    def validate_time_threshold(self, field):
+        """
+        Valida que el umbral de tiempo esté presente si la condición es por tiempo.
+        """
+        if self.condition_type.data == 'time' and (field.data is None or field.data < 0):
+            raise ValidationError('El umbral de tiempo es requerido y debe ser >= 0.')
