@@ -15,6 +15,51 @@
     </div>
     <div class="card-body bg-white">
 
+        <!-- ============================================ -->
+        <!-- BANNER: INFORMACIÓN DE CORREOS Y BREVO -->
+        <!-- ============================================ -->
+        <div class="alert alert-warning border-0 shadow-sm mb-4">
+            <div class="d-flex align-items-start">
+                <i class="fas fa-envelope fa-2x me-3 text-warning mt-1"></i>
+                <div>
+                    <h6 class="fw-bold mb-1">📧 ¿No recibes correos de alertas?</h6>
+                    <p class="mb-1 text-muted small">
+                        El sistema utiliza <strong>Brevo</strong> para enviar notificaciones por correo electrónico.
+                        Si no estás recibiendo las alertas en tu correo empresarial, puede deberse a la configuración del dominio.
+                    </p>
+                    <div class="mt-2">
+                        <button class="btn btn-sm btn-outline-primary me-2" type="button" data-bs-toggle="collapse" data-bs-target="#emailHelpCollapse">
+                            <i class="fas fa-info-circle me-1"></i> Ver más información
+                        </button>
+                        <a href="{{ url_for('settings.index') }}#brevo" class="btn btn-sm btn-outline-secondary">
+                            <i class="fas fa-cog me-1"></i> Configurar Brevo
+                        </a>
+                    </div>
+                    <div class="collapse mt-2" id="emailHelpCollapse">
+                        <div class="card card-body bg-light small">
+                            <p class="mb-1"><strong>🔧 ¿Por qué no llegan los correos?</strong></p>
+                            <p class="mb-1">
+                                Los correos a dominios como <code>@miempresa.mx</code> requieren configuraciones adicionales
+                                en el DNS del dominio (registros <strong>SPF</strong> y <strong>DKIM</strong>) para ser entregados
+                                correctamente y no caer en spam.
+                            </p>
+                            <p class="mb-1"><strong>✅ ¿Qué puedes hacer?</strong></p>
+                            <ul class="mb-0">
+                                <li>Verifica que <strong>Brevo</strong> esté configurado en <a href="{{ url_for('settings.index') }}#brevo">Configuración → Correo (Brevo)</a>.</li>
+                                <li>Pide al administrador del dominio <code>sistemabea.mx</code> que agregue los registros <strong>SPF</strong> y <strong>DKIM</strong> que Brevo proporciona.</li>
+                                <li>También puedes recibir las alertas en tu correo <strong>@gmail.com</strong> como alternativa temporal.</li>
+                            </ul>
+                            <hr class="my-2">
+                            <p class="mb-0 text-muted">
+                                <i class="fas fa-question-circle me-1"></i> Para más información, consulta la documentación de
+                                <a href="https://www.brevo.com/es/" target="_blank">Brevo</a>.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Descripción de funcionalidad -->
         <div class="alert alert-info border-0 shadow-sm mb-4">
             <div class="d-flex align-items-center">
@@ -283,58 +328,27 @@
             .catch(error => console.error('Error actualizando timers:', error));
     }
 
-    // Actualizar cada segundo
     updateTimers();
     setInterval(updateTimers, 1000);
 </script>
 
 <style>
-    .bg-gradient-danger {
-        background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);
-    }
-    .shadow-lg {
-        box-shadow: 0 1rem 3rem rgba(0,0,0,.125) !important;
-    }
-    .table {
-        margin-bottom: 0;
-    }
-    .table thead th {
-        border-bottom-width: 2px;
-        font-weight: 600;
-        letter-spacing: 0.5px;
-    }
-    .table tbody tr {
-        transition: background 0.2s ease;
-    }
-    .table tbody tr:hover {
-        background-color: #f8f9fa;
-    }
-    .btn-hover-scale {
-        transition: transform 0.2s ease;
-    }
-    .btn-hover-scale:hover {
-        transform: scale(1.02);
-    }
-    .badge {
-        font-weight: 500;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-    }
-    .alert-info {
-        border-left: 4px solid #0d6efd;
-    }
-    .timer-cell {
-        min-width: 120px;
-    }
+    .bg-gradient-danger { background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%); }
+    .shadow-lg { box-shadow: 0 1rem 3rem rgba(0,0,0,.125) !important; }
+    .table { margin-bottom: 0; }
+    .table thead th { border-bottom-width: 2px; font-weight: 600; letter-spacing: 0.5px; }
+    .table tbody tr { transition: background 0.2s ease; }
+    .table tbody tr:hover { background-color: #f8f9fa; }
+    .btn-hover-scale { transition: transform 0.2s; }
+    .btn-hover-scale:hover { transform: scale(1.02); }
+    .badge { font-weight: 500; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .alert-info { border-left: 4px solid #0d6efd; }
+    .alert-warning { border-left: 4px solid #ffc107; }
+    .timer-cell { min-width: 120px; }
     @media (max-width: 768px) {
-        .btn-group .btn {
-            padding: 0.25rem 0.5rem;
-        }
-        .badge {
-            font-size: 0.7rem;
-        }
-        .timer-cell {
-            min-width: 90px;
-        }
+        .btn-group .btn { padding: 0.25rem 0.5rem; }
+        .badge { font-size: 0.7rem; }
+        .timer-cell { min-width: 90px; }
     }
 </style>
 {% endblock %}
