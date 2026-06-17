@@ -145,7 +145,8 @@ def create_app(config_class=None):
     @app.context_processor
     def inject_notifications():
         from app.models.notification import Notification
-        if current_user.is_authenticated:
+        # 🔥 Verificar que current_user exista y esté autenticado
+        if current_user and current_user.is_authenticated:
             unread_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
             recent = Notification.query.filter_by(user_id=current_user.id).order_by(
                 Notification.created_at.desc()).limit(5).all()
@@ -178,9 +179,9 @@ def create_app(config_class=None):
     @app.context_processor
     def inject_conversion_mode():
         mode = 'original'
-        if current_user.is_authenticated:
+        # 🔥 Verificar que current_user exista y esté autenticado
+        if current_user and current_user.is_authenticated:
             pref = getattr(current_user, 'currency_preference', None)
-            # Si es una lista, tomar el primer elemento (solo debería haber uno)
             if pref is not None:
                 if isinstance(pref, list):
                     pref = pref[0] if len(pref) > 0 else None
@@ -216,7 +217,7 @@ def create_app(config_class=None):
     # Ruta raíz
     @app.route('/')
     def root():
-        if current_user.is_authenticated:
+        if current_user and current_user.is_authenticated:
             return redirect(url_for('dashboard.index'))
         return redirect(url_for('auth.login'))
 
@@ -232,7 +233,8 @@ def create_app(config_class=None):
     @app.context_processor
     def inject_minutes_pending_count():
         from app.blueprints.minutes.services import count_user_pending_tasks
-        if current_user.is_authenticated:
+        # 🔥 Verificar que current_user exista y esté autenticado
+        if current_user and current_user.is_authenticated:
             pending_count = count_user_pending_tasks(current_user.id)
             return {'minutes_pending_tasks': pending_count}
         return {'minutes_pending_tasks': 0}

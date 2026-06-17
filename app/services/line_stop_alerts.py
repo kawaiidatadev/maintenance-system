@@ -14,7 +14,14 @@ from app.models.user_notification_preference import UserNotificationPreference
 from app.models.setting import Setting
 from app.notifications_helper import create_notification
 from app.email_dispatcher import send_email_to_multiple_recipients
-from app.blueprints.line_stops.services import get_user_email, get_link, format_elapsed_time
+
+# 🔥 Importar desde services.py (ya tiene la lógica de correo central y force_send_all)
+from app.blueprints.line_stops.services import (
+    get_user_email,
+    get_link,
+    format_elapsed_time,
+    send_bulk_email
+)
 
 
 def get_area_by_name(area_name):
@@ -81,45 +88,6 @@ def was_recently_notified(stop_id, event_type, hours=1):
     return recent is not None
 
 
-def send_bulk_email(recipients, subject, template, context, rule_event_type):
-    """
-    Envía un correo agrupado a una lista de destinatarios, respetando sus preferencias de canal_email.
-    Además, siempre incluye el correo central configurado en Brevo.
-    """
-    if not recipients:
-        return
-    rule = NotificationRule.query.filter_by(event_type=rule_event_type, is_active=True).first()
-    if not rule:
-        return
-
-    # Filtrar solo usuarios que tienen channel_email activo para esta regla
-    email_recipients = []
-    for user in recipients:
-        pref = UserNotificationPreference.query.filter_by(user_id=user.id, rule_id=rule.id).first()
-        if pref and pref.channel_email:
-            email = get_user_email(user)
-            if email and email not in email_recipients:
-                email_recipients.append(email)
-
-    # ========== AGREGAR CORREO CENTRAL (si existe) ==========
-    central_email = Setting.get('central_notification_email', '')
-    if central_email and central_email not in email_recipients:
-        email_recipients.append(central_email)
-        print(f"📧 Correo central '{central_email}' añadido automáticamente a alerta '{rule_event_type}'.")
-
-    if email_recipients and Setting.get('brevo_enabled') == 'true':
-        try:
-            send_email_to_multiple_recipients(
-                to_emails=email_recipients,
-                subject=subject,
-                template=template,
-                context=context
-            )
-            print(f"📧 Correo agrupado enviado a {len(email_recipients)} destinatarios para evento '{rule_event_type}'")
-        except Exception as e:
-            print(f"❌ Error enviando correo agrupado para {rule_event_type}: {e}")
-
-
 def check_pending_stops():
     """Paros en estado PENDING que superan el umbral de tiempo"""
     rule = NotificationRule.query.filter_by(event_type='line_stop_pending_timeout', is_active=True).first()
@@ -139,6 +107,7 @@ def check_pending_stops():
         supervisors = get_supervisors_for_area(stop.area)
         if not supervisors:
             continue
+
         # Notificaciones internas individuales
         for sup in supervisors:
             create_notification(
@@ -149,18 +118,22 @@ def check_pending_stops():
                 related_id=stop.id,
                 link=url_for('line_stops.detail', id=stop.id, _external=True)
             )
-        # Envío de correo agrupado a supervisores
+
+        # Envío de correo agrupado a supervisores (respetando preferencias de correo)
         context = {
             'area': stop.area,
             'stop_id': stop.id,
             'threshold_minutes': threshold_minutes,
             'link': url_for('line_stops.detail', id=stop.id, _external=True)
         }
-        send_bulk_email(supervisors,
-                        subject=f"⏰ Paro de línea sin confirmar - Área: {stop.area}",
-                        template='email/line_stop_pending_timeout.html',
-                        context=context,
-                        rule_event_type='line_stop_pending_timeout')
+        send_bulk_email(
+            users=supervisors,
+            subject=f"⏰ Paro de línea sin confirmar - Área: {stop.area}",
+            template='email/line_stop_pending_timeout.html',
+            context=context,
+            event_type='line_stop_pending_timeout',
+            force_send_all=False  # Respetar preferencias de correo
+        )
 
 
 def check_confirmed_stops():
@@ -182,6 +155,7 @@ def check_confirmed_stops():
         managers = get_managers_for_area(stop.area)
         if not managers:
             continue
+
         # Notificaciones internas individuales
         for mgr in managers:
             create_notification(
@@ -192,18 +166,22 @@ def check_confirmed_stops():
                 related_id=stop.id,
                 link=url_for('line_stops.detail', id=stop.id, _external=True)
             )
-        # Envío de correo agrupado a gerentes
+
+        # Envío de correo agrupado a gerentes (respetando preferencias de correo)
         context = {
             'area': stop.area,
             'stop_id': stop.id,
             'threshold_minutes': threshold_minutes,
             'link': url_for('line_stops.detail', id=stop.id, _external=True)
         }
-        send_bulk_email(managers,
-                        subject=f"⚠️ Paro de línea prolongado - Área: {stop.area}",
-                        template='email/line_stop_confirmed_timeout.html',
-                        context=context,
-                        rule_event_type='line_stop_confirmed_timeout')
+        send_bulk_email(
+            users=managers,
+            subject=f"⚠️ Paro de línea prolongado - Área: {stop.area}",
+            template='email/line_stop_confirmed_timeout.html',
+            context=context,
+            event_type='line_stop_confirmed_timeout',
+            force_send_all=False  # Respetar preferencias de correo
+        )
 
 
 def escalate_pending_stops():
@@ -225,6 +203,7 @@ def escalate_pending_stops():
         managers = get_managers_for_area(stop.area)
         if not managers:
             continue
+
         # Notificaciones internas individuales
         for mgr in managers:
             create_notification(
@@ -235,18 +214,22 @@ def escalate_pending_stops():
                 related_id=stop.id,
                 link=url_for('line_stops.detail', id=stop.id, _external=True)
             )
-        # Envío de correo agrupado a gerentes
+
+        # Envío de correo agrupado a gerentes (respetando preferencias de correo)
         context = {
             'area': stop.area,
             'stop_id': stop.id,
             'threshold_minutes': threshold_minutes,
             'link': url_for('line_stops.detail', id=stop.id, _external=True)
         }
-        send_bulk_email(managers,
-                        subject=f"🚨 ESCALACIÓN: Paro de línea sin atención - Área: {stop.area}",
-                        template='email/line_stop_pending_escalation.html',
-                        context=context,
-                        rule_event_type='line_stop_pending_escalation')
+        send_bulk_email(
+            users=managers,
+            subject=f"🚨 ESCALACIÓN: Paro de línea sin atención - Área: {stop.area}",
+            template='email/line_stop_pending_escalation.html',
+            context=context,
+            event_type='line_stop_pending_escalation',
+            force_send_all=False  # Respetar preferencias de correo
+        )
 
 
 def run_all_line_stop_alerts():

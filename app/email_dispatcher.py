@@ -500,8 +500,10 @@ def send_preventive_completed_email(work_order, pdf_path):
 def send_email_to_multiple_recipients(to_emails, subject, template, context):
     """
     Envía un correo a múltiples destinatarios usando una plantilla HTML (sin adjuntos).
+    Retorna True si se envió correctamente, False en caso contrario.
     """
     if not to_emails:
+        print("⚠️ send_email_to_multiple_recipients: No hay destinatarios.")
         return False
 
     init_counter()
@@ -523,14 +525,23 @@ def send_email_to_multiple_recipients(to_emails, subject, template, context):
         print("❌ Faltan API key o correo remitente")
         return False
 
-    # Renderizar HTML
+    # ✅ Renderizar HTML capturando errores
     try:
+        # Agregar current_user=None al contexto si no existe, para evitar errores
+        if 'current_user' not in context:
+            context['current_user'] = None
         html_content = render_template(template, **context)
     except Exception as e:
         print(f"⚠️ Error al renderizar template: {e}")
+        import traceback
+        traceback.print_exc()
         return False
 
-    recipients_list = [{"email": email} for email in to_emails]
+    recipients_list = [{"email": email} for email in to_emails if email]
+
+    if not recipients_list:
+        print("⚠️ No hay destinatarios válidos después de filtrar.")
+        return False
 
     payload = {
         "sender": {"name": from_name, "email": from_email},
@@ -542,18 +553,17 @@ def send_email_to_multiple_recipients(to_emails, subject, template, context):
     headers = {"api-key": api_key, "content-type": "application/json"}
     url = "https://api.brevo.com/v3/smtp/email"
 
-    # Reintentos automáticos (3 intentos con backoff)
     max_retries = 3
     retry_delay = 2
 
     for attempt in range(max_retries):
         try:
-            print(f"📡 Intento {attempt + 1} de enviar correo a {len(to_emails)} destinatarios...")
+            print(f"📡 Intento {attempt + 1} de enviar correo a {len(recipients_list)} destinatarios...")
             response = requests.post(url, json=payload, headers=headers, timeout=60)
 
             if response.status_code == 201:
                 increment_today_count()
-                print(f"✅ Correo enviado a {len(to_emails)} destinatarios en el intento {attempt + 1}")
+                print(f"✅ Correo enviado a {len(recipients_list)} destinatarios en el intento {attempt + 1}")
                 return True
             else:
                 print(f"❌ Error Brevo (intento {attempt + 1}): {response.status_code} - {response.text}")
@@ -582,6 +592,8 @@ def send_email_to_multiple_recipients(to_emails, subject, template, context):
 
         except Exception as e:
             print(f"❌ Excepción inesperada (intento {attempt + 1}): {e}")
+            import traceback
+            traceback.print_exc()
             if attempt == max_retries - 1:
                 return False
             time.sleep(retry_delay)

@@ -16,6 +16,7 @@ from flask import url_for
 # Importar funciones de otros módulos
 from app.blueprints.spare_parts.services import check_stock_alerts
 from app.services.line_stop_alerts import run_all_line_stop_alerts
+from app.blueprints.line_stops.alert_evaluator import evaluate_custom_alerts
 
 
 def run_with_context(app, func):
@@ -244,78 +245,6 @@ def check_preventive_tasks():
                     )
 
 
-def start_scheduler(app):
-
-    scheduler = BackgroundScheduler()
-
-    # ============================================
-    # JOBS CON CONTEXTO FLASK
-    # ============================================
-
-    scheduler.add_job(
-        func=lambda: run_with_context(
-            app,
-            check_overdue_orders
-        ),
-        trigger="interval",
-        hours=1,
-        id='overdue_check'
-    )
-
-    scheduler.add_job(
-        func=lambda: run_with_context(
-            app,
-            check_low_life_equipment
-        ),
-        trigger="interval",
-        hours=24,
-        id='life_check'
-    )
-
-    scheduler.add_job(
-        func=lambda: run_with_context(
-            app,
-            check_preventive_tasks
-        ),
-        trigger="interval",
-        hours=6,
-        id='preventive_check'
-    )
-
-    scheduler.add_job(
-        func=lambda: run_with_context(
-            app,
-            check_stock_alerts
-        ),
-        trigger="interval",
-        hours=6,
-        id='stock_alerts_check'
-    )
-
-    scheduler.add_job(
-        func=lambda: run_with_context(app, run_all_line_stop_alerts),
-        trigger="interval",
-        minutes=1,  # Ejecutar cada 1 minuto para pruebas (luego cambiar a 15)
-        id='line_stop_alerts'
-    )
-
-    # Job para actualizar horas de operación de equipos (cada 24 horas)
-    scheduler.add_job(
-        func=lambda: run_with_context(app, scheduled_update_operating_hours),
-        trigger="interval",
-        hours=24,
-        id='update_operating_hours',
-        next_run_time=datetime.now() + timedelta(seconds=10)  # primera ejecución en 10 segundos
-    )
-
-
-    scheduler.start()
-
-    return scheduler
-
-
-# app/scheduler.py - Agregar al final del archivo
-
 def scheduled_update_operating_hours():
     """Tarea programada para actualizar horas de operación de equipos."""
     from app.models.equipment import Equipment
@@ -341,3 +270,81 @@ def scheduled_update_operating_hours():
 
     db.session.commit()
     print(f"[{datetime.now()}] ✅ Horas actualizadas para {updated_count} equipos.")
+
+
+def start_scheduler(app):
+    """
+    Inicia el scheduler con todos los jobs configurados para producción.
+    """
+    scheduler = BackgroundScheduler()
+
+    # ============================================
+    # JOBS CON CONTEXTO FLASK
+    # ============================================
+
+    # 1. Verificar órdenes de trabajo vencidas (cada 1 hora)
+    scheduler.add_job(
+        func=lambda: run_with_context(app, check_overdue_orders),
+        trigger="interval",
+        hours=1,
+        id='overdue_check'
+    )
+
+    # 2. Verificar vida útil crítica de equipos (cada 24 horas)
+    scheduler.add_job(
+        func=lambda: run_with_context(app, check_low_life_equipment),
+        trigger="interval",
+        hours=24,
+        id='life_check'
+    )
+
+    # 3. Verificar tareas preventivas (cada 6 horas)
+    scheduler.add_job(
+        func=lambda: run_with_context(app, check_preventive_tasks),
+        trigger="interval",
+        hours=6,
+        id='preventive_check'
+    )
+
+    # 4. Verificar alertas de stock (cada 6 horas)
+    scheduler.add_job(
+        func=lambda: run_with_context(app, check_stock_alerts),
+        trigger="interval",
+        hours=6,
+        id='stock_alerts_check'
+    )
+
+    # 5. Alertas de paros de línea (cada 15 minutos - producción)
+    scheduler.add_job(
+        func=lambda: run_with_context(app, run_all_line_stop_alerts),
+        trigger="interval",
+        minutes=15,
+        id='line_stop_alerts'
+    )
+
+    # 6. Actualizar horas de operación (cada 24 horas)
+    scheduler.add_job(
+        func=lambda: run_with_context(app, scheduled_update_operating_hours),
+        trigger="interval",
+        hours=24,
+        id='update_operating_hours',
+        next_run_time=datetime.now() + timedelta(seconds=10)
+    )
+
+    # 7. ⭐ ALERTAS PERSONALIZADAS DE PAROS (cada 1 minuto)
+    #    Este job se ejecuta cada minuto pero CADA ALERTA decide si ya pasó
+    #    su intervalo de revisión configurado (ej. 6 horas, 30 min, etc.)
+    scheduler.add_job(
+        func=lambda: run_with_context(app, evaluate_custom_alerts),
+        trigger="interval",
+        minutes=1,  # El scheduler revisa cada minuto si alguna alerta debe ejecutarse
+        id='custom_alerts_check',
+        replace_existing=True
+    )
+
+    # Iniciar el scheduler
+    scheduler.start()
+    print(f"[{datetime.now()}] ✅ Scheduler iniciado correctamente")
+    print(f"[{datetime.now()}] 📋 Jobs registrados: {', '.join([j.id for j in scheduler.get_jobs()])}")
+
+    return scheduler

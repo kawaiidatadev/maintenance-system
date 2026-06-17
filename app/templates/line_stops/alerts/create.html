@@ -1,0 +1,679 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-10 mx-auto">
+        <div class="card shadow-lg border-0">
+            <div class="card-header bg-gradient-danger text-white d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);">
+                <h4 class="mb-0 fw-semibold"><i class="fas fa-bell me-2"></i> NUEVA ALERTA PERSONALIZADA</h4>
+                <a href="{{ url_for('line_stops.list_alerts') }}" class="btn btn-outline-light btn-sm btn-hover-scale">
+                    <i class="fas fa-arrow-left me-1"></i> Volver
+                </a>
+            </div>
+            <div class="card-body bg-white">
+
+                <!-- Alerta informativa -->
+                <div class="alert alert-info border-0 shadow-sm mb-4">
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-info-circle fa-2x me-3 text-primary"></i>
+                        <div>
+                            <h6 class="fw-bold mb-1">📊 ¿Qué es una alerta personalizada?</h6>
+                            <p class="mb-0 text-muted small">
+                                Define <strong>objetivos de desempeño</strong> para paros de línea (ej. "no más de 5 paros al mes").
+                                El sistema evaluará automáticamente el período seleccionado y enviará <strong>notificaciones por correo</strong>
+                                a los destinatarios cuando se supere el umbral.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <form method="POST" class="block-on-submit" id="alertForm">
+                    {{ form.hidden_tag() }}
+
+                    <!-- ============================================ -->
+                    <!-- PASO 1: DATOS BÁSICOS -->
+                    <!-- ============================================ -->
+                    <div class="alert alert-secondary border-0 shadow-sm">
+                        <h6 class="fw-bold mb-3"><i class="fas fa-pen me-2"></i> Paso 1: Datos básicos</h6>
+                        <div class="row">
+                            <div class="col-md-8">
+                                <div class="mb-3">
+                                    {{ form.name.label(class="form-label fw-bold") }}
+                                    {{ form.name(class="form-control", placeholder="Ej: Control de paros mensual en producción") }}
+                                    {% if form.name.errors %}
+                                    <div class="text-danger small">
+                                        {% for error in form.name.errors %}
+                                        {{ error }}
+                                        {% endfor %}
+                                    </div>
+                                    {% endif %}
+                                    <small class="text-muted">Nombre descriptivo para identificar la alerta.</small>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    {{ form.is_active.label(class="form-label fw-bold") }}
+                                    {{ form.is_active(class="form-select") }}
+                                    <small class="text-muted">Activa o pausa la alerta.</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            {{ form.description.label(class="form-label fw-bold") }}
+                            {{ form.description(class="form-control", rows=2, placeholder="Descripción opcional de la alerta") }}
+                            <small class="text-muted">Describe el propósito de esta alerta (opcional).</small>
+                        </div>
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- PASO 2: CONFIGURACIÓN DE LA ALERTA -->
+                    <!-- ============================================ -->
+                    <div class="alert alert-secondary border-0 shadow-sm mt-4">
+                        <h6 class="fw-bold mb-3"><i class="fas fa-sliders-h me-2"></i> Paso 2: Configuración de la alerta</h6>
+
+                        <!-- Subsección: Período de datos a evaluar -->
+                        <div class="row mb-3">
+                            <div class="col-md-12">
+                                <label class="form-label fw-bold">📅 Período de datos a evaluar</label>
+                                <small class="text-muted d-block">(El sistema revisará los paros ocurridos en este período)</small>
+                            </div>
+                            <div class="col-md-5">
+                                {{ form.period_type(class="form-select", id="period_type") }}
+                            </div>
+                            <div class="col-md-4" id="period_days_container" style="display:none;">
+                                {{ form.period_days(class="form-control", placeholder="Número de días") }}
+                                {% if form.period_days.errors %}
+                                <div class="text-danger small">
+                                    {% for error in form.period_days.errors %}
+                                    {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                                <small class="text-muted">Período personalizado en días.</small>
+                            </div>
+                            <div class="col-md-3 d-flex align-items-center">
+                                <span class="badge bg-light text-dark" id="periodPreview">Mensual</span>
+                            </div>
+                        </div>
+
+                        <!-- Subsección: Frecuencia de revisión (NUEVO) -->
+                        <div class="row mb-3">
+                            <div class="col-md-12">
+                                <label class="form-label fw-bold">⏱️ Frecuencia de revisión</label>
+                                <small class="text-muted d-block">(Cada cuánto tiempo el sistema verificará esta alerta)</small>
+                            </div>
+                            <div class="col-md-3">
+                                {{ form.review_frequency_value(class="form-control", placeholder="6", id="review_frequency_value") }}
+                                {% if form.review_frequency_value.errors %}
+                                <div class="text-danger small">
+                                    {% for error in form.review_frequency_value.errors %}
+                                    {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-3">
+                                {{ form.review_frequency_unit(class="form-select", id="review_frequency_unit") }}
+                            </div>
+                            <div class="col-md-6 d-flex align-items-center">
+                                <span class="badge bg-primary text-white fs-6" id="reviewFrequencyPreview">Cada 6 horas</span>
+                            </div>
+                        </div>
+
+                        <!-- Subsección: Condición -->
+                        <div class="row">
+                            <div class="col-md-12">
+                                <label class="form-label fw-bold">⚡ Condición de activación</label>
+                            </div>
+                            <div class="col-md-5">
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light">Cuando los paros sean</span>
+                                    {{ form.comparison(class="form-select", id="comparison_select") }}
+                                    <span class="input-group-text bg-light">a</span>
+                                    {{ form.threshold(class="form-control", placeholder="5", id="threshold_input") }}
+                                </div>
+                                {% if form.threshold.errors %}
+                                <div class="text-danger small">
+                                    {% for error in form.threshold.errors %}
+                                    {{ error }}
+                                    {% endfor %}
+                                </div>
+                                {% endif %}
+                                <small class="text-muted">La alerta se activará cuando se cumpla esta condición.</small>
+                            </div>
+                            <div class="col-md-7 d-flex align-items-center">
+                                <span class="badge bg-warning text-dark fs-6" id="conditionPreview">≥ 5 paros</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- PASO 3: ÁMBITO DE APLICACIÓN (SOLO ÁREAS) -->
+                    <!-- ============================================ -->
+                    <div class="alert alert-secondary border-0 shadow-sm mt-4">
+                        <h6 class="fw-bold mb-3"><i class="fas fa-globe me-2"></i> Paso 3: ¿Dónde aplicar la alerta?</h6>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    {{ form.scope_type.label(class="form-label fw-bold") }}
+                                    {{ form.scope_type(class="form-select", id="scope_type") }}
+                                    <small class="text-muted">Alcance de la alerta.</small>
+                                </div>
+                            </div>
+                            <div class="col-md-4" id="scope_container">
+                                <div class="mb-3">
+                                    {{ form.scope_id.label(class="form-label fw-bold") }}
+                                    {{ form.scope_id(class="form-select", id="scope_id") }}
+                                    {% if form.scope_id.errors %}
+                                    <div class="text-danger small">
+                                        {% for error in form.scope_id.errors %}
+                                        {{ error }}
+                                        {% endfor %}
+                                    </div>
+                                    {% endif %}
+                                    <small class="text-muted">Selecciona el área específica.</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-2">
+                            <span class="badge bg-info text-white" id="scopePreview">🌐 Ámbito: Global (todas las áreas)</span>
+                        </div>
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- PASO 4: DESTINATARIOS -->
+                    <!-- ============================================ -->
+                    <div class="alert alert-secondary border-0 shadow-sm mt-4">
+                        <h6 class="fw-bold mb-3"><i class="fas fa-users me-2"></i> Paso 4: ¿Quiénes recibirán la notificación?</h6>
+                        <div class="mb-3">
+                            {{ form.recipients.label(class="form-label fw-bold") }}
+                            {{ form.recipients(class="form-select", multiple=true, size=8, style="height: auto;", id="recipients") }}
+                            {% if form.recipients.errors %}
+                            <div class="text-danger small">
+                                {% for error in form.recipients.errors %}
+                                {{ error }}
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                            <small class="text-muted">
+                                <i class="fas fa-info-circle me-1"></i>
+                                Mantén presionada la tecla <kbd>Ctrl</kbd> (o <kbd>Cmd</kbd> en Mac) para seleccionar múltiples destinatarios.
+                                <span class="badge bg-secondary ms-2" id="recipientCount">0 seleccionados</span>
+                            </small>
+                        </div>
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- RESUMEN DINÁMICO EN VIVO (MUY DETALLADO) -->
+                    <!-- ============================================ -->
+                    <div class="alert alert-success border-0 shadow-sm mt-4">
+                        <h6 class="fw-bold mb-3"><i class="fas fa-file-alt me-2"></i> 🔍 Resumen detallado de tu alerta</h6>
+
+                        <div class="row g-3">
+                            <!-- Columna izquierda: configuración -->
+                            <div class="col-md-6">
+                                <div class="card bg-light border-0 h-100">
+                                    <div class="card-body">
+                                        <p class="mb-1"><strong><i class="fas fa-tag me-1"></i> Nombre:</strong> <span id="summaryName" class="fw-semibold">(sin nombre)</span></p>
+                                        <p class="mb-1"><strong><i class="fas fa-power-off me-1"></i> Estado:</strong> <span id="summaryStatus">✅ Activa</span></p>
+                                        <p class="mb-1"><strong><i class="fas fa-calendar-alt me-1"></i> Período evaluado:</strong> <span id="summaryPeriod">mensual</span></p>
+                                        <p class="mb-1"><strong><i class="fas fa-chart-line me-1"></i> Condición:</strong> <span id="summaryCondition">≥ 5 paros</span></p>
+                                        <p class="mb-1"><strong><i class="fas fa-globe-americas me-1"></i> Ámbito:</strong> <span id="summaryScope">Global</span></p>
+                                        <p class="mb-0"><strong><i class="fas fa-users me-1"></i> Destinatarios:</strong> <span id="summaryRecipients">0 usuarios</span></p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Columna derecha: programación y sistema -->
+                            <div class="col-md-6">
+                                <div class="card bg-light border-0 h-100">
+                                    <div class="card-body">
+                                        <p class="mb-1"><strong><i class="fas fa-clock me-1"></i> Última ejecución:</strong> <span id="summaryLastRun">Aún no se ha ejecutado</span></p>
+                                        <p class="mb-1"><strong><i class="fas fa-hourglass-half me-1"></i> Próxima revisión:</strong> <span id="summaryNextRun">Calculando...</span></p>
+                                        <p class="mb-1"><strong><i class="fas fa-sync-alt me-1"></i> Frecuencia de revisión:</strong> <span id="summaryReviewFrequency">Cada 6 horas</span></p>
+                                        <p class="mb-1"><strong><i class="fas fa-calendar-day me-1"></i> Fechas analizadas:</strong> <span id="summaryPeriodRange">(se calcula según período)</span></p>
+                                        <p class="mb-0"><strong><i class="fas fa-envelope me-1"></i> Correo central:</strong> <span id="summaryCentralEmail">No configurado</span></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Texto en lenguaje natural (incluye el flujo completo) -->
+                        <hr class="my-3">
+                        <div class="row">
+                            <div class="col-12">
+                                <p class="mb-0 fst-italic" id="summaryFullText" style="white-space: pre-wrap; font-size: 0.95rem; line-height: 1.6;">
+                                    Completa todos los pasos para ver el resumen completo.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- BOTONES -->
+                    <!-- ============================================ -->
+                    <hr class="my-4">
+                    <div class="d-flex justify-content-between">
+                        <button type="submit" class="btn btn-danger px-4 btn-hover-scale">
+                            <i class="fas fa-save me-2"></i> Crear Alerta
+                        </button>
+                        <a href="{{ url_for('line_stops.list_alerts') }}" class="btn btn-secondary btn-hover-scale">
+                            <i class="fas fa-times me-1"></i> Cancelar
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // =============================================
+    // REFERENCIAS
+    // =============================================
+    const nameInput = document.getElementById('name');
+    const isActiveSelect = document.getElementById('is_active');
+    const periodType = document.getElementById('period_type');
+    const periodDaysContainer = document.getElementById('period_days_container');
+    const periodDaysInput = document.getElementById('period_days');
+    const reviewFrequencyValue = document.getElementById('review_frequency_value');
+    const reviewFrequencyUnit = document.getElementById('review_frequency_unit');
+    const comparisonSelect = document.getElementById('comparison_select');
+    const thresholdInput = document.getElementById('threshold_input');
+    const scopeType = document.getElementById('scope_type');
+    const scopeContainer = document.getElementById('scope_container');
+    const scopeSelect = document.getElementById('scope_id');
+    const recipients = document.getElementById('recipients');
+
+    // Elementos del resumen
+    const summaryName = document.getElementById('summaryName');
+    const summaryStatus = document.getElementById('summaryStatus');
+    const summaryPeriod = document.getElementById('summaryPeriod');
+    const summaryCondition = document.getElementById('summaryCondition');
+    const summaryScope = document.getElementById('summaryScope');
+    const summaryRecipients = document.getElementById('summaryRecipients');
+    const summaryLastRun = document.getElementById('summaryLastRun');
+    const summaryNextRun = document.getElementById('summaryNextRun');
+    const summaryReviewFrequency = document.getElementById('summaryReviewFrequency');
+    const summaryPeriodRange = document.getElementById('summaryPeriodRange');
+    const summaryCentralEmail = document.getElementById('summaryCentralEmail');
+    const summaryFullText = document.getElementById('summaryFullText');
+
+    // =============================================
+    // FUNCIONES AUXILIARES
+    // =============================================
+    function getPeriodText() {
+        const type = periodType.value;
+        const map = {
+            'daily': 'Diario',
+            'weekly': 'Semanal',
+            'monthly': 'Mensual',
+            'custom': `Personalizado (${periodDaysInput.value || 'X'} días)`
+        };
+        return map[type] || 'Período no definido';
+    }
+
+    function getPeriodDescription() {
+        const type = periodType.value;
+        if (type === 'daily') return 'el día actual';
+        if (type === 'weekly') return 'la semana actual (lunes a domingo)';
+        if (type === 'monthly') return 'el mes actual';
+        if (type === 'custom') return `los últimos ${periodDaysInput.value || 'X'} días`;
+        return 'el período configurado';
+    }
+
+    function getConditionText() {
+        const comp = comparisonSelect.value;
+        const map = { '>=': '≥', '>': '>', '=': '=', '<=': '≤' };
+        const symbol = map[comp] || comp;
+        const threshold = thresholdInput.value || '0';
+        return `${symbol} ${threshold} paros`;
+    }
+
+    function getScopeText() {
+        const type = scopeType.value;
+        if (type === 'global') return 'Global (todas las áreas)';
+        if (type === 'area') {
+            const selected = scopeSelect.options[scopeSelect.selectedIndex];
+            return selected && selected.value ? `Área: ${selected.text}` : 'Área: sin seleccionar';
+        }
+        return 'No definido';
+    }
+
+    function getRecipientsCount() {
+        return recipients.selectedOptions.length;
+    }
+
+    function getRecipientsText() {
+        const count = getRecipientsCount();
+        return `${count} usuario${count !== 1 ? 's' : ''}`;
+    }
+
+    function getReviewFrequencyText() {
+        const value = reviewFrequencyValue.value || '6';
+        const unit = reviewFrequencyUnit.value;
+        const unitMap = {
+            'minutes': 'minutos',
+            'hours': 'horas',
+            'days': 'días',
+            'weeks': 'semanas'
+        };
+        const unitText = unitMap[unit] || 'horas';
+        // Pluralización
+        const plural = parseInt(value) > 1 ? unitText : unitText.slice(0, -1);
+        return `Cada ${value} ${plural}`;
+    }
+
+    function getReviewFrequencyDescription() {
+        const value = reviewFrequencyValue.value || '6';
+        const unit = reviewFrequencyUnit.value;
+        const unitMap = {
+            'minutes': 'minutos',
+            'hours': 'horas',
+            'days': 'días',
+            'weeks': 'semanas'
+        };
+        const unitText = unitMap[unit] || 'horas';
+        const plural = parseInt(value) > 1 ? unitText : unitText.slice(0, -1);
+        return `cada ${value} ${plural}`;
+    }
+
+    // =============================================
+    // CÁLCULO DE FECHAS Y PERÍODOS
+    // =============================================
+    function getPeriodDates() {
+        const now = new Date();
+        const type = periodType.value;
+        let start, end;
+
+        switch (type) {
+            case 'daily':
+                start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+                break;
+            case 'weekly':
+                const dayOfWeek = now.getDay();
+                const diff = (dayOfWeek === 0 ? 6 : dayOfWeek - 1);
+                start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff);
+                end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+                break;
+            case 'monthly':
+                start = new Date(now.getFullYear(), now.getMonth(), 1);
+                end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                break;
+            case 'custom':
+                const days = parseInt(periodDaysInput.value) || 30;
+                start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+                end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+                break;
+            default:
+                start = new Date(now.getFullYear(), now.getMonth(), 1);
+                end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+        }
+
+        const formatDate = (d) => {
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const yyyy = d.getFullYear();
+            return `${dd}/${mm}/${yyyy}`;
+        };
+
+        return {
+            start: start,
+            end: end,
+            startStr: formatDate(start),
+            endStr: formatDate(end)
+        };
+    }
+
+    // =============================================
+    // CÁLCULO DE LA PRÓXIMA REVISIÓN
+    // =============================================
+    function getNextReview() {
+        const now = new Date();
+        const value = parseInt(reviewFrequencyValue.value) || 6;
+        const unit = reviewFrequencyUnit.value;
+        let next = new Date(now);
+
+        switch (unit) {
+            case 'minutes':
+                next.setMinutes(now.getMinutes() + value);
+                next.setSeconds(0, 0);
+                break;
+            case 'hours':
+                next.setHours(now.getHours() + value);
+                next.setMinutes(0, 0, 0);
+                break;
+            case 'days':
+                next.setDate(now.getDate() + value);
+                next.setHours(0, 0, 0, 0);
+                break;
+            case 'weeks':
+                next.setDate(now.getDate() + (value * 7));
+                next.setHours(0, 0, 0, 0);
+                break;
+            default:
+                next.setHours(now.getHours() + 6);
+                next.setMinutes(0, 0, 0);
+        }
+        return next;
+    }
+
+    function formatDateTime(d) {
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yyyy = d.getFullYear();
+        const hh = String(d.getHours()).padStart(2, '0');
+        const min = String(d.getMinutes()).padStart(2, '0');
+        return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+    }
+
+    // =============================================
+    // ACTUALIZAR RESUMEN COMPLETO
+    // =============================================
+    function updateSummary() {
+        const name = nameInput.value.trim() || '(sin nombre)';
+        const status = isActiveSelect.value === '1' ? '✅ Activa' : '❌ Inactiva';
+        const periodTypeText = getPeriodText();
+        const periodDesc = getPeriodDescription();
+        const condition = getConditionText();
+        const scope = getScopeText();
+        const recipientsCount = getRecipientsCount();
+        const recipientsText = getRecipientsText();
+        const reviewFreq = getReviewFrequencyText();
+
+        // 1. Campos simples
+        summaryName.textContent = name;
+        summaryStatus.textContent = status;
+        summaryPeriod.textContent = periodTypeText;
+        summaryCondition.textContent = condition;
+        summaryScope.textContent = scope;
+        summaryRecipients.textContent = recipientsText;
+        summaryReviewFrequency.textContent = reviewFreq;
+
+        // 2. Fechas del período evaluado
+        const period = getPeriodDates();
+        summaryPeriodRange.textContent = `del ${period.startStr} al ${period.endStr}`;
+
+        // 3. Próxima revisión
+        const nextReview = getNextReview();
+        summaryNextRun.textContent = formatDateTime(nextReview);
+
+        // 4. Última ejecución (nueva alerta, nunca ejecutada)
+        summaryLastRun.textContent = 'Aún no se ha ejecutado';
+
+        // 5. Correo central
+        summaryCentralEmail.textContent = '✅ Sí, se incluirá automáticamente si está configurado';
+
+        // =============================================
+        // TEXTO EN LENGUAJE NATURAL (FLUJO COMPLETO)
+        // =============================================
+        const statusText = status === '✅ Activa' ? 'activa' : 'inactiva';
+        const scopeDescription = scope.includes('Global') ? 'todas las áreas' : `el área "${scope.replace('Área: ', '')}"`;
+        const reviewDesc = getReviewFrequencyDescription();
+
+        const fullText =
+            `🔔 Alerta: "${name}" (${statusText}).\n\n` +
+            `⏱️ El sistema verificará esta alerta automáticamente ${reviewDesc}.\n` +
+            `   La próxima revisión está programada para el ${formatDateTime(nextReview)}.\n\n` +
+            `📊 Durante cada revisión, el sistema evaluará los paros ocurridos en ${periodDesc} (${period.startStr} al ${period.endStr}).\n\n` +
+            `⚡ La condición de activación es: cuando el número de paros sea ${condition} dentro de ese período.\n\n` +
+            `📍 Alcance: ${scopeDescription}.\n\n` +
+            `📧 Cuando la condición se cumpla, se enviará un correo a ${recipientsText}` +
+            ` (además, el correo central se incluirá automáticamente si está configurado en el sistema).\n\n` +
+            `🔄 Recuerda: el sistema revisa CADA ALERTA con su propia frecuencia configurada.`;
+
+        summaryFullText.textContent = fullText;
+    }
+
+    // =============================================
+    // EVENTOS
+    // =============================================
+    // Toggle días personalizados
+    function togglePeriodDays() {
+        if (periodType.value === 'custom') {
+            periodDaysContainer.style.display = 'block';
+        } else {
+            periodDaysContainer.style.display = 'none';
+        }
+        // Actualizar preview de período
+        document.getElementById('periodPreview').textContent = getPeriodText();
+        updateSummary();
+    }
+    periodType.addEventListener('change', togglePeriodDays);
+    togglePeriodDays();
+
+    // Actualizar preview de frecuencia de revisión
+    function updateReviewFrequencyPreview() {
+        document.getElementById('reviewFrequencyPreview').textContent = getReviewFrequencyText();
+        updateSummary();
+    }
+    reviewFrequencyValue.addEventListener('input', updateReviewFrequencyPreview);
+    reviewFrequencyUnit.addEventListener('change', updateReviewFrequencyPreview);
+
+    // Toggle ámbito
+    function toggleScope() {
+        if (scopeType.value === 'global') {
+            scopeContainer.style.display = 'none';
+        } else {
+            scopeContainer.style.display = 'block';
+        }
+        document.getElementById('scopePreview').textContent = `🌐 Ámbito: ${getScopeText()}`;
+        updateSummary();
+    }
+    scopeType.addEventListener('change', toggleScope);
+    scopeSelect.addEventListener('change', function() {
+        document.getElementById('scopePreview').textContent = `🌐 Ámbito: ${getScopeText()}`;
+        updateSummary();
+    });
+    toggleScope();
+
+    // Previews de período y condición
+    periodDaysInput.addEventListener('input', function() {
+        document.getElementById('periodPreview').textContent = getPeriodText();
+        updateSummary();
+    });
+    comparisonSelect.addEventListener('change', function() {
+        document.getElementById('conditionPreview').textContent = getConditionText();
+        updateSummary();
+    });
+    thresholdInput.addEventListener('input', function() {
+        document.getElementById('conditionPreview').textContent = getConditionText();
+        updateSummary();
+    });
+
+    // Contador de destinatarios
+    function updateRecipientCount() {
+        const count = getRecipientsCount();
+        document.getElementById('recipientCount').textContent = `${count} seleccionado${count !== 1 ? 's' : ''}`;
+        updateSummary();
+    }
+    recipients.addEventListener('change', updateRecipientCount);
+    updateRecipientCount();
+
+    // Cambios de nombre y estado
+    nameInput.addEventListener('input', updateSummary);
+    isActiveSelect.addEventListener('change', updateSummary);
+
+    // =============================================
+    // VALIDACIÓN
+    // =============================================
+    const form = document.getElementById('alertForm');
+    form.addEventListener('submit', function(e) {
+        const selected = Array.from(recipients.selectedOptions);
+        if (selected.length === 0) {
+            e.preventDefault();
+            alert('⚠️ Debes seleccionar al menos un destinatario.');
+            recipients.focus();
+        }
+    });
+
+    // =============================================
+    // INICIALIZAR
+    // =============================================
+    updateSummary();
+
+    // Actualizar la próxima ejecución cada minuto (para que sea dinámica)
+    setInterval(updateSummary, 60000);
+});
+</script>
+
+<style>
+    .bg-gradient-danger {
+        background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);
+    }
+    .shadow-lg {
+        box-shadow: 0 1rem 3rem rgba(0,0,0,.125) !important;
+    }
+    .btn-hover-scale {
+        transition: transform 0.2s ease;
+    }
+    .btn-hover-scale:hover {
+        transform: scale(1.02);
+    }
+    .form-select[multiple] {
+        min-height: 200px;
+    }
+    .form-control:focus, .form-select:focus {
+        border-color: #dc3545;
+        box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.25);
+    }
+    .alert-info {
+        border-left: 4px solid #0d6efd;
+    }
+    .alert-secondary {
+        border-left: 4px solid #6c757d;
+    }
+    .alert-success {
+        border-left: 4px solid #198754;
+    }
+    .badge {
+        font-weight: 500;
+    }
+    .input-group-text {
+        background-color: #f8f9fa;
+        font-size: 0.9rem;
+    }
+    #conditionPreview {
+        font-size: 1.1rem;
+        padding: 0.5rem 1rem;
+    }
+    #periodPreview {
+        font-size: 1rem;
+        padding: 0.5rem 1rem;
+    }
+    #reviewFrequencyPreview {
+        font-size: 1rem;
+        padding: 0.5rem 1rem;
+    }
+    #summaryFullText {
+        white-space: pre-wrap;
+        font-size: 0.95rem;
+        line-height: 1.6;
+    }
+    .card.bg-light {
+        background-color: #f8f9fa !important;
+    }
+</style>
+{% endblock %}

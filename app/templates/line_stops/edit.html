@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header">
+            <h4><i class="fas fa-edit me-2"></i>Editar alerta: {{ alert.name }}</h4>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('line_stops.edit_alert', id=alert.id) }}">
+                {{ form.hidden_tag() }}
+
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            {{ form.name.label(class="form-label") }}
+                            {{ form.name(class="form-control") }}
+                            {% if form.name.errors %}
+                            <div class="text-danger">{{ form.name.errors[0] }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            {{ form.is_active.label(class="form-label") }}
+                            {{ form.is_active(class="form-select") }}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    {{ form.description.label(class="form-label") }}
+                    {{ form.description(class="form-control", rows=2) }}
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="mb-3">
+                            {{ form.period_type.label(class="form-label") }}
+                            {{ form.period_type(class="form-select", id="period_type") }}
+                        </div>
+                    </div>
+                    <div class="col-md-4" id="period_days_container" style="display:none;">
+                        <div class="mb-3">
+                            {{ form.period_days.label(class="form-label") }}
+                            {{ form.period_days(class="form-control") }}
+                            {% if form.period_days.errors %}
+                            <div class="text-danger">{{ form.period_days.errors[0] }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="mb-3">
+                            {{ form.threshold.label(class="form-label") }}
+                            {{ form.threshold(class="form-control") }}
+                            {% if form.threshold.errors %}
+                            <div class="text-danger">{{ form.threshold.errors[0] }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="mb-3">
+                            {{ form.comparison.label(class="form-label") }}
+                            {{ form.comparison(class="form-select") }}
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="mb-3">
+                            {{ form.scope_type.label(class="form-label") }}
+                            {{ form.scope_type(class="form-select", id="scope_type") }}
+                        </div>
+                    </div>
+                    <div class="col-md-4" id="scope_container">
+                        <div class="mb-3">
+                            {{ form.scope_id.label(class="form-label") }}
+                            {{ form.scope_id(class="form-select") }}
+                            {% if form.scope_id.errors %}
+                            <div class="text-danger">{{ form.scope_id.errors[0] }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    {{ form.recipients.label(class="form-label") }}
+                    {{ form.recipients(class="form-select", multiple=true, size=8) }}
+                    <small class="text-muted">Mantén presionada la tecla Ctrl (Cmd en Mac) para seleccionar múltiples destinatarios.</small>
+                    {% if form.recipients.errors %}
+                    <div class="text-danger">{{ form.recipients.errors[0] }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save me-1"></i> Guardar cambios
+                    </button>
+                    <a href="{{ url_for('line_stops.list_alerts') }}" class="btn btn-secondary">
+                        <i class="fas fa-times me-1"></i> Cancelar
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Mostrar/ocultar campo de días personalizados
+    const periodType = document.getElementById('period_type');
+    const periodDaysContainer = document.getElementById('period_days_container');
+
+    function togglePeriodDays() {
+        if (periodType.value === 'custom') {
+            periodDaysContainer.style.display = 'block';
+        } else {
+            periodDaysContainer.style.display = 'none';
+        }
+    }
+
+    periodType.addEventListener('change', togglePeriodDays);
+    togglePeriodDays();
+
+    // Mostrar/ocultar selector de ámbito
+    const scopeType = document.getElementById('scope_type');
+    const scopeContainer = document.getElementById('scope_container');
+
+    function toggleScope() {
+        if (scopeType.value === 'global') {
+            scopeContainer.style.display = 'none';
+        } else {
+            scopeContainer.style.display = 'block';
+        }
+    }
+
+    scopeType.addEventListener('change', toggleScope);
+    toggleScope();
+});
+</script>
+{% endblock %}

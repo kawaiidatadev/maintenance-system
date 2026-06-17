@@ -1,3 +1,5 @@
+# app/blueprints/line_stops/services.py
+
 from datetime import datetime
 from app import db
 from app.blueprints.line_stops.models import LineStop, LineStopHistory, LineStopStatus
@@ -125,43 +127,83 @@ def get_link(endpoint, **kwargs):
     return f"{base_url}{url_for(endpoint, **kwargs)}"
 
 
-def send_bulk_email(users, subject, template, context, event_type):
-    """Envía un único correo agrupado a los usuarios que tengan canal_email activo,
-       más el correo central (si está configurado) y respetando que no se duplique."""
+def send_bulk_email(users, subject, template, context, event_type, force_send_all=False):
+    """
+    Envía un único correo agrupado a los usuarios.
+    Retorna True si el correo se envió exitosamente, False en caso contrario.
+    """
     if not users:
-        return
-    rule = get_notification_rule(event_type)
-    if not rule:
-        return
+        print(f"⚠️ No hay usuarios para enviar correo en '{event_type}'")
+        return False
 
+    rule = get_notification_rule(event_type) if event_type else None
     email_recipients = []
 
-    # 1. Agregar emails de usuarios con canal_email activo
+    print(f"\n📧 Preparando correo para evento '{event_type}'")
+    print(f"   Asunto: {subject}")
+    print(f"   Template: {template}")
+    print(f"   Usuarios disponibles: {len(users)}")
+
     for user in users:
-        pref = UserNotificationPreference.query.filter_by(user_id=user.id, rule_id=rule.id).first()
-        if pref and pref.channel_email:
+        if not user.is_active:
+            continue
+
+        if force_send_all:
             email = get_user_email(user)
             if email and email not in email_recipients:
                 email_recipients.append(email)
+                print(f"   + {user.username} ({email}) - forzado")
+        else:
+            if rule:
+                pref = UserNotificationPreference.query.filter_by(user_id=user.id, rule_id=rule.id).first()
+                if pref and pref.channel_email:
+                    email = get_user_email(user)
+                    if email and email not in email_recipients:
+                        email_recipients.append(email)
+                        print(f"   + {user.username} ({email}) - por preferencia")
+            else:
+                email = get_user_email(user)
+                if email and email not in email_recipients:
+                    email_recipients.append(email)
+                    print(f"   + {user.username} ({email}) - sin regla")
 
-    # 2. AGREGAR CORREO CENTRAL (si existe y aún no está en la lista)
+    # Agregar correo central
     central_email = Setting.get('central_notification_email', '')
     if central_email and central_email not in email_recipients:
         email_recipients.append(central_email)
         print(f"📧 Correo central '{central_email}' añadido automáticamente.")
 
-    # 3. Enviar si hay destinatarios y Brevo está activo
-    if email_recipients and Setting.get('brevo_enabled') == 'true':
-        try:
-            send_email_to_multiple_recipients(
-                to_emails=email_recipients,
-                subject=subject,
-                template=template,
-                context=context
-            )
-            print(f"📧 Correo agrupado enviado a {len(email_recipients)} destinatarios para evento '{event_type}'")
-        except Exception as e:
-            print(f"❌ Error enviando correo agrupado para {event_type}: {e}")
+    if not email_recipients:
+        print(f"ℹ️ No hay destinatarios con correo habilitado para '{event_type}'")
+        return False
+
+    if Setting.get('brevo_enabled') != 'true':
+        print(f"ℹ️ Brevo no está habilitado, no se envió correo para '{event_type}'")
+        return False
+
+    # Enviar correo
+    print(f"\n📤 Enviando correo a {len(email_recipients)} destinatarios...")
+    print(f"   Destinatarios: {', '.join(email_recipients)}")
+    print(f"   Contexto: {context}")
+
+    try:
+        success = send_email_to_multiple_recipients(
+            to_emails=email_recipients,
+            subject=subject,
+            template=template,
+            context=context
+        )
+        if success:
+            print(f"✅ Correo agrupado enviado exitosamente para evento '{event_type}'")
+            return True
+        else:
+            print(f"❌ Falló el envío de correo agrupado para evento '{event_type}'")
+            return False
+    except Exception as e:
+        print(f"❌ Error enviando correo agrupado para {event_type}: {e}")
+        import traceback
+        traceback.print_exc()
+        return False
 
 
 def notify_users(users, event_type, title_template, message_template, link, related_id, elapsed_seconds=0, area_name=None):

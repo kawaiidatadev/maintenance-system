@@ -1,10 +1,12 @@
-# routes.py
+# app/blueprints/line_stops/routes.py
+
 from flask import send_file
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from app import db
 from app.blueprints.line_stops.models import LineStop, LineStopStatus
-from app.blueprints.line_stops.forms import LineStopForm, SupervisorDecisionForm, ManagerDecisionForm, ResolveForm
+from app.blueprints.line_stops.forms import LineStopForm, SupervisorDecisionForm, ManagerDecisionForm, ResolveForm, \
+    CustomAlertForm
 from app.blueprints.line_stops.services import (
     create_line_stop,
     supervisor_decision,
@@ -32,7 +34,6 @@ import io
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill
 from datetime import datetime
-
 
 
 def role_required(*roles):
@@ -710,21 +711,26 @@ def export_excel():
         ws.cell(row=row_idx, column=6, value=dur_formatted)
         ws.cell(row=row_idx, column=7, value=stop.status.value)
         ws.cell(row=row_idx, column=8, value=stop.initial_comment or '')
-        ws.cell(row=row_idx, column=9, value='Confirmado' if stop.supervisor_decision else 'Descartado' if stop.supervisor_decision is not None else '')
+        ws.cell(row=row_idx, column=9,
+                value='Confirmado' if stop.supervisor_decision else 'Descartado' if stop.supervisor_decision is not None else '')
         ws.cell(row=row_idx, column=10, value=stop.supervisor_comment or '')
-        ws.cell(row=row_idx, column=11, value=stop.supervisor_decided_at.strftime('%Y-%m-%d %H:%M:%S') if stop.supervisor_decided_at else '')
-        ws.cell(row=row_idx, column=12, value='Confirmado' if stop.manager_decision else 'Descartado' if stop.manager_decision is not None else '')
+        ws.cell(row=row_idx, column=11,
+                value=stop.supervisor_decided_at.strftime('%Y-%m-%d %H:%M:%S') if stop.supervisor_decided_at else '')
+        ws.cell(row=row_idx, column=12,
+                value='Confirmado' if stop.manager_decision else 'Descartado' if stop.manager_decision is not None else '')
         ws.cell(row=row_idx, column=13, value=stop.manager_comment or '')
-        ws.cell(row=row_idx, column=14, value=stop.manager_decided_at.strftime('%Y-%m-%d %H:%M:%S') if stop.manager_decided_at else '')
+        ws.cell(row=row_idx, column=14,
+                value=stop.manager_decided_at.strftime('%Y-%m-%d %H:%M:%S') if stop.manager_decided_at else '')
         ws.cell(row=row_idx, column=15, value=stop.resolved_by.username if stop.resolved_by else '')
-        ws.cell(row=row_idx, column=16, value=stop.resolved_at.strftime('%Y-%m-%d %H:%M:%S') if stop.resolved_at else '')
+        ws.cell(row=row_idx, column=16,
+                value=stop.resolved_at.strftime('%Y-%m-%d %H:%M:%S') if stop.resolved_at else '')
         ws.cell(row=row_idx, column=17, value=stop.resolution_comment or '')
 
     # Ajustar anchos de columnas
-    for col in range(1, len(headers)+1):
+    for col in range(1, len(headers) + 1):
         max_length = 0
         col_letter = openpyxl.utils.get_column_letter(col)
-        for row in range(1, len(stops)+2):
+        for row in range(1, len(stops) + 2):
             cell_value = ws.cell(row=row, column=col).value
             if cell_value:
                 max_length = max(max_length, len(str(cell_value)))
@@ -741,4 +747,243 @@ def export_excel():
 
     # Nombre de archivo con fecha actual
     filename = f"paros_linea_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
-    return send_file(output, as_attachment=True, download_name=filename, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    return send_file(output, as_attachment=True, download_name=filename,
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+# ==============================================
+# ALERTAS PERSONALIZADAS - CRUD
+# ==============================================
+
+@line_stops_bp.route('/alerts')
+@login_required
+def list_alerts():
+    """Listado de alertas personalizadas."""
+    from app.blueprints.line_stops.models import CustomAlert
+
+    alerts = CustomAlert.query.order_by(CustomAlert.created_at.desc()).all()
+
+    # Obtener descripción del ámbito para cada alerta
+    from app.models.areas import Area
+    from app.models.equipment import Equipment
+
+    alert_data = []
+    for alert in alerts:
+        scope_desc = ''
+        if alert.scope_type == 'global':
+            scope_desc = '🌐 Global'
+        elif alert.scope_type == 'area':
+            area = Area.query.get(alert.scope_id)
+            scope_desc = f'🏭 {area.name if area else "Desconocida"}'
+        elif alert.scope_type == 'line':
+            eq = Equipment.query.get(alert.scope_id)
+            scope_desc = f'🔧 {eq.name if eq else "Desconocida"}'
+
+        alert_data.append({
+            'alert': alert,
+            'scope_desc': scope_desc,
+            'recipient_count': alert.recipients.count()
+        })
+
+    return render_template('line_stops/alerts/list.html', alerts=alert_data)
+
+
+@line_stops_bp.route('/alerts/create', methods=['GET', 'POST'])
+@login_required
+@role_required('admin')
+def create_alert():
+    """Crear nueva alerta personalizada."""
+    from app.blueprints.line_stops.models import CustomAlert, CustomAlertRecipient
+    from app.models.areas import Area
+    from app.models.equipment import Equipment
+    from app.models.user import User
+    from .forms import CustomAlertForm
+
+    form = CustomAlertForm()
+
+    # Cargar opciones para los selects
+    form.scope_id.choices = [('', '-- Seleccionar --')] + [
+        (str(area.id), f'🏭 {area.name}') for area in Area.query.filter_by(is_active=True).order_by(Area.name).all()
+    ] + [
+                                (str(eq.id), f'🔧 {eq.name}') for eq in Equipment.query.order_by(Equipment.name).all()
+                                # ✅ SIN is_active
+                            ]
+
+    form.recipients.choices = [
+        (str(user.id), f'{user.username} ({user.email})')
+        for user in User.query.filter_by(is_active=True).order_by(User.username).all()
+    ]
+
+    # 🔥 CORREGIDO: En GET, establecer scope_id.data a '' para evitar error de coerción
+    if request.method == 'GET':
+        form.scope_id.data = ''
+        form.recipients.data = []
+
+    if form.validate_on_submit():
+        # Convertir a entero solo si tiene valor
+        scope_id_value = int(form.scope_id.data) if form.scope_id.data and form.scope_id.data != '' else None
+
+        alert = CustomAlert(
+            name=form.name.data,
+            description=form.description.data,
+            period_type=form.period_type.data,
+            period_days=form.period_days.data if form.period_type.data == 'custom' else None,
+            threshold=form.threshold.data,
+            comparison=form.comparison.data,
+            scope_type=form.scope_type.data,
+            scope_id=scope_id_value,
+            is_active=form.is_active.data == '1',
+            created_by_id=current_user.id
+        )
+        db.session.add(alert)
+        db.session.flush()
+
+        # Agregar destinatarios
+        for user_id_str in form.recipients.data:
+            if user_id_str and user_id_str != '':
+                user_id = int(user_id_str)
+                recipient = CustomAlertRecipient(alert_id=alert.id, user_id=user_id)
+                db.session.add(recipient)
+
+        db.session.commit()
+        flash('Alerta creada exitosamente.', 'success')
+        return redirect(url_for('line_stops.list_alerts'))
+
+    return render_template('line_stops/alerts/create.html', form=form)
+
+
+@line_stops_bp.route('/alerts/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
+@role_required('admin')
+def edit_alert(id):
+    """Editar alerta personalizada."""
+    from app.blueprints.line_stops.models import CustomAlert, CustomAlertRecipient
+    from app.models.areas import Area
+    from app.models.equipment import Equipment
+    from app.models.user import User
+    from .forms import CustomAlertForm
+
+    alert = CustomAlert.query.get_or_404(id)
+    form = CustomAlertForm(obj=alert)
+
+    # Cargar opciones para los selects
+    form.scope_id.choices = [('', '-- Seleccionar --')] + [
+        (str(area.id), f'🏭 {area.name}') for area in Area.query.filter_by(is_active=True).order_by(Area.name).all()
+    ] + [
+        (str(eq.id), f'🔧 {eq.name}') for eq in Equipment.query.order_by(Equipment.name).all()
+    ]
+
+    form.recipients.choices = [
+        (str(user.id), f'{user.username} ({user.email})')
+        for user in User.query.filter_by(is_active=True).order_by(User.username).all()
+    ]
+
+    # Preseleccionar destinatarios actuales
+    current_recipients = [str(r.user_id) for r in alert.recipients.all()]
+    form.recipients.data = current_recipients
+
+    if alert.scope_type == 'global':
+        form.scope_id.data = ''
+
+    if form.validate_on_submit():
+        alert.name = form.name.data
+        alert.description = form.description.data
+        alert.period_type = form.period_type.data
+        alert.period_days = form.period_days.data if form.period_type.data == 'custom' else None
+        alert.threshold = form.threshold.data
+        alert.comparison = form.comparison.data
+        alert.scope_type = form.scope_type.data
+        alert.scope_id = form.scope_id.data if form.scope_type.data in ['area', 'line'] else None
+        alert.is_active = form.is_active.data == '1'
+        alert.updated_at = datetime.utcnow()
+
+        # ==========================================
+        # 🔥 CAMBIO CLAVE: Guardar frecuencia de revisión
+        # ==========================================
+        alert.review_frequency_value = form.review_frequency_value.data
+        alert.review_frequency_unit = form.review_frequency_unit.data
+
+        # Actualizar destinatarios
+        new_recipient_ids = [int(user_id_str) for user_id_str in form.recipients.data if user_id_str and user_id_str != '']
+        for recipient in alert.recipients.all():
+            if recipient.user_id not in new_recipient_ids:
+                db.session.delete(recipient)
+        for user_id in new_recipient_ids:
+            if user_id not in [r.user_id for r in alert.recipients.all()]:
+                db.session.add(CustomAlertRecipient(alert_id=alert.id, user_id=user_id))
+
+        db.session.commit()
+        flash('Alerta actualizada exitosamente.', 'success')
+        return redirect(url_for('line_stops.list_alerts'))
+
+    return render_template('line_stops/alerts/edit.html', form=form, alert=alert)
+
+
+@line_stops_bp.route('/alerts/<int:id>/toggle', methods=['POST'])
+@login_required
+@role_required('admin')
+def toggle_alert(id):
+    """Activar/desactivar alerta."""
+    from app.blueprints.line_stops.models import CustomAlert
+
+    alert = CustomAlert.query.get_or_404(id)
+    alert.is_active = not alert.is_active
+    db.session.commit()
+
+    status = 'activada' if alert.is_active else 'desactivada'
+    flash(f'Alerta {status} exitosamente.', 'success')
+    return redirect(url_for('line_stops.list_alerts'))
+
+
+@line_stops_bp.route('/alerts/<int:id>/delete', methods=['POST'])
+@login_required
+@role_required('admin')
+def delete_alert(id):
+    """Eliminar alerta."""
+    from app.blueprints.line_stops.models import CustomAlert
+
+    alert = CustomAlert.query.get_or_404(id)
+
+    for recipient in alert.recipients.all():
+        db.session.delete(recipient)
+
+    db.session.delete(alert)
+    db.session.commit()
+
+    flash('Alerta eliminada exitosamente.', 'success')
+    return redirect(url_for('line_stops.list_alerts'))
+
+
+from flask import jsonify  # Asegúrate de tener esta importación al inicio
+
+
+@line_stops_bp.route('/alerts/status')
+@login_required
+def alerts_status():
+    """Devuelve el estado en tiempo real de todas las alertas personalizadas."""
+    from app.blueprints.line_stops.models import CustomAlert
+    from datetime import datetime
+
+    alerts = CustomAlert.query.filter_by(is_active=True).all()
+
+    data = []
+    for alert in alerts:
+        interval_seconds = alert.get_review_interval_seconds()
+
+        if alert.last_evaluated_at:
+            elapsed = (datetime.utcnow() - alert.last_evaluated_at).total_seconds()
+            remaining = max(0, interval_seconds - elapsed)
+        else:
+            remaining = 0
+
+        data.append({
+            'id': alert.id,
+            'name': alert.name,
+            'remaining_seconds': int(remaining),
+            'interval_seconds': interval_seconds,
+            'last_check_status': alert.last_check_status,
+            'last_check_message': alert.last_check_message or '',
+            'last_evaluated_at': alert.last_evaluated_at.isoformat() if alert.last_evaluated_at else None
+        })
+
+    return jsonify(data)

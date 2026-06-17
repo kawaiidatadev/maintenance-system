@@ -13,6 +13,10 @@
             <button type="button" class="btn btn-success btn-hover-scale" data-bs-toggle="modal" data-bs-target="#exportModal">
                 <i class="fas fa-file-excel me-1"></i> Exportar Excel
             </button>
+            <!-- Botón Alertas Personalizadas -->
+            <a href="{{ url_for('line_stops.list_alerts') }}" class="btn btn-warning btn-hover-scale text-dark">
+                <i class="fas fa-bell me-1"></i> Alertas
+            </a>
         </div>
     </div>
     <div class="card-body bg-white">

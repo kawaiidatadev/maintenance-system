@@ -1,0 +1,340 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card shadow-lg border-0">
+    <div class="card-header bg-gradient-danger text-white d-flex justify-content-between align-items-center flex-wrap gap-2" style="background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);">
+        <h4 class="mb-0 fw-semibold"><i class="fas fa-bell me-2"></i> ALERTAS PERSONALIZADAS DE PAROS</h4>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('line_stops.create_alert') }}" class="btn btn-light btn-hover-scale">
+                <i class="fas fa-plus-circle me-1"></i> Nueva Alerta
+            </a>
+            <a href="{{ url_for('line_stops.list_stops') }}" class="btn btn-outline-light btn-hover-scale">
+                <i class="fas fa-arrow-left me-1"></i> Volver a Paros
+            </a>
+        </div>
+    </div>
+    <div class="card-body bg-white">
+
+        <!-- Descripción de funcionalidad -->
+        <div class="alert alert-info border-0 shadow-sm mb-4">
+            <div class="d-flex align-items-center">
+                <i class="fas fa-info-circle fa-2x me-3 text-primary"></i>
+                <div>
+                    <h6 class="fw-bold mb-1">¿Cómo funcionan las alertas personalizadas?</h6>
+                    <p class="mb-0 text-muted small">
+                        Define objetivos de desempeño para paros de línea (ej. "no más de 5 paros al mes").
+                        Cada alerta se evalúa con su propia frecuencia configurable (minutos, horas, días o semanas).
+                        Cuando se supera el umbral, se envían notificaciones por correo a los destinatarios seleccionados.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabla de alertas -->
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light border-bottom-2">
+                    <tr class="text-secondary text-uppercase fw-semibold small">
+                        <th class="border-0">Alerta</th>
+                        <th class="border-0">Período</th>
+                        <th class="border-0">Frecuencia</th>
+                        <th class="border-0">Condición</th>
+                        <th class="border-0">Ámbito</th>
+                        <th class="border-0">Destinatarios</th>
+                        <th class="border-0">Estado</th>
+                        <th class="border-0">Última notificación</th>
+                        <th class="border-0">Próxima verificación</th>
+                        <th class="border-0 text-center">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in alerts %}
+                    <tr class="align-middle border-bottom">
+                        <td>
+                            <div class="fw-semibold text-dark">{{ item.alert.name }}</div>
+                            {% if item.alert.description %}
+                            <small class="text-muted">{{ item.alert.description }}</small>
+                            {% endif %}
+                            <div class="mt-1">
+                                <small class="text-muted">
+                                    <i class="far fa-user me-1"></i> Creada por: {{ item.alert.created_by.username if item.alert.created_by else 'Sistema' }}
+                                </small>
+                                <small class="text-muted ms-2">
+                                    <i class="far fa-calendar-alt me-1"></i> {{ format_datetime(item.alert.created_at) }}
+                                </small>
+                            </div>
+                        </td>
+                        <td>
+                            {% if item.alert.period_type == 'daily' %}
+                                <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
+                                    <i class="fas fa-calendar-day me-1"></i> Diario
+                                </span>
+                            {% elif item.alert.period_type == 'weekly' %}
+                                <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
+                                    <i class="fas fa-calendar-week me-1"></i> Semanal
+                                </span>
+                            {% elif item.alert.period_type == 'monthly' %}
+                                <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
+                                    <i class="fas fa-calendar-alt me-1"></i> Mensual
+                                </span>
+                            {% elif item.alert.period_type == 'custom' %}
+                                <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
+                                    <i class="fas fa-clock me-1"></i> {{ item.alert.period_days }} días
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-primary text-white px-3 py-2 rounded-pill">
+                                <i class="fas fa-sync-alt me-1"></i>
+                                {% if item.alert.review_frequency_unit == 'minutes' %}
+                                    {{ item.alert.review_frequency_value }} min
+                                {% elif item.alert.review_frequency_unit == 'hours' %}
+                                    {{ item.alert.review_frequency_value }} h
+                                {% elif item.alert.review_frequency_unit == 'days' %}
+                                    {{ item.alert.review_frequency_value }} d
+                                {% elif item.alert.review_frequency_unit == 'weeks' %}
+                                    {{ item.alert.review_frequency_value }} sem
+                                {% else %}
+                                    {{ item.alert.review_frequency_value }} h
+                                {% endif %}
+                            </span>
+                            <small class="text-muted d-block mt-1">
+                                {% if item.alert.review_frequency_unit == 'minutes' %}
+                                    cada {{ item.alert.review_frequency_value }} minuto{{ 's' if item.alert.review_frequency_value > 1 else '' }}
+                                {% elif item.alert.review_frequency_unit == 'hours' %}
+                                    cada {{ item.alert.review_frequency_value }} hora{{ 's' if item.alert.review_frequency_value > 1 else '' }}
+                                {% elif item.alert.review_frequency_unit == 'days' %}
+                                    cada {{ item.alert.review_frequency_value }} día{{ 's' if item.alert.review_frequency_value > 1 else '' }}
+                                {% elif item.alert.review_frequency_unit == 'weeks' %}
+                                    cada {{ item.alert.review_frequency_value }} semana{{ 's' if item.alert.review_frequency_value > 1 else '' }}
+                                {% else %}
+                                    cada {{ item.alert.review_frequency_value }} horas
+                                {% endif %}
+                            </small>
+                        </td>
+                        <td>
+                            <span class="badge bg-warning text-dark px-3 py-2 rounded-pill">
+                                {{ item.alert.comparison }} {{ item.alert.threshold }}
+                            </span>
+                            <small class="text-muted d-block mt-1">paros</small>
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
+                                {{ item.scope_desc }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge bg-info text-white px-3 py-2 rounded-pill">
+                                <i class="fas fa-users me-1"></i> {{ item.recipient_count }}
+                            </span>
+                            <small class="text-muted d-block mt-1">destinatarios</small>
+                        </td>
+                        <td>
+                            {% if item.alert.is_active %}
+                            <span class="badge bg-success px-3 py-2 rounded-pill">
+                                <i class="fas fa-check-circle me-1"></i> Activa
+                            </span>
+                            {% else %}
+                            <span class="badge bg-secondary px-3 py-2 rounded-pill">
+                                <i class="fas fa-pause-circle me-1"></i> Inactiva
+                            </span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.alert.last_notification_at %}
+                            <span class="badge bg-light text-dark px-3 py-2 rounded-pill">
+                                <i class="fas fa-envelope me-1"></i> {{ format_datetime(item.alert.last_notification_at) }}
+                            </span>
+                            {% else %}
+                            <span class="text-muted small">
+                                <i class="fas fa-clock me-1"></i> Nunca
+                            </span>
+                            {% endif %}
+                            <small class="text-muted d-block mt-1">
+                                {% if item.alert.last_evaluated_at %}
+                                <i class="fas fa-sync-alt me-1"></i> Última eval: {{ format_datetime(item.alert.last_evaluated_at) }}
+                                {% else %}
+                                <i class="fas fa-sync-alt me-1"></i> Sin evaluar
+                                {% endif %}
+                            </small>
+                        </td>
+                        <td>
+                            <div class="timer-cell font-monospace">
+                                <span class="badge bg-primary" id="remaining-{{ item.alert.id }}">--</span>
+                                <br>
+                                <small id="status-{{ item.alert.id }}" class="text-muted"></small>
+                            </div>
+                        </td>
+                        <td class="text-center">
+                            <div class="btn-group btn-group-sm" role="group">
+                                <a href="{{ url_for('line_stops.edit_alert', id=item.alert.id) }}"
+                                   class="btn btn-outline-primary btn-sm rounded-3 me-1" title="Editar alerta">
+                                    <i class="fas fa-edit"></i>
+                                </a>
+                                <form method="POST" action="{{ url_for('line_stops.toggle_alert', id=item.alert.id) }}"
+                                      style="display: inline;">
+                                    <button type="submit"
+                                            class="btn btn-outline-{{ 'warning' if item.alert.is_active else 'success' }} btn-sm rounded-3 me-1"
+                                            title="{{ 'Desactivar' if item.alert.is_active else 'Activar' }}">
+                                        <i class="fas fa-{{ 'pause' if item.alert.is_active else 'play' }}"></i>
+                                    </button>
+                                </form>
+                                <form method="POST" action="{{ url_for('line_stops.delete_alert', id=item.alert.id) }}"
+                                      style="display: inline;"
+                                      onsubmit="return confirm('⚠️ ¿Eliminar esta alerta? Esta acción no se puede deshacer.');">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-3" title="Eliminar alerta">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="10" class="text-center py-5 text-muted">
+                            <i class="fas fa-bell-slash fa-4x mb-3 d-block text-muted"></i>
+                            <h5 class="fw-semibold">No hay alertas configuradas</h5>
+                            <p class="text-muted">Crea tu primera alerta personalizada para monitorear paros de línea.</p>
+                            <a href="{{ url_for('line_stops.create_alert') }}" class="btn btn-primary mt-2 btn-hover-scale">
+                                <i class="fas fa-plus-circle me-1"></i> Crear alerta
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Leyenda -->
+        <div class="card mt-4 border-0 bg-light">
+            <div class="card-body py-3">
+                <div class="row text-center">
+                    <div class="col-md-3">
+                        <span class="badge bg-success px-3 py-2 rounded-pill"><i class="fas fa-check-circle me-1"></i> Activa</span>
+                        <small class="text-muted d-block mt-1">La alerta está monitoreando activamente</small>
+                    </div>
+                    <div class="col-md-3">
+                        <span class="badge bg-secondary px-3 py-2 rounded-pill"><i class="fas fa-pause-circle me-1"></i> Inactiva</span>
+                        <small class="text-muted d-block mt-1">La alerta está pausada, no se evaluará</small>
+                    </div>
+                    <div class="col-md-3">
+                        <span class="badge bg-primary text-white px-3 py-2 rounded-pill"><i class="fas fa-sync-alt me-1"></i> Frecuencia</span>
+                        <small class="text-muted d-block mt-1">Cada cuánto se revisa la alerta</small>
+                    </div>
+                    <div class="col-md-3">
+                        <span class="badge bg-info text-white px-3 py-2 rounded-pill"><i class="fas fa-users me-1"></i> Destinatarios</span>
+                        <small class="text-muted d-block mt-1">Usuarios que reciben la notificación</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // =============================================
+    // MONITOREO EN TIEMPO REAL DE ALERTAS
+    // =============================================
+    function updateTimers() {
+        fetch('/line-stops/alerts/status')
+            .then(response => response.json())
+            .then(data => {
+                data.forEach(alert => {
+                    const remainingSpan = document.getElementById(`remaining-${alert.id}`);
+                    const statusSpan = document.getElementById(`status-${alert.id}`);
+                    if (!remainingSpan) return;
+
+                    // Mostrar tiempo restante
+                    const remaining = alert.remaining_seconds;
+                    const minutes = Math.floor(remaining / 60);
+                    const seconds = remaining % 60;
+                    const text = remaining > 0
+                        ? `${minutes}m ${seconds}s`
+                        : '⏳ Evaluando...';
+                    remainingSpan.textContent = text;
+
+                    // Mostrar estado de la última verificación
+                    let statusText = '';
+                    let statusColor = '';
+                    switch (alert.last_check_status) {
+                        case 'success':
+                            statusText = '✅ Éxito';
+                            statusColor = 'text-success';
+                            break;
+                        case 'failure':
+                            statusText = '❌ Fallo';
+                            statusColor = 'text-danger';
+                            break;
+                        case 'pending':
+                            statusText = '⏳ Pendiente...';
+                            statusColor = 'text-warning';
+                            break;
+                        default:
+                            statusText = '⏳ Sin verificar';
+                            statusColor = 'text-secondary';
+                    }
+                    if (alert.last_check_message) {
+                        statusText += ` (${alert.last_check_message})`;
+                    }
+                    statusSpan.textContent = statusText;
+                    statusSpan.className = `small ${statusColor}`;
+                });
+            })
+            .catch(error => console.error('Error actualizando timers:', error));
+    }
+
+    // Actualizar cada segundo
+    updateTimers();
+    setInterval(updateTimers, 1000);
+</script>
+
+<style>
+    .bg-gradient-danger {
+        background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);
+    }
+    .shadow-lg {
+        box-shadow: 0 1rem 3rem rgba(0,0,0,.125) !important;
+    }
+    .table {
+        margin-bottom: 0;
+    }
+    .table thead th {
+        border-bottom-width: 2px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+    }
+    .table tbody tr {
+        transition: background 0.2s ease;
+    }
+    .table tbody tr:hover {
+        background-color: #f8f9fa;
+    }
+    .btn-hover-scale {
+        transition: transform 0.2s ease;
+    }
+    .btn-hover-scale:hover {
+        transform: scale(1.02);
+    }
+    .badge {
+        font-weight: 500;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .alert-info {
+        border-left: 4px solid #0d6efd;
+    }
+    .timer-cell {
+        min-width: 120px;
+    }
+    @media (max-width: 768px) {
+        .btn-group .btn {
+            padding: 0.25rem 0.5rem;
+        }
+        .badge {
+            font-size: 0.7rem;
+        }
+        .timer-cell {
+            min-width: 90px;
+        }
+    }
+</style>
+{% endblock %}
