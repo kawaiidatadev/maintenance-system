@@ -14,7 +14,8 @@
                     <ul class="mb-0 mt-2">
                         <li><strong>Título:</strong> {{ service.title }}</li>
                         <li><strong>Proveedor:</strong> {{ service.provider_name or '-' }}</li>
-                        <li><strong>Costo:</strong> {{ format_amount(service.cost, currency=service.currency_code) if service.cost else '-' }}</li>
+                        <!-- 🔥 CAMBIADO: format_amount → format_amount_for_user -->
+                        <li><strong>Costo:</strong> {{ format_amount_for_user(service.cost, service.currency_code) if service.cost else '-' }}</li>
                         <li><strong>Estado:</strong>
                             {% if service.status == 'en_proceso' %}
                                 <span class="badge bg-warning">En proceso</span>

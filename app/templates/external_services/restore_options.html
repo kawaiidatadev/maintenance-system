@@ -14,7 +14,8 @@
                     <ul>
                         <li><strong>Título:</strong> {{ service.title }}</li>
                         <li><strong>Proveedor:</strong> {{ service.provider_name or '-' }}</li>
-                        <li><strong>Costo:</strong> {{ format_amount(service.cost, currency=service.currency_code) if service.cost else '-' }}</li>
+                        <!-- 🔥 CAMBIADO: format_amount → format_amount_for_user -->
+                        <li><strong>Costo:</strong> {{ format_amount_for_user(service.cost, service.currency_code) if service.cost else '-' }}</li>
                         {% if work_order %}
                             <li><strong>OT asociada:</strong> {{ work_order.number }}
                                 <span class="badge {% if work_order.status == 'cancelled' %}bg-danger{% else %}bg-secondary{% endif %}">
