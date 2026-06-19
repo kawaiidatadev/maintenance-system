@@ -3,7 +3,6 @@ import pytz
 from app.models.setting import Setting
 
 
-
 def localize_datetime(dt):
     """Convierte un datetime UTC a la zona horaria configurada"""
     if dt is None:
@@ -18,6 +17,7 @@ def localize_datetime(dt):
     except:
         return dt
 
+
 def format_date(dt, format_str=None):
     """Formatea una fecha según la configuración o un formato dado"""
     if dt is None:
@@ -27,6 +27,7 @@ def format_date(dt, format_str=None):
         if not format_str:
             format_str = '%d/%m/%Y'  # Formato por defecto seguro
     return dt.strftime(format_str)
+
 
 def format_datetime(dt, format_str=None):
     """Formatea una fecha y hora según la configuración o un formato dado"""
@@ -38,6 +39,7 @@ def format_datetime(dt, format_str=None):
             format_str = '%d/%m/%Y %H:%M'  # Formato por defecto seguro
     local_dt = localize_datetime(dt)
     return local_dt.strftime(format_str)
+
 
 def time_ago(dt):
     """Devuelve tiempo relativo (hace X minutos/horas/días)"""
@@ -61,3 +63,13 @@ def time_ago(dt):
     if days < 7:
         return f'hace {days} días' if days > 1 else 'hace 1 día'
     return dt.strftime('%d/%m/%Y')
+
+
+# ============================================
+# FUNCIONES DE FORMATO DE NÚMEROS (MONEDA)
+# NOTA: Las funciones de moneda se importan desde currency_utils.py
+# para evitar import circulares. No las definimos aquí.
+# ============================================
+
+# Importar funciones de moneda de forma segura
+# (se importan dentro de los context processors en __init__.py)

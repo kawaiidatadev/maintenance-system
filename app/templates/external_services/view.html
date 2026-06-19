@@ -62,7 +62,9 @@
                     </tr>
                     <tr>
                         <th>Costo total</th>
-                        <td>{{ format_amount_advanced(service.cost, service.currency_code, service.exchange_rate_to_base, conversion_mode=user_conversion_mode) if service.cost else '-' }}</td>
+                        <td>
+                            {{ format_amount(service.cost, currency=service.currency_code) if service.cost else 'N/A' }}
+                        </td>
                     </tr>
                     <tr>
                         <th>Fechas</th>

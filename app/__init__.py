@@ -5,6 +5,9 @@ from flask_login import LoginManager, current_user
 import os
 import json
 
+# ⚠️ ELIMINAR esta línea de la parte superior:
+# from app.utils.currency_utils import format_amount, format_amount_for_user, format_amount_advanced
+
 # Inicializar extensiones (fuera de la función)
 db = SQLAlchemy()
 migrate = Migrate()
@@ -41,8 +44,7 @@ def create_app(config_class=None):
     # ============================================
     @app.after_request
     def add_no_cache_headers(response):
-        """Evita que el navegador almacene en caché páginas dinámicas.
-        Esto asegura que al usar el botón 'atrás' se muestren datos actualizados."""
+        """Evita que el navegador almacene en caché páginas dinámicas."""
         response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0'
         response.headers['Pragma'] = 'no-cache'
         response.headers['Expires'] = '0'
@@ -82,7 +84,6 @@ def create_app(config_class=None):
     from app.blueprints.line_stops import line_stops_bp
     from app.blueprints.ram_dashboard import ram_dashboard_bp
     from app.blueprints.external_services import external_services_bp
-    from app.utils.currency_utils import format_amount, format_amount_advanced
 
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -145,7 +146,6 @@ def create_app(config_class=None):
     @app.context_processor
     def inject_notifications():
         from app.models.notification import Notification
-        # 🔥 Verificar que current_user exista y esté autenticado
         if current_user and current_user.is_authenticated:
             unread_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
             recent = Notification.query.filter_by(user_id=current_user.id).order_by(
@@ -165,7 +165,8 @@ def create_app(config_class=None):
     def utility_processor():
         from app.utils import format_datetime, format_date, localize_datetime, time_ago
         from app.blueprints.line_stops.services import get_elapsed_seconds
-        from app.utils.currency_utils import format_amount, format_amount_advanced
+        # 🔥 IMPORTAR AQUÍ DENTRO (NO AL INICIO DEL ARCHIVO)
+        from app.utils.currency_utils import format_amount, format_amount_for_user, format_amount_advanced
         return dict(
             format_datetime=format_datetime,
             format_date=format_date,
@@ -173,13 +174,13 @@ def create_app(config_class=None):
             time_ago=time_ago,
             get_elapsed_seconds=get_elapsed_seconds,
             format_amount=format_amount,
+            format_amount_for_user=format_amount_for_user,  # 🔥 NUEVA
             format_amount_advanced=format_amount_advanced
         )
 
     @app.context_processor
     def inject_conversion_mode():
         mode = 'original'
-        # 🔥 Verificar que current_user exista y esté autenticado
         if current_user and current_user.is_authenticated:
             pref = getattr(current_user, 'currency_preference', None)
             if pref is not None:
@@ -187,8 +188,6 @@ def create_app(config_class=None):
                     pref = pref[0] if len(pref) > 0 else None
                 if pref is not None and hasattr(pref, 'conversion_mode'):
                     mode = pref.conversion_mode
-        # Para debug (verás esto en la consola de Flask)
-        print(f"🔍 [DEBUG] inject_conversion_mode → modo = {mode}")
         return {'user_conversion_mode': mode}
 
     # Filtro para formato de moneda
@@ -228,12 +227,11 @@ def create_app(config_class=None):
         return dict(pdf_templates=templates)
 
     # ============================================
-    # CONTADOR DE TAREAS PENDIENTES PARA MINUTAS (dentro de create_app)
+    # CONTADOR DE TAREAS PENDIENTES PARA MINUTAS
     # ============================================
     @app.context_processor
     def inject_minutes_pending_count():
         from app.blueprints.minutes.services import count_user_pending_tasks
-        # 🔥 Verificar que current_user exista y esté autenticado
         if current_user and current_user.is_authenticated:
             pending_count = count_user_pending_tasks(current_user.id)
             return {'minutes_pending_tasks': pending_count}

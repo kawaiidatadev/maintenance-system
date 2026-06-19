@@ -2,10 +2,12 @@ import logging
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date, datetime
 from flask import current_app
-from app import db
-from app.models.currency import Currency, UserCurrencyPreference, ExchangeRate
-from app.models.setting import Setting
 from flask_login import current_user
+
+# ============================================
+# IMPORTACIONES DENTRO DE FUNCIONES PARA EVITAR CIRCULAR IMPORT
+# NO importar db, Currency, Setting, etc. a nivel de módulo
+# ============================================
 
 # Configurar logger para este módulo
 logger = logging.getLogger(__name__)
@@ -19,6 +21,7 @@ cc = None
 
 try:
     from forex_python.converter import CurrencyRates, CurrencyCodes
+
     c = CurrencyRates()
     cc = CurrencyCodes()
     # Probar una llamada simple para verificar conectividad
@@ -32,12 +35,16 @@ try:
 except ImportError as e:
     logger.error(f"❌ forex-python no instalado: {e}. Ejecuta: pip install forex-python")
 
+
 # ============================================
 # FUNCIONES BÁSICAS
 # ============================================
 
 def get_system_base_currency():
     """Retorna la moneda base configurada en el sistema."""
+    from app.models.currency import Currency
+    from app.models.setting import Setting
+
     base_id = Setting.get('base_currency_id')
     if base_id:
         currency = Currency.query.get(int(base_id))
@@ -51,6 +58,8 @@ def get_system_base_currency():
 
 def get_user_preferred_currency():
     """Retorna la moneda preferida del usuario (si tiene)."""
+    from app.models.currency import UserCurrencyPreference
+
     if current_user.is_authenticated:
         pref = UserCurrencyPreference.query.filter_by(user_id=current_user.id).first()
         if pref and pref.currency:
@@ -62,6 +71,8 @@ def get_user_preferred_currency():
 
 def get_user_currency():
     """Retorna la moneda a mostrar (preferencia del usuario o base, según force_currency)."""
+    from app.models.setting import Setting
+
     force = Setting.get('force_currency') == 'true'
     if force:
         logger.debug("Moneda forzada: base")
@@ -81,6 +92,10 @@ def fetch_and_save_rate(from_currency, to_currency, rate_date=None):
     Obtiene tasa de cambio usando forex-python y la guarda en BD.
     Retorna la tasa (Decimal) o None si falla.
     """
+    from app import db
+    from app.models.currency import ExchangeRate
+    from app.models.setting import Setting
+
     logger.info(f"🔄 Intentando obtener tasa {from_currency.code} → {to_currency.code}")
 
     if not FOREX_AVAILABLE:
@@ -127,6 +142,8 @@ def fetch_and_save_rate(from_currency, to_currency, rate_date=None):
 
 def get_exchange_rate_for_date(from_currency, to_currency, target_date):
     """Obtiene tasa histórica (la más reciente <= target_date) o actual si no existe."""
+    from app.models.currency import ExchangeRate
+
     logger.info(f"🔍 Buscando tasa histórica {from_currency.code}→{to_currency.code} para fecha {target_date}")
     rate_entry = ExchangeRate.query.filter(
         ExchangeRate.from_currency_id == from_currency.id,
@@ -151,6 +168,8 @@ def convert_amount(amount, from_currency, to_currency, rate_date=None):
     Convierte un monto de una moneda a otra usando la tasa de cambio más reciente.
     Si no existe en BD, intenta obtenerla automáticamente con forex-python.
     """
+    from app.models.currency import ExchangeRate
+
     logger.info(f"🔄 Convirtiendo {amount} {from_currency.code} → {to_currency.code}")
 
     if amount is None or from_currency is None or to_currency is None:
@@ -216,13 +235,49 @@ def convert_amount(amount, from_currency, to_currency, rate_date=None):
 def format_amount(amount, currency=None, decimal_places=None, decimal_sep=None, thousands_sep=None):
     """
     Formatea un monto numérico según la moneda especificada o la del usuario.
+
+    Args:
+        amount: Valor numérico (Decimal, float, int o None)
+        currency: Moneda destino (código ISO, objeto Currency o None)
+        decimal_places: Número de decimales (opcional)
+        decimal_sep: Separador decimal (opcional)
+        thousands_sep: Separador de miles (opcional)
+
+    Returns:
+        str: Monto formateado (ej. "$1,234.56") o cadena vacía si amount es None
     """
+    from app.models.currency import Currency
+
     if amount is None:
         return ''
 
     if not isinstance(amount, Decimal):
-        amount = Decimal(str(amount))
+        try:
+            amount = Decimal(str(amount))
+        except:
+            logger.error(f"❌ No se pudo convertir {amount} a Decimal")
+            return ''
 
+    # 🔥 FIX: Si el valor es 0 o muy cercano a 0, retornar "0" formateado
+    if amount == 0 or abs(amount) < Decimal('0.000000000000001'):
+        # Obtener la moneda para el símbolo
+        if currency is None:
+            target_currency = get_user_currency()
+        elif isinstance(currency, str):
+            target_currency = Currency.query.filter_by(code=currency).first()
+            if not target_currency:
+                target_currency = get_user_currency()
+        elif isinstance(currency, Currency):
+            target_currency = currency
+        else:
+            target_currency = get_user_currency()
+
+        if not target_currency:
+            target_currency = get_system_base_currency()
+
+        return f"{target_currency.symbol}0"
+
+    # Determinar moneda destino
     if currency is None:
         target_currency = get_user_currency()
     elif isinstance(currency, str):
@@ -265,6 +320,8 @@ def format_amount_advanced(amount, currency_code=None, exchange_rate_to_base=Non
     """
     Formatea un monto según el modo de conversión.
     """
+    from app.models.currency import Currency
+
     if amount is None:
         return ''
 
@@ -319,15 +376,76 @@ def format_amount_advanced(amount, currency_code=None, exchange_rate_to_base=Non
     return format_amount(amount, currency=from_curr)
 
 
+def format_amount_for_user(amount, from_currency_code=None, user_currency=None):
+    """
+    Convierte y formatea un monto a la moneda del usuario.
+
+    Args:
+        amount: Valor numérico (Decimal, float, int o None)
+        from_currency_code: Código ISO de la moneda original (ej. 'MXN')
+        user_currency: Moneda del usuario (si no se pasa, se obtiene automáticamente)
+
+    Returns:
+        str: Monto formateado en la moneda del usuario (ej. "€1,234.56")
+             o "N/A" si amount es None
+    """
+    from app.models.currency import Currency
+
+    if amount is None:
+        return 'N/A'
+
+    # Si amount es 0, formatear como "0" en la moneda del usuario
+    if amount == 0:
+        if user_currency is None:
+            user_currency = get_user_currency()
+        return format_amount(Decimal('0'), currency=user_currency)
+
+    if not isinstance(amount, Decimal):
+        try:
+            amount = Decimal(str(amount))
+        except:
+            logger.error(f"❌ No se pudo convertir {amount} a Decimal")
+            return 'N/A'
+
+    # Obtener moneda del usuario
+    if user_currency is None:
+        user_currency = get_user_currency()
+
+    # Si no hay moneda original, usar la moneda base
+    if from_currency_code is None:
+        base = get_system_base_currency()
+        if base:
+            from_currency_code = base.code
+        else:
+            from_currency_code = 'MXN'
+
+    # Obtener objeto Currency para la moneda original
+    from_currency = Currency.query.filter_by(code=from_currency_code).first()
+    if not from_currency:
+        from_currency = get_system_base_currency()
+
+    # Si la moneda original es la misma que la del usuario, solo formatear
+    if from_currency.id == user_currency.id:
+        return format_amount(amount, currency=user_currency)
+
+    # Convertir a la moneda del usuario
+    try:
+        converted = convert_amount(amount, from_currency, user_currency)
+        return format_amount(converted, currency=user_currency)
+    except Exception as e:
+        logger.error(f"❌ Error convirtiendo {amount} de {from_currency_code} a {user_currency.code}: {e}")
+        # Fallback: mostrar en moneda original
+        return format_amount(amount, currency=from_currency)
+
+
 # ============================================
 # FUNCIONES ADICIONALES
 # ============================================
 
-def format_amount_with_conversion(amount, from_currency, to_currency=None, rate_date=None):
-    """Convierte y formatea un monto."""
-    # ... (implementación similar, con logs si se desea)
-
 def get_currency_symbol(code):
+    """Retorna el símbolo de una moneda por su código ISO."""
+    from app.models.currency import Currency
+
     if FOREX_AVAILABLE and cc:
         symbol = cc.get_symbol(code)
         if symbol:
@@ -335,7 +453,11 @@ def get_currency_symbol(code):
     currency = Currency.query.filter_by(code=code).first()
     return currency.symbol if currency else code
 
+
 def check_rates_availability(from_currency, to_currency):
+    """Verifica si existe tasa de cambio entre dos monedas."""
+    from app.models.currency import ExchangeRate
+
     rate = ExchangeRate.query.filter_by(
         from_currency_id=from_currency.id,
         to_currency_id=to_currency.id
@@ -346,12 +468,17 @@ def check_rates_availability(from_currency, to_currency):
         return True, None
     return False, f"No hay tasa disponible para {from_currency.code} → {to_currency.code}"
 
+
 def has_pending_rates():
-    # ... (puede dejarse igual, con logs si se desea)
+    """Verifica si hay tasas de cambio pendientes de actualizar."""
+    # Por implementar según necesidades
     pass
+
 
 def update_all_exchange_rates():
     """Actualiza todas las tasas de cambio usando forex-python."""
+    from app.models.currency import Currency
+
     if not FOREX_AVAILABLE:
         logger.error("forex-python no disponible.")
         return
@@ -374,7 +501,11 @@ def update_all_exchange_rates():
                 continue
             fetch_and_save_rate(from_curr, to_curr, today)
 
+
 def get_currency_info(code):
+    """Retorna información detallada de una moneda."""
+    from app.models.currency import Currency
+
     currency = Currency.query.filter_by(code=code).first()
     if not currency:
         return None
@@ -394,7 +525,16 @@ def get_currency_info(code):
 
 
 def get_currency_choices(include_empty=True, include_inactive=False):
-    """Retorna lista de opciones para SelectField de monedas."""
+    """
+    Retorna lista de opciones para SelectField de monedas.
+
+    Args:
+        include_empty: Si incluir opción vacía ('-- Sin moneda --')
+        include_inactive: Si incluir monedas inactivas
+
+    Returns:
+        list: Lista de tuplas (code, display_name)
+    """
     from app.models.currency import Currency
 
     query = Currency.query

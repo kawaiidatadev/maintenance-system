@@ -40,20 +40,20 @@
                                     <tr>
                                         <th>Precio unitario</th>
                                         <td class="fw-bold">
-                                            {{ format_amount(part.unit_price, currency=part.currency_code) if part.unit_price else 'N/A' }}
+                                            {{ format_amount_for_user(part.unit_price, part.currency_code) if part.unit_price is not none else 'N/A' }}
                                         </td>
                                     </tr>
                                     <tr>
                                         <th>Costo de envío</th>
                                         <td>
-                                            {{ format_amount(part.shipping_cost, currency=part.currency_code) if part.shipping_cost else 'N/A' }}
+                                            {{ format_amount_for_user(part.shipping_cost, part.currency_code) if part.shipping_cost is not none else 'N/A' }}
                                         </td>
                                     </tr>
                                     <tr>
                                         <th>Costo total x unidad</th>
                                         <td class="fw-bold text-success">
                                             {% set total = (part.unit_price or 0) + (part.shipping_cost or 0) %}
-                                            {{ format_amount(total, currency=part.currency_code) if total else 'N/A' }}
+                                            {{ format_amount_for_user(total, part.currency_code) if total else 'N/A' }}
                                         </td>
                                     </tr>
                                     <tr><th>Vida útil (horas)</th><td>{{ part.estimated_life_hours or '-' }}</td></tr>
