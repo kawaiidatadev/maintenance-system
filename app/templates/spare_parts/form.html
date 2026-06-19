@@ -86,9 +86,9 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">
-                                <i class="fas fa-coins text-warning me-1"></i> {{ form.currency.label }}
+                                <i class="fas fa-coins text-warning me-1"></i> {{ form.currency_code.label }}
                             </label>
-                            {{ form.currency(class="form-select", id="currency_select") }}
+                            {{ form.currency_code(class="form-select", id="currency_select") }}
                         </div>
                     </div>
 
@@ -254,7 +254,7 @@ function updateCurrencySymbol() {
     const currencySelect = document.getElementById('currency_select');
     const symbols = {
         'MXN': '$',
-        'USD': '$',
+        'USD': 'US$',
         'EUR': '€',
         'GBP': '£',
         'COP': '$',

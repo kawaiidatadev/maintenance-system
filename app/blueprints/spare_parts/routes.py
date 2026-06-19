@@ -1,3 +1,5 @@
+# app/blueprints/spare_parts/routes.py
+
 import os
 import re
 from datetime import datetime, timedelta
@@ -97,7 +99,7 @@ def create():
             purchase_url=form.purchase_url.data,
             unit_price=form.unit_price.data,
             shipping_cost=form.shipping_cost.data,
-            currency=form.currency.data,
+            currency_code=form.currency_code.data or 'MXN',
             estimated_life_hours=form.estimated_life_hours.data,
             estimated_life_years=form.estimated_life_years.data,
             image_path=None,
@@ -115,27 +117,38 @@ def create():
             flash(f'⚠️ Te quedan {remaining} refacciones disponibles en el plan gratuito. Actualiza a ilimitado.',
                   'info')
 
-        from app.blueprints.spare_parts.barcode_utils import generate_barcode_and_qr
-        try:
-            barcode_path, qr_path = generate_barcode_and_qr(part)
-            part.barcode_image = barcode_path
-            part.qr_image = qr_path
-            db.session.commit()
-        except Exception as e:
-            print(f"Error generando códigos: {e}")
-
-        if form.image.data:
-            image_path = save_uploaded_file(form.image.data, part.id)
-            if image_path:
-                part.image_path = image_path
-                db.session.commit()
-
+        # ============================================
+        # 1. PRIMERO: Crear el stock (para que la ubicación esté disponible)
+        # ============================================
         stock = get_or_create_stock(part.id)
         stock.minimum_stock = form.minimum_stock.data or 0
         stock.maximum_stock = form.maximum_stock.data or 0
         stock.reorder_point = form.reorder_point.data or 0
         stock.location_shelf = form.location_shelf.data
         db.session.commit()
+
+        # ============================================
+        # 2. SEGUNDO: Generar códigos QR y barras (con stock ya creado)
+        # ============================================
+        from app.blueprints.spare_parts.barcode_utils import generate_barcode_and_qr
+        try:
+            barcode_path, qr_path = generate_barcode_and_qr(part, force=True)
+            if barcode_path:
+                part.barcode_image = barcode_path
+            if qr_path:
+                part.qr_image = qr_path
+            db.session.commit()
+        except Exception as e:
+            print(f"Error generando códigos: {e}")
+
+        # ============================================
+        # 3. TERCERO: Subir imagen (si existe)
+        # ============================================
+        if form.image.data:
+            image_path = save_uploaded_file(form.image.data, part.id)
+            if image_path:
+                part.image_path = image_path
+                db.session.commit()
 
         flash(f'Refacción {part.code} creada correctamente', 'success')
         return redirect(url_for('spare_parts.index'))
@@ -164,9 +177,13 @@ def edit(id):
         form.maximum_stock.data = stock.maximum_stock
         form.reorder_point.data = stock.reorder_point
         form.location_shelf.data = stock.location_shelf
+        form.currency_code.data = part.currency_code or 'MXN'
 
     if request.method == 'POST':
         if form.validate_on_submit():
+            # ============================================
+            # 1. PRIMERO: Actualizar datos de la refacción
+            # ============================================
             part.code = form.code.data
             part.name = form.name.data
             part.description = form.description.data
@@ -183,21 +200,38 @@ def edit(id):
             part.purchase_url = form.purchase_url.data
             part.unit_price = form.unit_price.data
             part.shipping_cost = form.shipping_cost.data
-            part.currency = form.currency.data
+            part.currency_code = form.currency_code.data or 'MXN'
             part.estimated_life_hours = form.estimated_life_hours.data
             part.estimated_life_years = form.estimated_life_years.data
             part.barcode = form.barcode.data
             db.session.commit()
 
+            # ============================================
+            # 2. SEGUNDO: Actualizar stock
+            # ============================================
+            stock.minimum_stock = form.minimum_stock.data or 0
+            stock.maximum_stock = form.maximum_stock.data or 0
+            stock.reorder_point = form.reorder_point.data or 0
+            stock.location_shelf = form.location_shelf.data
+            db.session.commit()
+
+            # ============================================
+            # 3. TERCERO: Regenerar códigos QR y barras (con stock actualizado)
+            # ============================================
             from app.blueprints.spare_parts.barcode_utils import generate_barcode_and_qr
             try:
                 barcode_path, qr_path = generate_barcode_and_qr(part, force=True)
-                part.barcode_image = barcode_path
-                part.qr_image = qr_path
+                if barcode_path:
+                    part.barcode_image = barcode_path
+                if qr_path:
+                    part.qr_image = qr_path
                 db.session.commit()
             except Exception as e:
-                print(f"Error generando códigos: {e}")
+                print(f"Error regenerando códigos: {e}")
 
+            # ============================================
+            # 4. CUARTO: Actualizar imagen (si se subió nueva)
+            # ============================================
             if form.image.data:
                 if part.image_path and os.path.exists(os.path.join(current_app.root_path, 'static', part.image_path)):
                     os.remove(os.path.join(current_app.root_path, 'static', part.image_path))
@@ -205,12 +239,6 @@ def edit(id):
                 if image_path:
                     part.image_path = image_path
                     db.session.commit()
-
-            stock.minimum_stock = form.minimum_stock.data or 0
-            stock.maximum_stock = form.maximum_stock.data or 0
-            stock.reorder_point = form.reorder_point.data or 0
-            stock.location_shelf = form.location_shelf.data
-            db.session.commit()
 
             flash(f'Refacción {part.code} actualizada', 'success')
             return redirect(url_for('spare_parts.view', id=part.id))
@@ -220,7 +248,6 @@ def edit(id):
                     flash(f'Error en el campo {field}: {error}', 'danger')
 
     return render_template('spare_parts/form.html', form=form, title='Editar Refacción', part=part)
-
 
 @spare_parts_bp.route('/delete/<int:id>', methods=['POST'])
 @login_required

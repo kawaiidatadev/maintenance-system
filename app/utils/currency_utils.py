@@ -391,3 +391,24 @@ def get_currency_info(code):
         'decimal_separator': currency.decimal_separator,
         'thousands_separator': currency.thousands_separator
     }
+
+
+def get_currency_choices(include_empty=True, include_inactive=False):
+    """Retorna lista de opciones para SelectField de monedas."""
+    from app.models.currency import Currency
+
+    query = Currency.query
+    if not include_inactive:
+        query = query.filter_by(is_active=True)
+
+    currencies = query.order_by(Currency.code).all()
+
+    choices = []
+    if include_empty:
+        choices.append(('', '-- Sin moneda --'))
+
+    for c in currencies:
+        display = f"{c.symbol} {c.code} - {c.name}"
+        choices.append((c.code, display))
+
+    return choices

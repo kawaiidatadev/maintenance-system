@@ -27,7 +27,7 @@
                                     <tr><th>Número de serie</th><td>{{ part.serial_number or '-' }}</td></tr>
                                     <tr><th>Proveedor</th><td>{{ part.supplier or '-' }}</td></tr>
                                     <tr><th>N° pieza proveedor</th><td>{{ part.supplier_part_number or '-' }}</td></tr>
-                                    <tr><th>Categoría</th><td>{{ part.category or '-' }}</td><td>
+                                    <tr><th>Categoría</th><td>{{ part.category or '-' }}</td></tr>
                                     <tr><th>Unidad</th><td>{{ part.unit }}</td></tr>
                                     <tr><th>Criticidad</th><td>
                                         <span class="badge {% if part.criticality == 'critical' %}bg-danger{% elif part.criticality == 'high' %}bg-warning{% elif part.criticality == 'medium' %}bg-info{% else %}bg-secondary{% endif %}">
@@ -37,9 +37,25 @@
                                             {% else %}Baja{% endif %}
                                         </span>
                                     </td></tr>
-                                    <tr><th>Precio unitario</th><td class="fw-bold">{{ part.unit_price|float if part.unit_price else '0' }} {{ part.currency }}</td></tr>
-                                    <tr><th>Costo de envío</th><td>{{ part.shipping_cost|float if part.shipping_cost else '0' }} {{ part.currency }}</td></tr>
-                                    <tr><th>Costo total x unidad</th><td class="fw-bold text-success">{{ (part.unit_price|float + part.shipping_cost|float) if part.unit_price else '0' }} {{ part.currency }}</td></tr>
+                                    <tr>
+                                        <th>Precio unitario</th>
+                                        <td class="fw-bold">
+                                            {{ format_amount(part.unit_price, currency=part.currency_code) if part.unit_price else 'N/A' }}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Costo de envío</th>
+                                        <td>
+                                            {{ format_amount(part.shipping_cost, currency=part.currency_code) if part.shipping_cost else 'N/A' }}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Costo total x unidad</th>
+                                        <td class="fw-bold text-success">
+                                            {% set total = (part.unit_price or 0) + (part.shipping_cost or 0) %}
+                                            {{ format_amount(total, currency=part.currency_code) if total else 'N/A' }}
+                                        </td>
+                                    </tr>
                                     <tr><th>Vida útil (horas)</th><td>{{ part.estimated_life_hours or '-' }}</td></tr>
                                     <tr><th>Vida útil (años)</th><td>{{ part.estimated_life_years or '-' }}</td></tr>
                                     <tr><th>URL de compra</th><td>{% if part.purchase_url %}<a href="{{ part.purchase_url }}" target="_blank"><i class="fas fa-external-link-alt"></i> Ver</a>{% else %}-{% endif %}</td></tr>
@@ -70,7 +86,7 @@
                                      </tr>
                                     <tr><th>Stock mínimo:</th><td>{{ stock.minimum_stock }} {{ part.unit }}</td></tr>
                                     <tr><th>Stock máximo:</th><td>{{ stock.maximum_stock }} {{ part.unit }}</td></tr>
-                                    <tr><th>Punto de reorden:</th><td>{{ stock.reorder_point }} {{ part.unit }}</td></td>
+                                    <tr><th>Punto de reorden:</th><td>{{ stock.reorder_point }} {{ part.unit }}</td></tr>
                                     <tr><th>Ubicación:</th><td><i class="fas fa-map-marker-alt text-muted"></i> {{ stock.location_shelf or 'No especificada' }}</td></tr>
                                     <tr>
                                         <th>Último conteo:</th>
@@ -83,9 +99,7 @@
                             </div>
                         </div>
 
-                        <!-- ============================================ -->
                         <!-- IMAGEN DE LA REFACCIÓN -->
-                        <!-- ============================================ -->
                         <div class="card mt-3">
                             <div class="card-header bg-secondary text-white">
                                 <h5><i class="fas fa-image"></i> Imagen de la refacción</h5>
@@ -105,9 +119,7 @@
                             </div>
                         </div>
 
-                        <!-- ============================================ -->
                         <!-- CÓDIGOS DE BARRAS Y QR -->
-                        <!-- ============================================ -->
                         <div class="card mt-3">
                             <div class="card-header bg-secondary text-white">
                                 <h5><i class="fas fa-barcode"></i> Códigos de identificación</h5>
@@ -117,10 +129,9 @@
                                     <div class="col-md-6">
                                         <strong>Código de barras (Code128):</strong><br>
                                         {% if part.barcode_image %}
-                                            {% set barcode_url = part.barcode_image.replace('static/', '') %}
-                                            <img src="{{ url_for('static', filename=barcode_url) }}" class="img-fluid mt-2" style="max-height: 100px;">
+                                            <img src="{{ url_for('static', filename=part.barcode_image) }}" class="img-fluid mt-2" style="max-height: 100px;">
                                             <div class="mt-2">
-                                                <a href="{{ url_for('static', filename=barcode_url) }}" download class="btn btn-sm btn-outline-primary">
+                                                <a href="{{ url_for('static', filename=part.barcode_image) }}" download class="btn btn-sm btn-outline-primary">
                                                     <i class="fas fa-download"></i> Descargar
                                                 </a>
                                             </div>
@@ -131,10 +142,9 @@
                                     <div class="col-md-6">
                                         <strong>Código QR:</strong><br>
                                         {% if part.qr_image %}
-                                            {% set qr_url = part.qr_image.replace('static/', '') %}
-                                            <img src="{{ url_for('static', filename=qr_url) }}" class="img-fluid mt-2" style="max-height: 120px;">
+                                            <img src="{{ url_for('static', filename=part.qr_image) }}" class="img-fluid mt-2" style="max-height: 120px;">
                                             <div class="mt-2">
-                                                <a href="{{ url_for('static', filename=qr_url) }}" download class="btn btn-sm btn-outline-primary">
+                                                <a href="{{ url_for('static', filename=part.qr_image) }}" download class="btn btn-sm btn-outline-primary">
                                                     <i class="fas fa-download"></i> Descargar
                                                 </a>
                                             </div>
@@ -151,9 +161,7 @@
                     </div>
                 </div>
 
-                <!-- ============================================ -->
-                <!-- DATOS TÉCNICOS (FORMATO TABLA BONITA) -->
-                <!-- ============================================ -->
+                <!-- DATOS TÉCNICOS -->
                 {% if part.technical_data %}
                 <div class="card mt-3">
                     <div class="card-header bg-secondary text-white">
@@ -190,9 +198,7 @@
                 </div>
                 {% endif %}
 
-                <!-- ============================================ -->
                 <!-- DESCRIPCIÓN -->
-                <!-- ============================================ -->
                 {% if part.description %}
                 <div class="card mt-3">
                     <div class="card-header bg-light">
@@ -204,9 +210,7 @@
                 </div>
                 {% endif %}
 
-                <!-- ============================================ -->
                 <!-- MOVIMIENTOS RECIENTES -->
-                <!-- ============================================ -->
                 <div class="card mt-3">
                     <div class="card-header bg-light">
                         <h5><i class="fas fa-exchange-alt"></i> Movimientos recientes</h5>
@@ -255,10 +259,7 @@
                     </div>
                 </div>
 
-
-                <!-- ============================================ -->
                 <!-- SECCIÓN DE DOCUMENTOS ADJUNTOS -->
-                <!-- ============================================ -->
                 <hr>
                 <h5><i class="fas fa-paperclip"></i> Documentos adjuntos</h5>
 
@@ -328,9 +329,7 @@
                     </table>
                 </div>
 
-                <!-- ============================================ -->
                 <!-- BOTONES DE ACCIÓN -->
-                <!-- ============================================ -->
                 <div class="mt-4 d-flex gap-2 flex-wrap">
                     <a href="{{ url_for('spare_parts.edit', id=part.id) }}" class="btn btn-warning">
                         <i class="fas fa-edit"></i> Editar refacción

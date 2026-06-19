@@ -1,9 +1,12 @@
+# app/models/equipment.py
+
 from app import db
 from datetime import datetime
 from sqlalchemy import event
+from app.models.mixins import CurrencyMixin
 
 
-class Equipment(db.Model):
+class Equipment(db.Model, CurrencyMixin):
     __tablename__ = 'equipment'
 
     id = db.Column(db.Integer, primary_key=True)
@@ -47,10 +50,10 @@ class Equipment(db.Model):
     criticality = db.Column(db.String(1))
     last_criticality_review = db.Column(db.Date)
 
-    # Datos económicos
-    equipment_cost_mxn = db.Column(db.Float, comment='Costo del equipo antes de IVA/impuestos (MXN)')
-    downtime_cost_mxn = db.Column(db.Float, comment='Valor de parada por hora (MXN)')
-    repair_cost_mxn = db.Column(db.Float, comment='Calculado: 50% del equipment_cost_mxn')
+    # Datos económicos (renombrados por CurrencyMixin)
+    equipment_cost = db.Column(db.Numeric(20, 2), comment='Costo del equipo antes de IVA/impuestos')
+    downtime_cost = db.Column(db.Numeric(20, 2), comment='Valor de parada por hora')
+    repair_cost = db.Column(db.Numeric(20, 2), comment='Calculado: 50% del equipment_cost')
     downtime_cost_level = db.Column(db.String(10))
     repair_cost_level = db.Column(db.String(10))
 
@@ -71,7 +74,7 @@ class Equipment(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    # Nuevos campos (agregar dentro de la clase Equipment)
+    # Nuevos campos
     operating_time_method = db.Column(db.String(30))  # manual_fixed, counter_reading, etc.
     daily_operating_hours = db.Column(db.Float)
     operating_days_per_week = db.Column(db.Integer)
@@ -97,12 +100,10 @@ class Equipment(db.Model):
         if not self.daily_operating_hours or not self.operating_days_per_week:
             return 0
 
-        # Convertir commissioning_date a datetime si es date
         start_date = self.commissioning_date
         if isinstance(start_date, date):
             start_date = datetime.combine(start_date, datetime.min.time())
 
-        # Determinar fecha de fin
         if reference_date is None:
             end_date = datetime.utcnow()
         else:
@@ -111,11 +112,9 @@ class Equipment(db.Model):
             else:
                 end_date = reference_date
 
-        # Validar fechas
         if end_date < start_date:
             return 0
 
-        # Calcular horas
         delta_days = (end_date - start_date).days
         weeks = delta_days / 7.0
         operating_days = weeks * self.operating_days_per_week
@@ -132,7 +131,7 @@ class Equipment(db.Model):
         """Actualiza el campo total_operating_hours según el método"""
         self.total_operating_hours = self.calculate_operating_hours()
 
-    # ==================== MÉTODOS ====================
+    # ==================== MÉTODOS DE CRITICIDAD Y COSTOS ====================
 
     def calculate_criticality(self):
         """Calcula criticidad: la categoría más alta (A > B > C) según puntuaciones 1-5"""
@@ -164,11 +163,11 @@ class Equipment(db.Model):
         return self.criticality
 
     def calculate_repair_cost(self):
-        """Calcula repair_cost_mxn como 50% del equipment_cost_mxn"""
-        if self.equipment_cost_mxn is not None:
-            self.repair_cost_mxn = self.equipment_cost_mxn * 0.5
+        """Calcula repair_cost como 50% del equipment_cost"""
+        if self.equipment_cost is not None:
+            self.repair_cost = self.equipment_cost * 0.5
         else:
-            self.repair_cost_mxn = None
+            self.repair_cost = None
 
     @staticmethod
     def get_percentiles():
@@ -176,55 +175,49 @@ class Equipment(db.Model):
         from app import db
         from sqlalchemy import text
 
-        # Percentiles para downtime_cost_mxn
         downtime_p25 = None
         downtime_p75 = None
         repair_p25 = None
         repair_p75 = None
 
-        # Método manual para percentiles usando LIMIT y OFFSET
-        # 1. Contar cuántos valores no nulos hay
+        # Percentiles para downtime_cost
         result = db.session.query(
-            db.func.count(Equipment.downtime_cost_mxn)
-        ).filter(Equipment.downtime_cost_mxn.isnot(None)).scalar()
+            db.func.count(Equipment.downtime_cost)
+        ).filter(Equipment.downtime_cost.isnot(None)).scalar()
 
         if result and result > 0:
             count = result
-            # Percentil 25: posición en el cuartil 1
             pos_25 = int(count * 0.25)
-            # Percentil 75: posición en el cuartil 3
             pos_75 = int(count * 0.75)
 
-            # Obtener valor en la posición pos_25
-            p25_result = db.session.query(Equipment.downtime_cost_mxn).filter(
-                Equipment.downtime_cost_mxn.isnot(None)
-            ).order_by(Equipment.downtime_cost_mxn).offset(pos_25).limit(1).first()
+            p25_result = db.session.query(Equipment.downtime_cost).filter(
+                Equipment.downtime_cost.isnot(None)
+            ).order_by(Equipment.downtime_cost).offset(pos_25).limit(1).first()
             downtime_p25 = p25_result[0] if p25_result else None
 
-            # Obtener valor en la posición pos_75
-            p75_result = db.session.query(Equipment.downtime_cost_mxn).filter(
-                Equipment.downtime_cost_mxn.isnot(None)
-            ).order_by(Equipment.downtime_cost_mxn).offset(pos_75).limit(1).first()
+            p75_result = db.session.query(Equipment.downtime_cost).filter(
+                Equipment.downtime_cost.isnot(None)
+            ).order_by(Equipment.downtime_cost).offset(pos_75).limit(1).first()
             downtime_p75 = p75_result[0] if p75_result else None
 
-        # Percentiles para repair_cost_mxn
+        # Percentiles para repair_cost
         result2 = db.session.query(
-            db.func.count(Equipment.repair_cost_mxn)
-        ).filter(Equipment.repair_cost_mxn.isnot(None)).scalar()
+            db.func.count(Equipment.repair_cost)
+        ).filter(Equipment.repair_cost.isnot(None)).scalar()
 
         if result2 and result2 > 0:
             count2 = result2
             pos_25 = int(count2 * 0.25)
             pos_75 = int(count2 * 0.75)
 
-            p25_result = db.session.query(Equipment.repair_cost_mxn).filter(
-                Equipment.repair_cost_mxn.isnot(None)
-            ).order_by(Equipment.repair_cost_mxn).offset(pos_25).limit(1).first()
+            p25_result = db.session.query(Equipment.repair_cost).filter(
+                Equipment.repair_cost.isnot(None)
+            ).order_by(Equipment.repair_cost).offset(pos_25).limit(1).first()
             repair_p25 = p25_result[0] if p25_result else None
 
-            p75_result = db.session.query(Equipment.repair_cost_mxn).filter(
-                Equipment.repair_cost_mxn.isnot(None)
-            ).order_by(Equipment.repair_cost_mxn).offset(pos_75).limit(1).first()
+            p75_result = db.session.query(Equipment.repair_cost).filter(
+                Equipment.repair_cost.isnot(None)
+            ).order_by(Equipment.repair_cost).offset(pos_75).limit(1).first()
             repair_p75 = p75_result[0] if p75_result else None
 
         return downtime_p25, downtime_p75, repair_p25, repair_p75
@@ -233,34 +226,30 @@ class Equipment(db.Model):
         """Asigna 'Alto' o 'Bajo' según percentiles globales"""
         p25_downtime, p75_downtime, p25_repair, p75_repair = Equipment.get_percentiles()
 
-        # Para downtime
-        if self.downtime_cost_mxn is not None and p75_downtime is not None:
-            if self.downtime_cost_mxn >= p75_downtime:
+        if self.downtime_cost is not None and p75_downtime is not None:
+            if self.downtime_cost >= p75_downtime:
                 self.downtime_cost_level = 'Alto'
-            elif self.downtime_cost_mxn <= p25_downtime:
+            elif self.downtime_cost <= p25_downtime:
                 self.downtime_cost_level = 'Bajo'
             else:
-                self.downtime_cost_level = 'Bajo'  # intermedio se considera bajo
+                self.downtime_cost_level = 'Bajo'
 
-        # Para repair cost
-        if self.repair_cost_mxn is not None and p75_repair is not None:
-            if self.repair_cost_mxn >= p75_repair:
+        if self.repair_cost is not None and p75_repair is not None:
+            if self.repair_cost >= p75_repair:
                 self.repair_cost_level = 'Alto'
-            elif self.repair_cost_mxn <= p25_repair:
+            elif self.repair_cost <= p25_repair:
                 self.repair_cost_level = 'Bajo'
             else:
                 self.repair_cost_level = 'Bajo'
 
     def determine_maintenance_model(self):
-        """Selecciona modelo según criticidad, disponibilidad, y niveles de coste (lógica anidada Excel)"""
+        """Selecciona modelo según criticidad, disponibilidad, y niveles de coste"""
         if not self.criticality:
             return None
 
-        # Mapeo de disponibilidad
-        disp = self.availability_level  # 'Mayor a 90%', 'Media', 'Poco uso o baja posibilidad de fallo'
+        disp = self.availability_level
 
-        # Reglas según tu fórmula
-        if self.criticality == 'A':  # Crítico
+        if self.criticality == 'A':
             if disp == 'Mayor a 90%':
                 self.maintenance_model = 'alta_disponibilidad'
                 self.model_justification = 'Equipo crítico con disponibilidad >90% → Alta Disponibilidad.'
@@ -271,9 +260,8 @@ class Equipment(db.Model):
                 self.maintenance_model = 'condicional'
                 self.model_justification = 'Equipo crítico con poco uso o baja probabilidad de fallo → Condicional.'
 
-        elif self.criticality == 'B':  # Importante
+        elif self.criticality == 'B':
             if self.downtime_cost_level == 'Alto':
-                # Modelo programado según disponibilidad
                 if disp == 'Mayor a 90%':
                     self.maintenance_model = 'alta_disponibilidad'
                     self.model_justification = 'Equipo importante con coste de parada Alto y disponibilidad >90% → Alta Disponibilidad.'
@@ -283,7 +271,7 @@ class Equipment(db.Model):
                 else:
                     self.maintenance_model = 'condicional'
                     self.model_justification = 'Equipo importante con coste de parada Alto y baja disponibilidad requerida → Condicional.'
-            else:  # downtime_cost_level == 'Bajo'
+            else:
                 if self.repair_cost_level == 'Alto':
                     if disp == 'Mayor a 90%':
                         self.maintenance_model = 'alta_disponibilidad'
@@ -294,25 +282,17 @@ class Equipment(db.Model):
                     else:
                         self.maintenance_model = 'condicional'
                         self.model_justification = 'Equipo importante con coste de reparación Alto y baja disponibilidad → Condicional.'
-                else:  # repair_cost_level == 'Bajo'
+                else:
                     self.maintenance_model = 'correctivo'
                     self.model_justification = 'Equipo importante con costes de parada y reparación Bajos → Correctivo.'
 
-        else:  # Prescindible
+        else:
             self.maintenance_model = 'correctivo'
             self.model_justification = 'Equipo prescindible → Correctivo.'
 
         return self.maintenance_model
 
     # ==================== MÉTODOS AUXILIARES ====================
-
-    def calculate_life_remaining(self):
-        if self.estimated_life_hours and self.total_operating_hours:
-            remaining = self.estimated_life_hours - self.total_operating_hours
-            self.life_remaining_hours = max(0, remaining)
-        else:
-            self.life_remaining_hours = None
-        return self.life_remaining_hours
 
     def get_life_percentage(self):
         if self.estimated_life_hours and self.estimated_life_hours > 0:
@@ -369,6 +349,11 @@ class Equipment(db.Model):
 @event.listens_for(Equipment, 'before_update')
 @event.listens_for(Equipment, 'before_insert')
 def calculate_life_remaining(mapper, connection, target):
-    target.calculate_life_remaining()
-    target.calculate_repair_cost()
+    """Calcula la vida útil restante del equipo."""
+    if target.estimated_life_hours and target.total_operating_hours:
+        remaining = target.estimated_life_hours - target.total_operating_hours
+        target.life_remaining_hours = max(0, remaining)
+    else:
+        target.life_remaining_hours = None
+    return target.life_remaining_hours
 

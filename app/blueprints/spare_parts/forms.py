@@ -1,8 +1,13 @@
+# app/blueprints/spare_parts/forms.py
+
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileAllowed
-from wtforms import StringField, TextAreaField, SelectField, DecimalField, IntegerField, URLField, FloatField, HiddenField
+from wtforms import StringField, TextAreaField, SelectField, DecimalField, IntegerField, URLField, FloatField, \
+    HiddenField
 from wtforms.validators import DataRequired, Length, Optional, ValidationError
 from app.blueprints.spare_parts.models import SparePart
+from app.utils.currency_utils import get_currency_choices  # NUEVA IMPORTACIÓN
+
 
 class SparePartForm(FlaskForm):
     id = HiddenField('ID')  # Para edición, evitar validación duplicada
@@ -23,18 +28,14 @@ class SparePartForm(FlaskForm):
                               choices=[('low', 'Baja'), ('medium', 'Media'), ('high', 'Alta'), ('critical', 'Crítica')],
                               default='medium')
     purchase_url = URLField('URL de compra', validators=[Optional(), Length(max=500)])
-    unit_price = DecimalField('Precio unitario', places=10, validators=[Optional()])
-    shipping_cost = DecimalField('Costo de envío', places=10, default=0, validators=[Optional()])
-    currency = SelectField('Moneda', choices=[
-        ('MXN', 'Pesos Mexicanos (MXN)'),
-        ('USD', 'Dólares Estadounidenses (USD)'),
-        ('EUR', 'Euros (EUR)'),
-        ('GBP', 'Libras Esterlinas (GBP)'),
-        ('COP', 'Pesos Colombianos (COP)'),
-        ('ARS', 'Pesos Argentinos (ARS)'),
-        ('CLP', 'Pesos Chilenos (CLP)'),
-        ('PEN', 'Soles Peruanos (PEN)')
-    ], validators=[DataRequired()])
+
+    # 🔥 MODIFICADO: Precios con más precisión (16 decimales)
+    unit_price = DecimalField('Precio unitario', places=16, validators=[Optional()])
+    shipping_cost = DecimalField('Costo de envío', places=16, default=0, validators=[Optional()])
+
+    # 🔥 NUEVO: Campo de moneda (reemplaza a 'currency')
+    currency_code = SelectField('Moneda', coerce=str, validators=[Optional()])
+
     estimated_life_hours = IntegerField('Vida útil (horas)', validators=[Optional()])
     estimated_life_years = FloatField('Vida útil (años)', validators=[Optional()])
 
@@ -52,6 +53,11 @@ class SparePartForm(FlaskForm):
     maximum_stock = IntegerField('Stock máximo', validators=[Optional()], default=0)
     reorder_point = IntegerField('Punto de pedido', validators=[Optional()], default=0)
     location_shelf = StringField('Ubicación (estante)', validators=[Optional(), Length(max=50)])
+
+    def __init__(self, *args, **kwargs):
+        super(SparePartForm, self).__init__(*args, **kwargs)
+        # 🔥 Cargar opciones de moneda dinámicamente desde la base de datos
+        self.currency_code.choices = get_currency_choices(include_empty=True)
 
     def validate_code(self, field):
         # Si estamos editando, excluir el registro actual
