@@ -177,21 +177,27 @@ def restore(id):
         flash('No tienes permiso para restaurar este servicio.', 'danger')
         return redirect(url_for('external_services.view_service', id=id))
 
+    # Obtener la OT asociada (si existe)
+    work_order = None
+    if service.work_order_id:
+        work_order = WorkOrder.query.get(service.work_order_id)
+
     if request.method == 'GET':
-        work_order = None
-        if service.work_order_id:
-            work_order = WorkOrder.query.get(service.work_order_id)
         return render_template('external_services/restore_options.html',
                                service=service,
                                work_order=work_order)
 
     # POST - procesar restauración
-    restore_ot = request.form.get('restore_ot') == 'on'
-    success, message, impact = restore_external_service(service, restore_ot)
+    # 🔥 CAMBIADO: obtener ot_action en lugar de restore_ot checkbox
+    ot_action = request.form.get('ot_action', 'keep_cancelled')
+
+    # Llamar a la función de servicios con la acción
+    from .services import restore_external_service
+    success, message, impact = restore_external_service(service, ot_action)
 
     if success:
         flash(message, 'success')
-        if impact and impact['has_work_order']:
+        if impact and impact.get('ram_impact'):
             flash(f"📊 Impacto: {impact['ram_impact']}", 'info')
         return redirect(url_for('external_services.list_services'))
     else:
@@ -275,3 +281,50 @@ def download_pdf(id):
         download_name=f'servicio_externo_{service.code}.pdf',
         mimetype='application/pdf'
     )
+
+
+@external_services_bp.route('/<int:id>/hard-delete', methods=['GET', 'POST'])
+@login_required
+def hard_delete(id):
+    """
+    Borrado definitivo (hard delete) de un servicio externo.
+    Solo disponible para servicios que ya están eliminados (soft delete).
+    """
+    service = ExternalService.query.get_or_404(id)
+
+    # Verificar que el servicio esté eliminado (soft delete)
+    if not service.is_deleted:
+        flash('El servicio debe estar eliminado (soft delete) antes de poder borrarlo definitivamente.', 'danger')
+        return redirect(url_for('external_services.view_service', id=id))
+
+    # Verificar permisos: solo admin o creador
+    if current_user.role != 'admin' and service.created_by_id != current_user.id:
+        flash('No tienes permiso para borrar definitivamente este servicio.', 'danger')
+        return redirect(url_for('external_services.view_service', id=id))
+
+    # GET: mostrar confirmación
+    if request.method == 'GET':
+        work_order = None
+        if service.work_order_id:
+            work_order = WorkOrder.query.get(service.work_order_id)
+        return render_template('external_services/hard_delete.html',
+                               service=service,
+                               work_order=work_order)
+
+    # POST: procesar el borrado definitivo
+    confirm = request.form.get('confirm_delete')
+    if confirm != 'yes':
+        flash('Debes confirmar la eliminación marcando la casilla de verificación.', 'danger')
+        return redirect(url_for('external_services.hard_delete', id=id))
+
+    ot_action = request.form.get('ot_action', 'keep_ot')
+
+    from .services import hard_delete_external_service
+    success, message, impact = hard_delete_external_service(service, ot_action)
+
+    if success:
+        flash(f'✅ {message}', 'success')
+        return redirect(url_for('external_services.list_services'))
+    else:
+        flash(f'❌ {message}', 'danger')
+        return redirect(url_for('external_services.hard_delete', id=id))

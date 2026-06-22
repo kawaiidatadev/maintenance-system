@@ -69,7 +69,10 @@
                         </td>
                         <td>{{ s.provider_name or '-' }}</td>
                         <td>{{ s.equipment.code if s.equipment else '-' }}</td>
-                        <td>{{ format_amount_advanced(s.cost, s.currency_code, s.exchange_rate_to_base, conversion_mode=user_conversion_mode) if s.cost else '-' }}</td>
+                        <!-- 🔥 CAMBIADO: format_amount_advanced → format_amount_for_user -->
+                        <td>
+                            {{ format_amount_for_user(s.cost, s.currency_code) if s.cost else '-' }}
+                        </td>
                         <td>
                             {% if s.start_date %}{{ format_date(s.start_date) }}{% endif %}
                             {% if s.end_date %} - {{ format_date(s.end_date) }}{% endif %}
@@ -85,17 +88,19 @@
                         </td>
                         <td>
                             <div class="d-flex gap-1">
+                                <!-- Ver detalle -->
                                 <a href="{{ url_for('external_services.view_service', id=s.id) }}"
                                    class="btn btn-sm btn-outline-secondary" title="Ver detalle">
                                     <i class="fas fa-eye"></i>
                                 </a>
+
                                 {% if not show_deleted %}
-                                    <!-- Editar siempre visible (excepto eliminados) -->
+                                    <!-- Editar (solo si no está eliminado) -->
                                     <a href="{{ url_for('external_services.edit_service', id=s.id) }}"
                                        class="btn btn-sm btn-outline-warning" title="Editar">
                                         <i class="fas fa-edit"></i>
                                     </a>
-                                    <!-- Eliminar solo si no está eliminado -->
+                                    <!-- Eliminar (soft delete) -->
                                     <form method="POST" action="{{ url_for('external_services.delete', id=s.id) }}"
                                           style="display:inline;"
                                           onsubmit="return confirm('¿Eliminar el servicio {{ s.code }}? Puede ser restaurado después.')">
@@ -104,6 +109,7 @@
                                         </button>
                                     </form>
                                 {% else %}
+                                    <!-- Restaurar (desde eliminados) -->
                                     <form method="POST" action="{{ url_for('external_services.restore', id=s.id) }}"
                                           style="display:inline;">
                                         <button class="btn btn-sm btn-outline-success" title="Restaurar"
@@ -111,6 +117,12 @@
                                             <i class="fas fa-undo"></i>
                                         </button>
                                     </form>
+                                    <!-- 🔥 NUEVO: Borrado definitivo (hard delete) -->
+                                    <a href="{{ url_for('external_services.hard_delete', id=s.id) }}"
+                                       class="btn btn-sm btn-outline-danger" title="Borrar definitivamente"
+                                       onclick="return confirm('⚠️ ¿ESTÁS SEGURO? Esta acción es IRREVERSIBLE. Se eliminarán todos los documentos y el historial del servicio {{ s.code }}.')">
+                                        <i class="fas fa-skull"></i>
+                                    </a>
                                 {% endif %}
                             </div>
                         </td>
