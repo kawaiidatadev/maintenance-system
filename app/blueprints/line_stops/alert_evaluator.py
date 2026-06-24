@@ -42,6 +42,8 @@ def evaluate_custom_alerts():
         print(f"🔍 Procesando alerta: ID={alert.id}, Nombre='{alert.name}'")
         print(f"   Is Active: {alert.is_active}")
         print(f"   Condition Type: {alert.condition_type}")
+        print(f"   Scope Type: {alert.scope_type}")
+        print(f"   Scope ID: {alert.scope_id}")
         print(f"   Review Frequency: {alert.review_frequency_value} {alert.review_frequency_unit}")
         print(f"   Last Evaluated (BD): {alert.last_evaluated_at}")
         print(f"   Last Notification (BD): {alert.last_notification_at}")
@@ -58,7 +60,8 @@ def evaluate_custom_alerts():
                 time_since_eval = (datetime.utcnow() - alert.last_evaluated_at).total_seconds()
                 print(f"   ⏱️ Tiempo desde última evaluación (calculado): {time_since_eval:.0f} segundos")
                 if time_since_eval < interval_seconds:
-                    print(f"   ⏳ Aún no es momento de evaluar (faltan {interval_seconds - time_since_eval:.0f} segundos)")
+                    print(
+                        f"   ⏳ Aún no es momento de evaluar (faltan {interval_seconds - time_since_eval:.0f} segundos)")
                     continue
                 else:
                     print(f"   ✅ Ya pasó el intervalo, evaluando...")
@@ -117,7 +120,8 @@ def evaluate_custom_alerts():
                     alert.time_comparison or '>='
                 )
 
-                print(f"   🎯 Condición (tiempo): {total_time:.2f}h {alert.time_comparison} {alert.time_threshold}h → {condition_met}")
+                print(
+                    f"   🎯 Condición (tiempo): {total_time:.2f}h {alert.time_comparison} {alert.time_threshold}h → {condition_met}")
 
             if condition_met:
                 print(f"   ✅ CONDICIÓN CUMPLIDA!")
@@ -133,16 +137,49 @@ def evaluate_custom_alerts():
                     print(f"   ✅ last_evaluated_at actualizado a {alert.last_evaluated_at}")
                     continue
 
-                # 5. Obtener destinatarios (objetos User)
-                recipients = CustomAlertRecipient.query.filter_by(alert_id=alert.id).all()
-                users = [r.user for r in recipients if r.user and r.user.is_active]
+                # ==========================================
+                # 🔥 5. OBTENER DESTINATARIOS SEGÚN EL ÁMBITO (CORREGIDO)
+                # ==========================================
+                users_to_notify = []
 
-                print(f"   📧 Destinatarios encontrados: {len(users)}")
-                for user in users:
-                    print(f"      - {user.username} ({user.email})")
+                if alert.scope_type == 'area' and alert.scope_id:
+                    # 🔥 Obtener usuarios del área específica (supervisores y gerentes)
+                    from app.blueprints.line_stops.services import get_supervisors_by_area, \
+                        get_managers_by_area_hierarchy
 
-                if not users:
-                    msg = "No hay destinatarios activos"
+                    # Supervisores del área directa
+                    supervisors = get_supervisors_by_area(alert.scope_id)
+                    print(f"   👤 Supervisores del área: {[u.username for u in supervisors]}")
+
+                    # Gerentes de la jerarquía ascendente
+                    managers = get_managers_by_area_hierarchy(alert.scope_id)
+                    print(f"   👤 Gerentes (jerarquía): {[u.username for u in managers]}")
+
+                    # Combinar y eliminar duplicados
+                    all_users = set(supervisors) | set(managers)
+                    users_to_notify = [u for u in all_users if u.is_active]
+                    print(f"   📧 Usuarios únicos del área: {[u.username for u in users_to_notify]}")
+
+                else:
+                    # Global: obtener todos los usuarios con roles específicos (supervisores y managers)
+                    # O usar los destinatarios guardados en CustomAlertRecipient (fallback)
+                    from app.models.user import User
+
+                    # Primero intentar con los destinatarios guardados
+                    recipients = CustomAlertRecipient.query.filter_by(alert_id=alert.id).all()
+                    if recipients:
+                        users_to_notify = [r.user for r in recipients if r.user and r.user.is_active]
+                        print(f"   📧 Destinatarios de CustomAlertRecipient: {[u.username for u in users_to_notify]}")
+                    else:
+                        # Fallback: todos los supervisores y managers activos
+                        users_to_notify = User.query.filter(
+                            User.is_active == True,
+                            User.role.in_(['supervisor', 'manager', 'admin'])
+                        ).all()
+                        print(f"   📧 Todos los supervisores/manager/Admin: {[u.username for u in users_to_notify]}")
+
+                if not users_to_notify:
+                    msg = "No hay destinatarios activos para esta alerta"
                     print(f"   ⚠️ {msg} - saltando")
                     alert.last_check_status = 'failure'
                     alert.last_check_message = msg
@@ -158,10 +195,15 @@ def evaluate_custom_alerts():
                 # Calcular la próxima revisión
                 next_review = datetime.utcnow() + timedelta(seconds=interval_seconds)
 
+                # Obtener descripción del ámbito
+                scope_description = get_scope_description(alert)
+
                 context = {
                     'alert_id': alert.id,
                     'alert_name': alert.name,
                     'description': alert.description or 'Sin descripción',
+                    'metric_value': metric_value,
+                    'metric_label': metric_label,
                     'count': metric_value if alert.condition_type == 'count' else count,
                     'total_time': metric_value if alert.condition_type == 'time' else None,
                     'threshold': alert.threshold if alert.condition_type == 'count' else alert.time_threshold,
@@ -169,8 +211,9 @@ def evaluate_custom_alerts():
                     'condition_type': alert.condition_type,
                     'period_start': format_date(start_date),
                     'period_end': format_date(end_date),
-                    'period_type': get_period_description(alert) if alert.condition_type == 'count' else get_time_period_description(alert),
-                    'scope': get_scope_description(alert),
+                    'period_type': get_period_description(
+                        alert) if alert.condition_type == 'count' else get_time_period_description(alert),
+                    'scope': scope_description,
                     'review_frequency': alert.get_review_interval_description(),
                     'last_evaluated': format_datetime(alert.last_evaluated_at) if alert.last_evaluated_at else 'Nunca',
                     'next_review': format_datetime(next_review),
@@ -179,14 +222,14 @@ def evaluate_custom_alerts():
 
                 template = 'email/custom_alert.html'
 
-                print(f"\n   📧 ENVIANDO CORREO a {len(users)} destinatarios...")
+                print(f"\n   📧 ENVIANDO CORREO a {len(users_to_notify)} destinatarios...")
                 print(f"      Asunto: {subject}")
                 print(f"      Template: {template}")
                 print(f"      Contexto: {context}")
 
                 # 🔥 Llamar a send_bulk_email y capturar el resultado
                 send_result = send_bulk_email(
-                    users=users,
+                    users=users_to_notify,
                     subject=subject,
                     template=template,
                     context=context,
@@ -197,7 +240,7 @@ def evaluate_custom_alerts():
                 # 7. Actualizar estado de la verificación
                 if send_result:
                     alert.last_check_status = 'success'
-                    alert.last_check_message = f"Correo enviado a {len(users)} destinatarios"
+                    alert.last_check_message = f"Correo enviado a {len(users_to_notify)} destinatarios"
                     print(f"   ✅ Estado actualizado: SUCCESS")
                 else:
                     alert.last_check_status = 'failure'
@@ -282,10 +325,11 @@ def count_or_sum_line_stops(alert, start_date, end_date):
         LineStop.status == LineStopStatus.RESOLVED
     )
 
-    # Aplicar ámbito
+    # 🔥 Aplicar ámbito (filtro por área)
     if alert.scope_type == 'area' and alert.scope_id:
         area_ids = get_all_descendant_ids(alert.scope_id)
         query = query.filter(LineStop.area_id.in_(area_ids))
+        print(f"      🎯 Filtrando por áreas: {area_ids}")
     elif alert.scope_type == 'line' and alert.scope_id:
         query = query.filter(LineStop.area_id == alert.scope_id)
 
@@ -300,7 +344,8 @@ def count_or_sum_line_stops(alert, start_date, end_date):
     print(f"      Paros encontrados en el período:")
     for s in stops[:5]:
         duration_hours = (s.total_duration_seconds or 0) / 3600.0
-        print(f"         - ID={s.id}, Área={s.area}, Status={s.status}, Started={s.started_at}, Duración={duration_hours:.2f}h")
+        print(
+            f"         - ID={s.id}, Área={s.area}, Status={s.status}, Started={s.started_at}, Duración={duration_hours:.2f}h")
     if len(stops) > 5:
         print(f"         ... y {len(stops) - 5} más")
 
@@ -365,6 +410,7 @@ def get_all_descendant_ids(area_id):
     """
     Obtiene todos los IDs de áreas hijas (incluyendo la propia) recursivamente.
     """
+
     def get_children(parent_id):
         children = Area.query.filter_by(parent_id=parent_id, is_active=True).all()
         ids = [child.id for child in children]

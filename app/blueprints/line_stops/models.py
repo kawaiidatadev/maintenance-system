@@ -1,7 +1,7 @@
 # app/blueprints/line_stops/models.py
 
 from app import db
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 
 
@@ -112,7 +112,7 @@ class CustomAlert(db.Model):
     )
 
     # ==========================================
-    # 🔥 NUEVA: CONDICIÓN POR TIEMPO ACUMULADO
+    # CONDICIÓN POR TIEMPO ACUMULADO
     # ==========================================
     condition_type = db.Column(
         db.Enum('count', 'time'),
@@ -134,14 +134,19 @@ class CustomAlert(db.Model):
     time_period_days = db.Column(db.Integer, nullable=True)
 
     # ==========================================
-    # ÁMBITO DE APLICACIÓN
+    # ÁMBITO DE APLICACIÓN (GLOBAL / ÁREA)
     # ==========================================
     scope_type = db.Column(
-        db.Enum('global', 'area', 'line'),
+        db.Enum('global', 'area'),
         nullable=False,
         default='global'
     )
     scope_id = db.Column(db.Integer, nullable=True)
+
+    # ==========================================
+    # ❌ ELIMINADO: custom_days_enabled y custom_days
+    # (estos campos no existen en la base de datos)
+    # ==========================================
 
     # ==========================================
     # ESTADO Y CONTROL
@@ -188,7 +193,7 @@ class CustomAlert(db.Model):
             return self.review_frequency_value * 86400
         elif self.review_frequency_unit == 'weeks':
             return self.review_frequency_value * 604800
-        return 21600
+        return 21600  # 6 horas por defecto
 
     def get_review_interval_description(self):
         """Devuelve una descripción legible del intervalo de revisión."""
@@ -203,6 +208,9 @@ class CustomAlert(db.Model):
 
     def get_period_start(self, period_type, period_days, end_date):
         """Calcula la fecha de inicio del período según la configuración."""
+        if isinstance(end_date, datetime):
+            end_date = end_date.replace(hour=23, minute=59, second=59, microsecond=999999)
+
         if period_type == 'daily':
             return end_date.replace(hour=0, minute=0, second=0, microsecond=0)
         elif period_type == 'weekly':
@@ -249,6 +257,61 @@ class CustomAlert(db.Model):
             return 'h'
         return 'paros'
 
+    def get_scope_display(self):
+        """Retorna una descripción legible del alcance."""
+        if self.scope_type == 'global':
+            return '🌍 Global (todas las áreas)'
+        elif self.scope_type == 'area' and self.scope_id:
+            from app.models.areas import Area
+            area = Area.query.get(self.scope_id)
+            return f'📍 Área: {area.name if area else "Desconocida"}'
+        return 'No definido'
+
+    def get_recipients_for_scope(self):
+        """
+        🔥 Obtiene los usuarios destinatarios según el alcance de la alerta.
+        - Si es global: retorna todos los usuarios con roles de supervisión/gerencia.
+        - Si es área: retorna supervisores y gerentes del área y sus subáreas.
+        """
+        from app.models.user import User
+        from app.models.areas import Area, AreaResponsible
+
+        if self.scope_type == 'global':
+            # Usuarios con roles de supervisión o gerencia (activos)
+            return User.query.filter(
+                User.is_active == True,
+                User.role.in_(['supervisor', 'manager', 'admin'])
+            ).all()
+
+        elif self.scope_type == 'area' and self.scope_id:
+            # Obtener supervisores y gerentes del área (incluyendo subáreas)
+            from app.blueprints.line_stops.services import get_supervisors_by_area, get_managers_by_area_hierarchy
+
+            supervisors = get_supervisors_by_area(self.scope_id)
+            managers = get_managers_by_area_hierarchy(self.scope_id)
+
+            # Combinar y eliminar duplicados
+            all_users = set(supervisors) | set(managers)
+            return [u for u in all_users if u.is_active]
+
+        return []
+
+    def should_notify(self):
+        """
+        🔥 Verifica si debe notificar según el intervalo de revisión y el último envío.
+        """
+        if not self.is_active:
+            return False
+
+        if not self.last_notification_at:
+            return True
+
+        # Calcular el intervalo de revisión en segundos
+        interval_seconds = self.get_review_interval_seconds()
+        time_since_last = (datetime.utcnow() - self.last_notification_at).total_seconds()
+
+        return time_since_last >= interval_seconds
+
 
 class CustomAlertRecipient(db.Model):
     __tablename__ = 'custom_alert_recipients'
@@ -260,3 +323,6 @@ class CustomAlertRecipient(db.Model):
     user = db.relationship('User', foreign_keys=[user_id])
 
     __table_args__ = (db.UniqueConstraint('alert_id', 'user_id', name='uq_alert_recipient'),)
+
+    def __repr__(self):
+        return f'<CustomAlertRecipient alert={self.alert_id} user={self.user_id}>'

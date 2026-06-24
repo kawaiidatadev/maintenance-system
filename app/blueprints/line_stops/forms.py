@@ -3,6 +3,8 @@
 from flask_wtf import FlaskForm
 from wtforms import StringField, TextAreaField, SelectField, BooleanField, IntegerField, SelectMultipleField, DecimalField
 from wtforms.validators import DataRequired, Length, Optional, NumberRange, ValidationError
+from app.models.areas import Area
+from app.models.user import User
 
 
 class LineStopForm(FlaskForm):
@@ -110,6 +112,7 @@ class CustomAlertForm(FlaskForm):
             ('custom', '📅 Personalizado (últimos X días)')
         ],
         validators=[Optional()],
+        default='monthly',
         description="Rango de tiempo que el sistema analizará para contar paros"
     )
 
@@ -122,6 +125,7 @@ class CustomAlertForm(FlaskForm):
     threshold = IntegerField(
         'Umbral (cantidad de paros)',
         validators=[Optional(), NumberRange(min=0)],
+        default=1,
         description="Cantidad de paros que activarán la alerta"
     )
 
@@ -134,6 +138,7 @@ class CustomAlertForm(FlaskForm):
             ('<=', 'Menor o igual que (≤)')
         ],
         validators=[Optional()],
+        default='>=',
         description="Condición que debe cumplirse para activar la alerta"
     )
 
@@ -163,6 +168,7 @@ class CustomAlertForm(FlaskForm):
         'Umbral (horas)',
         validators=[Optional(), NumberRange(min=0)],
         places=2,
+        default=0.0,
         description="Cantidad de horas de paro que activarán la alerta"
     )
 
@@ -180,7 +186,7 @@ class CustomAlertForm(FlaskForm):
     )
 
     # ==========================================
-    # ÁMBITO DE APLICACIÓN (SOLO GLOBAL Y ÁREA)
+    # ÁMBITO DE APLICACIÓN (GLOBAL / ÁREA)
     # ==========================================
     scope_type = SelectField(
         'Ámbito de aplicación',
@@ -189,13 +195,15 @@ class CustomAlertForm(FlaskForm):
             ('area', '🏭 Área específica')
         ],
         validators=[DataRequired()],
+        default='global',
         description="Alcance de la alerta: global o por área específica"
     )
 
-    scope_id = SelectField(
+    # 🔥 CAMPO area_id (se usa cuando scope_type == 'area')
+    area_id = SelectField(
         'Seleccionar área',
-        coerce=str,
-        choices=[('', '-- Seleccionar --')],
+        coerce=int,
+        choices=[],
         validators=[Optional()],
         description="Área específica a la que aplica la alerta"
     )
@@ -204,10 +212,11 @@ class CustomAlertForm(FlaskForm):
     # DESTINATARIOS
     # ==========================================
     recipients = SelectMultipleField(
-        'Destinatarios',
-        coerce=str,
-        validators=[DataRequired()],
-        description="Usuarios que recibirán la notificación por correo"
+        'Destinatarios (manual)',
+        coerce=int,
+        choices=[],
+        validators=[Optional()],
+        description="Usuarios que recibirán la notificación por correo (opcional si es por área)"
     )
 
     # ==========================================
@@ -223,17 +232,33 @@ class CustomAlertForm(FlaskForm):
         description="Activa o pausa la evaluación de la alerta"
     )
 
+    def __init__(self, *args, **kwargs):
+        super(CustomAlertForm, self).__init__(*args, **kwargs)
+
+        # Cargar áreas activas para el selector de área
+        areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
+        self.area_id.choices = [(a.id, a.name) for a in areas]
+
+        # Cargar usuarios activos para el selector de destinatarios
+        users = User.query.filter_by(is_active=True).order_by(User.username).all()
+        self.recipients.choices = [(u.id, f"{u.username} - {u.full_name or u.email}") for u in users]
+
     # ==========================================
     # VALIDACIONES PERSONALIZADAS
     # ==========================================
 
-    def validate_scope_id(self, field):
+    def validate_area_id(self, field):
         """
-        Valida que se seleccione un ámbito específico cuando se requiere.
+        Valida que se seleccione un área específica cuando el ámbito es 'area'.
         """
         if self.scope_type.data == 'area':
-            if not field.data or field.data == '':
+            if not field.data or field.data == 0:
                 raise ValidationError('Debes seleccionar un área específica.')
+
+            # Verificar que el área exista y esté activa
+            area = Area.query.get(field.data)
+            if not area or not area.is_active:
+                raise ValidationError('El área seleccionada no es válida o está inactiva.')
 
     def validate_period_days(self, field):
         """
@@ -255,8 +280,10 @@ class CustomAlertForm(FlaskForm):
         """
         Valida que se haya seleccionado al menos un destinatario.
         """
-        if not field.data or len(field.data) == 0:
-            raise ValidationError('Debes seleccionar al menos un destinatario.')
+        if self.scope_type.data == 'global' and (not field.data or len(field.data) == 0):
+            raise ValidationError('Para alertas globales, debes seleccionar al menos un destinatario.')
+
+        # Para ámbito área, los destinatarios son opcionales (se usan los responsables del área)
 
     def validate_review_frequency_value(self, field):
         """
@@ -309,8 +336,8 @@ class CustomAlertForm(FlaskForm):
         """
         Valida que el umbral de cantidad esté presente si la condición es por cantidad.
         """
-        if self.condition_type.data == 'count' and field.data is None:
-            raise ValidationError('El umbral de cantidad es requerido.')
+        if self.condition_type.data == 'count' and (field.data is None or field.data < 0):
+            raise ValidationError('El umbral de cantidad es requerido y debe ser >= 0.')
 
     def validate_time_threshold(self, field):
         """

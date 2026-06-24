@@ -4,7 +4,7 @@ from flask import send_file
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from app import db
-from app.blueprints.line_stops.models import LineStop, LineStopStatus
+from app.blueprints.line_stops.models import LineStop, LineStopStatus, CustomAlert, CustomAlertRecipient
 from app.blueprints.line_stops.forms import LineStopForm, SupervisorDecisionForm, ManagerDecisionForm, ResolveForm, \
     CustomAlertForm
 from app.blueprints.line_stops.services import (
@@ -33,7 +33,6 @@ from app.services.pdf_registry import PDFRegistry
 import io
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill
-from datetime import datetime
 
 
 def role_required(*roles):
@@ -765,7 +764,6 @@ def list_alerts():
 
     # Obtener descripción del ámbito para cada alerta
     from app.models.areas import Area
-    from app.models.equipment import Equipment
 
     alert_data = []
     for alert in alerts:
@@ -775,9 +773,6 @@ def list_alerts():
         elif alert.scope_type == 'area':
             area = Area.query.get(alert.scope_id)
             scope_desc = f'🏭 {area.name if area else "Desconocida"}'
-        elif alert.scope_type == 'line':
-            eq = Equipment.query.get(alert.scope_id)
-            scope_desc = f'🔧 {eq.name if eq else "Desconocida"}'
 
         alert_data.append({
             'alert': alert,
@@ -800,22 +795,23 @@ def create_alert():
 
     form = CustomAlertForm()
 
-    # ✅ Cargar opciones para los selects (SOLO ÁREAS, NO EQUIPOS)
-    form.scope_id.choices = [('', '-- Seleccionar --')] + [
-        (str(area.id), f'🏭 {area.name}') for area in Area.query.filter_by(is_active=True).order_by(Area.name).all()
+    # ✅ Cargar opciones para los selects - ÁREAS
+    form.area_id.choices = [
+        (area.id, f'🏭 {area.name}') for area in Area.query.filter_by(is_active=True).order_by(Area.name).all()
     ]
 
     form.recipients.choices = [
-        (str(user.id), f'{user.username} ({user.email})')
+        (user.id, f'{user.username} ({user.email})')
         for user in User.query.filter_by(is_active=True).order_by(User.username).all()
     ]
 
     if request.method == 'GET':
-        form.scope_id.data = ''
+        form.area_id.data = None
         form.recipients.data = []
 
     if form.validate_on_submit():
-        scope_id_value = int(form.scope_id.data) if form.scope_id.data and form.scope_id.data != '' else None
+        # 🔥 Guardar area_id como scope_id SOLO si el scope_type es 'area'
+        scope_id_value = form.area_id.data if form.scope_type.data == 'area' else None
 
         alert = CustomAlert(
             name=form.name.data,
@@ -836,9 +832,12 @@ def create_alert():
             time_period_type=form.time_period_type.data if form.time_period_type.data else 'daily',
             time_period_days=form.time_period_days.data if form.time_period_days.data else None,
 
-            # Ámbito (SOLO ÁREAS)
+            # Ámbito
             scope_type=form.scope_type.data,
             scope_id=scope_id_value,
+
+            # Frecuencia de revisión            review_frequency_value=form.review_frequency_value.data,
+            review_frequency_unit=form.review_frequency_unit.data,
 
             is_active=form.is_active.data == '1',
             created_by_id=current_user.id
@@ -846,9 +845,9 @@ def create_alert():
         db.session.add(alert)
         db.session.flush()
 
-        for user_id_str in form.recipients.data:
-            if user_id_str and user_id_str != '':
-                user_id = int(user_id_str)
+        # Guardar destinatarios
+        for user_id in form.recipients.data:
+            if user_id:
                 recipient = CustomAlertRecipient(alert_id=alert.id, user_id=user_id)
                 db.session.add(recipient)
 
@@ -873,31 +872,51 @@ def edit_alert(id):
     from app.models.areas import Area
     from app.models.user import User
     from .forms import CustomAlertForm
+    from datetime import datetime
 
     alert = CustomAlert.query.get_or_404(id)
     form = CustomAlertForm(obj=alert)
 
-    # ✅ Cargar opciones para los selects (SOLO ÁREAS, NO EQUIPOS)
-    form.scope_id.choices = [('', '-- Seleccionar --')] + [
-        (str(area.id), f'🏭 {area.name}') for area in Area.query.filter_by(is_active=True).order_by(Area.name).all()
+    # ✅ Cargar opciones para los selects - ÁREAS
+    form.area_id.choices = [
+        (area.id, f'🏭 {area.name}') for area in Area.query.filter_by(is_active=True).order_by(Area.name).all()
     ]
 
+    # ✅ Cargar opciones para destinatarios - USUARIOS ACTIVOS
     form.recipients.choices = [
-        (str(user.id), f'{user.username} ({user.email})')
+        (user.id, f'{user.username} ({user.email})')
         for user in User.query.filter_by(is_active=True).order_by(User.username).all()
     ]
 
-    current_recipients = [str(r.user_id) for r in alert.recipients.all()]
-    form.recipients.data = current_recipients
+    # ============================================
+    # GET: Cargar datos actuales en el formulario
+    # ============================================
+    if request.method == 'GET':
+        # Cargar destinatarios actuales
+        current_recipients = [r.user_id for r in alert.recipients.all()]
+        form.recipients.data = current_recipients
 
-    if alert.scope_type == 'global':
-        form.scope_id.data = ''
+        # Cargar el área seleccionada si existe
+        if alert.scope_type == 'area' and alert.scope_id:
+            form.area_id.data = alert.scope_id
+        else:
+            form.area_id.data = None
 
+    # ============================================
+    # POST: Procesar actualización
+    # ============================================
     if form.validate_on_submit():
-        scope_id_value = int(form.scope_id.data) if form.scope_id.data and form.scope_id.data != '' else None
+        # 🔥 Guardar area_id como scope_id SOLO si el scope_type es 'area'
+        scope_id_value = form.area_id.data if form.scope_type.data == 'area' and form.area_id.data else None
 
+        # Actualizar campos básicos
         alert.name = form.name.data
         alert.description = form.description.data
+        alert.condition_type = form.condition_type.data
+
+        # Frecuencia de revisión
+        alert.review_frequency_value = form.review_frequency_value.data
+        alert.review_frequency_unit = form.review_frequency_unit.data
 
         # Campos de cantidad
         alert.period_type = form.period_type.data
@@ -905,37 +924,47 @@ def edit_alert(id):
         alert.threshold = form.threshold.data
         alert.comparison = form.comparison.data
 
-        # Tipo de condición
-        alert.condition_type = form.condition_type.data
-
         # Campos de tiempo
+        alert.time_period_type = form.time_period_type.data
+        alert.time_period_days = form.time_period_days.data if form.time_period_type.data == 'custom' else None
         alert.time_threshold = form.time_threshold.data
-        alert.time_comparison = form.time_comparison.data if form.time_comparison.data else '>='
-        alert.time_period_type = form.time_period_type.data if form.time_period_type.data else 'daily'
-        alert.time_period_days = form.time_period_days.data if form.time_period_days.data else None
+        alert.time_comparison = form.time_comparison.data
 
-        # Ámbito (SOLO ÁREAS)
+        # Ámbito
         alert.scope_type = form.scope_type.data
         alert.scope_id = scope_id_value
 
-        alert.is_active = form.is_active.data == '1'
+        # Estado
+        alert.is_active = (form.is_active.data == '1')
         alert.updated_at = datetime.utcnow()
 
-        alert.review_frequency_value = form.review_frequency_value.data
-        alert.review_frequency_unit = form.review_frequency_unit.data
+        # ============================================
+        # Actualizar destinatarios (eliminar y recrear)
+        # ============================================
+        # Eliminar destinatarios existentes
+        CustomAlertRecipient.query.filter_by(alert_id=alert.id).delete()
 
-        new_recipient_ids = [int(user_id_str) for user_id_str in form.recipients.data if
-                             user_id_str and user_id_str != '']
-        for recipient in alert.recipients.all():
-            if recipient.user_id not in new_recipient_ids:
-                db.session.delete(recipient)
-        for user_id in new_recipient_ids:
-            if user_id not in [r.user_id for r in alert.recipients.all()]:
-                db.session.add(CustomAlertRecipient(alert_id=alert.id, user_id=user_id))
+        # Agregar nuevos destinatarios
+        if form.recipients.data:
+            for user_id in form.recipients.data:
+                if user_id:  # Validar que no sea None o 0
+                    recipient = CustomAlertRecipient(
+                        alert_id=alert.id,
+                        user_id=user_id
+                    )
+                    db.session.add(recipient)
 
         db.session.commit()
-        flash('Alerta actualizada exitosamente.', 'success')
+        flash(f'Alerta "{alert.name}" actualizada correctamente.', 'success')
         return redirect(url_for('line_stops.list_alerts'))
+
+    # ============================================
+    # Si hay errores de validación, mostrarlos
+    # ============================================
+    if form.errors:
+        for field, errors in form.errors.items():
+            for error in errors:
+                flash(f'Error en {field}: {error}', 'danger')
 
     return render_template('line_stops/alerts/edit.html', form=form, alert=alert)
 
@@ -973,9 +1002,6 @@ def delete_alert(id):
 
     flash('Alerta eliminada exitosamente.', 'success')
     return redirect(url_for('line_stops.list_alerts'))
-
-
-from flask import jsonify  # Asegúrate de tener esta importación al inicio
 
 
 @line_stops_bp.route('/alerts/status')

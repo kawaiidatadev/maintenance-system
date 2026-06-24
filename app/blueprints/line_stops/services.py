@@ -2,7 +2,8 @@
 
 from datetime import datetime
 from app import db
-from app.blueprints.line_stops.models import LineStop, LineStopHistory, LineStopStatus
+from app.blueprints.line_stops.models import LineStop, LineStopHistory, LineStopStatus, CustomAlert, \
+    CustomAlertRecipient
 from app.models.user import User
 from app.models.areas import Area, AreaResponsible
 from app.models.notification_rule import NotificationRule
@@ -35,6 +36,19 @@ def get_area_by_name(area_name):
 def get_area_by_id(area_id):
     """Obtiene un área por su ID"""
     return Area.query.get(area_id)
+
+
+def get_all_descendant_ids(area_id):
+    """
+    Retorna todos los IDs de áreas descendientes de un área dada (incluyendo la propia).
+    """
+    result = [area_id]
+    area = get_area_by_id(area_id)
+    if area:
+        for child in area.children:
+            if child.is_active:
+                result.extend(get_all_descendant_ids(child.id))
+    return result
 
 
 def get_supervisors_by_area(area_id):
@@ -76,6 +90,26 @@ def get_line_leaders_by_area(area_id):
         is_active=True
     ).all()
     return [r.user for r in responsables if r.user and r.user.is_active]
+
+
+def get_users_by_area_and_roles(area_id, roles=None):
+    """
+    Retorna todos los usuarios activos de un área que tienen roles específicos.
+    Si roles es None, retorna todos los usuarios del área.
+    """
+    if roles is None:
+        roles = ['line_leader', 'supervisor', 'manager']
+
+    responsables = AreaResponsible.query.filter_by(
+        area_id=area_id,
+        is_active=True
+    ).filter(AreaResponsible.position.in_(roles)).all()
+
+    users = set()
+    for resp in responsables:
+        if resp.user and resp.user.is_active:
+            users.add(resp.user)
+    return list(users)
 
 
 def add_history_entry(line_stop_id, user_id, user_role, action, decision=None, comment=None, elapsed_seconds=None):
@@ -197,7 +231,8 @@ def send_bulk_email(users, subject, template, context, event_type, force_send_al
         print(f"ℹ️ Brevo no está habilitado, no se envió correo para '{event_type}'")
         return False
 
-    print(f"\n📤 Enviando correo a {len(to_emails)} destinatario(s) principal(es) (To) y {len(email_recipients)} en copia (CC)...")
+    print(
+        f"\n📤 Enviando correo a {len(to_emails)} destinatario(s) principal(es) (To) y {len(email_recipients)} en copia (CC)...")
     print(f"   To: {', '.join(to_emails)}")
     print(f"   CC: {', '.join(email_recipients) if email_recipients else 'Ninguno'}")
 
@@ -222,7 +257,8 @@ def send_bulk_email(users, subject, template, context, event_type, force_send_al
         return False
 
 
-def notify_users(users, event_type, title_template, message_template, link, related_id, elapsed_seconds=0, area_name=None):
+def notify_users(users, event_type, title_template, message_template, link, related_id, elapsed_seconds=0,
+                 area_name=None):
     """
     Envía notificaciones internas y correos a una lista de usuarios (versión antigua, preservada para compatibilidad).
     """
@@ -455,7 +491,8 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
         all_recipients = list(set(leaders + supervisors + managers))
 
         if all_recipients:
-            print(f"\n📢 NOTIFICANDO A {len(all_recipients)} USUARIOS (líderes, supervisores, gerentes) - PARO CONFIRMADO")
+            print(
+                f"\n📢 NOTIFICANDO A {len(all_recipients)} USUARIOS (líderes, supervisores, gerentes) - PARO CONFIRMADO")
             for recipient in all_recipients:
                 create_notification(
                     user_id=recipient.id,

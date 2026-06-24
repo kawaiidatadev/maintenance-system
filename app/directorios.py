@@ -1,39 +1,53 @@
 import os
 import re
 from pathlib import Path
-from collections import defaultdict
 
 # =====================================================
 # CONFIGURACIÓN
 # =====================================================
 PROJECT_ROOT = Path(r"C:\Users\lmacias\PycharmProjects\pythonProject")
 
-# Extensiones de archivos de texto
-TEXT_EXTENSIONS = {
-    ".py", ".html", ".htm", ".txt", ".js", ".css", ".ps1",
-    ".conf", ".cfg", ".ini", ".yml", ".yaml", ".json",
-    ".xml", ".md", ".csv", ".log"
-}
+# =====================================================
+# ARCHIVOS A REVISAR
+# =====================================================
+TARGET_FILES = [
+    # Modelos
+    "app/models/notification.py",
+    "app/models/notification_rule.py",
+    "app/models/areas.py",
+    "app/models/user.py",
+    "app/models/user_notification_preference.py",
 
-EXCLUDED_DIRS = {
-    "__pycache__", ".git", "venv", "env", "Scripts", "migrations"
-}
+    # Core
+    "app/notifications_helper.py",
+    "app/email_dispatcher.py",
 
-BINARY_EXTENSIONS = {
-    ".pyc", ".pyo", ".db", ".sqlite", ".sqlite3",
-    ".png", ".jpg", ".jpeg", ".gif", ".ico", ".bmp",
-    ".pdf", ".zip", ".tar", ".gz", ".rar", ".7z",
-    ".exe", ".dll", ".so", ".dylib", ".class", ".jar"
-}
+    # Line Stops
+    "app/blueprints/line_stops/alert_evaluator.py",
+    "app/blueprints/line_stops/forms.py",
+    "app/blueprints/line_stops/models.py",
+    "app/blueprints/line_stops/routes.py",
+    "app/blueprints/line_stops/services.py",
+
+    # Scheduler
+    "app/scheduler.py",
+    "app/services/line_stop_alerts.py",
+
+    # Settings
+    "app/blueprints/settings.py",
+
+    # Templates
+    "app/templates/line_stops/alerts/create.html",
+    "app/templates/line_stops/alerts/edit.html",
+    "app/templates/line_stops/alerts/list.html",
+]
+
 
 # =====================================================
 # UTILIDADES
 # =====================================================
-def is_text_file(path: Path) -> bool:
-    ext = path.suffix.lower()
-    return ext in TEXT_EXTENSIONS and ext not in BINARY_EXTENSIONS
-
 def read_file_safe(path: Path):
+    """Lee un archivo de forma segura, manejando codificaciones."""
     try:
         with open(path, "r", encoding="utf-8") as f:
             return f.read()
@@ -46,317 +60,204 @@ def read_file_safe(path: Path):
     except Exception:
         return None
 
-def find_project_files(root: Path):
-    files = []
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in EXCLUDED_DIRS]
-        for filename in filenames:
-            p = Path(dirpath) / filename
-            if is_text_file(p):
-                files.append(p)
-    return files
 
 # =====================================================
-# ANÁLISIS POR MÓDULO
+# REPORTE
 # =====================================================
-class ModuleAnalyzer:
-    def __init__(self, files):
-        self.files = files
-        self.modules = defaultdict(lambda: {
-            'models': [],
-            'forms': [],
-            'routes': [],
-            'templates': [],
-            'pdfs': [],
-            'other': []
-        })
-        self._classify_files()
+def print_alert_report():
+    """Genera un reporte detallado de todos los archivos del sistema de alertas."""
 
-    def _classify_files(self):
-        for f in self.files:
-            rel = str(f.relative_to(PROJECT_ROOT)).replace("\\", "/")
-            parts = rel.split("/")
-            if len(parts) < 2:
-                continue
-            # Identificar el módulo (blueprint) a partir de app/blueprints/<modulo>/...
-            if parts[0] == "app" and parts[1] == "blueprints" and len(parts) >= 3:
-                module = parts[2]  # nombre del blueprint
-                # Clasificar por tipo de archivo
-                if "models.py" in parts[-1]:
-                    self.modules[module]['models'].append(f)
-                elif "forms.py" in parts[-1]:
-                    self.modules[module]['forms'].append(f)
-                elif "routes.py" in parts[-1]:
-                    self.modules[module]['routes'].append(f)
-                elif "templates" in parts and parts[-1].endswith((".html", ".htm")):
-                    self.modules[module]['templates'].append(f)
-                elif "pdf_generator" in parts[-1]:
-                    self.modules[module]['pdfs'].append(f)
-                else:
-                    self.modules[module]['other'].append(f)
-            elif parts[0] == "app" and parts[1] == "services" and "pdf_generator" in parts[-1]:
-                # PDFs globales (no asociados a un módulo específico)
-                self.modules['global_pdfs']['pdfs'].append(f)
-            elif parts[0] == "app" and parts[1] == "templates":
-                # Templates globales (base, dashboard, etc.)
-                self.modules['global_templates']['templates'].append(f)
-            elif parts[0] == "app" and parts[1] == "models" and "currency" not in parts[-1]:
-                # Modelos globales (equipment, work_order, etc.) los asignamos a módulos específicos
-                # Aquí los dejamos como globales o los asociamos según el nombre
-                if "equipment" in parts[-1]:
-                    self.modules['equipment']['models'].append(f)
-                elif "work_order" in parts[-1]:
-                    self.modules['work_orders']['models'].append(f)
-                elif "preventive" in parts[-1]:
-                    self.modules['preventive']['models'].append(f)
-                elif "line_stop" in parts[-1]:
-                    self.modules['line_stops']['models'].append(f)
-                elif "minute" in parts[-1]:
-                    self.modules['minutes']['models'].append(f)
-                else:
-                    self.modules['global']['models'].append(f)
-            else:
-                self.modules['global']['other'].append(f)
-
-    def analyze_module(self, module_name):
-        data = self.modules.get(module_name, {})
-        result = {
-            'module': module_name,
-            'has_currency_mixin': False,
-            'has_currency_code': False,
-            'has_numeric_fields': False,
-            'has_select_currency': False,
-            'uses_get_currency_choices': False,
-            'saves_currency_code': False,
-            'loads_currency_code_in_edit': False,
-            'templates_use_format_amount_for_user': False,
-            'templates_use_format_amount': False,
-            'templates_use_manual_formatting': False,
-            'pdfs_use_format_amount': False,
-            'pdfs_use_manual_formatting': False,
-            'missing_actions': []
-        }
-
-        # Analizar modelos
-        for f in data.get('models', []):
-            content = read_file_safe(f)
-            if not content:
-                continue
-            if 'CurrencyMixin' in content:
-                result['has_currency_mixin'] = True
-            if re.search(r'\bcurrency_code\s*=', content, re.I):
-                result['has_currency_code'] = True
-            if re.search(r'Column\(.*Numeric\(20,\s*16\)', content) or re.search(r'db\.Numeric\(20,\s*16\)', content):
-                result['has_numeric_fields'] = True
-
-        # Analizar formularios
-        for f in data.get('forms', []):
-            content = read_file_safe(f)
-            if not content:
-                continue
-            if 'SelectField' in content and re.search(r'\bcurrency_code\b', content):
-                result['has_select_currency'] = True
-            if 'get_currency_choices' in content:
-                result['uses_get_currency_choices'] = True
-
-        # Analizar rutas
-        for f in data.get('routes', []):
-            content = read_file_safe(f)
-            if not content:
-                continue
-            if re.search(r'\.currency_code\s*=\s*form\.currency_code\.data', content):
-                result['saves_currency_code'] = True
-            if re.search(r'form\.currency_code\.data\s*=\s*.*\.currency_code', content):
-                result['loads_currency_code_in_edit'] = True
-
-        # Analizar templates
-        for f in data.get('templates', []):
-            content = read_file_safe(f)
-            if not content:
-                continue
-            if 'format_amount_for_user' in content:
-                result['templates_use_format_amount_for_user'] = True
-            if 'format_amount(' in content and 'format_amount_for_user' not in content:
-                result['templates_use_format_amount'] = True
-            # Detectar formateo manual: {:,.2f}, MXN, etc.
-            if re.search(r'\{:\s*,\.\d+f\s*\}', content) or re.search(r'\bMXN\b', content):
-                result['templates_use_manual_formatting'] = True
-
-        # Analizar PDFs
-        for f in data.get('pdfs', []):
-            content = read_file_safe(f)
-            if not content:
-                continue
-            if 'format_amount' in content or 'format_amount_for_user' in content:
-                result['pdfs_use_format_amount'] = True
-            if re.search(r'\{:\s*,\.\d+f\s*\}', content) or re.search(r'\bMXN\b', content):
-                result['pdfs_use_manual_formatting'] = True
-
-        # Determinar acciones pendientes
-        missing = []
-        if not result['has_currency_mixin']:
-            missing.append("Agregar CurrencyMixin al modelo")
-        if not result['has_currency_code']:
-            missing.append("Agregar columna currency_code (FK a currencies)")
-        if not result['has_numeric_fields']:
-            missing.append("Convertir campos Float a Numeric(20,16) (si los hay)")
-        if result['has_numeric_fields'] and not result['has_currency_code']:
-            missing.append("Agregar currency_code para asociar moneda a los precios")
-        if not result['has_select_currency']:
-            missing.append("Agregar SelectField para currency_code en formularios")
-        if not result['uses_get_currency_choices']:
-            missing.append("Usar get_currency_choices() para cargar opciones de moneda")
-        if not result['saves_currency_code']:
-            missing.append("Guardar currency_code en las rutas de creación/edición")
-        if not result['loads_currency_code_in_edit']:
-            missing.append("Cargar currency_code en el formulario de edición")
-        if result['templates_use_manual_formatting'] or not result['templates_use_format_amount_for_user']:
-            missing.append("Reemplazar formateo manual por format_amount_for_user en templates")
-        if result['pdfs_use_manual_formatting'] or not result['pdfs_use_format_amount']:
-            missing.append("Usar format_amount o format_amount_for_user en generadores PDF")
-
-        result['missing_actions'] = missing
-        return result
-
-# =====================================================
-# GENERADOR DE INFORME
-# =====================================================
-def generate_report(analyzer):
-    # Obtener todos los módulos identificados
-    modules = sorted(analyzer.modules.keys())
-    # Excluir módulos que no son relevantes (global, etc.)
-    relevant_modules = [m for m in modules if m not in ('global', 'global_pdfs', 'global_templates')]
-
-    print("\n" + "="*110)
-    print("INFORME DE AUDITORÍA PARA INTEGRACIÓN DE MONEDAS")
-    print("="*110)
+    print("=" * 120)
+    print("AUDITORÍA DEL SISTEMA DE ALERTAS Y NOTIFICACIONES")
+    print("=" * 120)
     print(f"Proyecto: {PROJECT_ROOT}")
-    print(f"Total de módulos analizados: {len(relevant_modules)}")
-    print("\n")
+    print(f"Archivos a revisar: {len(TARGET_FILES)}")
+    print("=" * 120)
 
-    for module in relevant_modules:
-        result = analyzer.analyze_module(module)
-        print(f"📦 MÓDULO: {module.upper()}")
-        print("-" * 80)
+    for relative in TARGET_FILES:
+        path = PROJECT_ROOT / relative
 
-        # Estado
-        status_parts = []
-        if result['has_currency_mixin']:
-            status_parts.append("✅ CurrencyMixin")
+        print("\n" + "-" * 120)
+        print(f"📁 {relative}")
+        print("-" * 120)
+
+        if not path.exists():
+            print("❌ ARCHIVO NO ENCONTRADO")
+            continue
+
+        print("✅ Archivo existe")
+
+        content = read_file_safe(path)
+        if not content:
+            print("⚠️ No se pudo leer el contenido del archivo.")
+            continue
+
+        lines = content.splitlines()
+        print(f"📊 Líneas: {len(lines)}")
+
+        # ============================================
+        # 1. CLASES
+        # ============================================
+        classes = re.findall(r'^class\s+([A-Za-z0-9_]+)', content, re.MULTILINE)
+        if classes:
+            print("\n📌 CLASES:")
+            for c in classes:
+                print(f"   - {c}")
         else:
-            status_parts.append("❌ CurrencyMixin")
-        if result['has_currency_code']:
-            status_parts.append("✅ currency_code")
+            print("\n📌 CLASES: Ninguna encontrada")
+
+        # ============================================
+        # 2. FUNCIONES
+        # ============================================
+        funcs = re.findall(r'^def\s+([A-Za-z0-9_]+)', content, re.MULTILINE)
+        if funcs:
+            print("\n📌 FUNCIONES:")
+            for f in funcs[:20]:  # Limitar a 20
+                print(f"   - {f}")
+            if len(funcs) > 20:
+                print(f"   ... y {len(funcs) - 20} más")
         else:
-            status_parts.append("❌ currency_code")
-        if result['has_numeric_fields']:
-            status_parts.append("✅ Campos Numeric(20,16)")
-        else:
-            status_parts.append("⚠️ Sin campos monetarios o no son Numeric")
+            print("\n📌 FUNCIONES: Ninguna encontrada")
 
-        if result['has_select_currency'] and result['uses_get_currency_choices']:
-            status_parts.append("✅ Formulario con moneda")
-        elif result['has_select_currency'] or result['uses_get_currency_choices']:
-            status_parts.append("⚠️ Formulario incompleto")
-        else:
-            status_parts.append("❌ Formulario sin moneda")
-
-        if result['saves_currency_code'] and result['loads_currency_code_in_edit']:
-            status_parts.append("✅ Rutas OK")
-        elif result['saves_currency_code'] or result['loads_currency_code_in_edit']:
-            status_parts.append("⚠️ Rutas parciales")
-        else:
-            status_parts.append("❌ Rutas sin currency_code")
-
-        if result['templates_use_format_amount_for_user']:
-            status_parts.append("✅ Templates usan format_amount_for_user")
-        elif result['templates_use_format_amount']:
-            status_parts.append("⚠️ Templates usan format_amount (sin conversión)")
-        else:
-            status_parts.append("❌ Templates sin format_amount")
-
-        if result['pdfs_use_format_amount']:
-            status_parts.append("✅ PDFs usan format_amount")
-        else:
-            status_parts.append("❌ PDFs sin format_amount (o no existen)")
-
-        print("  Estado actual:")
-        for item in status_parts:
-            print(f"    {item}")
-
-        # Acciones pendientes
-        if result['missing_actions']:
-            print("  🛠️ Acciones pendientes:")
-            for action in result['missing_actions']:
-                print(f"    - {action}")
-        else:
-            print("  ✅ Este módulo ya está completamente integrado.")
-
-        # Archivos encontrados
-        print("  📁 Archivos relevantes:")
-        for category, files in analyzer.modules[module].items():
-            if files:
-                print(f"    {category}:")
-                for f in files:
-                    rel = str(f.relative_to(PROJECT_ROOT))
-                    print(f"      - {rel}")
-
-        print("\n" + "-"*80 + "\n")
-
-    # Sección de configuraciones globales
-    print("="*110)
-    print("CONFIGURACIONES GLOBALES")
-    print("="*110)
-    # Verificar app/__init__.py
-    init_path = PROJECT_ROOT / "app" / "__init__.py"
-    if init_path.exists():
-        content = read_file_safe(init_path)
-        if content:
-            if 'format_amount_for_user' in content:
-                print("✅ app/__init__.py: format_amount_for_user inyectado en context processor")
+        # ============================================
+        # 3. COLUMNAS SQLALCHEMY
+        # ============================================
+        if ".py" in relative:
+            cols = re.findall(
+                r'([A-Za-z_]+)\s*=\s*db\.Column\((.*?)\)',
+                content,
+                re.DOTALL
+            )
+            if cols:
+                print("\n📌 COLUMNAS DE BASE DE DATOS:")
+                for name, col in cols:
+                    # Limpiar la definición para mostrarla más legible
+                    col_clean = col.split(',')[0].strip()
+                    if col_clean.startswith('db.'):
+                        col_clean = col_clean[3:]
+                    print(f"   - {name}: {col_clean}")
             else:
-                print("❌ app/__init__.py: falta inyectar format_amount_for_user en context processor")
-            if 'format_amount' in content:
-                print("✅ app/__init__.py: format_amount inyectado en context processor")
-            else:
-                print("❌ app/__init__.py: falta inyectar format_amount en context processor")
+                print("\n📌 COLUMNAS: No se encontraron definiciones de columnas")
+
+        # ============================================
+        # 4. PALABRAS CLAVE
+        # ============================================
+        keywords = [
+            "Notification",
+            "NotificationRule",
+            "LineStopAlert",
+            "CustomAlert",
+            "target_roles",
+            "recipient_config",
+            "area_id",
+            "threshold",
+            "event_type",
+            "send_email",
+            "scheduler",
+            "create_notification",
+            "get_recipients",
+            "AreaResponsible",
+            "user_notification_preference",
+            "evaluate_alerts",
+            "check_alerts",
+            "run_all_line_stop_alerts"
+        ]
+
+        found_keywords = []
+        for k in keywords:
+            if k.lower() in content.lower():
+                found_keywords.append(k)
+
+        print("\n📌 PALABRAS CLAVE ENCONTRADAS:")
+        if found_keywords:
+            # Agrupar por tipo
+            models = [k for k in found_keywords if
+                      k in ["Notification", "NotificationRule", "LineStopAlert", "CustomAlert", "AreaResponsible"]]
+            fields = [k for k in found_keywords if
+                      k in ["target_roles", "recipient_config", "area_id", "threshold", "event_type"]]
+            functions = [k for k in found_keywords if
+                         k in ["send_email", "create_notification", "get_recipients", "evaluate_alerts", "check_alerts",
+                               "run_all_line_stop_alerts"]]
+            others = [k for k in found_keywords if k not in models + fields + functions]
+
+            if models:
+                print(f"   Modelos: {', '.join(models)}")
+            if fields:
+                print(f"   Campos: {', '.join(fields)}")
+            if functions:
+                print(f"   Funciones: {', '.join(functions)}")
+            if others:
+                print(f"   Otros: {', '.join(others)}")
         else:
-            print("⚠️ No se pudo leer app/__init__.py")
+            print("   Ninguna palabra clave relevante encontrada.")
 
-    # Verificar currency_utils.py
-    utils_path = PROJECT_ROOT / "app" / "utils" / "currency_utils.py"
-    if utils_path.exists():
-        content = read_file_safe(utils_path)
-        if content:
-            if 'format_amount_for_user' in content:
-                print("✅ currency_utils.py: contiene format_amount_for_user")
-            else:
-                print("❌ currency_utils.py: falta format_amount_for_user")
-            if 'get_currency_choices' in content:
-                print("✅ currency_utils.py: contiene get_currency_choices")
-            else:
-                print("❌ currency_utils.py: falta get_currency_choices")
+        # ============================================
+        # 5. VISTA PREVIA (primeras 40 líneas)
+        # ============================================
+        print("\n📌 VISTA PREVIA (primeras 40 líneas):")
+        print("-" * 60)
+        preview_lines = lines[:40]
+        for i, line in enumerate(preview_lines, 1):
+            # Mostrar líneas con indentación y número
+            indent = " " * 4
+            line_display = line[:120] + "..." if len(line) > 120 else line
+            print(f"{indent}{i:3d} | {line_display}")
+        if len(lines) > 40:
+            print(f"{indent}... y {len(lines) - 40} líneas más")
+
+        # ============================================
+        # 6. DETECCIÓN DE POSIBLES PROBLEMAS
+        # ============================================
+        print("\n📌 POSIBLES PROBLEMAS DETECTADOS:")
+        issues = []
+
+        # Buscar referencias a area_id
+        if "area_id" not in content.lower() and ".py" in relative:
+            if "alert" in relative.lower() or "notification" in relative.lower():
+                issues.append("⚠️ No se encontró 'area_id' en el archivo")
+
+        # Buscar target_roles
+        if "target_roles" not in content.lower() and ".py" in relative:
+            if "notification" in relative.lower() or "alert" in relative.lower():
+                issues.append("⚠️ No se encontró 'target_roles' en el archivo")
+
+        # Buscar create_notification
+        if "create_notification" not in content.lower():
+            if "scheduler" in relative.lower() or "alert" in relative.lower():
+                issues.append("⚠️ No se encontró 'create_notification' (puede que las alertas no se estén creando)")
+
+        if issues:
+            for issue in issues:
+                print(f"   {issue}")
         else:
-            print("⚠️ No se pudo leer currency_utils.py")
+            print("   ✅ No se detectaron problemas evidentes.")
 
-    # Verificar modelos de moneda
-    currency_model = PROJECT_ROOT / "app" / "models" / "currency.py"
-    if currency_model.exists():
-        print("✅ app/models/currency.py: existe")
-    else:
-        print("❌ app/models/currency.py: falta el modelo de monedas")
+        print("-" * 120)
 
-    print("\n" + "="*110)
-    print("FIN DEL INFORME")
-    print("="*110)
+    # ============================================
+    # RESUMEN FINAL
+    # ============================================
+    print("\n" + "=" * 120)
+    print("RESUMEN DEL ANÁLISIS")
+    print("=" * 120)
+    print(f"Total de archivos revisados: {len(TARGET_FILES)}")
+
+    # Contar archivos existentes
+    existing = sum(1 for f in TARGET_FILES if (PROJECT_ROOT / f).exists())
+    print(f"Archivos existentes: {existing}")
+    print(f"Archivos faltantes: {len(TARGET_FILES) - existing}")
+
+    print("\n" + "=" * 120)
+    print("FIN DEL REPORTE")
+    print("=" * 120)
+
 
 # =====================================================
 # EJECUCIÓN PRINCIPAL
 # =====================================================
 def main():
-    files = find_project_files(PROJECT_ROOT)
-    analyzer = ModuleAnalyzer(files)
-    generate_report(analyzer)
+    print_alert_report()
+
 
 if __name__ == "__main__":
     main()

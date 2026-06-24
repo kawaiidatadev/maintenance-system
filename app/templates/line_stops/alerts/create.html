@@ -19,6 +19,7 @@
                             <h6 class="fw-bold mb-1">📊 ¿Qué es una alerta personalizada?</h6>
                             <p class="mb-0 text-muted small">
                                 Define objetivos de desempeño para paros de línea. Puedes elegir entre <strong>cantidad de paros</strong> o <strong>tiempo acumulado de paros</strong>.
+                                Además, puedes aplicar la alerta a <strong>todas las áreas (Global)</strong> o a un <strong>área específica</strong>.
                             </p>
                         </div>
                     </div>
@@ -36,7 +37,7 @@
                             <div class="col-md-8">
                                 <div class="mb-3">
                                     {{ form.name.label(class="form-label fw-bold") }}
-                                    {{ form.name(class="form-control", placeholder="Ej: Control de paros mensual") }}
+                                    {{ form.name(class="form-control", placeholder="Ej: Control de paros mensual", id="name") }}
                                     {% if form.name.errors %}
                                     <div class="text-danger small">{% for error in form.name.errors %}{{ error }}{% endfor %}</div>
                                     {% endif %}
@@ -45,13 +46,13 @@
                             <div class="col-md-4">
                                 <div class="mb-3">
                                     {{ form.is_active.label(class="form-label fw-bold") }}
-                                    {{ form.is_active(class="form-select") }}
+                                    {{ form.is_active(class="form-select", id="is_active") }}
                                 </div>
                             </div>
                         </div>
                         <div class="mb-3">
                             {{ form.description.label(class="form-label fw-bold") }}
-                            {{ form.description(class="form-control", rows=2, placeholder="Descripción opcional") }}
+                            {{ form.description(class="form-control", rows=2, placeholder="Descripción opcional", id="description") }}
                         </div>
                     </div>
 
@@ -78,7 +79,7 @@
                                 </div>
                                 <div class="col-md-4" id="period_days_container" style="display:none;">
                                     {{ form.period_days.label(class="form-label fw-bold") }}
-                                    {{ form.period_days(class="form-control", placeholder="Nº días") }}
+                                    {{ form.period_days(class="form-control", placeholder="Nº días", id="period_days") }}
                                     {% if form.period_days.errors %}
                                     <div class="text-danger small">{% for error in form.period_days.errors %}{{ error }}{% endfor %}</div>
                                     {% endif %}
@@ -114,7 +115,7 @@
                                 </div>
                                 <div class="col-md-4" id="time_period_days_container" style="display:none;">
                                     {{ form.time_period_days.label(class="form-label fw-bold") }}
-                                    {{ form.time_period_days(class="form-control", placeholder="Nº días") }}
+                                    {{ form.time_period_days(class="form-control", placeholder="Nº días", id="time_period_days") }}
                                     {% if form.time_period_days.errors %}
                                     <div class="text-danger small">{% for error in form.time_period_days.errors %}{{ error }}{% endfor %}</div>
                                     {% endif %}
@@ -162,7 +163,7 @@
                     </div>
 
                     <!-- ============================================ -->
-                    <!-- PASO 3: ÁMBITO (SOLO GLOBAL O ÁREA) -->
+                    <!-- PASO 3: ÁMBITO (GLOBAL O ÁREA) -->
                     <!-- ============================================ -->
                     <div class="alert alert-secondary border-0 shadow-sm mt-4">
                         <h6 class="fw-bold mb-3"><i class="fas fa-globe me-2"></i> Paso 3: ¿Dónde aplicar la alerta?</h6>
@@ -171,17 +172,23 @@
                                 {{ form.scope_type.label(class="form-label fw-bold") }}
                                 {{ form.scope_type(class="form-select", id="scope_type") }}
                             </div>
-                            <div class="col-md-4" id="scope_container">
-                                {{ form.scope_id.label(class="form-label fw-bold") }}
-                                {{ form.scope_id(class="form-select", id="scope_id") }}
-                                {% if form.scope_id.errors %}
-                                <div class="text-danger small">{% for error in form.scope_id.errors %}{{ error }}{% endfor %}</div>
+                            <!-- 🔥 CAMBIADO: scope_id → area_id -->
+                            <div class="col-md-4" id="area_container" style="display: none;">
+                                {{ form.area_id.label(class="form-label fw-bold") }}
+                                {{ form.area_id(class="form-select", id="area_id") }}
+                                {% if form.area_id.errors %}
+                                <div class="text-danger small">{% for error in form.area_id.errors %}{{ error }}{% endfor %}</div>
                                 {% endif %}
                             </div>
                         </div>
                         <div class="mt-2">
-                            <span class="badge bg-info text-white" id="scopePreview">🌐 Ámbito: Global</span>
+                            <span class="badge bg-info text-white" id="scopePreview">🌐 Ámbito: Global (todas las áreas)</span>
                         </div>
+                        <small class="text-muted">
+                            <i class="fas fa-info-circle"></i>
+                            Si seleccionas "Área específica", la alerta solo considerará paros de esa área y sus subáreas.
+                            Los destinatarios sugeridos serán los supervisores y gerentes de esa área.
+                        </small>
                     </div>
 
                     <!-- ============================================ -->
@@ -189,6 +196,13 @@
                     <!-- ============================================ -->
                     <div class="alert alert-secondary border-0 shadow-sm mt-4">
                         <h6 class="fw-bold mb-3"><i class="fas fa-users me-2"></i> Paso 4: Destinatarios</h6>
+                        <div class="alert alert-info border-0 py-2 mb-3">
+                            <i class="fas fa-lightbulb me-2"></i>
+                            <small>
+                                <strong>Tip:</strong> Si seleccionaste un área específica, los destinatarios sugeridos son los supervisores y gerentes de esa área.
+                                Puedes agregar más usuarios manualmente con <kbd>Ctrl</kbd> + clic.
+                            </small>
+                        </div>
                         <div class="mb-3">
                             {{ form.recipients.label(class="form-label fw-bold") }}
                             {{ form.recipients(class="form-select", multiple=true, size=8, style="height:auto;", id="recipients") }}
@@ -271,13 +285,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const timeComparisonSelect = document.getElementById('time_comparison_select');
     const timeThresholdInput = document.getElementById('time_threshold_input');
     const scopeType = document.getElementById('scope_type');
-    const scopeContainer = document.getElementById('scope_container');
-    const scopeSelect = document.getElementById('scope_id');
+    const areaContainer = document.getElementById('area_container');
+    const areaSelect = document.getElementById('area_id');
     const recipients = document.getElementById('recipients');
     const reviewFrequencyValue = document.getElementById('review_frequency_value');
     const reviewFrequencyUnit = document.getElementById('review_frequency_unit');
 
-    // ===== ELEMENTOS DE PREVIEW (para actualizar dinámicamente) =====
+    // ===== ELEMENTOS DE PREVIEW =====
     const conditionPreview = document.getElementById('conditionPreview');
     const timeConditionPreview = document.getElementById('timeConditionPreview');
     const periodPreview = document.getElementById('periodPreview');
@@ -321,9 +335,12 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function getScopeText() {
-        if (scopeType.value === 'global') return 'Global (todas las áreas)';
-        const sel = scopeSelect.options[scopeSelect.selectedIndex];
-        return sel && sel.value ? `Área: ${sel.text}` : 'Sin seleccionar';
+        if (scopeType.value === 'global') return '🌐 Global (todas las áreas)';
+        if (areaSelect && areaSelect.value) {
+            const sel = areaSelect.options[areaSelect.selectedIndex];
+            return `📍 Área: ${sel ? sel.text : 'Sin seleccionar'}`;
+        }
+        return '📍 Área: Sin seleccionar';
     }
 
     function getRecipientsCount() { return recipients.selectedOptions.length; }
@@ -333,7 +350,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const unit = reviewFrequencyUnit.value;
         const map = { 'minutes': 'minutos', 'hours': 'horas', 'days': 'días', 'weeks': 'semanas' };
         const txt = map[unit] || 'horas';
-        return `Cada ${val} ${parseInt(val) > 1 ? txt : txt.slice(0, -1)}`;
+        const num = parseInt(val);
+        return `Cada ${num} ${num > 1 ? txt : txt.slice(0, -1)}`;
     }
 
     function formatDateTime(d) {
@@ -383,9 +401,14 @@ document.addEventListener('DOMContentLoaded', function() {
         updateSummary();
     }
 
-    function toggleScope() {
-        scopeContainer.style.display = scopeType.value === 'global' ? 'none' : 'block';
-        scopePreview.textContent = `🌐 Ámbito: ${getScopeText()}`;
+    // 🔥 TOGGLE ÁREA (se muestra/oculta según scope_type)
+    function toggleArea() {
+        if (scopeType.value === 'area') {
+            areaContainer.style.display = 'block';
+        } else {
+            areaContainer.style.display = 'none';
+        }
+        scopePreview.textContent = getScopeText();
         updateSummary();
     }
 
@@ -437,7 +460,7 @@ document.addEventListener('DOMContentLoaded', function() {
         summaryNextRun.textContent = formatDateTime(nextReview);
         summaryCentralEmail.textContent = '✅ Incluido automáticamente';
 
-        const scopeDesc = scope.includes('Global') ? 'todas las áreas' : `el área "${scope.replace('Área: ', '')}"`;
+        const scopeDesc = scope.includes('Global') ? 'todas las áreas' : `el área "${scope.replace('📍 Área: ', '')}"`;
         const metricLabel = isTime ? 'horas de paro' : 'paros';
         const periodDesc = isTime ? 'el período configurado' : 'el período configurado';
 
@@ -461,8 +484,11 @@ document.addEventListener('DOMContentLoaded', function() {
     timePeriodDaysInput.addEventListener('input', updateTimePeriodPreview);
     timeComparisonSelect.addEventListener('change', updateTimeConditionPreview);
     timeThresholdInput.addEventListener('input', updateTimeConditionPreview);
-    scopeType.addEventListener('change', toggleScope);
-    scopeSelect.addEventListener('change', toggleScope);
+
+    // 🔥 Eventos para el ámbito y área
+    scopeType.addEventListener('change', toggleArea);
+    if (areaSelect) areaSelect.addEventListener('change', toggleArea);
+
     reviewFrequencyValue.addEventListener('input', updateReviewFrequencyPreview);
     reviewFrequencyUnit.addEventListener('change', updateReviewFrequencyPreview);
     recipients.addEventListener('change', () => {
@@ -474,30 +500,36 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // ===== VALIDACIÓN =====
     document.getElementById('alertForm').addEventListener('submit', function(e) {
+        // Validar que si scope_type es 'area', se haya seleccionado un área
+        if (scopeType.value === 'area' && (!areaSelect.value || areaSelect.value === '0')) {
+            e.preventDefault();
+            alert('⚠️ Selecciona un área específica para aplicar la alerta.');
+            areaSelect.focus();
+            return false;
+        }
+
+        // Validar destinatarios
         if (recipients.selectedOptions.length === 0) {
             e.preventDefault();
             alert('⚠️ Selecciona al menos un destinatario.');
             recipients.focus();
+            return false;
         }
     });
 
-    // En create.html, asegurar que la frecuencia se actualice correctamente:
+    // ===== INICIALIZAR =====
+    conditionPreview.textContent = getConditionText();
+    timeConditionPreview.textContent = getTimeConditionText();
+    periodPreview.textContent = getPeriodText();
+    timePeriodPreview.textContent = getTimePeriodText();
+    reviewFrequencyPreview.textContent = getReviewFrequencyText();
 
-// ===== INICIALIZAR =====
-// Actualizar todos los previews al cargar
-conditionPreview.textContent = getConditionText();
-timeConditionPreview.textContent = getTimeConditionText();
-periodPreview.textContent = getPeriodText();
-timePeriodPreview.textContent = getTimePeriodText();
-reviewFrequencyPreview.textContent = getReviewFrequencyText();  // ← ESTA LÍNEA ES CLAVE
-
-toggleConditionFields();
-togglePeriodDays();
-toggleTimePeriodDays();
-toggleScope();
-updateSummary();
-setInterval(updateSummary, 60000);
-
+    toggleConditionFields();
+    togglePeriodDays();
+    toggleTimePeriodDays();
+    toggleArea();
+    updateSummary();
+    setInterval(updateSummary, 60000);
 });
 </script>
 
