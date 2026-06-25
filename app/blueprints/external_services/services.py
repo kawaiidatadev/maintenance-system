@@ -10,7 +10,6 @@ from app.blueprints.external_services.models import ExternalService, ExternalSer
 from app.models.work_order import WorkOrder
 from app.models.equipment import Equipment
 from app.utils import format_datetime
-from app.services.pdf_registry import PDFRegistry
 from app.models.pdf_template import PDFTemplate
 from app.models.pdf_template_config import PDFTemplateConfig
 from app.models.setting import Setting
@@ -249,12 +248,14 @@ def delete_external_service(service, cancel_ot=False, disconnect_ot=False):
             work_order.status = 'cancelled'
             work_order.resolution_summary = f"{work_order.resolution_summary or ''}\n[{datetime.utcnow().strftime('%Y-%m-%d %H:%M')}] OT cancelada por eliminación del servicio externo {service.code} (Usuario: {current_user.username})"
             impact_summary['action_taken'] = 'cancel_ot'
-            impact_summary['ram_impact'] = f"OT {work_order.number} cancelada. Se restarán {work_order.downtime_hours or 0}h de los cálculos RAM."
+            impact_summary[
+                'ram_impact'] = f"OT {work_order.number} cancelada. Se restarán {work_order.downtime_hours or 0}h de los cálculos RAM."
 
         elif disconnect_ot:
             service.work_order_id = None
             impact_summary['action_taken'] = 'disconnect_ot'
-            impact_summary['ram_impact'] = f"OT {work_order.number} desvinculada del servicio. No se modifican cálculos RAM."
+            impact_summary[
+                'ram_impact'] = f"OT {work_order.number} desvinculada del servicio. No se modifican cálculos RAM."
 
     service.is_deleted = True
     log_history(service, 'delete')
@@ -362,7 +363,7 @@ def finalize_service(service):
             equipment_id=service.equipment_id,
             problem_description=f"SERVICIO EXTERNO: {service.title}\n\n{service.description or ''}",
             work_type='corrective',
-            status='closed',  # 🔥 NUEVO: se crea directamente como 'closed'
+            status='closed',
             created_by_id=service.created_by_id,
             created_at=datetime.utcnow(),
             assigned_to_id=service.created_by_id,
@@ -420,7 +421,13 @@ def save_document(service, file, doc_type, description):
 
 
 def generate_service_pdf(service_id):
-    """Genera el PDF del servicio externo usando el sistema de plantillas"""
+    """
+    Genera el PDF del servicio externo usando el sistema de plantillas.
+    🔥 Importa PDFRegistry dentro de la función para evitar import circular.
+    """
+    # 🔥 Importar aquí para evitar circular
+    from app.services.pdf_registry import PDFRegistry
+
     service = ExternalService.query.get_or_404(service_id)
     template = PDFTemplate.get_by_key('external_service_report')
     if not template:
@@ -431,6 +438,7 @@ def generate_service_pdf(service_id):
     pdf = PDFRegistry.get_generator('external_service_report', config, company_name, company_logo)
     pdf.draw_report(objeto=service, preview_mode=False)
     return pdf.output_to_bytes()
+
 
 def hard_delete_external_service(service, ot_action='keep_ot'):
     """
@@ -501,7 +509,7 @@ def hard_delete_external_service(service, ot_action='keep_ot'):
     # ============================================
     # 2. Eliminar documentos físicos y registros
     # ============================================
-    documents = service.documents  # ✅ Correcto: es una lista, no usar .all()
+    documents = service.documents
     upload_folder = os.path.join(current_app.root_path, 'static', f'uploads/external_{service.id}')
 
     for doc in documents:
@@ -512,7 +520,7 @@ def hard_delete_external_service(service, ot_action='keep_ot'):
                 os.remove(full_path)
                 impact_summary['documents_deleted'] += 1
             except Exception as e:
-                pass  # Si no se puede eliminar, continuar
+                pass
 
         # Eliminar registro de documento
         db.session.delete(doc)
@@ -527,7 +535,7 @@ def hard_delete_external_service(service, ot_action='keep_ot'):
     # ============================================
     # 3. Eliminar historial
     # ============================================
-    history_entries = service.history_entries  # ✅ Correcto: es una lista
+    history_entries = service.history_entries
     for entry in history_entries:
         db.session.delete(entry)
 

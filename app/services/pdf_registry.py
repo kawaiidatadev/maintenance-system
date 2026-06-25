@@ -1,5 +1,4 @@
 # app/services/pdf_registry.py
-from app.models.pdf_template import PDFTemplate
 
 
 class PDFRegistry:
@@ -16,8 +15,11 @@ class PDFRegistry:
             'generator_class': generator_class
         }
         # También asegurar que existe en BD
+        template = None
         try:
             from app import db
+            # 🔥 Importar aquí para evitar circular
+            from app.models.pdf_template import PDFTemplate
             template = PDFTemplate.query.filter_by(key=key).first()
             if not template:
                 template = PDFTemplate(key=key, name=name, description=description)
@@ -26,7 +28,7 @@ class PDFRegistry:
         except Exception as e:
             # Si la tabla no existe, solo registrar en memoria
             print(f"⚠️ No se pudo registrar PDF '{key}' en la BD (tabla no existe): {e}")
-        return template if 'template' in locals() else None
+        return template
 
     @classmethod
     def get_template(cls, key):

@@ -23,7 +23,7 @@ sleep 5
 # ============================================
 echo "🔄 Creando/verificando tablas en la base de datos..."
 python -c "
-from app import db
+from app import create_app, db
 from app.models.user import User
 from app.models.equipment import Equipment
 from app.models.work_order import WorkOrder
@@ -43,10 +43,11 @@ from app.models.pdf_template_config import PDFTemplateConfig
 from app.models.work_order_report import WorkOrderReport
 from app.models.report_config import ReportConfig
 from app.models.report_template import ReportTemplate
-from app.models.payment import Payment
 
-db.create_all()
-print('✅ Tablas creadas/verificadas exitosamente')
+app = create_app()
+with app.app_context():
+    db.create_all()
+    print('✅ Tablas creadas/verificadas exitosamente')
 "
 
 # ============================================
