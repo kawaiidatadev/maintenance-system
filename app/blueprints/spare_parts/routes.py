@@ -297,6 +297,22 @@ def movements(part_id):
 @login_required
 @admin_required
 def add_movement(part_id):
+    # ============================================
+    # 🔥 NUEVO: Si part_id es 0, mostrar selector de refacción
+    # ============================================
+    if part_id == 0:
+        if request.method == 'GET':
+            return render_template('spare_parts/select_part_for_movement.html')
+        # POST: recibir la refacción seleccionada
+        selected_part_id = request.form.get('part_id')
+        if selected_part_id:
+            return redirect(url_for('spare_parts.add_movement', part_id=selected_part_id))
+        flash('Debes seleccionar una refacción.', 'danger')
+        return render_template('spare_parts/select_part_for_movement.html')
+
+    # ============================================
+    # Comportamiento normal (part_id > 0)
+    # ============================================
     part = SparePart.query.get_or_404(part_id)
     if request.method == 'POST':
         movement_type = request.form.get('movement_type')

@@ -1,53 +1,21 @@
 import os
 import re
 from pathlib import Path
+from collections import defaultdict
 
 # =====================================================
 # CONFIGURACIÓN
 # =====================================================
 PROJECT_ROOT = Path(r"C:\Users\lmacias\PycharmProjects\pythonProject")
-
-# =====================================================
-# ARCHIVOS A REVISAR
-# =====================================================
-TARGET_FILES = [
-    # Modelos
-    "app/models/notification.py",
-    "app/models/notification_rule.py",
-    "app/models/areas.py",
-    "app/models/user.py",
-    "app/models/user_notification_preference.py",
-
-    # Core
-    "app/notifications_helper.py",
-    "app/email_dispatcher.py",
-
-    # Line Stops
-    "app/blueprints/line_stops/alert_evaluator.py",
-    "app/blueprints/line_stops/forms.py",
-    "app/blueprints/line_stops/models.py",
-    "app/blueprints/line_stops/routes.py",
-    "app/blueprints/line_stops/services.py",
-
-    # Scheduler
-    "app/scheduler.py",
-    "app/services/line_stop_alerts.py",
-
-    # Settings
-    "app/blueprints/settings.py",
-
-    # Templates
-    "app/templates/line_stops/alerts/create.html",
-    "app/templates/line_stops/alerts/edit.html",
-    "app/templates/line_stops/alerts/list.html",
-]
+APP_DIR = PROJECT_ROOT / "app"
+EXCLUDED_DIRS = {"venv", "env", "Scripts", "__pycache__", ".git", "migrations"}
+EXCLUDED_FILES = {"__init__.py"}
 
 
 # =====================================================
 # UTILIDADES
 # =====================================================
 def read_file_safe(path: Path):
-    """Lee un archivo de forma segura, manejando codificaciones."""
     try:
         with open(path, "r", encoding="utf-8") as f:
             return f.read()
@@ -61,202 +29,346 @@ def read_file_safe(path: Path):
         return None
 
 
+def is_relevant_file(path: Path):
+    name = path.name
+    if name.startswith(".") or name in EXCLUDED_FILES:
+        return False
+    return path.suffix in {".py", ".html", ".htm"}
+
+
+def get_file_relative(path: Path):
+    return str(path.relative_to(PROJECT_ROOT))
+
+
+def extract_function_info(content: str, func_name: str):
+    """Extrae información de una función: parámetros y retorno."""
+    pattern = rf'def\s+{func_name}\s*\(([^)]*)\)\s*->?\s*([^:]*):'
+    match = re.search(pattern, content)
+    if match:
+        params = match.group(1).strip()
+        returns = match.group(2).strip() if match.group(2) else "None"
+        return params, returns
+    return None, None
+
+
 # =====================================================
-# REPORTE
+# ANÁLISIS DE ARCHIVOS
 # =====================================================
-def print_alert_report():
-    """Genera un reporte detallado de todos los archivos del sistema de alertas."""
+class CurrencyAnalyzer:
+    def __init__(self):
+        self.results = defaultdict(list)
+        self.all_files = []
+        self.scan_all_files()
 
-    print("=" * 120)
-    print("AUDITORÍA DEL SISTEMA DE ALERTAS Y NOTIFICACIONES")
-    print("=" * 120)
-    print(f"Proyecto: {PROJECT_ROOT}")
-    print(f"Archivos a revisar: {len(TARGET_FILES)}")
-    print("=" * 120)
+    def scan_all_files(self):
+        for dirpath, dirnames, filenames in os.walk(APP_DIR):
+            dirnames[:] = [d for d in dirnames if d not in EXCLUDED_DIRS]
+            for filename in filenames:
+                filepath = Path(dirpath) / filename
+                if is_relevant_file(filepath):
+                    self.all_files.append(filepath)
 
-    for relative in TARGET_FILES:
-        path = PROJECT_ROOT / relative
-
-        print("\n" + "-" * 120)
-        print(f"📁 {relative}")
-        print("-" * 120)
-
-        if not path.exists():
-            print("❌ ARCHIVO NO ENCONTRADO")
-            continue
-
-        print("✅ Archivo existe")
-
-        content = read_file_safe(path)
+    def analyze_file(self, filepath: Path):
+        content = read_file_safe(filepath)
         if not content:
-            print("⚠️ No se pudo leer el contenido del archivo.")
-            continue
+            return None
+
+        relative = get_file_relative(filepath)
+        is_py = filepath.suffix == ".py"
+        is_html = filepath.suffix in {".html", ".htm"}
+
+        result = {
+            "path": relative,
+            "type": "python" if is_py else "html",
+            "classes": [],
+            "functions": [],
+            "currency_fields": [],
+            "currency_usage": [],
+            "issues": [],
+            "recommendations": [],
+            "snippets": [],  # Líneas relevantes
+        }
 
         lines = content.splitlines()
-        print(f"📊 Líneas: {len(lines)}")
 
         # ============================================
-        # 1. CLASES
+        # 1. Extraer CLASES
         # ============================================
-        classes = re.findall(r'^class\s+([A-Za-z0-9_]+)', content, re.MULTILINE)
-        if classes:
-            print("\n📌 CLASES:")
-            for c in classes:
-                print(f"   - {c}")
-        else:
-            print("\n📌 CLASES: Ninguna encontrada")
+        class_pattern = r'^class\s+([A-Za-z0-9_]+)\s*(?:\(([^)]*)\))?:'
+        for match in re.finditer(class_pattern, content, re.MULTILINE):
+            class_name = match.group(1)
+            parents = match.group(2) or ""
+            result["classes"].append({"name": class_name, "parents": parents})
 
         # ============================================
-        # 2. FUNCIONES
+        # 2. Extraer FUNCIONES (solo Python)
         # ============================================
-        funcs = re.findall(r'^def\s+([A-Za-z0-9_]+)', content, re.MULTILINE)
-        if funcs:
-            print("\n📌 FUNCIONES:")
-            for f in funcs[:20]:  # Limitar a 20
-                print(f"   - {f}")
-            if len(funcs) > 20:
-                print(f"   ... y {len(funcs) - 20} más")
-        else:
-            print("\n📌 FUNCIONES: Ninguna encontrada")
+        if is_py:
+            func_pattern = r'^def\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)\s*->?\s*([^:]*):'
+            for match in re.finditer(func_pattern, content, re.MULTILINE):
+                func_name = match.group(1)
+                params = match.group(2).strip()
+                returns = match.group(3).strip() or "None"
+                result["functions"].append({
+                    "name": func_name,
+                    "params": params,
+                    "returns": returns
+                })
 
         # ============================================
-        # 3. COLUMNAS SQLALCHEMY
+        # 3. Buscar CAMPOS MONETARIOS (Python)
         # ============================================
-        if ".py" in relative:
-            cols = re.findall(
-                r'([A-Za-z_]+)\s*=\s*db\.Column\((.*?)\)',
-                content,
-                re.DOTALL
-            )
-            if cols:
-                print("\n📌 COLUMNAS DE BASE DE DATOS:")
-                for name, col in cols:
-                    # Limpiar la definición para mostrarla más legible
-                    col_clean = col.split(',')[0].strip()
-                    if col_clean.startswith('db.'):
-                        col_clean = col_clean[3:]
-                    print(f"   - {name}: {col_clean}")
-            else:
-                print("\n📌 COLUMNAS: No se encontraron definiciones de columnas")
+        if is_py:
+            # Numeric fields
+            for match in re.finditer(r'([a-z_]+)\s*=\s*db\.Numeric\s*\([^)]*\)', content, re.I):
+                field = match.group(1)
+                # Buscar si tiene comentario
+                line_num = content[:match.start()].count('\n') + 1
+                result["currency_fields"].append({
+                    "type": "Numeric",
+                    "field": field,
+                    "line": line_num
+                })
+
+            # Float fields (potencialmente monetarios)
+            cost_patterns = r'(cost|price|amount|downtime|equipment|repair|shipping|unit_price|total|subtotal|value)\s*=\s*db\.Float'
+            for match in re.finditer(cost_patterns, content, re.I):
+                field = match.group(1)
+                line_num = content[:match.start()].count('\n') + 1
+                result["currency_fields"].append({
+                    "type": "Float (⚠️)",
+                    "field": field,
+                    "line": line_num
+                })
 
         # ============================================
-        # 4. PALABRAS CLAVE
+        # 4. Buscar USO DE MONEDA (Python y HTML)
         # ============================================
-        keywords = [
-            "Notification",
-            "NotificationRule",
-            "LineStopAlert",
-            "CustomAlert",
-            "target_roles",
-            "recipient_config",
-            "area_id",
-            "threshold",
-            "event_type",
-            "send_email",
-            "scheduler",
-            "create_notification",
-            "get_recipients",
-            "AreaResponsible",
-            "user_notification_preference",
-            "evaluate_alerts",
-            "check_alerts",
-            "run_all_line_stop_alerts"
+        currency_patterns = [
+            ("currency_code", r'\bcurrency_code\b'),
+            ("CurrencyMixin", r'CurrencyMixin'),
+            ("format_amount", r'format_amount\s*\('),
+            ("format_amount_for_user", r'format_amount_for_user\s*\('),
+            ("format_amount_advanced", r'format_amount_advanced\s*\('),
+            ("get_currency_choices", r'get_currency_choices\s*\('),
+            ("SelectField.*currency", r'SelectField.*currency'),
+            (".currency_code =", r'\.currency_code\s*=\s*'),
+            ("MXN hardcodeado", r'["\']MXN["\']'),
+            ("{:,.2f}", r'\{:\s*,\.\d+f\s*\}'),
         ]
 
-        found_keywords = []
-        for k in keywords:
-            if k.lower() in content.lower():
-                found_keywords.append(k)
-
-        print("\n📌 PALABRAS CLAVE ENCONTRADAS:")
-        if found_keywords:
-            # Agrupar por tipo
-            models = [k for k in found_keywords if
-                      k in ["Notification", "NotificationRule", "LineStopAlert", "CustomAlert", "AreaResponsible"]]
-            fields = [k for k in found_keywords if
-                      k in ["target_roles", "recipient_config", "area_id", "threshold", "event_type"]]
-            functions = [k for k in found_keywords if
-                         k in ["send_email", "create_notification", "get_recipients", "evaluate_alerts", "check_alerts",
-                               "run_all_line_stop_alerts"]]
-            others = [k for k in found_keywords if k not in models + fields + functions]
-
-            if models:
-                print(f"   Modelos: {', '.join(models)}")
-            if fields:
-                print(f"   Campos: {', '.join(fields)}")
-            if functions:
-                print(f"   Funciones: {', '.join(functions)}")
-            if others:
-                print(f"   Otros: {', '.join(others)}")
-        else:
-            print("   Ninguna palabra clave relevante encontrada.")
+        for label, pattern in currency_patterns:
+            if re.search(pattern, content, re.I):
+                # Encontrar líneas donde aparece
+                for i, line in enumerate(lines, 1):
+                    if re.search(pattern, line, re.I):
+                        if label not in [s["label"] for s in result["currency_usage"]]:
+                            result["currency_usage"].append({
+                                "label": label,
+                                "line": i,
+                                "snippet": line.strip()[:150]
+                            })
+                        else:
+                            # Solo agregar si no existe ya para no duplicar
+                            pass
 
         # ============================================
-        # 5. VISTA PREVIA (primeras 40 líneas)
+        # 5. SNIPPETS relevantes (líneas con patrones)
         # ============================================
-        print("\n📌 VISTA PREVIA (primeras 40 líneas):")
-        print("-" * 60)
-        preview_lines = lines[:40]
-        for i, line in enumerate(preview_lines, 1):
-            # Mostrar líneas con indentación y número
-            indent = " " * 4
-            line_display = line[:120] + "..." if len(line) > 120 else line
-            print(f"{indent}{i:3d} | {line_display}")
-        if len(lines) > 40:
-            print(f"{indent}... y {len(lines) - 40} líneas más")
+        relevant_patterns = [
+            r'currency_code',
+            r'currency',
+            r'format_amount',
+            r'MXN',
+            r'Numeric',
+            r'Float.*cost',
+            r'SelectField',
+            r'DecimalField',
+        ]
+        for i, line in enumerate(lines, 1):
+            for pattern in relevant_patterns:
+                if re.search(pattern, line, re.I):
+                    if line.strip() and len(line.strip()) > 10:
+                        result["snippets"].append({
+                            "line": i,
+                            "content": line.strip()[:200]
+                        })
+                    break
 
         # ============================================
-        # 6. DETECCIÓN DE POSIBLES PROBLEMAS
+        # 6. DETECTAR PROBLEMAS
         # ============================================
-        print("\n📌 POSIBLES PROBLEMAS DETECTADOS:")
-        issues = []
+        # Campos Float con nombres de costo
+        for field in result["currency_fields"]:
+            if "Float" in field["type"]:
+                result["issues"].append(f"Uso de Float en '{field['field']}' (línea {field['line']}) → usar Numeric(20,16)")
 
-        # Buscar referencias a area_id
-        if "area_id" not in content.lower() and ".py" in relative:
-            if "alert" in relative.lower() or "notification" in relative.lower():
-                issues.append("⚠️ No se encontró 'area_id' en el archivo")
+        # Modelos con campos monetarios sin CurrencyMixin
+        if is_py and result["currency_fields"]:
+            has_mixin = any("CurrencyMixin" in c["parents"] for c in result["classes"])
+            if not has_mixin:
+                result["issues"].append("Tiene campos monetarios pero no hereda CurrencyMixin")
 
-        # Buscar target_roles
-        if "target_roles" not in content.lower() and ".py" in relative:
-            if "notification" in relative.lower() or "alert" in relative.lower():
-                issues.append("⚠️ No se encontró 'target_roles' en el archivo")
+        # Templates con MXN pero sin format_amount
+        if is_html:
+            has_format = any("format_amount" in u["label"] for u in result["currency_usage"])
+            has_mxn = any("MXN" in u["label"] for u in result["currency_usage"])
+            has_manual = any("{:,.2f}" in u["label"] for u in result["currency_usage"])
+            if has_mxn and not has_format:
+                result["issues"].append("Hardcodea 'MXN' sin usar format_amount")
+            if has_manual and not has_format:
+                result["issues"].append("Usa formateo manual {:,.2f} sin format_amount")
 
-        # Buscar create_notification
-        if "create_notification" not in content.lower():
-            if "scheduler" in relative.lower() or "alert" in relative.lower():
-                issues.append("⚠️ No se encontró 'create_notification' (puede que las alertas no se estén creando)")
+        # Formularios sin get_currency_choices
+        if is_py and "Form" in str(result["classes"]):
+            has_select = any("SelectField" in u["label"] for u in result["currency_usage"])
+            has_choices = any("get_currency_choices" in u["label"] for u in result["currency_usage"])
+            if has_select and not has_choices:
+                result["issues"].append("Formulario con SelectField de moneda pero no usa get_currency_choices()")
 
-        if issues:
-            for issue in issues:
-                print(f"   {issue}")
-        else:
-            print("   ✅ No se detectaron problemas evidentes.")
+        # ============================================
+        # 7. RECOMENDACIONES
+        # ============================================
+        if result["issues"]:
+            recs = []
+            for issue in result["issues"]:
+                if "Float" in issue:
+                    recs.append("Reemplazar Float por Numeric(20,16)")
+                if "CurrencyMixin" in issue:
+                    recs.append("Heredar de CurrencyMixin")
+                if "format_amount" in issue or "MXN" in issue:
+                    recs.append("Usar format_amount_advanced o format_amount_for_user")
+                if "get_currency_choices" in issue:
+                    recs.append("Usar get_currency_choices() para cargar opciones")
+            result["recommendations"] = list(set(recs))
 
-        print("-" * 120)
+        return result
 
-    # ============================================
-    # RESUMEN FINAL
-    # ============================================
-    print("\n" + "=" * 120)
-    print("RESUMEN DEL ANÁLISIS")
-    print("=" * 120)
-    print(f"Total de archivos revisados: {len(TARGET_FILES)}")
+    def run(self):
+        print("=" * 120)
+        print("AUDITORÍA DEL SISTEMA DE MONEDAS (VERSIÓN RESUMIDA)")
+        print("=" * 120)
+        print(f"Proyecto: {PROJECT_ROOT}")
+        print(f"Archivos analizados: {len(self.all_files)}")
+        print("=" * 120)
 
-    # Contar archivos existentes
-    existing = sum(1 for f in TARGET_FILES if (PROJECT_ROOT / f).exists())
-    print(f"Archivos existentes: {existing}")
-    print(f"Archivos faltantes: {len(TARGET_FILES) - existing}")
+        # Agrupar por módulo
+        modules = defaultdict(list)
+        for filepath in self.all_files:
+            result = self.analyze_file(filepath)
+            if result:
+                rel = result["path"]
+                if rel.startswith("app/blueprints/"):
+                    parts = rel.split("/")
+                    module = parts[2] if len(parts) >= 3 else "global"
+                elif rel.startswith("app/models/"):
+                    module = "models"
+                elif rel.startswith("app/services/"):
+                    module = "services"
+                elif rel.startswith("app/templates/"):
+                    module = "templates"
+                else:
+                    module = "other"
+                modules[module].append(result)
 
-    print("\n" + "=" * 120)
-    print("FIN DEL REPORTE")
-    print("=" * 120)
+        for module, results in sorted(modules.items()):
+            print("\n" + "=" * 120)
+            print(f"📁 MÓDULO: {module.upper()}")
+            print("=" * 120)
+
+            for res in sorted(results, key=lambda x: x["path"]):
+                print("\n" + "-" * 80)
+                print(f"📄 {res['path']} ({res['type']})")
+                print("-" * 80)
+
+                # Clases
+                if res["classes"]:
+                    print("   📌 Clases:")
+                    for cls in res["classes"]:
+                        parent_info = f" ← {cls['parents']}" if cls['parents'] else ""
+                        print(f"      - {cls['name']}{parent_info}")
+
+                # Funciones
+                if res["functions"]:
+                    print("   📌 Funciones:")
+                    for func in res["functions"][:10]:  # Limitar a 10 por legibilidad
+                        print(f"      - {func['name']}({func['params']}) → {func['returns']}")
+                    if len(res["functions"]) > 10:
+                        print(f"      ... y {len(res['functions']) - 10} más")
+
+                # Campos monetarios
+                if res["currency_fields"]:
+                    print("   💰 Campos monetarios:")
+                    for field in res["currency_fields"]:
+                        print(f"      - {field['type']}: {field['field']} (línea {field['line']})")
+
+                # Uso de moneda
+                if res["currency_usage"]:
+                    print("   💱 Uso de moneda:")
+                    for usage in res["currency_usage"]:
+                        print(f"      - {usage['label']} (línea {usage['line']})")
+
+                # Problemas
+                if res["issues"]:
+                    print("   ❌ Problemas:")
+                    for issue in res["issues"]:
+                        print(f"      - {issue}")
+
+                # Recomendaciones
+                if res["recommendations"]:
+                    print("   💡 Recomendaciones:")
+                    for rec in res["recommendations"]:
+                        print(f"      - {rec}")
+
+                # Snippets relevantes
+                if res["snippets"] and len(res["snippets"]) <= 15:
+                    print("   📝 Fragmentos relevantes:")
+                    for snip in res["snippets"][:10]:
+                        print(f"      L{snip['line']:4d} | {snip['content']}")
+                    if len(res["snippets"]) > 10:
+                        print(f"      ... y {len(res['snippets']) - 10} más")
+
+                # Si no hay nada relevante
+                if not res["classes"] and not res["functions"] and not res["currency_fields"] and not res["currency_usage"]:
+                    print("   ℹ️ Sin elementos relacionados con monedas.")
+
+        # ============================================
+        # RESUMEN GLOBAL
+        # ============================================
+        print("\n" + "=" * 120)
+        print("RESUMEN GLOBAL")
+        print("=" * 120)
+
+        problematic_files = []
+        for module, results in modules.items():
+            for res in results:
+                if res["issues"]:
+                    problematic_files.append(res["path"])
+
+        total_files = sum(len(r) for r in modules.values())
+
+        print(f"📊 Estadísticas:")
+        print(f"   Total archivos analizados: {total_files}")
+        print(f"   Archivos con problemas: {len(problematic_files)}")
+        if total_files > 0:
+            print(f"   Porcentaje correctos: {(total_files - len(problematic_files)) / total_files * 100:.1f}%")
+
+        if problematic_files:
+            print(f"\n📋 Archivos con problemas ({len(problematic_files)}):")
+            for f in sorted(problematic_files):
+                print(f"   - {f}")
+
+        print("\n" + "=" * 120)
+        print("FIN DEL REPORTE")
+        print("=" * 120)
 
 
 # =====================================================
 # EJECUCIÓN PRINCIPAL
 # =====================================================
 def main():
-    print_alert_report()
+    analyzer = CurrencyAnalyzer()
+    analyzer.run()
 
 
 if __name__ == "__main__":

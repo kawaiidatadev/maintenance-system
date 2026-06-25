@@ -1,10 +1,58 @@
 <!-- PESTAÑA MONEDAS -->
 <div class="tab-pane fade" id="currencies" role="tabpanel">
+    <!-- ============================================ -->
+    <!-- ALERTA DE ADVERTENCIA GENERAL -->
+    <!-- ============================================ -->
+    <div class="alert alert-danger">
+        <i class="fas fa-exclamation-triangle me-2"></i>
+        <strong>⚠️ ¡CUIDADO!</strong> El sistema de monedas es crítico para el correcto funcionamiento de precios y reportes.
+        <br>
+        <small>
+            • Cambiar la moneda base afecta <strong>TODOS</strong> los precios mostrados en el sistema.
+            • Eliminar una moneda que esté en uso puede causar errores en registros existentes.
+            • Las tasas de cambio se actualizan automáticamente cada 24 horas (si forex-python está configurado).
+        </small>
+    </div>
+
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h5><i class="fas fa-coins"></i> Monedas del sistema</h5>
-        <a href="{{ url_for('settings.create_currency_page') }}" class="btn btn-sm btn-primary">
-            <i class="fas fa-plus"></i> Nueva moneda
-        </a>
+        <!-- Botón "Nueva moneda" eliminado -->
+    </div>
+
+    <!-- Resumen rápido -->
+    <div class="row mb-3">
+        <div class="col-md-3">
+            <div class="card bg-light">
+                <div class="card-body text-center">
+                    <span class="badge bg-primary">{{ currencies|length }}</span>
+                    <span class="d-block small">Total monedas</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-success text-white">
+                <div class="card-body text-center">
+                    <span class="badge bg-light text-dark">{{ currencies|selectattr('is_active')|list|length }}</span>
+                    <span class="d-block small">Activas</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-secondary text-white">
+                <div class="card-body text-center">
+                    <span class="badge bg-light text-dark">{{ currencies|rejectattr('is_active')|list|length }}</span>
+                    <span class="d-block small">Inactivas</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-info text-white">
+                <div class="card-body text-center">
+                    <span class="badge bg-light text-dark">{{ currencies_in_use|length }}</span>
+                    <span class="d-block small">En uso</span>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="alert alert-info">
@@ -12,7 +60,9 @@
         Los usuarios podrán seleccionar su moneda preferida en su perfil.
     </div>
 
-    <!-- Moneda base -->
+    <!-- ============================================ -->
+    <!-- MONEDA BASE -->
+    <!-- ============================================ -->
     <div class="row mb-4">
         <div class="col-md-6">
             <label class="form-label fw-bold">Moneda base del sistema</label>
@@ -31,21 +81,78 @@
                 </label>
             </div>
             <button id="saveBaseCurrencyBtn" class="btn btn-sm btn-primary mt-2">Guardar configuración</button>
+
+            <!-- ============================================ -->
+            <!-- ALERTA DE FORCE CURRENCY -->
+            <!-- ============================================ -->
+            <div id="forceCurrencyAlert" class="alert alert-warning mt-2" style="display: none;">
+                <i class="fas fa-exclamation-triangle me-2"></i>
+                <strong>⚠️ Forzar moneda activado</strong>
+                <br>
+                <small>
+                    Todos los usuarios verán los precios en la moneda base
+                    Esto es útil para mantener consistencia en el sistema.
+                </small>
+            </div>
         </div>
     </div>
 
-    <!-- Listado de monedas -->
+    <!-- ============================================ -->
+    <!-- ALERTA DE TASAS DE CAMBIO (SOLO ADMIN) -->
+    <!-- ============================================ -->
+    {% if current_user.role == 'admin' %}
+    <div class="alert alert-secondary">
+        <i class="fas fa-exchange-alt me-2"></i>
+        <strong>Tasas de cambio</strong>
+        <br>
+        <small>
+            • Las tasas se obtienen automáticamente de forex-python (si está instalado).
+            • Si forex-python no está disponible, se usarán tasas guardadas manualmente.
+            • <span id="forexStatus" class="fw-bold">
+                {% if forex_available %}
+                ✅ forex-python disponible
+                {% else %}
+                ❌ forex-python no disponible - Instala con: pip install forex-python
+                {% endif %}
+              </span>
+            • Última actualización: <span id="lastRateUpdate">{% if last_rate_update %}{{ format_datetime(last_rate_update) }}{% else %}Nunca{% endif %}</span>
+        </small>
+    </div>
+    {% endif %}
+
+    <!-- ============================================ -->
+    <!-- ALERTA DE MONEDA EN USO -->
+    <!-- ============================================ -->
+    <div id="currencyInUseAlert" class="alert alert-danger" style="display: none;">
+        <i class="fas fa-exclamation-circle me-2"></i>
+        <strong>⚠️ No se puede eliminar esta moneda</strong>
+        <br>
+        <small id="currencyInUseMessage"></small>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- LISTADO DE MONEDAS - SOLO LAS QUE ESTÁN EN USO -->
+    <!-- ============================================ -->
     <div class="table-responsive">
         <table class="table table-sm table-hover" id="currenciesTable">
             <thead class="table-light">
                 <tr>
-                    <th>Código</th><th>Nombre</th><th>Símbolo</th><th>Decimales</th><th>Sep. decimal</th><th>Sep. miles</th><th>Activo</th><th>Acciones</th>
+                    <th>Código</th>
+                    <th>Nombre</th>
+                    <th>Símbolo</th>
+                    <th>Decimales</th>
+                    <th>Sep. decimal</th>
+                    <th>Sep. miles</th>
+                    <th>Activo</th>
+                    <th>En uso</th>
+                    <th>Acciones</th>
                 </tr>
             </thead>
             <tbody>
-                {% for cur in currencies %}
-                <tr>
-                    <td>{{ cur.code }}</td>
+                <!-- 🔥 SOLO MONEDAS EN USO 🔥 -->
+                {% for cur in currencies if cur.id in currencies_in_use %}
+                <tr {% if cur.id == base_currency_id %}class="table-primary"{% endif %}>
+                    <td><strong>{{ cur.code }}</strong> {% if cur.id == base_currency_id %}<span class="badge bg-primary">BASE</span>{% endif %}</td>
                     <td>{{ cur.name }}</td>
                     <td>{{ cur.symbol }}</td>
                     <td class="text-center">{{ cur.decimal_places }}</td>
@@ -59,42 +166,160 @@
                         {% endif %}
                     </td>
                     <td class="text-center">
-                        <a href="{{ url_for('settings.edit_currency_page', id=cur.id) }}" class="btn btn-sm btn-warning"><i class="fas fa-edit"></i></a>
-                        <button type="button" class="btn btn-sm btn-danger delete-currency-btn" data-id="{{ cur.id }}" data-name="{{ cur.name }}"><i class="fas fa-trash"></i></button>
+                        {% if cur.id == base_currency_id %}
+                            <span class="badge bg-primary">Base</span>
+                        {% elif cur.id in currencies_in_use %}
+                            <span class="badge bg-warning text-dark">En uso</span>
+                        {% else %}
+                            <span class="badge bg-secondary">No usada</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-center">
+                        <a href="{{ url_for('settings.edit_currency_page', id=cur.id) }}" class="btn btn-sm btn-warning" title="Editar"><i class="fas fa-edit"></i></a>
+                        {% if cur.id != base_currency_id %}
+                            <button type="button" class="btn btn-sm btn-danger delete-currency-btn"
+                                    data-id="{{ cur.id }}" data-name="{{ cur.name }}"
+                                    data-in-use="{{ cur.id in currencies_in_use }}"
+                                    data-active="{{ cur.is_active }}"
+                                    {% if cur.id in currencies_in_use or not cur.is_active %}disabled{% endif %}>
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        {% else %}
+                            <button class="btn btn-sm btn-secondary" disabled title="No se puede eliminar la moneda base">
+                                <i class="fas fa-lock"></i>
+                            </button>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+
+    <!-- ============================================ -->
+    <!-- ALERTA DE RECOMENDACIONES -->
+    <!-- ============================================ -->
+    <div class="alert alert-success mt-3">
+        <i class="fas fa-lightbulb me-2"></i>
+        <strong>Recomendaciones:</strong>
+        <ul class="mb-0 mt-1">
+            <li><small>La moneda <strong>BASE</strong> se usa para reportes y como fallback cuando no hay preferencia del usuario.</small></li>
+            <li><small>Las monedas <strong>"En uso"</strong> no pueden eliminarse porque tienen registros asociados (equipos, refacciones, servicios).</small></li>
+            <li><small>Al desactivar una moneda, los usuarios no podrán seleccionarla en sus preferencias.</small></li>
+            <li><small>Las tasas de cambio se guardan históricamente para mantener precisión en reportes antiguos.</small></li>
+        </ul>
+    </div>
 </div>
 
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        // Eliminar moneda (confirmación y fetch)
-        document.querySelectorAll('.delete-currency-btn').forEach(btn => {
-            btn.addEventListener('click', async function(e) {
-                const id = this.getAttribute('data-id');
-                const name = this.getAttribute('data-name');
-                if (!confirm(`¿Eliminar la moneda ${name}? No se puede deshacer.`)) return;
-                try {
-                    const res = await fetch(`/settings/currencies/${id}`, { method: 'DELETE' });
-                    const data = await res.json();
-                    if (data.success) {
-                        location.reload();
-                    } else {
-                        alert('Error: ' + data.error);
-                    }
-                } catch (err) {
-                    alert('Error de conexión');
-                }
-            });
-        });
+document.addEventListener('DOMContentLoaded', function() {
 
-        // Guardar configuración base
-        document.getElementById('saveBaseCurrencyBtn')?.addEventListener('click', async function() {
+    // ============================================
+    // 1. MOSTRAR/OCULTAR ALERTA DE FORCE CURRENCY
+    // ============================================
+    const forceCheckbox = document.getElementById('force_currency');
+    const forceAlert = document.getElementById('forceCurrencyAlert');
+
+    if (forceCheckbox) {
+        if (forceCheckbox.checked) {
+            forceAlert.style.display = 'block';
+        }
+        forceCheckbox.addEventListener('change', function() {
+            forceAlert.style.display = this.checked ? 'block' : 'none';
+        });
+    }
+
+    // ============================================
+    // 2. CONTAR MONEDAS ACTIVAS
+    // ============================================
+    function getActiveCurrenciesCount() {
+        return document.querySelectorAll('#currenciesTable tbody tr .badge.bg-success').length;
+    }
+
+    // ============================================
+    // 3. ELIMINAR MONEDA (CON VERIFICACIONES)
+    // ============================================
+    document.querySelectorAll('.delete-currency-btn').forEach(btn => {
+        btn.addEventListener('click', async function(e) {
+            const id = this.getAttribute('data-id');
+            const name = this.getAttribute('data-name');
+            const inUse = this.getAttribute('data-in-use') === 'True';
+            const isActive = this.getAttribute('data-active') === 'True';
+            const activeCount = getActiveCurrenciesCount();
+
+            // Verificar si es la única moneda activa
+            if (isActive && activeCount <= 1) {
+                alert('⚠️ No se puede eliminar la última moneda activa del sistema. Debes tener al menos una moneda activa.');
+                return;
+            }
+
+            if (inUse) {
+                alert('⚠️ No se puede eliminar esta moneda porque está siendo utilizada en registros existentes (equipos, refacciones o servicios). Desactívala si ya no la necesitas.');
+                return;
+            }
+
+            // Confirmación final
+            if (!confirm(`⚠️ ¿ELIMINAR LA MONEDA "${name}"?\n\n` +
+                         `Esto eliminará la moneda del catálogo.\n` +
+                         `• No se eliminarán registros existentes.\n` +
+                         `• Los registros con esta moneda quedarán con currency_code = NULL.\n` +
+                         `• Esta acción NO SE PUEDE DESHACER.\n\n` +
+                         `¿Estás seguro?`)) {
+                return;
+            }
+
+            // Deshabilitar botón y mostrar spinner
+            const originalText = this.innerHTML;
+            this.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            this.disabled = true;
+
+            try {
+                const res = await fetch(`/settings/currencies/${id}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (data.success) {
+                    alert('✅ Moneda eliminada correctamente.');
+                    location.reload();
+                } else {
+                    alert('❌ Error: ' + data.error);
+                }
+            } catch (err) {
+                alert('❌ Error de conexión al servidor.');
+                console.error(err);
+            } finally {
+                this.innerHTML = originalText;
+                this.disabled = false;
+            }
+        });
+    });
+
+    // ============================================
+    // 4. GUARDAR CONFIGURACIÓN BASE
+    // ============================================
+    const saveBaseBtn = document.getElementById('saveBaseCurrencyBtn');
+    if (saveBaseBtn) {
+        saveBaseBtn.addEventListener('click', async function() {
             const baseCurrencyId = document.getElementById('base_currency').value;
             const forceCurrency = document.getElementById('force_currency').checked;
+
+            if (!baseCurrencyId) {
+                alert('⚠️ Por favor, selecciona una moneda base.');
+                return;
+            }
+
+            // Confirmar cambio de moneda base
+            if (!confirm(`⚠️ ¿Cambiar la moneda base?\n\n` +
+                         `Todos los precios se mostrarán en la nueva moneda base.\n` +
+                         `• Los usuarios con preferencia personalizada verán su moneda (si no está forzada).\n` +
+                         `• Los reportes usarán la nueva moneda base.\n\n` +
+                         `¿Continuar?`)) {
+                return;
+            }
+
+            // Deshabilitar botón y mostrar spinner
+            const originalText = this.innerHTML;
+            this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
+            this.disabled = true;
+
             try {
                 const res = await fetch('/settings/set_base_currency', {
                     method: 'POST',
@@ -103,14 +328,87 @@
                 });
                 const data = await res.json();
                 if (data.success) {
-                    alert('Configuración guardada');
+                    alert('✅ Configuración guardada correctamente.');
                     location.reload();
                 } else {
-                    alert('Error: ' + data.error);
+                    alert('❌ Error: ' + data.error);
                 }
             } catch (err) {
-                alert('Error de conexión');
+                alert('❌ Error de conexión al servidor.');
+                console.error(err);
+            } finally {
+                this.innerHTML = originalText;
+                this.disabled = false;
             }
         });
-    });
+    }
+
+    // ============================================
+    // 5. VALIDAR QUE HAYA AL MENOS UNA MONEDA ACTIVA
+    // ============================================
+    const activeCurrencies = document.querySelectorAll('#currenciesTable tbody tr .badge.bg-success');
+    if (activeCurrencies.length === 0) {
+        const alertDiv = document.createElement('div');
+        alertDiv.className = 'alert alert-danger mt-3';
+        alertDiv.innerHTML = `
+            <i class="fas fa-exclamation-circle me-2"></i>
+            <strong>⚠️ No hay monedas activas en el sistema.</strong>
+            <br>
+            <small>Debes tener al menos una moneda activa para que el sistema funcione correctamente.
+            Crea una nueva moneda o activa una existente.</small>
+        `;
+        const parent = document.getElementById('currencies');
+        if (parent) {
+            parent.appendChild(alertDiv);
+        }
+    }
+
+    // ============================================
+    // 6. BOTÓN DE ACTUALIZAR TASAS (solo admin)
+    // ============================================
+    {% if current_user.role == 'admin' %}
+    const updateRatesBtn = document.createElement('button');
+    updateRatesBtn.className = 'btn btn-sm btn-outline-secondary mt-2';
+    updateRatesBtn.innerHTML = '<i class="fas fa-sync-alt me-1"></i> Actualizar tasas ahora';
+    updateRatesBtn.title = 'Obtener tasas de cambio actuales desde forex-python';
+
+    const ratesContainer = document.querySelector('.alert-secondary');
+    if (ratesContainer) {
+        updateRatesBtn.addEventListener('click', async function() {
+            const originalText = this.innerHTML;
+            this.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Actualizando...';
+            this.disabled = true;
+
+            try {
+                const res = await fetch('/settings/update_exchange_rates', { method: 'POST' });
+                const data = await res.json();
+                if (data.success) {
+                    alert('✅ Tasas actualizadas correctamente.');
+                    location.reload();
+                } else {
+                    alert('❌ Error: ' + data.error);
+                }
+            } catch (err) {
+                alert('❌ Error de conexión al servidor.');
+                console.error(err);
+            } finally {
+                this.innerHTML = originalText;
+                this.disabled = false;
+            }
+        });
+        ratesContainer.appendChild(updateRatesBtn);
+    }
+    {% endif %}
+
+    // ============================================
+    // 7. MOSTRAR NÚMERO DE MONEDAS ACTIVAS EN EL TÍTULO
+    // ============================================
+    const activeCount = getActiveCurrenciesCount();
+    const totalCurrencies = document.querySelectorAll('#currenciesTable tbody tr').length;
+    const header = document.querySelector('#currencies h5');
+    if (header) {
+        header.innerHTML = `<i class="fas fa-coins"></i> Monedas del sistema <span class="badge bg-secondary">${totalCurrencies} total, ${activeCount} activas</span>`;
+    }
+
+});
 </script>

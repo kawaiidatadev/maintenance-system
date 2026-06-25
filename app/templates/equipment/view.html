@@ -156,7 +156,7 @@
                         </div>
                     </div>
 
-                    <!-- ==================== PESTAÑA ANÁLISIS RAM (CORREGIDA) ==================== -->
+                    <!-- ==================== PESTAÑA ANÁLISIS RAM ==================== -->
                     <div class="tab-pane fade" id="ram" role="tabpanel">
                         {% if ram_data and ram_data.n > 0 %}
                             <!-- TARJETAS DE INDICADORES PRINCIPALES -->
@@ -268,7 +268,8 @@
                                                     <tr><td>n</td><td>{{ ram_data.n }}</td><td>Número de fallas registradas</td></tr>
                                                     <tr><td>ΣDT (horas paro)</td><td>{{ "%.1f"|format(ram_data.total_downtime) }} h</td><td>Tiempo total acumulado de paro</td></tr>
                                                     <tr><td>Horas operadas en período</td><td>{{ "%.0f"|format(ram_data.period_operating_hours) }} h</td><td>Horas operadas en el período analizado</td></tr>
-                                                    <tr><td>Costo hora parada</td><td>{{ "{:,.2f}".format(ram_data.downtime_cost_per_hour) }} MXN/h</td><td>Costo definido para el equipo</td></tr>
+                                                    <tr><td>Costo hora parada</td><td>{{ format_amount_advanced(ram_data.downtime_cost_per_hour, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if ram_data.downtime_cost_per_hour else 'N/A' }}</td>
+                                                    <td>Costo definido para el equipo</td></tr>
                                                     <tr><td>Fecha puesta en marcha</td><td>{{ format_date(ram_data.commissioning_date) }}</td><td>Fecha de comisionamiento del equipo</td></tr>
                                                     <tr><td>Fecha primera falla</td><td>{{ format_datetime(ram_data.first_failure_date) }}</td><td>Primera orden correctiva cerrada</td></tr>
                                                 </tbody>
@@ -307,7 +308,7 @@
                                 </div>
                             </div>
 
-                            <!-- ==================== RESUMEN EJECUTIVO ==================== -->
+                            <!-- RESUMEN EJECUTIVO -->
                             <div class="card mt-3 border-0 shadow-sm">
                                 <div class="card-header bg-gradient-primary text-black">
                                     <h5 class="mb-0"><i class="fas fa-chalkboard-user me-2"></i>Resumen ejecutivo del análisis RAM</h5>
@@ -450,7 +451,7 @@
                             </div>
 
                         {% else %}
-                            <!-- NO HAY DATOS - MENSAJE CORREGIDO -->
+                            <!-- NO HAY DATOS -->
                             <div class="alert alert-warning text-center">
                                 <i class="fas fa-exclamation-triangle fa-2x mb-3 d-block"></i>
                                 <h5>No hay órdenes de trabajo correctivas cerradas para este equipo</h5>
@@ -496,7 +497,9 @@
                                 <div class="card">
                                     <div class="card-body text-center">
                                         <strong>Costo del equipo</strong>
-                                        <p class="h5 mt-2">{{ "{:,.2f}".format(equipment.equipment_cost_mxn) if equipment.equipment_cost_mxn else 'N/A' }} MXN</p>
+                                        <p class="h5 mt-2">
+                                            {{ format_amount_advanced(equipment.equipment_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if equipment.equipment_cost else 'N/A' }}
+                                        </p>
                                     </div>
                                 </div>
                             </div>
@@ -504,7 +507,9 @@
                                 <div class="card">
                                     <div class="card-body text-center">
                                         <strong>Costo de reparación</strong>
-                                        <p class="h5 mt-2">{{ "{:,.2f}".format(equipment.repair_cost_mxn) if equipment.repair_cost_mxn else 'N/A' }} MXN</p>
+                                        <p class="h5 mt-2">
+                                            {{ format_amount_advanced(equipment.repair_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if equipment.repair_cost else 'N/A' }}
+                                        </p>
                                         <small class="text-muted">(50% del costo del equipo)</small>
                                     </div>
                                 </div>
@@ -513,7 +518,9 @@
                                 <div class="card">
                                     <div class="card-body text-center">
                                         <strong>Valor hora de parada</strong>
-                                        <p class="h5 mt-2">{{ "{:,.2f}".format(equipment.downtime_cost_mxn) if equipment.downtime_cost_mxn else 'N/A' }} MXN</p>
+                                        <p class="h5 mt-2">
+                                            {{ format_amount_advanced(equipment.downtime_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if equipment.downtime_cost else 'N/A' }}
+                                        </p>
                                     </div>
                                 </div>
                             </div>
@@ -529,16 +536,28 @@
                         <div class="row g-3">
                             <div class="col-md-4">
                                 <label class="form-label">Costo de Reparación (CR)</label>
-                                <input type="number" id="cr" class="form-control" value="{{ equipment.repair_cost_mxn or 0 }}" step="1000">
+                                <input type="number" id="cr" class="form-control" value="{{ equipment.repair_cost or 0 }}" step="1000">
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Costo de Sustitución (CS)</label>
                                 <input type="number" id="cs" class="form-control" placeholder="Ej: 500000" step="10000">
                             </div>
+                            <!-- 🔥 CAMPO RUL CON SELECTOR DE UNIDAD -->
                             <div class="col-md-4">
-                                <label class="form-label">Vida Útil Remanente (RUL) - años</label>
-                                <input type="number" id="rul" class="form-control" step="0.5" placeholder="Ej: 5">
-                                <small class="text-muted">Si se conoce, basado en horas restantes</small>
+                                <label class="form-label">Vida Útil Remanente (RUL)</label>
+                                <div class="input-group">
+                                    <input type="number" id="rul" class="form-control" step="0.5" placeholder="Ej: 5">
+                                    <select id="rul_unit" class="form-select" style="max-width: 90px;">
+                                        <option value="hours">Horas</option>
+                                        <option value="years" selected>Años</option>
+                                    </select>
+                                </div>
+                                <small class="text-muted">
+                                    Especifica la vida útil restante en la unidad seleccionada.
+                                    {% if equipment.estimated_life_hours and equipment.total_operating_hours %}
+                                        (Estimado: {{ (equipment.estimated_life_hours - equipment.total_operating_hours)|round|int }} horas)
+                                    {% endif %}
+                                </small>
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">Vida Útil máquina nueva - años</label>
@@ -571,7 +590,7 @@
                                     <i class="fas fa-calculator"></i> Calcular
                                 </button>
                                 <button id="exportBtn" class="btn btn-success" disabled>
-                                    <i class="fas fa-save"></i> Guardar análisis
+                                    <i class="fas fa-file-alt"></i> Exportar análisis (.txt)
                                 </button>
                             </div>
                         </div>
@@ -653,7 +672,7 @@
 </div>
 
 <!-- ============================================ -->
-<!-- JAVASCRIPT -->
+<!-- JAVASCRIPT MEJORADO PARA ANÁLISIS CAR/CAS CON EXPORTACIÓN .TXT -->
 <!-- ============================================ -->
 <script>
     // ============================================
@@ -666,86 +685,213 @@
         criticality: '{{ equipment.criticality or 'C' }}',
         availability_level: '{{ equipment.availability_level or 'No definida' }}',
         maintenance_model: '{{ equipment.maintenance_model or 'No definido' }}',
-        equipment_cost_mxn: {{ equipment.equipment_cost_mxn or 0 }},
-        repair_cost_mxn: {{ equipment.repair_cost_mxn or 0 }},
-        downtime_cost_mxn: {{ equipment.downtime_cost_mxn or 0 }}
+        equipment_cost: {{ equipment.equipment_cost or 0 }},
+        repair_cost: {{ equipment.repair_cost or 0 }},
+        downtime_cost: {{ equipment.downtime_cost or 0 }},
+        currency_code: '{{ equipment.currency_code or 'MXN' }}'
     };
 
     // ============================================
-    // ANÁLISIS CAR/CAS (CORREGIDO CON MANEJO DE NULOS)
+    // VARIABLES GLOBALES PARA EL RESULTADO
+    // ============================================
+    let lastResult = null;
+
+    // ============================================
+    // FUNCIONES AUXILIARES
+    // ============================================
+    function getElementValue(id) {
+        const el = document.getElementById(id);
+        return el ? parseFloat(el.value) || 0 : 0;
+    }
+
+    function getElementText(id) {
+        const el = document.getElementById(id);
+        return el ? el.value : '';
+    }
+
+    function formatCurrency(value) {
+        return value.toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' ' + equipmentData.currency_code;
+    }
+
+    // ============================================
+    // ANÁLISIS CAR/CAS AVANZADO (MULTIFACTORIAL)
     // ============================================
     document.getElementById('calculateBtn')?.addEventListener('click', function() {
-        // Obtener valores con manejo de nulos
-        const cr = parseFloat(document.getElementById('cr').value) || 0;
-        const cs = parseFloat(document.getElementById('cs').value) || 0;
-        const umbral = parseFloat(document.getElementById('umbral').value) || 70;
-        const rul = parseFloat(document.getElementById('rul').value) || 0;
-        const newLife = parseFloat(document.getElementById('new_life').value) || 0;
+        // ============================================
+        // 1. OBTENER DATOS DE ENTRADA
+        // ============================================
+        const cr = getElementValue('cr');
+        const cs = getElementValue('cs');
+        const umbral = getElementValue('umbral') || 70;
+        let rul = getElementValue('rul');
+        const rulUnit = document.getElementById('rul_unit')?.value || 'hours';
+        const newLife = getElementValue('new_life');
         const funds = document.getElementById('funds')?.value || 'adequate';
         const risk = document.getElementById('risk')?.value || 'low';
+        const criticality = equipmentData.criticality || 'C';
 
-        // Validar datos
-        if (cr <= 0 && cs <= 0) {
-            alert('⚠️ Por favor, ingresa al menos el Costo de Reparación (CR) o el Costo de Sustitución (CS)');
-            return;
+        // ============================================
+        // 2. PREPROCESAMIENTO: RUL en horas
+        // ============================================
+        if (rulUnit === 'years' && rul > 0) {
+            rul = rul * 8760;
+        }
+        const rulHours = rul;
+
+        const newLifeHours = newLife > 0 ? newLife * 8760 : null;
+
+        let rulPercentage = null;
+        if (rulHours > 0 && newLifeHours && newLifeHours > 0) {
+            rulPercentage = (rulHours / newLifeHours) * 100;
         }
 
-        // Calcular relación CR/CS (solo si ambos existen)
-        let relacion = 'N/A';
-        let relacionNumerica = null;
+        // ============================================
+        // 3. CÁLCULO DE PUNTUACIONES
+        // ============================================
+        let economicScore = 0;
+        let economicDesc = '';
         if (cr > 0 && cs > 0) {
-            relacionNumerica = (cr / cs) * 100;
-            relacion = relacionNumerica.toFixed(1) + '%';
+            const ratio = (cr / cs) * 100;
+            economicScore = Math.min(ratio, 100);
+            if (ratio > umbral) {
+                economicDesc = `El costo de reparación (${formatCurrency(cr)}) representa el ${ratio.toFixed(1)}% del costo de sustitución (${formatCurrency(cs)}), superando el umbral del ${umbral}%.`;
+            } else {
+                economicDesc = `El costo de reparación (${formatCurrency(cr)}) representa solo el ${ratio.toFixed(1)}% del costo de sustitución (${formatCurrency(cs)}), por debajo del umbral del ${umbral}%.`;
+            }
+        } else if (cr > 0 && cs <= 0) {
+            economicScore = 20;
+            economicDesc = `No se especificó costo de sustitución. Se asume que reparar es la opción más viable.`;
+        } else if (cs > 0 && cr <= 0) {
+            economicScore = 80;
+            economicDesc = `No se especificó costo de reparación. Se asume que sustituir es la opción más viable.`;
+        } else {
+            economicScore = 50;
+            economicDesc = `Faltan datos económicos para un análisis preciso.`;
         }
 
-        // Determinar decisión
+        // Factor RUL
+        let rulScore = 0;
+        let rulDesc = '';
+        if (rulHours > 0 && newLifeHours && newLifeHours > 0) {
+            if (rulPercentage < 20) {
+                rulScore = 25;
+                rulDesc = `La vida útil remanente (${rulPercentage.toFixed(0)}% de la vida útil total) es muy corta.`;
+            } else if (rulPercentage < 50) {
+                rulScore = 15;
+                rulDesc = `La vida útil remanente (${rulPercentage.toFixed(0)}% de la vida útil total) es media-corta.`;
+            } else {
+                rulScore = 0;
+                rulDesc = `La vida útil remanente (${rulPercentage.toFixed(0)}% de la vida útil total) es larga.`;
+            }
+        } else if (rulHours > 0 && !newLifeHours) {
+            rulScore = 10;
+            rulDesc = `RUL especificado (${rulHours} horas) pero sin vida útil de máquina nueva.`;
+        } else {
+            rulScore = 0;
+            rulDesc = `No se especificó RUL o vida útil de máquina nueva.`;
+        }
+
+        // Factor Riesgo/Criticidad
+        let criticalityPoints = criticality === 'A' ? 10 : criticality === 'B' ? 5 : -5;
+        let riskPoints = risk === 'high' ? 5 : -5;
+        let fundsPoints = funds === 'adequate' ? 5 : -5;
+        let riskScore = Math.max(0, Math.min(15, ((criticalityPoints + riskPoints + fundsPoints + 15) / 35) * 15));
+
+        let riskDesc = `Criticidad: ${criticality === 'A' ? 'Crítica (+)' : criticality === 'B' ? 'Importante (+)' : 'Prescindible (-)'}. ` +
+                       `Riesgo: ${risk === 'high' ? 'Alto (+)' : 'Bajo (-)'}. ` +
+                       `Fondos: ${funds === 'adequate' ? 'Adecuados (+)' : 'Limitados (-)'}.`;
+
+        // ============================================
+        // 4. PUNTUACIÓN TOTAL
+        // ============================================
+        const totalScore = (economicScore * 0.60) + (rulScore * 1.0) + (riskScore * 1.0);
+
         let decision = '';
         let color = '';
         let recomendacion = '';
+        let icon = '';
 
-        if (cr > 0 && cs > 0 && relacionNumerica !== null && relacionNumerica > umbral) {
-            decision = '✅ SUSTITUIR (umbral)';
+        if (totalScore >= 70) {
+            decision = 'SUSTITUIR';
             color = 'danger';
-            recomendacion = `El costo de reparación (${cr.toLocaleString()} MXN) representa el ${relacion} del costo de sustitución (${cs.toLocaleString()} MXN), superando el umbral del ${umbral}%. Se recomienda adquirir un equipo nuevo.`;
-        } else if (cr > 0 && cs > 0) {
-            decision = '✅ REPARAR';
-            color = 'success';
-            recomendacion = `El costo de reparación (${cr.toLocaleString()} MXN) representa solo el ${relacion} del costo de sustitución (${cs.toLocaleString()} MXN), por debajo del umbral del ${umbral}%. Se recomienda reparar el equipo existente.`;
-        } else if (cr > 0 && cs <= 0) {
-            decision = '⚠️ REPARAR (sin CS)';
+            icon = '🔴';
+            recomendacion = 'La puntuación indica que es más conveniente sustituir el equipo.';
+        } else if (totalScore >= 40) {
+            decision = 'EVALUAR CON CUIDADO';
             color = 'warning';
-            recomendacion = `Costo de reparación: ${cr.toLocaleString()} MXN. No se especificó costo de sustitución (CS). Se recomienda reparar si el equipo aún es funcional.`;
-        } else if (cs > 0 && cr <= 0) {
-            decision = '⚠️ EVALUAR SUSTITUCIÓN';
-            color = 'info';
-            recomendacion = `Costo de sustitución: ${cs.toLocaleString()} MXN. No se especificó costo de reparación (CR). Se recomienda evaluar el estado del equipo.`;
+            icon = '🟡';
+            recomendacion = 'La puntuación es media. Se recomienda evaluar la situación con detalle.';
         } else {
-            decision = '⚠️ DATOS INSUFICIENTES';
-            color = 'secondary';
-            recomendacion = 'Faltan datos para realizar el análisis. Ingresa al menos CR o CS.';
+            decision = 'REPARAR';
+            color = 'success';
+            icon = '🟢';
+            recomendacion = 'La puntuación indica que es más rentable reparar el equipo.';
         }
 
-        // Mostrar resultado
+        // ============================================
+        // 5. GUARDAR RESULTADO PARA LUEGO
+        // ============================================
+        lastResult = {
+            cr: cr,
+            cs: cs,
+            rul_hours: rulHours,
+            new_life_years: newLife,
+            umbral: umbral,
+            score: totalScore,
+            decision: decision,
+            resultado: `${icon} Decisión: ${decision}\nPuntuación: ${totalScore.toFixed(0)}/100\n\n${recomendacion}\n\nDetalles:\n${economicDesc}\n${rulDesc}\n${riskDesc}`
+        };
+
+        // ============================================
+        // 6. MOSTRAR RESULTADOS
+        // ============================================
         const resultadoDiv = document.getElementById('resultadoAnalisis');
         const analisisTexto = document.getElementById('analisisTexto');
 
         if (resultadoDiv && analisisTexto) {
+            const rulDisplay = rulUnit === 'years' ? (rulHours / 8760).toFixed(1) + ' años' : (rulHours > 0 ? rulHours + ' horas' : 'No especificado');
+
             analisisTexto.innerHTML = `
                 <div class="alert alert-${color}">
-                    <h5 class="alert-heading">Decisión: ${decision}</h5>
-                    <p>${recomendacion}</p>
+                    <h5 class="alert-heading">${icon} Decisión: ${decision}</h5>
+                    <p><strong>Puntuación de sustitución:</strong> ${totalScore.toFixed(0)}/100</p>
                     <hr>
-                    <strong>Detalles del cálculo:</strong><br>
-                    CR: ${cr > 0 ? cr.toLocaleString() + ' MXN' : 'No especificado'}<br>
-                    CS: ${cs > 0 ? cs.toLocaleString() + ' MXN' : 'No especificado'}<br>
-                    ${cr > 0 && cs > 0 ? 'Relación CR/CS: ' + relacion + ' (umbral: ' + umbral + '%)' : ''}
-                    ${rul > 0 ? '<br>RUL: ' + rul + ' años' : ''}
-                    ${newLife > 0 ? '<br>Vida útil nueva: ' + newLife + ' años' : ''}
-                    <br><br>
-                    <strong>Factores cualitativos:</strong><br>
-                    • Criticidad: ${equipmentData.criticality === 'A' ? 'Crítico' : equipmentData.criticality === 'B' ? 'Importante' : 'Prescindible'}<br>
-                    • Riesgo: ${risk === 'high' ? 'Alto' : 'Bajo'}<br>
-                    • Fondos: ${funds === 'adequate' ? 'Adecuados' : 'Limitados'}
+                    <div class="row">
+                        <div class="col-md-6">
+                            <strong>📊 Desglose de factores:</strong>
+                            <ul class="mt-2">
+                                <li><strong>Económico (60%):</strong> ${economicScore.toFixed(0)}/100</li>
+                                <li><strong>Vida Útil Remanente (25%):</strong> ${rulScore.toFixed(0)}/25</li>
+                                <li><strong>Riesgo/Criticidad (15%):</strong> ${riskScore.toFixed(0)}/15</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="progress" style="height: 25px;">
+                                <div class="progress-bar bg-${color} progress-bar-striped progress-bar-animated"
+                                     style="width: ${totalScore}%; font-weight: bold; font-size: 14px;">
+                                    ${totalScore.toFixed(0)}%
+                                </div>
+                            </div>
+                            <small class="text-muted mt-2 d-block">0% = Reparar, 100% = Sustituir</small>
+                        </div>
+                    </div>
+                    <hr>
+                    <strong>📋 Detalles del análisis:</strong><br>
+                    <ul>
+                        <li><strong>Económico:</strong> ${economicDesc}</li>
+                        <li><strong>RUL:</strong> ${rulDesc}</li>
+                        <li><strong>Cualitativo:</strong> ${riskDesc}</li>
+                    </ul>
+                    <hr>
+                    <strong>💡 Recomendación final:</strong>
+                    <p class="mt-2">${recomendacion}</p>
+                    <hr>
+                    <strong>📌 Datos de entrada:</strong><br>
+                    CR: ${cr > 0 ? formatCurrency(cr) : 'No especificado'}<br>
+                    CS: ${cs > 0 ? formatCurrency(cs) : 'No especificado'}<br>
+                    RUL: ${rulDisplay}<br>
+                    Vida útil nueva: ${newLife > 0 ? newLife + ' años' : 'No especificado'}<br>
+                    Umbral: ${umbral}%
                 </div>
             `;
             resultadoDiv.style.display = 'block';
@@ -754,9 +900,72 @@
     });
 
     // ============================================
-    // INICIALIZAR ANÁLISIS CAR/CAS
+    // EXPORTAR ANÁLISIS COMO .TXT
     // ============================================
-    console.log('✅ Análisis CAR/CAS inicializado para equipo:', equipmentData.code);
+    document.getElementById('exportBtn')?.addEventListener('click', function() {
+        if (!lastResult) {
+            alert('⚠️ Primero debes calcular el análisis.');
+            return;
+        }
+
+        // Cambiar el texto del botón mientras se procesa
+        const btn = this;
+        const originalText = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...';
+        btn.disabled = true;
+
+        const data = {
+            cr: lastResult.cr,
+            cs: lastResult.cs,
+            rul_hours: lastResult.rul_hours,
+            new_life_years: lastResult.new_life_years,
+            umbral: lastResult.umbral,
+            score: lastResult.score,
+            decision: lastResult.decision,
+            resultado: lastResult.resultado
+        };
+
+        fetch(`/equipment/${equipmentData.id}/export-analysis`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(data => {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+
+            if (data.success) {
+                // Crear el archivo .txt y descargarlo
+                const blob = new Blob([data.content], { type: 'text/plain;charset=utf-8' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = data.filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(link.href);
+
+                alert('✅ Análisis exportado correctamente.');
+                document.getElementById('exportBtn').disabled = true;
+            } else {
+                alert('❌ Error al exportar: ' + (data.message || 'Error desconocido'));
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+            alert('❌ Error al exportar el análisis.');
+        });
+    });
+
+    // ============================================
+    // INICIALIZAR
+    // ============================================
+    console.log('✅ Análisis CAR/CAS avanzado inicializado para equipo:', equipmentData.code);
 </script>
 
-{% endblock %}
+{% endblock %}y

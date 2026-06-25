@@ -12,9 +12,10 @@ from datetime import datetime, timedelta
 import numpy as np
 from decimal import Decimal
 from collections import Counter
+from app.utils.currency_utils import format_amount_advanced, get_user_currency
 
 
-def get_work_orders_aggregated(equipment_id):
+def get_work_orders_aggregated(equipment_id, target_currency=None):
     """
     Estadísticas agregadas de órdenes de trabajo (sin enviar cada orden individual).
     Retorna: promedios, percentiles, top outliers, tendencias.
@@ -23,7 +24,15 @@ def get_work_orders_aggregated(equipment_id):
     if not equipment:
         return None
 
-    downtime_cost = equipment.downtime_cost_mxn or 0
+    # 🔥 Usar el nuevo nombre de campo (sin _mxn)
+    downtime_cost = equipment.downtime_cost or 0
+    currency_code = equipment.currency_code or 'MXN'
+
+    # Si no se especificó moneda destino, usar la del usuario
+    if target_currency is None:
+        target_currency = get_user_currency()
+        if target_currency:
+            target_currency = target_currency.code
 
     orders = WorkOrder.query.filter(
         WorkOrder.equipment_id == equipment_id,
@@ -62,6 +71,11 @@ def get_work_orders_aggregated(equipment_id):
         'number': o.number,
         'downtime': float(o.downtime_hours or 0),
         'cost': float((o.downtime_hours or 0) * downtime_cost),
+        'cost_formatted': format_amount_advanced(
+            (o.downtime_hours or 0) * downtime_cost,
+            currency_code=currency_code,
+            target_currency=target_currency
+        ),
         'failure_type': o.failure_type or 'N/A',
         'date': o.created_at.strftime('%Y-%m-%d') if o.created_at else 'N/A'
     } for o in top_5]
@@ -94,9 +108,12 @@ def get_work_orders_aggregated(equipment_id):
         'total_orders': n,
         'total_downtime_hours': round(total_downtime, 1),
         'total_cost': round(total_cost, 2),
+        'total_cost_formatted': format_amount_advanced(total_cost, currency_code=currency_code, target_currency=target_currency),
         'avg_downtime': round(avg_downtime, 1),
         'avg_cost': round(avg_cost, 2),
+        'avg_cost_formatted': format_amount_advanced(avg_cost, currency_code=currency_code, target_currency=target_currency),
         'downtime_cost_per_hour': downtime_cost,
+        'downtime_cost_per_hour_formatted': format_amount_advanced(downtime_cost, currency_code=currency_code, target_currency=target_currency),
         'failures_per_year': round(failures_per_year, 2),
         'percentiles': {k: round(v, 1) for k, v in percentiles.items()},
         'top_5_failures': top_failures,
@@ -104,12 +121,21 @@ def get_work_orders_aggregated(equipment_id):
             'change_percent': round(trend_downtime, 1),
             'direction': 'aumentando' if trend_downtime > 5 else 'disminuyendo' if trend_downtime < -5 else 'estable'
         },
-        'top_failure_types': top_failure_types
+        'top_failure_types': top_failure_types,
+        'currency_code': currency_code
     }
 
 
-def get_external_services_aggregated(equipment_id):
+def get_external_services_aggregated(equipment_id, target_currency=None):
     """Estadísticas agregadas de servicios externos (sin enviar todos)"""
+    equipment = Equipment.query.get(equipment_id)
+    currency_code = equipment.currency_code if equipment else 'MXN'
+
+    if target_currency is None:
+        target_currency = get_user_currency()
+        if target_currency:
+            target_currency = target_currency.code
+
     services = ExternalService.query.filter(
         ExternalService.equipment_id == equipment_id,
         ExternalService.status == 'finalizado'
@@ -129,18 +155,30 @@ def get_external_services_aggregated(equipment_id):
     return {
         'total_services': n,
         'total_cost': round(total_cost, 2),
+        'total_cost_formatted': format_amount_advanced(total_cost, currency_code=currency_code, target_currency=target_currency),
         'avg_cost': round(avg_cost, 2),
+        'avg_cost_formatted': format_amount_advanced(avg_cost, currency_code=currency_code, target_currency=target_currency),
         'top_3_services': [{
             'code': s.code,
             'title': s.title,
             'cost': float(s.cost or 0),
+            'cost_formatted': format_amount_advanced(s.cost or 0, currency_code=currency_code, target_currency=target_currency),
             'provider': s.provider_name or 'N/A'
-        } for s in top_3]
+        } for s in top_3],
+        'currency_code': currency_code
     }
 
 
-def get_inventory_aggregated(equipment_id):
+def get_inventory_aggregated(equipment_id, target_currency=None):
     """Estadísticas agregadas de consumos de refacciones (sin enviar todos)"""
+    equipment = Equipment.query.get(equipment_id)
+    currency_code = equipment.currency_code if equipment else 'MXN'
+
+    if target_currency is None:
+        target_currency = get_user_currency()
+        if target_currency:
+            target_currency = target_currency.code
+
     movements = db.session.query(
         SparePartMovement.spare_part_id,
         func.sum(SparePartMovement.quantity).label('total_quantity'),
@@ -162,15 +200,18 @@ def get_inventory_aggregated(equipment_id):
     for m in movements:
         spare = SparePart.query.get(m.spare_part_id)
         if spare:
-            unit_price = getattr(spare, 'unit_price', 0) or getattr(spare, 'price', 0) or 0
+            unit_price = getattr(spare, 'unit_price', 0) or 0
             cost = (m.total_quantity or 0) * unit_price
             total_cost += cost
+            spare_currency = getattr(spare, 'currency_code', currency_code) or currency_code
             top_items.append({
                 'name': spare.name,
                 'code': spare.code,
                 'total_used': round(float(m.total_quantity or 0), 1),
                 'unit_price': round(unit_price, 2),
-                'total_cost': round(cost, 2)
+                'unit_price_formatted': format_amount_advanced(unit_price, currency_code=spare_currency, target_currency=target_currency),
+                'total_cost': round(cost, 2),
+                'total_cost_formatted': format_amount_advanced(cost, currency_code=spare_currency, target_currency=target_currency)
             })
 
     total_units = sum(m.total_quantity or 0 for m in movements)
@@ -179,11 +220,13 @@ def get_inventory_aggregated(equipment_id):
         'total_items_used': len(movements),
         'total_units': round(float(total_units), 1),
         'total_cost': round(total_cost, 2),
-        'top_items': top_items[:5]
+        'total_cost_formatted': format_amount_advanced(total_cost, currency_code=currency_code, target_currency=target_currency),
+        'top_items': top_items[:5],
+        'currency_code': currency_code
     }
 
 
-def get_financial_summary_optimized(equipment_id):
+def get_financial_summary_optimized(equipment_id, target_currency=None):
     """
     Resumen financiero optimizado para IA.
     No envía datos uno por uno, solo estadísticas agregadas y outliers.
@@ -192,9 +235,16 @@ def get_financial_summary_optimized(equipment_id):
     if not equipment:
         return None
 
-    work_orders = get_work_orders_aggregated(equipment_id)
-    external_services = get_external_services_aggregated(equipment_id)
-    inventory = get_inventory_aggregated(equipment_id)
+    currency_code = equipment.currency_code or 'MXN'
+
+    if target_currency is None:
+        target_currency = get_user_currency()
+        if target_currency:
+            target_currency = target_currency.code
+
+    work_orders = get_work_orders_aggregated(equipment_id, target_currency)
+    external_services = get_external_services_aggregated(equipment_id, target_currency)
+    inventory = get_inventory_aggregated(equipment_id, target_currency)
 
     total_work_order_cost = work_orders['total_cost'] if work_orders else 0
     total_external_cost = external_services['total_cost'] if external_services else 0
@@ -218,17 +268,26 @@ def get_financial_summary_optimized(equipment_id):
         'external_services': external_services,
         'inventory': inventory,
         'grand_total': round(grand_total, 2),
+        'grand_total_formatted': format_amount_advanced(grand_total, currency_code=currency_code, target_currency=target_currency),
         'annualized_cost': round(annualized_cost, 2),
+        'annualized_cost_formatted': format_amount_advanced(annualized_cost, currency_code=currency_code, target_currency=target_currency),
         'cost_distribution': distribution,
-        'cost_per_failure': round(work_orders['avg_cost'], 2) if work_orders else 0
+        'cost_per_failure': round(work_orders['avg_cost'], 2) if work_orders else 0,
+        'cost_per_failure_formatted': format_amount_advanced(work_orders['avg_cost'] if work_orders else 0, currency_code=currency_code, target_currency=target_currency),
+        'currency_code': currency_code
     }
 
 
-def get_full_equipment_context(equipment_id):
+def get_full_equipment_context(equipment_id, target_currency=None):
     """Versión optimizada que incluye solo datos agregados para IA"""
     equipment = Equipment.query.get(equipment_id)
     if not equipment:
         return {}
+
+    if target_currency is None:
+        target_currency = get_user_currency()
+        if target_currency:
+            target_currency = target_currency.code
 
     context = {
         'equipo': {
@@ -236,19 +295,20 @@ def get_full_equipment_context(equipment_id):
             'nombre': equipment.name,
             'criticidad': equipment.criticality,
             'modelo_mto': equipment.maintenance_model,
-            'estado': equipment.status
+            'estado': equipment.status,
+            'currency_code': equipment.currency_code or 'MXN'
         },
         'preventivo': get_preventive_summary(equipment_id),
-        'carcas': get_carcas_analysis(equipment),
+        'carcas': get_carcas_analysis(equipment, target_currency),
         'tecnicos': get_technician_summary(equipment_id),
-        'costos_base': get_criticality_and_costs(equipment),
-        'finanzas': get_financial_summary_optimized(equipment_id)
+        'costos_base': get_criticality_and_costs(equipment, target_currency),
+        'finanzas': get_financial_summary_optimized(equipment_id, target_currency)
     }
     return context
 
 
 # ============================================
-# FUNCIONES AUXILIARES (sin cambios)
+# FUNCIONES AUXILIARES (actualizadas)
 # ============================================
 
 def get_preventive_summary(equipment_id):
@@ -271,12 +331,20 @@ def get_preventive_summary(equipment_id):
     return summary[:3]
 
 
-def get_carcas_analysis(equipment):
-    if not equipment.equipment_cost_mxn:
+def get_carcas_analysis(equipment, target_currency=None):
+    # 🔥 Usar nuevos nombres de campos (sin _mxn)
+    if not equipment.equipment_cost:
         return None
 
-    repair_cost = equipment.repair_cost_mxn or (equipment.equipment_cost_mxn * 0.5)
-    replace_cost = equipment.equipment_cost_mxn * 1.2
+    currency_code = equipment.currency_code or 'MXN'
+
+    if target_currency is None:
+        target_currency = get_user_currency()
+        if target_currency:
+            target_currency = target_currency.code
+
+    repair_cost = equipment.repair_cost or (equipment.equipment_cost * 0.5)
+    replace_cost = equipment.equipment_cost * 1.2
     remaining_life = equipment.life_remaining_hours or 0
     total_life = equipment.estimated_life_hours or 1
 
@@ -289,9 +357,12 @@ def get_carcas_analysis(equipment):
 
     return {
         'costo_reparacion': round(repair_cost, 2),
+        'costo_reparacion_formatted': format_amount_advanced(repair_cost, currency_code=currency_code, target_currency=target_currency),
         'costo_sustitucion': round(replace_cost, 2),
+        'costo_sustitucion_formatted': format_amount_advanced(replace_cost, currency_code=currency_code, target_currency=target_currency),
         'vida_util_remanente': round(remaining_life, 0),
-        'decision_sugerida': decision
+        'decision_sugerida': decision,
+        'currency_code': currency_code
     }
 
 
@@ -320,11 +391,23 @@ def get_technician_summary(equipment_id):
     return result
 
 
-def get_criticality_and_costs(equipment):
+def get_criticality_and_costs(equipment, target_currency=None):
+    currency_code = equipment.currency_code or 'MXN'
+
+    if target_currency is None:
+        target_currency = get_user_currency()
+        if target_currency:
+            target_currency = target_currency.code
+
     return {
         'criticidad': equipment.criticality or 'No definida',
-        'costo_equipo': round(equipment.equipment_cost_mxn or 0, 2),
-        'costo_hora_parada': round(equipment.downtime_cost_mxn or 0, 2),
+        'costo_equipo': round(equipment.equipment_cost or 0, 2),
+        'costo_equipo_formatted': format_amount_advanced(equipment.equipment_cost or 0, currency_code=currency_code, target_currency=target_currency),
+        'costo_hora_parada': round(equipment.downtime_cost or 0, 2),
+        'costo_hora_parada_formatted': format_amount_advanced(equipment.downtime_cost or 0, currency_code=currency_code, target_currency=target_currency),
         'disponibilidad_requerida': equipment.availability_level or 'No definida',
-        'modelo_mantenimiento': equipment.maintenance_model or 'No definido'
+        'modelo_mantenimiento': equipment.maintenance_model or 'No definido',
+        'currency_code': currency_code
     }
+
+

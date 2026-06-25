@@ -12,9 +12,11 @@ from datetime import datetime
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
 from app.models.work_order import WorkOrder
-from app.models.equipment import Equipment
 from datetime import datetime, date
 from sqlalchemy import func
+
+# 🔥 NUEVA IMPORTACIÓN: funciones de moneda
+from app.utils.currency_utils import get_currency_choices
 
 equipment_bp = Blueprint('equipment', __name__, url_prefix='/equipment')
 
@@ -41,10 +43,15 @@ def allowed_file(filename):
 @login_required
 def list_equipment():
     equipments = Equipment.query.order_by(Equipment.code).all()
-    return render_template('equipment/list.html', equipments=equipments)
+    # 🔥 CORREGIDO: Ya no pasamos 'systems' porque no se usa en list.html
+    # 🔥 Pasamos currency_choices por si se necesita en el template
+    currency_choices = get_currency_choices(include_empty=False)
+    return render_template('equipment/list.html', equipments=equipments, currency_choices=currency_choices)
 
 
 from app.services.ram_service import calculate_ram_indicators
+
+
 @equipment_bp.route('/<int:id>')
 @login_required
 def view_equipment(id):
@@ -62,8 +69,6 @@ def view_equipment(id):
                            equipment=equipment,
                            readings=readings,
                            ram_data=ram_data)
-
-
 
 
 @equipment_bp.route('/create', methods=['GET', 'POST'])
@@ -94,8 +99,17 @@ def create_equipment():
             plant_section=plant_section,
             system_id=system_id,
             status=status,
-            description=description
+            description=description,
+            # 🔥 NUEVOS CAMPOS ECONÓMICOS
+            currency_code=request.form.get('currency_code') or 'MXN',
+            equipment_cost=float(request.form.get('equipment_cost')) if request.form.get(
+                'equipment_cost') and request.form.get('equipment_cost') != '' else None,
+            downtime_cost=float(request.form.get('downtime_cost')) if request.form.get(
+                'downtime_cost') and request.form.get('downtime_cost') != '' else None
         )
+        # 🔥 Calcular repair_cost automáticamente
+        equipment.calculate_repair_cost()
+
         db.session.add(equipment)
         db.session.commit()
 
@@ -114,8 +128,13 @@ def create_equipment():
         flash(f'Equipo {code} - {name} creado exitosamente', 'success')
         return redirect(url_for('equipment.list_equipment'))
 
+    # ============================================
+    # GET: Mostrar formulario
+    # ============================================
     systems = System.query.order_by(System.code).all()
-    return render_template('equipment/create.html', systems=systems)
+    # 🔥 OBTENER OPCIONES DE MONEDA PARA EL FORMULARIO
+    currency_choices = get_currency_choices(include_empty=False)
+    return render_template('equipment/create.html', systems=systems, currency_choices=currency_choices)
 
 
 @equipment_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
@@ -166,6 +185,17 @@ def edit_equipment(id):
                                                             '%Y-%m-%d').date() if last_maintenance else None
 
         # ============================================
+        # 🔥 DATOS ECONÓMICOS Y MONEDA
+        # ============================================
+        equipment.currency_code = request.form.get('currency_code') or 'MXN'
+        equipment_cost = request.form.get('equipment_cost')
+        equipment.equipment_cost = float(equipment_cost) if equipment_cost and equipment_cost != '' else None
+        downtime_cost = request.form.get('downtime_cost')
+        equipment.downtime_cost = float(downtime_cost) if downtime_cost and downtime_cost != '' else None
+        # Calcular repair_cost automáticamente
+        equipment.calculate_repair_cost()
+
+        # ============================================
         # MEDICIÓN DE TIEMPO DE OPERACIÓN
         # ============================================
         operating_method = request.form.get('operating_time_method')
@@ -194,9 +224,12 @@ def edit_equipment(id):
         # ============================================
         # CÁLCULOS AUTOMÁTICOS
         # ============================================
-        equipment.calculate_life_remaining()
-        equipment.update_operating_hours()
+        if equipment.estimated_life_hours and equipment.total_operating_hours is not None:
+            equipment.life_remaining_hours = max(0, equipment.estimated_life_hours - equipment.total_operating_hours)
+        else:
+            equipment.life_remaining_hours = None
 
+        equipment.update_operating_hours()
         equipment.updated_at = datetime.utcnow()
         db.session.commit()
 
@@ -207,7 +240,12 @@ def edit_equipment(id):
     # GET: Mostrar formulario
     # ============================================
     systems = System.query.order_by(System.code).all()
-    return render_template('equipment/edit.html', equipment=equipment, systems=systems)
+    # 🔥 OBTENER OPCIONES DE MONEDA
+    currency_choices = get_currency_choices(include_empty=False)
+    return render_template('equipment/edit.html',
+                           equipment=equipment,
+                           systems=systems,
+                           currency_choices=currency_choices)
 
 
 @equipment_bp.route('/delete/<int:id>')
@@ -374,4 +412,55 @@ def ram_data(id):
         'mttr': mttr,
         'availability': availability,
         'failure_count': failure_count
+    })
+
+
+@equipment_bp.route('/<int:id>/export-analysis', methods=['POST'])
+@login_required
+def export_analysis(id):
+    """Exporta el análisis CAR/CAS como archivo de texto"""
+    from datetime import datetime
+    import json
+
+    equipment = Equipment.query.get_or_404(id)
+    data = request.get_json()
+
+    if not data:
+        return jsonify({'success': False, 'message': 'No hay datos para exportar'}), 400
+
+    # Construir el contenido del archivo
+    lines = []
+    lines.append("=" * 60)
+    lines.append(f"ANÁLISIS CAR/CAS - EQUIPO: {equipment.code} - {equipment.name}")
+    lines.append("=" * 60)
+    lines.append("")
+    lines.append(f"Fecha del análisis: {datetime.now().strftime('%d/%m/%Y %H:%M')}")
+    lines.append("")
+    lines.append("-" * 40)
+    lines.append("RESULTADO DEL ANÁLISIS")
+    lines.append("-" * 40)
+    lines.append(data.get('resultado', ''))
+    lines.append("")
+    lines.append("-" * 40)
+    lines.append("DATOS DE ENTRADA")
+    lines.append("-" * 40)
+    lines.append(f"Costo de Reparación (CR): {data.get('cr', 0)} {equipment.currency_code or 'MXN'}")
+    lines.append(f"Costo de Sustitución (CS): {data.get('cs', 0)} {equipment.currency_code or 'MXN'}")
+    lines.append(f"Vida Útil Remanente (RUL): {data.get('rul_hours', 0)} horas")
+    lines.append(f"Vida útil máquina nueva: {data.get('new_life_years', 0)} años")
+    lines.append(f"Umbral de sustitución: {data.get('umbral', 70)}%")
+    lines.append("")
+    lines.append(f"Puntuación de sustitución: {data.get('score', 0):.0f}/100")
+    lines.append(f"Decisión: {data.get('decision', 'No definida')}")
+    lines.append("")
+    lines.append("=" * 60)
+    lines.append("Análisis generado por el Sistema de Gestión de Mantenimiento")
+    lines.append("=" * 60)
+
+    content = "\n".join(lines)
+
+    return jsonify({
+        'success': True,
+        'content': content,
+        'filename': f"analisis_{equipment.code}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
     })

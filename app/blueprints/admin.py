@@ -1,7 +1,9 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app
 from flask_login import login_required, current_user
 from werkzeug.security import generate_password_hash
+from werkzeug.utils import secure_filename
 from datetime import datetime
+import os
 from app import db
 from app.models.user import User
 from app.models.areas import Area
@@ -255,6 +257,7 @@ def edit_user(id):
                            alternative_email=alternative_email,
                            areas=areas)
 
+
 @admin_bp.route('/users/delete/<int:id>', methods=['POST'])
 @login_required
 @admin_required
@@ -479,42 +482,112 @@ def remove_area_responsible():
     return jsonify({'success': True})
 
 
+# ============================================
+# PERFIL DE USUARIO (SIN MONEDAS)
+# ============================================
+
 @admin_bp.route('/profile', methods=['GET', 'POST'])
 @login_required
 def profile():
-    from app.models.currency import UserCurrencyPreference, Currency
-    from app import db
+    """Perfil del usuario con datos personales y foto"""
+    from datetime import datetime
+    import os
+    from werkzeug.utils import secure_filename
+    from flask import current_app
 
-    currencies = Currency.query.filter_by(is_active=True).order_by(Currency.code).all()
-    pref = UserCurrencyPreference.query.filter_by(user_id=current_user.id).first()
+    user = current_user
 
     if request.method == 'POST':
-        currency_id = request.form.get('currency_id')
-        conversion_mode = request.form.get('conversion_mode', 'original')
+        # ============================================
+        # 1. DATOS PERSONALES
+        # ============================================
+        user.full_name = request.form.get('full_name', '').strip()
+        user.email = request.form.get('email', '').strip()
+        user.phone = request.form.get('phone', '').strip()
+        user.mobile_phone = request.form.get('mobile_phone', '').strip()
+        user.department = request.form.get('department', '').strip()
 
-        if currency_id:
-            currency = Currency.query.get(int(currency_id))
-            if currency:
-                if pref:
-                    pref.currency_id = currency.id
-                    pref.conversion_mode = conversion_mode
-                else:
-                    pref = UserCurrencyPreference(
-                        user_id=current_user.id,
-                        currency_id=currency.id,
-                        conversion_mode=conversion_mode
-                    )
-                    db.session.add(pref)
-                db.session.commit()
-                flash(f'Moneda preferida actualizada a {currency.code}', 'success')
-            else:
-                flash('Moneda no válida', 'danger')
+        # Fechas
+        birth_date = request.form.get('birth_date')
+        if birth_date:
+            try:
+                user.birth_date = datetime.strptime(birth_date, '%Y-%m-%d').date()
+            except:
+                user.birth_date = None
         else:
-            # Eliminar preferencia
-            if pref:
-                db.session.delete(pref)
-                db.session.commit()
-                flash('Preferencia de moneda eliminada. Usarás la moneda base del sistema.', 'info')
+            user.birth_date = None
+
+        hire_date = request.form.get('hire_date')
+        if hire_date:
+            try:
+                user.hire_date = datetime.strptime(hire_date, '%Y-%m-%d').date()
+            except:
+                user.hire_date = None
+        else:
+            user.hire_date = None
+
+        # ============================================
+        # 2. CAMBIAR CONTRASEÑA
+        # ============================================
+        new_password = request.form.get('new_password')
+        if new_password:
+            confirm_password = request.form.get('confirm_password')
+            if new_password != confirm_password:
+                flash('⚠️ Las contraseñas no coinciden', 'danger')
+                return redirect(url_for('admin.profile'))
+            if len(new_password) < 6:
+                flash('⚠️ La contraseña debe tener al menos 6 caracteres', 'danger')
+                return redirect(url_for('admin.profile'))
+            user.set_password(new_password)
+            flash('✅ Contraseña actualizada correctamente', 'success')
+
+        # ============================================
+        # 3. SUBIR FOTO DE PERFIL
+        # ============================================
+        if 'profile_picture' in request.files:
+            file = request.files['profile_picture']
+            if file and file.filename:
+                ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
+                ext = file.filename.rsplit('.', 1)[1].lower() if '.' in file.filename else ''
+
+                if ext in ALLOWED_EXTENSIONS:
+                    # Validar tamaño (máx 5MB)
+                    file.seek(0, os.SEEK_END)
+                    file_size = file.tell()
+                    file.seek(0)
+                    if file_size > 5 * 1024 * 1024:
+                        flash('⚠️ La imagen es demasiado grande. Máximo 5MB.', 'danger')
+                        return redirect(url_for('admin.profile'))
+
+                    # Eliminar foto anterior si existe
+                    if user.profile_picture:
+                        old_path = os.path.join(current_app.root_path, 'static', user.profile_picture)
+                        if os.path.exists(old_path):
+                            try:
+                                os.remove(old_path)
+                            except:
+                                pass
+
+                    # Guardar nueva foto
+                    filename = secure_filename(f"profile_{user.id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}")
+                    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'profiles')
+                    os.makedirs(upload_folder, exist_ok=True)
+                    file_path = os.path.join(upload_folder, filename)
+                    file.save(file_path)
+                    user.profile_picture = f'uploads/profiles/{filename}'
+                    flash('✅ Foto de perfil actualizada', 'success')
+                else:
+                    flash('⚠️ Formato de imagen no permitido. Usa JPG, PNG, GIF o WEBP.', 'danger')
+                    return redirect(url_for('admin.profile'))
+
+        # ============================================
+        # 4. ACTUALIZAR ÚLTIMA MODIFICACIÓN
+        # ============================================
+        user.updated_at = datetime.utcnow()
+        db.session.commit()
+
+        flash('✅ Perfil actualizado correctamente', 'success')
         return redirect(url_for('admin.profile'))
 
-    return render_template('admin/profile.html', currencies=currencies, user_pref=pref)
+    # GET - mostrar formulario
+    return render_template('admin/profile.html')

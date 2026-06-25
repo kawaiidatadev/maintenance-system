@@ -53,27 +53,50 @@
                         </div>
                     </div>
 
-                    <!-- 2. Datos Económicos (MXN) -->
-<h5 class="mt-4 text-primary">2. Datos Económicos (MXN)</h5>
-<hr>
-<div class="row">
-    <div class="col-md-6 mb-3">
-        <label for="downtime_cost_mxn" class="form-label">Valor de parada por hora (MXN)</label>
-        <input type="number" step="0.01" class="form-control" id="downtime_cost_mxn" name="downtime_cost_mxn" value="{{ equipment.downtime_cost_mxn or '' }}">
-        <small class="text-muted">Ej: 1250.50</small>
-    </div>
-    <div class="col-md-6 mb-3">
-        <label for="equipment_cost_mxn" class="form-label">Coste del equipo (antes de IVA e impuestos) (MXN)</label>
-        <input type="number" step="0.01" class="form-control" id="equipment_cost_mxn" name="equipment_cost_mxn" value="{{ equipment.equipment_cost_mxn or '' }}">
-        <small class="text-muted">Ej: 150000.00</small>
-    </div>
-</div>
-<div class="alert alert-secondary">
-    <strong>Valores calculados automáticamente:</strong><br>
-    Coste de reparación estimado (50% del equipo): <strong id="repair_preview">-</strong> MXN<br>
-    Nivel de coste de parada: <strong id="downtime_level_preview">-</strong><br>
-    Nivel de coste de reparación: <strong id="repair_level_preview">-</strong>
-</div>
+                    <!-- 2. Datos Económicos (con moneda) -->
+                    <h5 class="mt-4 text-primary">2. Datos Económicos</h5>
+                    <hr>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label for="currency_code" class="form-label">Moneda</label>
+                            <select name="currency_code" id="currency_code" class="form-select">
+                                {% for code, label in currency_choices %}
+                                    <option value="{{ code }}" {% if equipment.currency_code == code %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                            <small class="text-muted">Selecciona la moneda de los costos ingresados.</small>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="downtime_cost" class="form-label">Valor de parada por hora</label>
+                            <input type="number" step="0.01" class="form-control" id="downtime_cost" name="downtime_cost" value="{{ equipment.downtime_cost or '' }}">
+                            <small class="text-muted">Ej: 1250.50</small>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label for="equipment_cost" class="form-label">Coste del equipo (antes de IVA e impuestos)</label>
+                            <input type="number" step="0.01" class="form-control" id="equipment_cost" name="equipment_cost" value="{{ equipment.equipment_cost or '' }}">
+                            <small class="text-muted">Ej: 150000.00</small>
+                        </div>
+                    </div>
+
+                    <!-- 🔥 CORREGIDO: Mostrar costos formateados con format_amount_advanced -->
+                    <div class="alert alert-secondary">
+                        <strong>Costos registrados (formateados en tu moneda preferida):</strong><br>
+                        <span id="formatted_downtime">
+                            {{ format_amount_advanced(equipment.downtime_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if equipment.downtime_cost else 'N/A' }}
+                        </span><br>
+                        <span id="formatted_equipment">
+                            {{ format_amount_advanced(equipment.equipment_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if equipment.equipment_cost else 'N/A' }}
+                        </span><br>
+                        Coste de reparación estimado (50% del equipo): <strong id="repair_preview">
+                            {% if equipment.equipment_cost %}
+                                {{ format_amount_advanced(equipment.repair_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) }}
+                            {% else %}
+                                -
+                            {% endif %}
+                        </strong><br>
+                        Nivel de coste de parada: <strong id="downtime_level_preview">{{ equipment.downtime_cost_level or '-' }}</strong><br>
+                        Nivel de coste de reparación: <strong id="repair_level_preview">{{ equipment.repair_cost_level or '-' }}</strong>
+                    </div>
 
                     <!-- 3. Disponibilidad requerida (cualitativa) -->
                     <h5 class="mt-4 text-primary">3. Disponibilidad Requerida</h5>
@@ -146,28 +169,55 @@
         </div>
     </div>
 </div>
+
+<!-- ============================================ -->
+<!-- JAVASCRIPT CORREGIDO (sin hardcodeo de MXN) -->
+<!-- ============================================ -->
 <script>
-    const downtimeInput = document.getElementById('downtime_cost_mxn');
-    const equipmentCostInput = document.getElementById('equipment_cost_mxn');
+    const downtimeInput = document.getElementById('downtime_cost');
+    const equipmentCostInput = document.getElementById('equipment_cost');
+    const currencySelect = document.getElementById('currency_code');
     const repairPreview = document.getElementById('repair_preview');
     const downtimeLevelPreview = document.getElementById('downtime_level_preview');
     const repairLevelPreview = document.getElementById('repair_level_preview');
+    const formattedDowntime = document.getElementById('formatted_downtime');
+    const formattedEquipment = document.getElementById('formatted_equipment');
 
     function updatePreviews() {
         const equipCost = parseFloat(equipmentCostInput.value);
+        const downCost = parseFloat(downtimeInput.value);
+        const curr = currencySelect.value || 'MXN';
+
+        // Actualizar reparación estimada (usando repair_cost del modelo)
         if (!isNaN(equipCost)) {
             const repairCost = equipCost * 0.5;
-            repairPreview.textContent = repairCost.toFixed(2);
+            // Mostrar preview con el código de moneda
+            repairPreview.textContent = `${repairCost.toFixed(2)} ${curr}`;
         } else {
             repairPreview.textContent = '-';
         }
-        // Los niveles se calcularán en el servidor, aquí solo mostramos mensaje
-        downtimeLevelPreview.textContent = '(se calculará al guardar)';
-        repairLevelPreview.textContent = '(se calculará al guardar)';
+
+        // Mostrar vista previa con el código de moneda (sin hardcodear MXN)
+        if (!isNaN(downCost)) {
+            formattedDowntime.textContent = `${downCost.toFixed(2)} ${curr}`;
+        } else {
+            formattedDowntime.textContent = 'N/A';
+        }
+        if (!isNaN(equipCost)) {
+            formattedEquipment.textContent = `${equipCost.toFixed(2)} ${curr}`;
+        } else {
+            formattedEquipment.textContent = 'N/A';
+        }
+
+        // Los niveles se calculan en el servidor, aquí solo mostramos el valor guardado
+        // Si se modifican, se actualizarán al guardar.
     }
+
     downtimeInput.addEventListener('input', updatePreviews);
     equipmentCostInput.addEventListener('input', updatePreviews);
+    currencySelect.addEventListener('change', updatePreviews);
+
+    // Ejecutar al cargar la página
     updatePreviews();
 </script>
-
 {% endblock %}

@@ -2,60 +2,292 @@
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-6">
+    <div class="col-md-8">
         <div class="card shadow-sm">
             <div class="card-header bg-primary text-white">
                 <h4><i class="fas fa-coins"></i> {{ title }}</h4>
             </div>
             <div class="card-body">
                 <form method="POST">
+                    <!-- Campo Código con autocompletado y búsqueda -->
                     <div class="mb-3">
-                        <label class="form-label">Código (ISO 4217) *</label>
-                        <input type="text" name="code" class="form-control" value="{{ currency.code if currency else '' }}" required maxlength="3" pattern="[A-Z]{3}" title="Tres letras mayúsculas">
-                        <small>Ej: MXN, USD, EUR</small>
+                        <label for="code" class="form-label fw-bold">Código (ISO 4217) *</label>
+                        <div class="input-group">
+                            <input type="text" class="form-control" id="code" name="code"
+                                   value="{{ currency.code if currency else '' }}"
+                                   placeholder="Ej: MXN, USD, EUR"
+                                   maxlength="3"
+                                   pattern="[A-Z]{3}"
+                                   title="Tres letras mayúsculas"
+                                   list="currencyCodesList"
+                                   {% if currency %}readonly{% endif %}
+                                   required>
+                            <datalist id="currencyCodesList">
+                                <!-- Se llenará con JavaScript -->
+                            </datalist>
+                            <button type="button" class="btn btn-outline-secondary" id="searchCurrencyBtn">
+                                <i class="fas fa-search"></i>
+                            </button>
+                        </div>
+                        <small class="text-muted">Ingresa el código ISO 4217 de 3 letras (ej. MXN, USD, EUR).</small>
+
+                        <!-- Info de moneda encontrada -->
+                        <div id="currencyInfo" style="display:none;" class="mt-2">
+                            <div class="alert alert-info">
+                                <strong>Moneda encontrada:</strong>
+                                <span id="currencyName"></span>
+                                <span id="currencySymbolDisplay" class="ms-2"></span>
+                            </div>
+                        </div>
+
+                        <!-- Error si no se encuentra -->
+                        <div id="currencyError" style="display:none;" class="mt-2">
+                            <div class="alert alert-warning">
+                                <i class="fas fa-exclamation-triangle me-2"></i>
+                                <span id="currencyErrorMessage">Moneda no encontrada en el catálogo.</span>
+                                <br>
+                                <small>Puedes ingresarla manualmente.</small>
+                            </div>
+                        </div>
                     </div>
+
+                    <!-- Campo Nombre -->
                     <div class="mb-3">
-                        <label class="form-label">Nombre *</label>
-                        <input type="text" name="name" class="form-control" value="{{ currency.name if currency else '' }}" required>
+                        <label for="name" class="form-label fw-bold">Nombre *</label>
+                        <input type="text" class="form-control" id="name" name="name"
+                               value="{{ currency.name if currency else '' }}"
+                               required>
                     </div>
+
+                    <!-- Campo Símbolo -->
                     <div class="mb-3">
-                        <label class="form-label">Símbolo *</label>
-                        <input type="text" name="symbol" class="form-control" value="{{ currency.symbol if currency else '' }}" required>
-                        <small>Ej: $, US$, €</small>
+                        <label for="symbol" class="form-label fw-bold">Símbolo *</label>
+                        <input type="text" class="form-control" id="symbol" name="symbol"
+                               value="{{ currency.symbol if currency else '' }}"
+                               placeholder="Ej: $, US$, €"
+                               required>
+                        <small class="text-muted">El símbolo que se mostrará junto al monto.</small>
                     </div>
+
+                    <!-- Decimales y separadores -->
                     <div class="row">
                         <div class="col-md-4 mb-3">
-                            <label class="form-label">Decimales</label>
-                            <input type="number" name="decimal_places" class="form-control" value="{{ currency.decimal_places if currency else 2 }}" min="0" max="16">
+                            <label for="decimal_places" class="form-label">Decimales</label>
+                            <input type="number" class="form-control" id="decimal_places" name="decimal_places"
+                                   value="{{ currency.decimal_places if currency else 2 }}"
+                                   min="0" max="16">
+                            <small class="text-muted">Número de decimales (0-16).</small>
                         </div>
                         <div class="col-md-4 mb-3">
-                            <label class="form-label">Separador decimal</label>
-                            <select name="decimal_separator" class="form-select">
+                            <label for="decimal_separator" class="form-label">Separador decimal</label>
+                            <select class="form-select" id="decimal_separator" name="decimal_separator">
                                 <option value="." {% if currency and currency.decimal_separator == '.' %}selected{% endif %}>Punto (.)</option>
                                 <option value="," {% if currency and currency.decimal_separator == ',' %}selected{% endif %}>Coma (,)</option>
                             </select>
                         </div>
                         <div class="col-md-4 mb-3">
-                            <label class="form-label">Separador de miles</label>
-                            <select name="thousands_separator" class="form-select">
+                            <label for="thousands_separator" class="form-label">Separador de miles</label>
+                            <select class="form-select" id="thousands_separator" name="thousands_separator">
                                 <option value="," {% if currency and currency.thousands_separator == ',' %}selected{% endif %}>Coma (,)</option>
                                 <option value="." {% if currency and currency.thousands_separator == '.' %}selected{% endif %}>Punto (.)</option>
                                 <option value=" " {% if currency and currency.thousands_separator == ' ' %}selected{% endif %}>Espacio</option>
                                 <option value="none" {% if currency and currency.thousands_separator == 'none' %}selected{% endif %}>Ninguno</option>
                             </select>
+                            <small class="text-muted">Si es "Ninguno", no se usará separador de miles.</small>
                         </div>
                     </div>
-                    <div class="form-check mb-3">
-                        <input type="checkbox" name="is_active" class="form-check-input" id="is_active" {% if not currency or currency.is_active %}checked{% endif %}>
+
+                    <!-- Activa -->
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" class="form-check-input" id="is_active" name="is_active"
+                               {% if not currency or currency.is_active %}checked{% endif %}>
                         <label class="form-check-label" for="is_active">Activa</label>
+                        <small class="d-block text-muted">Si está inactiva, los usuarios no podrán seleccionarla.</small>
                     </div>
+
+                    <!-- Botones -->
                     <div class="d-flex gap-2">
-                        <button type="submit" class="btn btn-primary">Guardar</button>
-                        <a href="{{ url_for('settings.index') }}#currencies" class="btn btn-secondary">Cancelar</a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save me-2"></i> Guardar
+                        </button>
+                        <a href="{{ url_for('settings.index') }}#currencies" class="btn btn-secondary">
+                            <i class="fas fa-times me-2"></i> Cancelar
+                        </a>
                     </div>
                 </form>
             </div>
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const codeInput = document.getElementById('code');
+    const nameInput = document.getElementById('name');
+    const symbolInput = document.getElementById('symbol');
+    const decimalPlacesInput = document.getElementById('decimal_places');
+    const decimalSeparatorInput = document.getElementById('decimal_separator');
+    const thousandsSeparatorInput = document.getElementById('thousands_separator');
+    const currencyInfo = document.getElementById('currencyInfo');
+    const currencyError = document.getElementById('currencyError');
+    const currencyName = document.getElementById('currencyName');
+    const currencySymbolDisplay = document.getElementById('currencySymbolDisplay');
+    const currencyErrorMessage = document.getElementById('currencyErrorMessage');
+
+    // ============================================
+    // 1. CARGAR LISTA DE CÓDIGOS DE MONEDA EN DATALIST
+    // ============================================
+    function loadCurrencyCodes() {
+        fetch('/settings/currencies')
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const datalist = document.getElementById('currencyCodesList');
+                    datalist.innerHTML = '';
+                    data.currencies.forEach(currency => {
+                        const option = document.createElement('option');
+                        option.value = currency.code;
+                        option.textContent = `${currency.code} - ${currency.name} (${currency.symbol})`;
+                        datalist.appendChild(option);
+                    });
+                }
+            })
+            .catch(error => console.error('Error cargando monedas:', error));
+    }
+
+    loadCurrencyCodes();
+
+    // ============================================
+    // 2. BUSCAR INFORMACIÓN DE LA MONEDA
+    // ============================================
+    function fetchCurrencyInfo(code) {
+        if (!code || code.length < 3) {
+            currencyInfo.style.display = 'none';
+            currencyError.style.display = 'none';
+            return;
+        }
+
+        fetch(`/settings/currency_info/${encodeURIComponent(code)}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Mostrar información
+                    currencyInfo.style.display = 'block';
+                    currencyError.style.display = 'none';
+                    currencyName.textContent = data.name;
+                    currencySymbolDisplay.textContent = `Símbolo: ${data.symbol}`;
+
+                    // Autocompletar campos
+                    if (!nameInput.value || nameInput.value === '') {
+                        nameInput.value = data.name;
+                    }
+                    if (!symbolInput.value || symbolInput.value === '') {
+                        symbolInput.value = data.symbol;
+                    }
+                    decimalPlacesInput.value = data.decimal_places || 2;
+                    decimalSeparatorInput.value = data.decimal_separator || '.';
+                    thousandsSeparatorInput.value = data.thousands_separator || ',';
+
+                    // Cambiar color del borde a verde (éxito)
+                    codeInput.classList.remove('is-invalid');
+                    codeInput.classList.add('is-valid');
+                } else {
+                    currencyInfo.style.display = 'none';
+                    currencyError.style.display = 'block';
+                    currencyErrorMessage.textContent = 'Moneda no encontrada en el catálogo. Puedes ingresarla manualmente.';
+                    codeInput.classList.remove('is-valid');
+                    codeInput.classList.add('is-invalid');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                currencyInfo.style.display = 'none';
+                currencyError.style.display = 'block';
+                currencyErrorMessage.textContent = 'Error al buscar la moneda. Verifica tu conexión.';
+                codeInput.classList.remove('is-valid');
+                codeInput.classList.add('is-invalid');
+            });
+    }
+
+    // ============================================
+    // 3. EVENTOS
+    // ============================================
+    // Buscar al escribir en el campo de código
+    let searchTimeout = null;
+    codeInput.addEventListener('input', function() {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(() => {
+            const code = this.value.trim().toUpperCase();
+            // Si es edición (readonly), no buscar
+            if (!this.readOnly) {
+                fetchCurrencyInfo(code);
+            }
+        }, 400);
+    });
+
+    // Buscar al hacer clic en el botón de búsqueda
+    document.getElementById('searchCurrencyBtn').addEventListener('click', function() {
+        const code = codeInput.value.trim().toUpperCase();
+        if (code) {
+            fetchCurrencyInfo(code);
+        } else {
+            alert('⚠️ Ingresa un código de moneda primero.');
+            codeInput.focus();
+        }
+    });
+
+    // Si ya hay un código cargado (edición), buscar información
+    {% if currency and currency.code %}
+        setTimeout(function() {
+            fetchCurrencyInfo('{{ currency.code }}');
+        }, 500);
+    {% endif %}
+
+    // ============================================
+    // 4. VALIDACIÓN DEL FORMULARIO
+    // ============================================
+    document.querySelector('form').addEventListener('submit', function(e) {
+        const code = codeInput.value.trim().toUpperCase();
+        if (!code || code.length !== 3) {
+            e.preventDefault();
+            alert('⚠️ El código de moneda debe tener 3 letras mayúsculas (ISO 4217).');
+            codeInput.focus();
+            return false;
+        }
+        if (!nameInput.value.trim()) {
+            e.preventDefault();
+            alert('⚠️ El nombre de la moneda es obligatorio.');
+            nameInput.focus();
+            return false;
+        }
+        if (!symbolInput.value.trim()) {
+            e.preventDefault();
+            alert('⚠️ El símbolo de la moneda es obligatorio.');
+            symbolInput.focus();
+            return false;
+        }
+        return true;
+    });
+});
+</script>
+
+<style>
+    .input-group .btn {
+        border-radius: 0 0.375rem 0.375rem 0;
+    }
+    .is-valid {
+        border-color: #198754 !important;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3e%3cpath fill='%23198754' d='M2.3 6.73L.6 4.53c-.4-1.04.46-1.4 1.1-.8l1.1 1.4 3.4-3.8c.6-.63 1.6-.27 1.2.7l-4 4.6c-.43.5-.8.4-1.1.1z'/%3e%3c/svg%3e");
+        background-repeat: no-repeat;
+        background-position: right calc(0.375em + 0.1875rem) center;
+        background-size: calc(0.75em + 0.375rem) calc(0.75em + 0.375rem);
+    }
+    .is-invalid {
+        border-color: #dc3545 !important;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' width='12' height='12' fill='none' stroke='%23dc3545'%3e%3ccircle cx='6' cy='6' r='4.5'/%3e%3cpath stroke-linejoin='round' d='M5.8 3.6h.4L6 6.5z'/%3e%3ccircle cx='6' cy='8.2' r='.6' fill='%23dc3545' stroke='none'/%3e%3c/svg%3e");
+        background-repeat: no-repeat;
+        background-position: right calc(0.375em + 0.1875rem) center;
+        background-size: calc(0.75em + 0.375rem) calc(0.75em + 0.375rem);
+    }
+</style>
 {% endblock %}

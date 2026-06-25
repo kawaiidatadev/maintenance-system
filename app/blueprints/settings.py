@@ -15,7 +15,6 @@ from werkzeug.utils import secure_filename
 from app.models.activation_code import ActivationCode
 from app.models.currency import Currency
 
-
 settings_bp = Blueprint('settings', __name__, url_prefix='/settings')
 
 
@@ -110,6 +109,46 @@ def index():
     base_currency_id = Setting.get('base_currency_id')
     force_currency = Setting.get('force_currency') == 'true'
 
+    # Estado de forex-python y última actualización
+    from app.utils.currency_utils import FOREX_AVAILABLE
+    last_rate_update = Setting.get('last_rate_update')
+    if last_rate_update:
+        try:
+            last_rate_update = datetime.fromisoformat(last_rate_update)
+        except:
+            last_rate_update = None
+
+    # Monedas en uso (verificar en equipos, refacciones y servicios externos)
+    from app.blueprints.spare_parts.models import SparePart
+    from app.models.equipment import Equipment
+    from app.blueprints.external_services.models import ExternalService
+
+    currencies_in_use = set()
+    # Refacciones
+    used_currencies = db.session.query(SparePart.currency_code).filter(
+        SparePart.currency_code.isnot(None)).distinct().all()
+    for c in used_currencies:
+        if c[0]:
+            curr = Currency.query.filter_by(code=c[0]).first()
+            if curr:
+                currencies_in_use.add(curr.id)
+    # Equipos
+    used_currencies = db.session.query(Equipment.currency_code).filter(
+        Equipment.currency_code.isnot(None)).distinct().all()
+    for c in used_currencies:
+        if c[0]:
+            curr = Currency.query.filter_by(code=c[0]).first()
+            if curr:
+                currencies_in_use.add(curr.id)
+    # Servicios externos
+    used_currencies = db.session.query(ExternalService.currency_code).filter(
+        ExternalService.currency_code.isnot(None)).distinct().all()
+    for c in used_currencies:
+        if c[0]:
+            curr = Currency.query.filter_by(code=c[0]).first()
+            if curr:
+                currencies_in_use.add(curr.id)
+
     return render_template('settings/index.html',
                            timezone=timezone,
                            date_format=date_format,
@@ -133,7 +172,10 @@ def index():
                            # Nuevas variables para monedas
                            currencies=currencies,
                            base_currency_id=int(base_currency_id) if base_currency_id else None,
-                           force_currency=force_currency)
+                           force_currency=force_currency,
+                           forex_available=FOREX_AVAILABLE,
+                           last_rate_update=last_rate_update,
+                           currencies_in_use=list(currencies_in_use))
 
 
 @settings_bp.route('/update', methods=['POST'])
@@ -504,6 +546,7 @@ def license_info():
         }
     })
 
+
 @settings_bp.route('/activate-with-code', methods=['POST'])
 @login_required
 def activate_with_code():
@@ -523,6 +566,7 @@ def activate_with_code():
     LicenseService.upgrade_to_unlimited()
     flash('✅ ¡Licencia activada correctamente! Ahora todo es ilimitado.', 'success')
     return redirect(url_for('dashboard.index'))
+
 
 # ========== GESTIÓN DE MONEDAS ==========
 
@@ -730,3 +774,56 @@ def edit_currency_page(id):
         return redirect(url_for('settings.index') + '#currencies')
 
     return render_template('settings/currency_form.html', title='Editar moneda', currency=currency)
+
+
+# ============================================
+# 🔥 NUEVA RUTA: ACTUALIZAR TASAS DE CAMBIO
+# ============================================
+@settings_bp.route('/update_exchange_rates', methods=['POST'])
+@login_required
+@admin_required
+def update_exchange_rates():
+    """
+    Actualiza todas las tasas de cambio usando forex-python.
+    Solo para administradores.
+    """
+    from app.utils.currency_utils import update_all_exchange_rates, FOREX_AVAILABLE
+
+    if not FOREX_AVAILABLE:
+        return jsonify({
+            'success': False,
+            'error': 'forex-python no está disponible. Instala con: pip install forex-python'
+        }), 400
+
+    try:
+        update_all_exchange_rates()
+        # Guardar fecha de última actualización
+        Setting.set('last_rate_update', datetime.now().isoformat())
+        return jsonify({
+            'success': True,
+            'message': 'Tasas de cambio actualizadas correctamente.'
+        })
+    except Exception as e:
+        current_app.logger.error(f"Error actualizando tasas: {e}")
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+@settings_bp.route('/currency_info/<code>')
+@login_required
+@admin_required
+def get_currency_info(code):
+    """Obtiene información de una moneda por su código ISO 4217"""
+    from app.models.currency import Currency
+    currency = Currency.query.filter_by(code=code.upper()).first()
+    if currency:
+        return jsonify({
+            'success': True,
+            'name': currency.name,
+            'symbol': currency.symbol,
+            'decimal_places': currency.decimal_places,
+            'decimal_separator': currency.decimal_separator,
+            'thousands_separator': currency.thousands_separator
+        })
+    return jsonify({'success': False, 'error': 'Moneda no encontrada'}), 404

@@ -23,6 +23,12 @@ class User(UserMixin, db.Model):
     hire_date = db.Column(db.Date, nullable=True, comment='Fecha de ingreso a la empresa')
     birth_date = db.Column(db.Date, nullable=True, comment='Fecha de nacimiento')
 
+    # 🔥 Foto de perfil
+    profile_picture = db.Column(db.String(200), nullable=True, comment='Ruta de la foto de perfil')
+
+    # 🔥 Último acceso
+    last_login = db.Column(db.DateTime, nullable=True, comment='Última fecha y hora de inicio de sesión')
+
     # Área (relación con áreas)
     area = db.Column(db.String(100), nullable=True, comment='Área o línea de producción (texto libre)')
     area_id = db.Column(db.Integer, db.ForeignKey('areas.id'), nullable=True, comment='Área normalizada (jerárquica)')
@@ -34,6 +40,11 @@ class User(UserMixin, db.Model):
 
     # Relación con área normalizada (opcional)
     assigned_area = db.relationship('Area', foreign_keys=[area_id], backref='users')
+
+    # ============================================
+    # RELACIÓN CON PREFERENCIAS DE MONEDA (CORREGIDO)
+    # 🔥 Cambiado: backref='user' → backref='user_pref'
+    # ============================================
 
     def set_password(self, password):
         """Establece la contraseña hasheada"""
@@ -68,6 +79,18 @@ class User(UserMixin, db.Model):
             'viewer': 'fas fa-eye'
         }
         return icons.get(self.role, 'fas fa-user')
+
+    @property
+    def has_profile_picture(self):
+        """Verifica si el usuario tiene foto de perfil"""
+        return bool(self.profile_picture)
+
+    def get_profile_picture_url(self):
+        """Retorna la URL de la foto de perfil o None si no tiene"""
+        if self.profile_picture:
+            from flask import url_for
+            return url_for('static', filename=self.profile_picture)
+        return None
 
     def __repr__(self):
         return f'<User {self.username} ({self.full_name or self.username})>'

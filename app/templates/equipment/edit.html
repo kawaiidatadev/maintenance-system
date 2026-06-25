@@ -88,6 +88,117 @@
                         </div>
                     </div>
 
+                    <!-- === DATOS ECONÓMICOS Y MONEDA === -->
+                    <h5 class="mt-4 text-primary">Datos Económicos</h5>
+                    <hr>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label>Moneda</label>
+                            <select name="currency_code" class="form-select" id="currency_code">
+                                {% for code, label in currency_choices %}
+                                <option value="{{ code }}" {% if equipment.currency_code == code %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <small class="text-muted">Selecciona la moneda de los costos.</small>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label>Costo del equipo</label>
+                            <div class="input-group">
+                                <span class="input-group-text" id="cost_symbol">
+                                    {% if equipment.currency_code %}
+                                        {% for code, label in currency_choices %}
+                                            {% if code == equipment.currency_code %}
+                                                {{ label.split(' ')[0] }}
+                                            {% endif %}
+                                        {% endfor %}
+                                    {% else %}
+                                        $
+                                    {% endif %}
+                                </span>
+                                <input type="number" step="0.01" name="equipment_cost" class="form-control" id="equipment_cost" value="{{ equipment.equipment_cost or '' }}">
+                            </div>
+                            <small class="text-muted" id="equipment_cost_preview">
+                                {% if equipment.equipment_cost %}
+                                    {{ format_amount_advanced(equipment.equipment_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) }}
+                                {% else %}
+                                    Sin costo registrado
+                                {% endif %}
+                            </small>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label>Costo de parada por hora</label>
+                            <div class="input-group">
+                                <span class="input-group-text" id="downtime_symbol">
+                                    {% if equipment.currency_code %}
+                                        {% for code, label in currency_choices %}
+                                            {% if code == equipment.currency_code %}
+                                                {{ label.split(' ')[0] }}
+                                            {% endif %}
+                                        {% endfor %}
+                                    {% else %}
+                                        $
+                                    {% endif %}
+                                </span>
+                                <input type="number" step="0.01" name="downtime_cost" class="form-control" id="downtime_cost" value="{{ equipment.downtime_cost or '' }}">
+                            </div>
+                            <small class="text-muted" id="downtime_cost_preview">
+                                {% if equipment.downtime_cost %}
+                                    {{ format_amount_advanced(equipment.downtime_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) }}
+                                {% else %}
+                                    Sin costo registrado
+                                {% endif %}
+                            </small>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label>Costo de reparación (calculado)</label>
+                            <div class="input-group">
+                                <span class="input-group-text" id="repair_symbol">
+                                    {% if equipment.currency_code %}
+                                        {% for code, label in currency_choices %}
+                                            {% if code == equipment.currency_code %}
+                                                {{ label.split(' ')[0] }}
+                                            {% endif %}
+                                        {% endfor %}
+                                    {% else %}
+                                        $
+                                    {% endif %}
+                                </span>
+                                <input type="text" class="form-control" id="repair_cost_calculated" readonly value="{{ equipment.repair_cost or '' }}" style="background:#f8f9fa;">
+                            </div>
+                            <small class="text-muted">Se calcula automáticamente como el 50% del costo del equipo.</small>
+                        </div>
+                        <div class="col-md-8 mb-3">
+                            <div class="alert alert-secondary mt-2">
+                                <strong>Vista previa de costos en tu moneda preferida:</strong><br>
+                                <span id="preview_equipment_cost">
+                                    {% if equipment.equipment_cost %}
+                                        {{ format_amount_advanced(equipment.equipment_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) }}
+                                    {% else %}
+                                        Sin costo
+                                    {% endif %}
+                                </span><br>
+                                <span id="preview_downtime_cost">
+                                    {% if equipment.downtime_cost %}
+                                        {{ format_amount_advanced(equipment.downtime_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) }}
+                                    {% else %}
+                                        Sin costo
+                                    {% endif %}
+                                </span><br>
+                                <span id="preview_repair_cost">
+                                    {% if equipment.repair_cost %}
+                                        {{ format_amount_advanced(equipment.repair_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) }}
+                                    {% else %}
+                                        Sin costo
+                                    {% endif %}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- === ATRIBUTOS AVANZADOS === -->
                     <h5 class="mt-4 text-primary">Atributos Avanzados (Opcionales)</h5>
                     <hr>
@@ -200,7 +311,64 @@
 </div>
 
 <script>
-    // Función principal: muestra/oculta los campos según el método seleccionado
+    // ============================================
+    // FUNCIONES PARA EL SISTEMA DE MONEDAS
+    // ============================================
+    function getCurrencySymbol() {
+        const select = document.getElementById('currency_code');
+        const selectedOption = select.options[select.selectedIndex];
+        const label = selectedOption.text;
+        // Extraer el símbolo de la opción seleccionada (ej: "$ MXN - Peso mexicano")
+        return label.split(' ')[0] || '$';
+    }
+
+    function updateCostPreviews() {
+        const currencyCode = document.getElementById('currency_code')?.value || 'MXN';
+        const symbol = getCurrencySymbol();
+        const eqCost = parseFloat(document.getElementById('equipment_cost')?.value) || 0;
+        const downCost = parseFloat(document.getElementById('downtime_cost')?.value) || 0;
+        const repairCost = eqCost * 0.5;
+
+        // Actualizar símbolos en los input groups
+        document.getElementById('cost_symbol').textContent = symbol;
+        document.getElementById('downtime_symbol').textContent = symbol;
+        document.getElementById('repair_symbol').textContent = symbol;
+
+        // Actualizar campo de reparación calculado
+        const repairInput = document.getElementById('repair_cost_calculated');
+        if (repairInput) {
+            repairInput.value = repairCost > 0 ? repairCost.toFixed(2) : '';
+        }
+
+        // Actualizar previsualizaciones
+        const previewEq = document.getElementById('preview_equipment_cost');
+        const previewDown = document.getElementById('preview_downtime_cost');
+        const previewRepair = document.getElementById('preview_repair_cost');
+
+        if (previewEq) {
+            previewEq.textContent = eqCost > 0 ? `${symbol}${eqCost.toFixed(2)} ${currencyCode}` : 'Sin costo';
+        }
+        if (previewDown) {
+            previewDown.textContent = downCost > 0 ? `${symbol}${downCost.toFixed(2)} ${currencyCode}` : 'Sin costo';
+        }
+        if (previewRepair) {
+            previewRepair.textContent = repairCost > 0 ? `${symbol}${repairCost.toFixed(2)} ${currencyCode}` : 'Sin costo';
+        }
+
+        // Actualizar también las etiquetas de preview de los campos individuales
+        const eqPreviewSmall = document.getElementById('equipment_cost_preview');
+        if (eqPreviewSmall) {
+            eqPreviewSmall.textContent = eqCost > 0 ? `${symbol}${eqCost.toFixed(2)} ${currencyCode}` : 'Sin costo registrado';
+        }
+        const downPreviewSmall = document.getElementById('downtime_cost_preview');
+        if (downPreviewSmall) {
+            downPreviewSmall.textContent = downCost > 0 ? `${symbol}${downCost.toFixed(2)} ${currencyCode}` : 'Sin costo registrado';
+        }
+    }
+
+    // ============================================
+    // FUNCIÓN PRINCIPAL: muestra/oculta los campos según el método seleccionado
+    // ============================================
     function toggleOperatingFields() {
         const methodSelect = document.getElementById('operating_time_method');
         if (!methodSelect) return;
@@ -222,7 +390,9 @@
         actualizarHorasCalculadas();
     }
 
-    // Función que calcula las horas estimadas en tiempo real
+    // ============================================
+    // FUNCIÓN QUE CALCULA LAS HORAS ESTIMADAS EN TIEMPO REAL
+    // ============================================
     function actualizarHorasCalculadas() {
         const methodSelect = document.getElementById('operating_time_method');
         if (!methodSelect) return;
@@ -235,21 +405,15 @@
             previewInput = document.getElementById('preview_horas_calculadas');
             hiddenInput = document.getElementById('calculated_hours_value');
 
-            // Obtener valores del formulario
             const horasPorDia = parseFloat(document.getElementById('daily_operating_hours')?.value) || 0;
             const diasPorSemana = parseFloat(document.getElementById('operating_days_per_week')?.value) || 0;
             const fechaPuesta = document.querySelector('[name="commissioning_date"]')?.value;
 
-            // Validar que tengamos todos los datos necesarios
             if (fechaPuesta && horasPorDia > 0 && diasPorSemana > 0 && previewInput) {
                 const hoy = new Date();
                 const puesta = new Date(fechaPuesta);
-
-                // Calcular días totales desde la puesta en marcha
                 const diasTotales = Math.floor((hoy - puesta) / (1000 * 60 * 60 * 24));
                 const semanas = diasTotales / 7;
-
-                // Calcular horas estimadas
                 const horas = semanas * diasPorSemana * horasPorDia;
                 const horasRounded = Math.round(horas);
 
@@ -264,10 +428,8 @@
             previewInput = document.getElementById('preview_horas_calculadas_counter');
             hiddenInput = document.getElementById('calculated_hours_value_counter');
 
-            // Obtener valores del contador
             const inicial = parseFloat(document.getElementById('initial_counter_value')?.value) || 0;
             const ultimo = parseFloat(document.getElementById('last_counter_value')?.value) || 0;
-
             const horas = ultimo - inicial;
             const horasRounded = Math.round(horas);
 
@@ -281,15 +443,34 @@
         }
     }
 
-    // Esperar a que el DOM esté completamente cargado
+    // ============================================
+    // INICIALIZACIÓN
+    // ============================================
     document.addEventListener('DOMContentLoaded', function() {
-        // Agregar event listeners solo si los elementos existen
+        // ---- Eventos para el sistema de monedas ----
+        const currencySelect = document.getElementById('currency_code');
+        const eqCostInput = document.getElementById('equipment_cost');
+        const downCostInput = document.getElementById('downtime_cost');
+
+        if (currencySelect) {
+            currencySelect.addEventListener('change', updateCostPreviews);
+        }
+        if (eqCostInput) {
+            eqCostInput.addEventListener('input', updateCostPreviews);
+        }
+        if (downCostInput) {
+            downCostInput.addEventListener('input', updateCostPreviews);
+        }
+
+        // Inicializar previsualizaciones
+        updateCostPreviews();
+
+        // ---- Eventos para el método de operación ----
         const methodSelect = document.getElementById('operating_time_method');
         if (methodSelect) {
             methodSelect.addEventListener('change', toggleOperatingFields);
         }
 
-        // Campos para método manual_fixed
         const dailyHours = document.getElementById('daily_operating_hours');
         if (dailyHours) {
             dailyHours.addEventListener('input', actualizarHorasCalculadas);
@@ -305,7 +486,6 @@
             commissioningDate.addEventListener('change', actualizarHorasCalculadas);
         }
 
-        // Campos para método counter_reading
         const initialCounter = document.getElementById('initial_counter_value');
         if (initialCounter) {
             initialCounter.addEventListener('input', actualizarHorasCalculadas);

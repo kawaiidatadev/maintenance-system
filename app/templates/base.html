@@ -400,9 +400,14 @@
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.create') }}">
                                 <i class="fas fa-plus me-2"></i> Nueva refacción
                             </a></li>
+
+                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.add_movement', part_id=0) }}">
+                                <i class="fas fa-arrow-right me-2"></i> Nuevo movimiento
+                            </a></li>
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.assign_activity') }}">
                                 <i class="fas fa-link me-2"></i> Asignar a actividades
                             </a></li>
+
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.movements_list') }}">
                                 <i class="fas fa-history me-2"></i> Historial movimientos
                             </a></li>

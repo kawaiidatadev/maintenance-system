@@ -18,6 +18,7 @@ from sqlalchemy import asc, desc
 from app.blueprints.spare_parts.models import SparePartMovement
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
+from app.utils.work_order_utils import generate_work_order_number
 
 work_orders_bp = Blueprint('work_orders', __name__, url_prefix='/work-orders')
 
@@ -100,7 +101,7 @@ def create_order():
             flash('No se permiten órdenes preventivas manuales. Use el módulo de mantenimiento preventivo.', 'warning')
             return redirect(url_for('work_orders.create_order'))
 
-        number = WorkOrder.generate_number()
+        number = generate_work_order_number()
 
         equipment_option = request.form.get('equipment_option')
         equipment_id = request.form.get('equipment_id')
