@@ -11,6 +11,9 @@ from sqlalchemy import func
 
 dashboard_bp = Blueprint('dashboard', __name__)
 
+@dashboard_bp.route('/health')
+def health():
+    return jsonify({'status': 'ok', 'timestamp': datetime.utcnow().isoformat()})
 
 @dashboard_bp.route('/')
 @login_required

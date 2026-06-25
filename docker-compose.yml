@@ -27,12 +27,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    env_file:
+      - .env
     environment:
-      DATABASE_URL: mysql+pymysql://maintenance_user:userpass123@db:3306/maintenance_db
-      SECRET_KEY: clave_secreta_para_desarrollo_12345
+      - FLASK_ENV=production
     volumes:
       - ./app:/app/app
       - ./static_uploads:/app/app/static/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
 volumes:
   mysql_data:

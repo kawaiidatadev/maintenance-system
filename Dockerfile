@@ -2,6 +2,15 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# 🔥 Dependencias del sistema (incluyendo netcat para esperar MySQL)
+RUN apt-get update && apt-get install -y \
+    gcc \
+    default-libmysqlclient-dev \
+    pkg-config \
+    curl \
+    netcat-openbsd \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copiar requirements.txt e instalar dependencias de Python
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
