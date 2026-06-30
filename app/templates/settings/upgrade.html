@@ -16,7 +16,14 @@
                             ✅ ILIMITADO
                         {% else %}
                             ⚠️ Gratuito con límites<br>
-                            <strong>Órdenes restantes:</strong> {{ remaining.work_orders|int if remaining else '?' }}
+                            <strong>Órdenes restantes:</strong>
+                            {% if remaining and remaining.work_orders == inf %}
+                                ∞ (Ilimitado)
+                            {% elif remaining and remaining.work_orders is not none %}
+                                {{ remaining.work_orders|int }}
+                            {% else %}
+                                ?
+                            {% endif %}
                         {% endif %}
                     </div>
 
@@ -96,7 +103,7 @@
                         <p class="text-muted mt-3 small">
                             <i class="fas fa-info-circle"></i>
                             ¿No tienes código? Contacta a soporte después de realizar tu pago:<br>
-                            <strong>lmmp20128@gmail.com</strong> | WhatsApp: <strong>+52 3324393525</strong>
+                            <strong>lmmp201288@gmail.com</strong> | WhatsApp: <strong>+52 3324393525</strong>
                         </p>
                     </div>
 

@@ -5,6 +5,7 @@ from app.models.user_notification_preference import UserNotificationPreference
 from app.models.user import User
 from app.models.areas import Area, AreaResponsible
 from app.models.setting import Setting
+import os
 
 app = create_app()
 
@@ -184,12 +185,14 @@ def seed_base_currency():
         mxn = Currency.query.filter_by(code='MXN', is_active=True).first()
         if mxn:
             Setting.set('base_currency_id', str(mxn.id))
-            print("✅ Moneda base configurada: MXN (Peso Mexicano)")
+            Setting.set('force_currency', 'true')
+            print("✅ Moneda base configurada: MXN (Peso Mexicano) y FORZAR activado")
         else:
             any_currency = Currency.query.filter_by(is_active=True).first()
             if any_currency:
                 Setting.set('base_currency_id', str(any_currency.id))
-                print(f"✅ Moneda base configurada: {any_currency.code}")
+                Setting.set('force_currency', 'true')
+                print(f"✅ Moneda base configurada: {any_currency.code} y FORZAR activado")
 
 def seed_notification_rules():
     """Inserta reglas de notificación por defecto si no existen."""
@@ -249,7 +252,8 @@ def seed_areas():
 
 def assign_initial_responsibles():
     """Asigna supervisores/gerentes/líderes de ejemplo (opcional)."""
-    admin_user = User.query.filter_by(username='admin').first()
+    # Usamos el usuario admin creado (con el nombre que tenga) para asignar responsables
+    admin_user = User.query.filter_by(username=admin_username).first()
     if admin_user and AreaResponsible.query.count() == 0:
         areas = Area.query.all()
         for area in areas:
@@ -278,30 +282,36 @@ with app.app_context():
     # 3. Insertar configuraciones generales
     seed_settings()
 
-    # 4. Insertar monedas por defecto (NUEVO)
+    # 4. Insertar monedas por defecto
     seed_currencies()
 
-    # 5. Configurar moneda base por defecto (NUEVO)
+    # 5. Configurar moneda base por defecto
     seed_base_currency()
 
     # 6. Insertar reglas de notificación
     seed_notification_rules()
 
-    # 7. Crear usuario administrador si no existe
-    admin = User.query.filter_by(username='admin').first()
+    # ============================================
+    # 7. CREAR USUARIO ADMINISTRADOR CON VARIABLES DE ENTORNO
+    # ============================================
+    admin_username = os.environ.get('ADMIN_USER', 'admin')
+    admin_password = os.environ.get('ADMIN_PASS', 'sistemabea')
+    admin_email = os.environ.get('ADMIN_EMAIL', 'admin@sistema.com')
+
+    admin = User.query.filter_by(username=admin_username).first()
     if not admin:
         admin = User(
-            username='admin',
-            email='admin@sistema.com',
-            password_hash=generate_password_hash('sistemabea'),
+            username=admin_username,
+            email=admin_email,
+            password_hash=generate_password_hash(admin_password),
             role='admin',
             is_active=True
         )
         db.session.add(admin)
         db.session.commit()
-        print("✅ Usuario administrador creado")
+        print(f"✅ Usuario administrador creado: {admin_username}")
     else:
-        print("⚠️ Usuario admin ya existe")
+        print(f"⚠️ Usuario {admin_username} ya existe, no se modificó")
 
     # 8. Crear preferencias de notificación para el admin
     seed_user_preferences(admin.id)

@@ -5,9 +5,6 @@ from flask_login import LoginManager, current_user
 import os
 import json
 
-# ⚠️ ELIMINAR esta línea de la parte superior:
-# from app.utils.currency_utils import format_amount, format_amount_for_user, format_amount_advanced
-
 # Inicializar extensiones (fuera de la función)
 db = SQLAlchemy()
 migrate = Migrate()
@@ -112,6 +109,7 @@ def create_app(config_class=None):
 
     # ============================================
     # INICIALIZAR CONFIGURACIONES POR DEFECTO
+    # (FUNCIÓN DEFINIDA PERO NO EJECUTADA AQUÍ)
     # ============================================
     def init_default_settings():
         """Inicializa valores por defecto en la tabla settings si no existen."""
@@ -128,12 +126,16 @@ def create_app(config_class=None):
                 print(f"✅ Configuración por defecto '{key}' = '{default_value}' creada.")
 
     # ============================================
-    # REGISTRAR TIPOS DE PDF (IMPORTANTE: dentro del contexto de app)
+    # REGISTRO DE PDFs Y CONFIGURACIONES INICIALES
+    # YA NO SE EJECUTAN AQUÍ PARA EVITAR ERRORES
+    # DE TABLAS NO EXISTENTES.
+    # SE EJECUTAN DESDE docker-entrypoint.sh
+    # DESPUÉS DE CREAR LAS TABLAS.
     # ============================================
-    with app.app_context():
-        from app.services.pdf_registry import register_pdf_types
-        register_pdf_types()
-        init_default_settings()
+    # with app.app_context():
+    #     from app.services.pdf_registry import register_pdf_types
+    #     register_pdf_types()
+    #     init_default_settings()
 
     # Iniciar scheduler
     scheduler = start_scheduler(app)
@@ -165,7 +167,6 @@ def create_app(config_class=None):
     def utility_processor():
         from app.utils import format_datetime, format_date, localize_datetime, time_ago
         from app.blueprints.line_stops.services import get_elapsed_seconds
-        # 🔥 IMPORTAR AQUÍ DENTRO (NO AL INICIO DEL ARCHIVO)
         from app.utils.currency_utils import format_amount, format_amount_for_user, format_amount_advanced
         return dict(
             format_datetime=format_datetime,
@@ -174,8 +175,9 @@ def create_app(config_class=None):
             time_ago=time_ago,
             get_elapsed_seconds=get_elapsed_seconds,
             format_amount=format_amount,
-            format_amount_for_user=format_amount_for_user,  # 🔥 NUEVA
-            format_amount_advanced=format_amount_advanced
+            format_amount_for_user=format_amount_for_user,
+            format_amount_advanced=format_amount_advanced,
+            inf=float('inf')  # 🔥 NUEVO: permite usar 'inf' en templates para comparar con infinito
         )
 
     @app.context_processor

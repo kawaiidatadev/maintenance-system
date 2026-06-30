@@ -9,7 +9,7 @@ from datetime import datetime
 from app.notifications_helper import create_notification
 from flask import url_for
 from app.models.work_order_report import WorkOrderReport
-from app.services.pdf_generator import generate_work_order_pdf
+# 🔥 ELIMINADA la importación de generate_work_order_pdf (se moverá dentro de close_order)
 from app.models.setting import Setting
 from app.email_dispatcher import send_work_order_closed_email, send_preventive_completed_email
 from app.models.preventive_schedule import PreventiveSchedule
@@ -395,6 +395,9 @@ def complete_order(id):
 @work_orders_bp.route('/<int:id>/close', methods=['POST'])
 @login_required
 def close_order(id):
+    # 🔥 Importación local para evitar import circular
+    from app.services.pdf_generator import generate_work_order_pdf
+
     order = WorkOrder.query.get_or_404(id)
     if not order.can_close(current_user):
         flash('No tienes permiso para cerrar esta OT', 'danger')

@@ -5,13 +5,33 @@
 <div class="alert alert-warning alert-dismissible fade show" role="alert">
     <i class="fas fa-info-circle"></i>
     Estás usando la <strong>versión gratuita con límites</strong>.
-    Te quedan <strong>{{ remaining_work_orders|int }}</strong> órdenes de trabajo,
-    <strong>{{ remaining_equipment|int }}</strong> equipos y
-    <strong>{{ remaining_spare_parts|int }}</strong> refacciones.
+    Te quedan
+    <strong>
+        {% if remaining_work_orders == inf %}
+            ∞ (Ilimitado)
+        {% else %}
+            {{ remaining_work_orders|int }}
+        {% endif %}
+    </strong> órdenes de trabajo,
+    <strong>
+        {% if remaining_equipment == inf %}
+            ∞ (Ilimitado)
+        {% else %}
+            {{ remaining_equipment|int }}
+        {% endif %}
+    </strong> equipos y
+    <strong>
+        {% if remaining_spare_parts == inf %}
+            ∞ (Ilimitado)
+        {% else %}
+            {{ remaining_spare_parts|int }}
+        {% endif %}
+    </strong> refacciones.
     <a href="{{ url_for('settings.upgrade') }}" class="alert-link">Actualizar a ilimitado por $15,000 MXN</a>.
     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
 </div>
 {% endif %}
+
 <div class="row">
     <div class="col-12">
         <h1 class="display-5">
@@ -140,7 +160,6 @@
     </div>
 </div>
 
-<!-- Grupos preventivos próximos -->
 <!-- Grupos preventivos próximos -->
 <div class="row mt-4">
     <div class="col-12">

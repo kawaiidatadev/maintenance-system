@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template
+from flask import Blueprint, render_template, jsonify
 from flask_login import login_required, current_user
 from app import db
 from app.models.work_order import WorkOrder
@@ -8,6 +8,7 @@ from app.models.frequency_group import FrequencyGroup
 from app.models.preventive_schedule import PreventiveSchedule
 from datetime import datetime, timedelta
 from sqlalchemy import func
+
 
 dashboard_bp = Blueprint('dashboard', __name__)
 

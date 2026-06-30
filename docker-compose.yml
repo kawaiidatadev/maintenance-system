@@ -23,7 +23,7 @@ services:
     container_name: maintenance_web
     restart: always
     ports:
-      - "5001:5000"
+      - "5002:5000"   # 🔥 CAMBIADO: 5001 → 5002 para evitar conflictos
     depends_on:
       db:
         condition: service_healthy
