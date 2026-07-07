@@ -14,6 +14,7 @@ from app.services.pdf_registry import PDFRegistry
 from app.utils import format_datetime
 
 
+
 # Normalización de caracteres para fuentes estándar
 _REPS = {
     'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u',
