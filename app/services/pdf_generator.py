@@ -638,3 +638,60 @@ def generate_preview_pdf(template_key=None):
     pdf = PDFRegistry.get_generator(template_key, config, company_name, company_logo)
     pdf.draw_report(work_order=None, preview_mode=True)
     return pdf.output_to_bytes()
+
+class BaseReportPDF(FPDF):
+    """
+    Clase base para todos los generadores de PDF.
+    Sirve como fallback cuando no se encuentra un generador específico.
+    """
+    def __init__(self, config, company_name, company_logo):
+        super().__init__()
+        self.core_fonts_encoding = 'utf-8'
+        self.config = config
+        self.company_name = company_name
+        self.company_logo = company_logo
+
+        self.left_margin = 20
+        self.top_margin = 25
+        self.right_margin = 20
+        self.bottom_margin = 20
+
+        self.set_margins(self.left_margin, self.top_margin, self.right_margin)
+        self.set_auto_page_break(True, margin=self.bottom_margin)
+
+        self.body_font = 'Helvetica'
+        self.body_size = 10
+        self.line_h = 5.2
+        self._extgstates = {}
+
+    def header(self):
+        # Implementación básica de header (puede ser vacía o genérica)
+        pass
+
+    def footer(self):
+        # Implementación básica de footer
+        self.set_y(-15)
+        self.set_font('Helvetica', 'I', 8)
+        self.set_text_color(128, 128, 128)
+        self.cell(0, 10, f'Página {self.page_no()}', 0, 0, 'C')
+
+    def draw_report(self, work_order=None, preview_mode=False):
+        """
+        Genera un reporte genérico (vista previa o datos básicos).
+        """
+        self.add_page()
+        self.set_font('Helvetica', 'B', 16)
+        self.set_text_color(0, 51, 102)
+        title = 'Vista previa genérica' if preview_mode else 'Reporte'
+        self.cell(0, 10, title, 0, 1, 'C')
+        self.ln(10)
+
+        self.set_font('Helvetica', '', 12)
+        self.set_text_color(0, 0, 0)
+        self.multi_cell(0, 10, 'Este es un reporte genérico. No se encontró un generador específico para esta plantilla.')
+
+    def output_to_bytes(self):
+        buffer = io.BytesIO()
+        self.output(buffer)
+        buffer.seek(0)
+        return buffer
