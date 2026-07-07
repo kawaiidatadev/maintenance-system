@@ -5,20 +5,59 @@ param(
     [string]$AdminEmail
 )
 
-$logFile = Join-Path $InstallDir "install_log.txt"
+# ============================================================
+# CONFIGURACIÓN INICIAL
+# ============================================================
+# Forzar directorio de trabajo al del script
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $scriptDir
+
+$logFile = Join-Path $scriptDir "install_log.txt"
 "=== INICIO INSTALACION $(Get-Date) ===" | Out-File -FilePath $logFile -Append
 "InstallDir: $InstallDir" | Out-File -FilePath $logFile -Append
 "AdminUser: $AdminUser" | Out-File -FilePath $logFile -Append
 "AdminPass: $AdminPass" | Out-File -FilePath $logFile -Append
 "AdminEmail: $AdminEmail" | Out-File -FilePath $logFile -Append
+"ScriptDir: $scriptDir" | Out-File -FilePath $logFile -Append
+"PWD: $(Get-Location)" | Out-File -FilePath $logFile -Append
 
+# Valores por defecto
 if (-not $AdminUser) { $AdminUser = "admin" }
 if (-not $AdminPass) { $AdminPass = "admin123" }
-if (-not $AdminEmail) { $AdminEmail = "admin@sistema.com" }
+if (-not $AdminEmail) { $AdminEmail = "admin@example.com" }
 
+# ============================================================
+# 1. VERIFICAR DOCKER
+# ============================================================
+$dockerCmd = $null
+if (Get-Command "docker" -ErrorAction SilentlyContinue) {
+    $dockerCmd = "docker"
+} else {
+    "❌ Docker no está en el PATH" | Out-File -FilePath $logFile -Append
+    Write-Host "❌ Docker no está instalado o no está en el PATH" -ForegroundColor Red
+    exit 1
+}
+
+# Determinar comando compose (nuevo o antiguo)
+$composeCmd = $null
+if (Get-Command "docker compose" -ErrorAction SilentlyContinue) {
+    $composeCmd = "docker compose"
+} elseif (Get-Command "docker-compose" -ErrorAction SilentlyContinue) {
+    $composeCmd = "docker-compose"
+} else {
+    "❌ No se encontró docker-compose" | Out-File -FilePath $logFile -Append
+    Write-Host "❌ Instala Docker Compose" -ForegroundColor Red
+    exit 1
+}
+
+"✅ Docker disponible: $dockerCmd" | Out-File -FilePath $logFile -Append
+"✅ Compose disponible: $composeCmd" | Out-File -FilePath $logFile -Append
+
+# ============================================================
+# 2. ESCRIBIR .env CON CREDENCIALES
+# ============================================================
 $envFile = Join-Path $InstallDir ".env"
-if (-not (Test-Path $envFile)) {
-    @"
+@"
 FLASK_ENV=production
 SECRET_KEY=clave-generada-aleatoriamente-$([System.Guid]::NewGuid())
 DB_HOST=db
@@ -30,29 +69,63 @@ BREVO_API_KEY=
 BREVO_FROM_EMAIL=
 BREVO_FROM_NAME=
 MERCADOPAGO_PAYMENT_LINK=https://mpago.li/12sPvqp
+
+# Credenciales temporales (se eliminarán tras la primera inicialización)
+ADMIN_USER=$AdminUser
+ADMIN_PASS=$AdminPass
+ADMIN_EMAIL=$AdminEmail
 "@ | Out-File -FilePath $envFile -Encoding UTF8
-    ".env creado" | Out-File -FilePath $logFile -Append
-} else {
-    ".env ya existe" | Out-File -FilePath $logFile -Append
-}
 
+".env creado en $envFile" | Out-File -FilePath $logFile -Append
+
+# ============================================================
+# 3. LEVANTAR CONTENEDORES
+# ============================================================
 Set-Location $InstallDir
-docker-compose up -d | Out-File -FilePath $logFile -Append
-Start-Sleep -Seconds 10
+Write-Host "⏳ Levantando contenedores..." -ForegroundColor Yellow
+"Ejecutando: $composeCmd up -d" | Out-File -FilePath $logFile -Append
 
-$cmd = "docker-compose exec -e ADMIN_USER=$AdminUser -e ADMIN_PASS=$AdminPass -e ADMIN_EMAIL=$AdminEmail web python setup_db.py"
-$cmd | Out-File -FilePath $logFile -Append
-$output = Invoke-Expression $cmd 2>&1
-$output | Out-File -FilePath $logFile -Append
+$process = Start-Process -FilePath $composeCmd -ArgumentList "up -d" -Wait -NoNewWindow -PassThru
+if ($process.ExitCode -ne 0) {
+    "❌ docker-compose up falló con código $($process.ExitCode)" | Out-File -FilePath $logFile -Append
+    Write-Host "❌ Error al levantar contenedores. Revisa el log." -ForegroundColor Red
+    exit 1
+}
+"✅ Contenedores levantados" | Out-File -FilePath $logFile -Append
 
-if ($LASTEXITCODE -eq 0) {
-    "setup_db.py OK" | Out-File -FilePath $logFile -Append
-} else {
-    "setup_db.py ERROR: $LASTEXITCODE" | Out-File -FilePath $logFile -Append
+# ============================================================
+# 4. ESPERAR A QUE EL CONTENEDOR ESTÉ SALUDABLE
+# ============================================================
+Write-Host "⏳ Esperando a que el sistema termine la inicialización..." -ForegroundColor Yellow
+$maxAttempts = 30
+$attempt = 0
+$ready = $false
+
+while (-not $ready -and $attempt -lt $maxAttempts) {
+    Start-Sleep -Seconds 2
+    $attempt++
+    $health = docker inspect --format='{{.State.Health.Status}}' maintenance_web 2>$null
+    if ($health -eq "healthy") {
+        $ready = $true
+        Write-Host "✅ Contenedor web saludable" -ForegroundColor Green
+    } else {
+        Write-Host "   Esperando... (intento $attempt/$maxAttempts)" -ForegroundColor Gray
+    }
 }
 
-docker-compose exec web python -c "from app import create_app; from app.models.setting import Setting; app = create_app(); with app.app_context(): Setting.set('timezone', 'America/Mexico_City'); Setting.set('date_format', '%d/%m/%Y'); Setting.set('datetime_format', '%d/%m/%Y %H:%M'); Setting.set('company_name', 'Sistema de Mantenimiento'); print('Configuraciones aplicadas')" 2>&1 | Out-File -FilePath $logFile -Append
+if (-not $ready) {
+    "⚠️ No se pudo verificar healthcheck después de $maxAttempts intentos" | Out-File -FilePath $logFile -Append
+    Write-Host "⚠️ No se pudo verificar healthcheck. Continuando de todos modos..." -ForegroundColor Yellow
+}
 
-docker-compose exec web python -c "from app import create_app; from app.models.setting import Setting; from app.models.currency import Currency; app = create_app(); with app.app_context(): mxn = Currency.query.filter_by(code='MXN').first(); if mxn: Setting.set('base_currency_id', str(mxn.id)); Setting.set('force_currency', 'true'); print('Moneda base MXN configurada')" 2>&1 | Out-File -FilePath $logFile -Append
+# ============================================================
+# 5. ELIMINAR CREDENCIALES DEL .env
+# ============================================================
+$lines = Get-Content $envFile
+$newLines = $lines | Where-Object { $_ -notmatch '^ADMIN_(USER|PASS|EMAIL)=' }
+$newLines | Set-Content $envFile
+"✅ Credenciales eliminadas del .env" | Out-File -FilePath $logFile -Append
+Write-Host "✅ Credenciales temporales eliminadas del .env" -ForegroundColor Green
 
 "=== FIN INSTALACION ===" | Out-File -FilePath $logFile -Append
+Write-Host "✅ Instalación completada" -ForegroundColor Green

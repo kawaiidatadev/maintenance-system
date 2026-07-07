@@ -30,9 +30,10 @@ Source: "docker-entrypoint.sh"; DestDir: "{app}"
 Source: "requirements.txt"; DestDir: "{app}"
 Source: "run.py"; DestDir: "{app}"
 Source: "config.py"; DestDir: "{app}"
+Source: "init_db.py"; DestDir: "{app}"                   ; 
 Source: "installer\install.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "installer\setuph.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "setup_db.py"; DestDir: "{app}"
+; Source: "setup_db.py"; DestDir: "{app}"                ; <-- ELIMINADA (COMENTADA)
 Source: "installer\open_browser.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -49,7 +50,6 @@ Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -File ""{app}\o
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -File ""{app}\setuph.ps1"" -Uninstall"; Flags: runhidden
-
 
 [Code]
 
