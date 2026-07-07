@@ -16,48 +16,10 @@
 
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h5><i class="fas fa-coins"></i> Monedas del sistema</h5>
-        <!-- Botón "Nueva moneda" eliminado -->
-    </div>
-
-    <!-- Resumen rápido -->
-    <div class="row mb-3">
-        <div class="col-md-3">
-            <div class="card bg-light">
-                <div class="card-body text-center">
-                    <span class="badge bg-primary">{{ currencies|length }}</span>
-                    <span class="d-block small">Total monedas</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-success text-white">
-                <div class="card-body text-center">
-                    <span class="badge bg-light text-dark">{{ currencies|selectattr('is_active')|list|length }}</span>
-                    <span class="d-block small">Activas</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-secondary text-white">
-                <div class="card-body text-center">
-                    <span class="badge bg-light text-dark">{{ currencies|rejectattr('is_active')|list|length }}</span>
-                    <span class="d-block small">Inactivas</span>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card bg-info text-white">
-                <div class="card-body text-center">
-                    <span class="badge bg-light text-dark">{{ currencies_in_use|length }}</span>
-                    <span class="d-block small">En uso</span>
-                </div>
-            </div>
-        </div>
     </div>
 
     <div class="alert alert-info">
         <i class="fas fa-info-circle"></i> La moneda base se usará en todos los reportes y en la interfaz por defecto.
-        Los usuarios podrán seleccionar su moneda preferida en su perfil.
     </div>
 
     <!-- ============================================ -->
@@ -90,7 +52,7 @@
                 <strong>⚠️ Forzar moneda activado</strong>
                 <br>
                 <small>
-                    Todos los usuarios verán los precios en la moneda base
+                    Todos los usuarios verán los precios en la moneda base.
                     Esto es útil para mantener consistencia en el sistema.
                 </small>
             </div>
@@ -101,22 +63,31 @@
     <!-- ALERTA DE TASAS DE CAMBIO (SOLO ADMIN) -->
     <!-- ============================================ -->
     {% if current_user.role == 'admin' %}
-    <div class="alert alert-secondary">
-        <i class="fas fa-exchange-alt me-2"></i>
-        <strong>Tasas de cambio</strong>
-        <br>
-        <small>
-            • Las tasas se obtienen automáticamente de forex-python (si está instalado).
-            • Si forex-python no está disponible, se usarán tasas guardadas manualmente.
-            • <span id="forexStatus" class="fw-bold">
-                {% if forex_available %}
-                ✅ forex-python disponible
-                {% else %}
-                ❌ forex-python no disponible - Instala con: pip install forex-python
-                {% endif %}
-              </span>
-            • Última actualización: <span id="lastRateUpdate">{% if last_rate_update %}{{ format_datetime(last_rate_update) }}{% else %}Nunca{% endif %}</span>
-        </small>
+    <div class="alert alert-secondary" id="ratesAlert">
+        <div class="d-flex justify-content-between align-items-center flex-wrap">
+            <div>
+                <i class="fas fa-exchange-alt me-2"></i>
+                <strong>Tasas de cambio</strong>
+                <br>
+                <small>
+                    • Las tasas se obtienen automáticamente de forex-python (si está instalado).
+                    • Si forex-python no está disponible, se usarán tasas guardadas manualmente.
+                    • <span id="forexStatus" class="fw-bold">
+                        {% if forex_available %}
+                        ✅ forex-python disponible
+                        {% else %}
+                        ❌ forex-python no disponible - Instala con: pip install forex-python
+                        {% endif %}
+                      </span>
+                    • Última actualización: <span id="lastRateUpdate">{% if last_rate_update %}{{ format_datetime(last_rate_update) }}{% else %}Nunca{% endif %}</span>
+                </small>
+            </div>
+            <div class="mt-2 mt-md-0">
+                <button id="updateRatesBtn" class="btn btn-sm btn-outline-secondary">
+                    <i class="fas fa-sync-alt me-1"></i> Actualizar tasas ahora
+                </button>
+            </div>
+        </div>
     </div>
     {% endif %}
 
@@ -131,7 +102,7 @@
     </div>
 
     <!-- ============================================ -->
-    <!-- LISTADO DE MONEDAS - SOLO LAS QUE ESTÁN EN USO -->
+    <!-- LISTADO DE MONEDAS -->
     <!-- ============================================ -->
     <div class="table-responsive">
         <table class="table table-sm table-hover" id="currenciesTable">
@@ -149,10 +120,14 @@
                 </tr>
             </thead>
             <tbody>
-                <!-- 🔥 SOLO MONEDAS EN USO 🔥 -->
-                {% for cur in currencies if cur.id in currencies_in_use %}
+                {% for cur in currencies %}
                 <tr {% if cur.id == base_currency_id %}class="table-primary"{% endif %}>
-                    <td><strong>{{ cur.code }}</strong> {% if cur.id == base_currency_id %}<span class="badge bg-primary">BASE</span>{% endif %}</td>
+                    <td>
+                        <strong>{{ cur.code }}</strong>
+                        {% if cur.id == base_currency_id %}
+                            <span class="badge bg-primary">BASE</span>
+                        {% endif %}
+                    </td>
                     <td>{{ cur.name }}</td>
                     <td>{{ cur.symbol }}</td>
                     <td class="text-center">{{ cur.decimal_places }}</td>
@@ -167,7 +142,7 @@
                     </td>
                     <td class="text-center">
                         {% if cur.id == base_currency_id %}
-                            <span class="badge bg-primary">Base</span>
+                            <span class="badge bg-success">En uso</span>
                         {% elif cur.id in currencies_in_use %}
                             <span class="badge bg-warning text-dark">En uso</span>
                         {% else %}
@@ -309,7 +284,6 @@ document.addEventListener('DOMContentLoaded', function() {
             // Confirmar cambio de moneda base
             if (!confirm(`⚠️ ¿Cambiar la moneda base?\n\n` +
                          `Todos los precios se mostrarán en la nueva moneda base.\n` +
-                         `• Los usuarios con preferencia personalizada verán su moneda (si no está forzada).\n` +
                          `• Los reportes usarán la nueva moneda base.\n\n` +
                          `¿Continuar?`)) {
                 return;
@@ -367,13 +341,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // 6. BOTÓN DE ACTUALIZAR TASAS (solo admin)
     // ============================================
     {% if current_user.role == 'admin' %}
-    const updateRatesBtn = document.createElement('button');
-    updateRatesBtn.className = 'btn btn-sm btn-outline-secondary mt-2';
-    updateRatesBtn.innerHTML = '<i class="fas fa-sync-alt me-1"></i> Actualizar tasas ahora';
-    updateRatesBtn.title = 'Obtener tasas de cambio actuales desde forex-python';
-
-    const ratesContainer = document.querySelector('.alert-secondary');
-    if (ratesContainer) {
+    const updateRatesBtn = document.getElementById('updateRatesBtn');
+    if (updateRatesBtn) {
         updateRatesBtn.addEventListener('click', async function() {
             const originalText = this.innerHTML;
             this.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Actualizando...';
@@ -396,7 +365,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 this.disabled = false;
             }
         });
-        ratesContainer.appendChild(updateRatesBtn);
     }
     {% endif %}
 

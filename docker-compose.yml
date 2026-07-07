@@ -23,7 +23,9 @@ services:
     container_name: maintenance_web
     restart: always
     ports:
-      - "5002:5000"   # 🔥 CAMBIADO: 5001 → 5002 para evitar conflictos
+      - "5000:5000"   # Puerto recomendado para Chrome y otros navegadores
+      - "5002:5000"   # Puerto alternativo (compatibilidad con versiones anteriores)
+      - "8080:5000"   # Puerto adicional, comúnmente aceptado por todos los navegadores
     depends_on:
       db:
         condition: service_healthy

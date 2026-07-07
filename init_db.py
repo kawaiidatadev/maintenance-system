@@ -295,8 +295,8 @@ with app.app_context():
     # Verificar si hay usuarios en el sistema
     if User.query.count() == 0:
         admin_username = os.environ.get('ADMIN_USER', 'admin')
-        admin_password = os.environ.get('ADMIN_PASS', 'sistemabea')
-        admin_email = os.environ.get('ADMIN_EMAIL', 'admin@sistema.com')
+        admin_password = os.environ.get('ADMIN_PASS', 'sistemamtto')
+        admin_email = os.environ.get('ADMIN_EMAIL', 'admin@sistemamtto.com')
 
         admin = User(
             username=admin_username,

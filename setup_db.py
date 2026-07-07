@@ -295,8 +295,8 @@ with app.app_context():
     # 7. CREAR USUARIO ADMINISTRADOR CON VARIABLES DE ENTORNO
     # ============================================
     admin_username = os.environ.get('ADMIN_USER', 'admin')
-    admin_password = os.environ.get('ADMIN_PASS', 'sistemabea')
-    admin_email = os.environ.get('ADMIN_EMAIL', 'admin@sistema.com')
+    admin_password = os.environ.get('ADMIN_PASS', 'sistemamtto')
+    admin_email = os.environ.get('ADMIN_EMAIL', 'admin@sistemamtto.com')
 
     admin = User.query.filter_by(username=admin_username).first()
     if not admin:

@@ -30,7 +30,7 @@ Source: "docker-entrypoint.sh"; DestDir: "{app}"
 Source: "requirements.txt"; DestDir: "{app}"
 Source: "run.py"; DestDir: "{app}"
 Source: "config.py"; DestDir: "{app}"
-Source: "init_db.py"; DestDir: "{app}"                   ; 
+Source: "init_db.py"; DestDir: "{app}"
 Source: "installer\install.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "installer\setuph.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; Source: "setup_db.py"; DestDir: "{app}"                ; <-- ELIMINADA (COMENTADA)
@@ -42,10 +42,10 @@ Name: "{group}\Desinstalar"; Filename: "{uninstallexe}"
 Name: "{commondesktop}\Sistema de Mantenimiento"; Filename: "{cmd}"; Parameters: "/c start http://localhost:5002"; WorkingDir: "{app}"; IconFilename: "{app}\logo.ico"
 
 [Run]
-; Ejecutar install.ps1 pasando credenciales directamente (sin archivo intermedio)
+; Ejecutar install.ps1 pasando credenciales directamente
 Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -File ""{app}\install.ps1"" -InstallDir ""{app}"" -AdminUser ""{code:GetAdminUser}"" -AdminPass ""{code:GetAdminPass}"" -AdminEmail ""{code:GetAdminEmail}"""; Flags: waituntilterminated
 
-; Abrir navegador al finalizar (usando el script open_browser.ps1)
+; Abrir navegador al finalizar (usa el puerto por defecto 5002)
 Filename: "powershell.exe"; Parameters: "-ExecutionPolicy Bypass -File ""{app}\open_browser.ps1"" -Url ""http://localhost:5002"""; Description: "Abrir el sistema en el navegador"; Flags: postinstall nowait skipifsilent runhidden
 
 [UninstallRun]
@@ -59,6 +59,7 @@ var
   AdminPass: String;
   AdminEmail: String;
   ErrorCode: Integer;
+  CredentialsFile: String;
 
 function GetAdminUser(Param: String): String;
 begin
@@ -82,7 +83,8 @@ begin
     wpSelectDir,
     'Configuración del Administrador',
     'Introduce las credenciales del administrador del sistema',
-    'Estas credenciales se usarán para acceder al sistema por primera vez.'
+    'Estas credenciales se usarán para acceder al sistema por primera vez.' + #13#10#13#10 +
+    '⚠️ GUARDA ESTAS CREDENCIALES EN UN LUGAR SEGURO.'
   );
 
   AdminPage.Add('Usuario administrador:', False);
@@ -147,8 +149,9 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  CredentialsMessage: String;
 begin
-
   { Antes de comenzar la instalación }
   if CurStep = ssInstall then
   begin
@@ -180,15 +183,53 @@ begin
     end;
   end;
 
-  { Instalación terminada }
+  { Instalación terminada - Mostrar credenciales y URLs }
   if CurStep = ssDone then
   begin
-    MsgBox(
-      'Instalación completada correctamente.' + #13#10#13#10 +
-      'Usuario: ' + AdminUser + #13#10 +
-      'URL: http://localhost:5002',
-      mbInformation,
-      MB_OK);
-  end;
+    CredentialsMessage := 
+      '✅ Instalación completada correctamente.' + #13#10#13#10 +
+      '═════════════════════════════════════════' + #13#10 +
+      '🔑 CREDENCIALES DE ACCESO' + #13#10 +
+      '═════════════════════════════════════════' + #13#10 +
+      '  Usuario    : ' + AdminUser + #13#10 +
+      '  Contraseña : ' + AdminPass + #13#10 +
+      '  Correo     : ' + AdminEmail + #13#10 +
+      '═════════════════════════════════════════' + #13#10 +
+      '  URLs de acceso:' + #13#10 +
+      '  http://localhost:5000' + #13#10 +
+      '  http://localhost:5002' + #13#10 +
+      '  http://localhost:8080' + #13#10 +
+      '  (Prueba con cualquiera)' + #13#10 +
+      '═════════════════════════════════════════' + #13#10#13#10 +
+      '⚠️ GUARDA ESTAS CREDENCIALES EN UN LUGAR SEGURO.' + #13#10 +
+      '📁 También se han guardado en: {app}\credenciales.txt';
 
+    // Mostrar mensaje con credenciales
+    MsgBox(CredentialsMessage, mbInformation, MB_OK);
+
+    // Crear archivo de credenciales en la carpeta de instalación
+    CredentialsFile := ExpandConstant('{app}\credenciales.txt');
+    if SaveStringToFile(CredentialsFile, 
+      '═════════════════════════════════════════' + #13#10 +
+      'SISTEMA DE GESTIÓN DE MANTENIMIENTO' + #13#10 +
+      '═════════════════════════════════════════' + #13#10 +
+      'CREDENCIALES DE ACCESO' + #13#10 +
+      '═════════════════════════════════════════' + #13#10 +
+      '  Usuario    : ' + AdminUser + #13#10 +
+      '  Contraseña : ' + AdminPass + #13#10 +
+      '  Correo     : ' + AdminEmail + #13#10 +
+      '═════════════════════════════════════════' + #13#10 +
+      '  URLs de acceso:' + #13#10 +
+      '  http://localhost:5000' + #13#10 +
+      '  http://localhost:5002' + #13#10 +
+      '  http://localhost:8080' + #13#10 +
+      '  (Prueba con cualquiera)' + #13#10 +
+      '═════════════════════════════════════════' + #13#10#13#10 +
+      '⚠️ GUARDA ESTAS CREDENCIALES EN UN LUGAR SEGURO.' + #13#10#13#10 +
+      'Fecha de instalación: ' + GetDateTimeString('dd/mm/yyyy hh:nn:ss', '-', ':'),
+      True) then
+    begin
+      // Archivo creado exitosamente
+    end;
+  end;
 end;

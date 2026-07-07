@@ -1,12 +1,31 @@
 import os
 from dotenv import load_dotenv
 
-load_dotenv()
+# ============================================================
+# CARGA DE VARIABLES DE ENTORNO
+# ============================================================
+# 1. Primero cargar .env.local (para desarrollo local), si existe
+load_dotenv('.env.local')
 
+# 2. Luego cargar .env (para producción/Docker), sin sobrescribir variables ya definidas
+load_dotenv('.env', override=False)
 
+# ============================================================
+# CONFIGURACIÓN
+# ============================================================
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY') or 'clave-segura'
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+    # ============================================================
+    # CONFIGURACIÓN DE POOL DE CONEXIONES (SOLUCIONA ERROR 2013)
+    # ============================================================
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        'pool_pre_ping': True,    # Verifica la conexión antes de usarla
+        'pool_recycle': 3600,     # Recicla conexiones cada hora
+        'pool_size': 10,
+        'max_overflow': 20
+    }
 
     UPLOAD_FOLDER = os.path.join(
         os.path.dirname(__file__),
@@ -18,12 +37,13 @@ class Config:
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024
 
     DB_HOST = os.environ.get('DB_HOST', 'localhost')
+    DB_PORT = os.environ.get('DB_PORT', '3306')
     DB_USER = os.environ.get('DB_USER', 'root')
     DB_PASSWORD = os.environ.get('DB_PASSWORD', '')
     DB_NAME = os.environ.get('DB_NAME', 'maintenance_db')
 
     SQLALCHEMY_DATABASE_URI = (
-        f'mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}/{DB_NAME}'
+        f'mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}'
     )
 
     # ============================================
@@ -55,7 +75,7 @@ class TestingConfig(Config):
     SQLALCHEMY_DATABASE_URI = (
         f'mysql+pymysql://'
         f'{Config.DB_USER}:{Config.DB_PASSWORD}@'
-        f'{Config.DB_HOST}/{DB_NAME}'
+        f'{Config.DB_HOST}:{Config.DB_PORT}/{DB_NAME}'
     )
 
 
@@ -67,7 +87,7 @@ class ProductionConfig(Config):
     SQLALCHEMY_DATABASE_URI = (
         f'mysql+pymysql://'
         f'{Config.DB_USER}:{Config.DB_PASSWORD}@'
-        f'{Config.DB_HOST}/{DB_NAME}'
+        f'{Config.DB_HOST}:{Config.DB_PORT}/{DB_NAME}'
     )
 
     # En producción cámbialo por tu dominio real

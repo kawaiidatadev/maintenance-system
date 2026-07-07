@@ -95,6 +95,7 @@ def list_orders():
 @login_required
 @check_limit('work_orders', redirect_url='work_orders.list_orders')
 def create_order():
+    print(f"🔍 Usuario logueado: {current_user.id} - {current_user.username}")
     if request.method == 'POST':
         work_type = request.form.get('work_type', 'corrective')
         if work_type != 'corrective':

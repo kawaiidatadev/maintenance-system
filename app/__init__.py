@@ -137,9 +137,19 @@ def create_app(config_class=None):
     #     register_pdf_types()
     #     init_default_settings()
 
-    # Iniciar scheduler
-    scheduler = start_scheduler(app)
-    app.scheduler = scheduler
+    # ============================================================
+    # INICIAR SCHEDULER SOLO SI NO ESTAMOS EN MODO DEBUG
+    # ============================================================
+    # En modo debug (desarrollo local), el scheduler no se inicia
+    # para evitar errores de conexión en segundo plano mientras
+    # editamos HTML/CSS.
+    # ============================================================
+    if not app.debug:
+        scheduler = start_scheduler(app)
+        app.scheduler = scheduler
+    else:
+        print("ℹ️ Modo DEBUG activo. Scheduler DESACTIVADO para desarrollo.")
+        app.scheduler = None
 
     # ============================================
     # CONTEXT PROCESSORS (DENTRO de create_app)
