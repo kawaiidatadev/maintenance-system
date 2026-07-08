@@ -457,10 +457,14 @@ def upload_logo():
     return redirect(url_for('settings.index'))
 
 
+# ============================================
+# 🔥 RUTAS DE LICENCIA Y UPGRADE (NUEVAS)
+# ============================================
+
 @settings_bp.route('/upgrade')
 @login_required
 def upgrade():
-    """Página de información de upgrade"""
+    """Página de información de upgrade y activación de licencia"""
     from app.services.license_service import LicenseService
     from app.models.license_limit import LicenseLimit
 
@@ -485,14 +489,59 @@ def upgrade():
                            work_order_max=work_order_limit.max_records if work_order_limit else 50)
 
 
+@settings_bp.route('/activate-with-code', methods=['POST'])
+@login_required
+def activate_with_code():
+    """
+    El usuario ingresa el código de activación que recibió después de pagar.
+    Este código valida y activa la licencia ilimitada.
+    """
+    code = request.form.get('activation_code', '').strip()
+
+    if not code:
+        flash('Debes ingresar el código de activación', 'warning')
+        return redirect(url_for('settings.upgrade'))
+
+    # Validar y usar el código
+    valid, message = ActivationCode.validate_and_use(code, current_user.id)
+    if not valid:
+        flash(message, 'danger')
+        return redirect(url_for('settings.upgrade'))
+
+    # Activar licencia ilimitada
+    from app.services.license_service import LicenseService
+    LicenseService.upgrade_to_unlimited()
+
+    # Registrar el pago manualmente (opcional)
+    # Esto es opcional porque el código ya fue validado
+    try:
+        from app.models.payment import Payment
+        payment = Payment(
+            user_id=current_user.id,
+            amount=15000,
+            status='approved',
+            payment_id='code_' + code[:8] + '_' + str(datetime.utcnow().timestamp()),
+            approved_at=datetime.utcnow()
+        )
+        db.session.add(payment)
+        db.session.commit()
+    except Exception as e:
+        current_app.logger.warning(f"No se pudo registrar el pago: {e}")
+
+    flash('✅ ¡Licencia activada correctamente! Ahora todo es ilimitado.', 'success')
+    return redirect(url_for('dashboard.index'))
+
+
 @settings_bp.route('/activate-unlimited', methods=['POST'])
 @login_required
 def activate_unlimited():
-    """Activar versión ilimitada (manual después de pago)"""
+    """
+    Activar versión ilimitada manualmente (para uso del administrador)
+    """
     from app.services.license_service import LicenseService
+    from app.models.license_limit import LicenseLimit
 
     # Verificar si ya es ilimitado
-    from app.models.license_limit import LicenseLimit
     work_order_limit = LicenseLimit.query.filter_by(limit_type='work_orders').first()
     if work_order_limit and work_order_limit.max_records == 0:
         flash('⚠️ Tu licencia ya es ilimitada. No es necesario activar nuevamente.', 'info')
@@ -501,22 +550,23 @@ def activate_unlimited():
     # Activar licencia
     LicenseService.upgrade_to_unlimited()
 
-    # Registrar el pago manualmente (opcional)
-    from app.models.payment import Payment
-    payment = Payment(
-        user_id=current_user.id,
-        amount=15000,
-        status='approved',
-        payment_id='manual_' + str(datetime.utcnow().timestamp()),
-        approved_at=datetime.utcnow()
-    )
-    db.session.add(payment)
-    db.session.commit()
+    # Registrar el pago manualmente
+    try:
+        from app.models.payment import Payment
+        payment = Payment(
+            user_id=current_user.id,
+            amount=15000,
+            status='approved',
+            payment_id='manual_' + str(datetime.utcnow().timestamp()),
+            approved_at=datetime.utcnow()
+        )
+        db.session.add(payment)
+        db.session.commit()
+    except Exception as e:
+        current_app.logger.warning(f"No se pudo registrar el pago: {e}")
 
-    # Mostrar modal de éxito
     flash('✅ ¡Felicidades! Tu licencia ahora es ILIMITADA.', 'success')
-    return render_template('settings/upgrade.html', show_activation_modal=True,
-                           remaining={'work_orders': float('inf')})
+    return redirect(url_for('settings.upgrade'))
 
 
 @settings_bp.route('/license-info', methods=['GET'])
@@ -545,27 +595,6 @@ def license_info():
             }
         }
     })
-
-
-@settings_bp.route('/activate-with-code', methods=['POST'])
-@login_required
-def activate_with_code():
-    """Cliente ingresa el código que le diste después de pagar"""
-    code = request.form.get('activation_code', '').strip()
-    if not code:
-        flash('Debes ingresar el código de activación', 'warning')
-        return redirect(url_for('settings.upgrade'))
-
-    from app.services.license_service import LicenseService
-    valid, message = ActivationCode.validate_and_use(code, current_user.id)
-    if not valid:
-        flash(message, 'danger')
-        return redirect(url_for('settings.upgrade'))
-
-    # Activar licencia ilimitada
-    LicenseService.upgrade_to_unlimited()
-    flash('✅ ¡Licencia activada correctamente! Ahora todo es ilimitado.', 'success')
-    return redirect(url_for('dashboard.index'))
 
 
 # ========== GESTIÓN DE MONEDAS ==========
@@ -809,6 +838,7 @@ def update_exchange_rates():
             'success': False,
             'error': str(e)
         }), 500
+
 
 @settings_bp.route('/currency_info/<code>')
 @login_required

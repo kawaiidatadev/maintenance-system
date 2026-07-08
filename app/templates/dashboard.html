@@ -1,6 +1,40 @@
 {% extends "base.html" %}
 
 {% block content %}
+
+<!-- ============================================ -->
+<!-- BANNER DE LICENCIA DEL USUARIO                -->
+<!-- ============================================ -->
+{% if current_user.is_authenticated %}
+    {% if user_license_is_expired %}
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <i class="fas fa-times-circle"></i>
+            <strong>¡Tu suscripción ha expirado!</strong>
+            El sistema está funcionando en modo limitado.
+            <a href="{{ url_for('settings.upgrade') }}" class="alert-link">Renueva tu licencia ahora</a>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% elif user_license_is_warning and user_has_unlimited %}
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            <i class="fas fa-exclamation-triangle"></i>
+            <strong>¡Tu suscripción está por vencer!</strong>
+            Te quedan <strong>{{ user_license_days_left }}</strong> días de acceso ilimitado.
+            <a href="{{ url_for('settings.upgrade') }}" class="alert-link">Renueva ahora</a>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% elif user_has_unlimited %}
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <i class="fas fa-infinity"></i>
+            <strong>¡Tienes acceso ilimitado!</strong>
+            Tu licencia es válida hasta el <strong>{{ user_license_expires_at }}</strong>.
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    {% endif %}
+{% endif %}
+
+<!-- ============================================ -->
+<!-- BANNER DE LÍMITES DEL SISTEMA                -->
+<!-- ============================================ -->
 {% if not license_is_unlimited %}
 <div class="alert alert-warning alert-dismissible fade show" role="alert">
     <i class="fas fa-info-circle"></i>
@@ -32,6 +66,9 @@
 </div>
 {% endif %}
 
+<!-- ============================================ -->
+<!-- TÍTULO DEL DASHBOARD                         -->
+<!-- ============================================ -->
 <div class="row">
     <div class="col-12">
         <h1 class="display-5">
@@ -42,7 +79,9 @@
     </div>
 </div>
 
-<!-- Tarjetas de KPIs separadas por tipo -->
+<!-- ============================================ -->
+<!-- TARJETAS DE KPIs                             -->
+<!-- ============================================ -->
 <div class="row mt-4">
     <div class="col-md-3 mb-3">
         <div class="card text-white bg-primary">
@@ -101,7 +140,9 @@
     </div>
 </div>
 
-<!-- Tarjetas específicas por tipo de mantenimiento -->
+<!-- ============================================ -->
+<!-- TARJETAS POR TIPO DE MANTENIMIENTO           -->
+<!-- ============================================ -->
 <div class="row mt-2">
     <div class="col-md-6 mb-3">
         <div class="card border-primary">
@@ -160,7 +201,9 @@
     </div>
 </div>
 
-<!-- Grupos preventivos próximos -->
+<!-- ============================================ -->
+<!-- GRUPOS PREVENTIVOS PRÓXIMOS                 -->
+<!-- ============================================ -->
 <div class="row mt-4">
     <div class="col-12">
         <div class="card shadow-sm border-0">
@@ -227,7 +270,9 @@
     </div>
 </div>
 
-<!-- KPIs adicionales (solo admin/supervisor) -->
+<!-- ============================================ -->
+<!-- KPIS ADICIONALES (SOLO ADMIN/SUPERVISOR)    -->
+<!-- ============================================ -->
 {% if current_user.role in ['admin', 'supervisor'] %}
 <div class="row mt-4">
     <div class="col-md-4 mb-3">
@@ -286,7 +331,9 @@
 </div>
 {% endif %}
 
-<!-- Gráficos -->
+<!-- ============================================ -->
+<!-- GRÁFICOS                                     -->
+<!-- ============================================ -->
 <div class="row mt-4">
     <div class="col-md-6 mb-3">
         <div class="card">
@@ -311,7 +358,9 @@
     </div>
 </div>
 
-<!-- Últimas actividades -->
+<!-- ============================================ -->
+<!-- ÚLTIMAS ACTIVIDADES                         -->
+<!-- ============================================ -->
 <div class="row mt-4">
     <div class="col-12">
         <div class="card">
@@ -395,7 +444,9 @@
     </div>
 </div>
 
-<!-- Scripts para gráficos -->
+<!-- ============================================ -->
+<!-- SCRIPTS PARA GRÁFICOS                       -->
+<!-- ============================================ -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
     // Gráfico de estados (dona)

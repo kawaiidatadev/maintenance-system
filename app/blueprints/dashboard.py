@@ -16,6 +16,36 @@ dashboard_bp = Blueprint('dashboard', __name__)
 def health():
     return jsonify({'status': 'ok', 'timestamp': datetime.utcnow().isoformat()})
 
+# ============================================
+# NUEVA RUTA: PÁGINA DE UPGRADE / SUSCRIPCIÓN
+# ============================================
+@dashboard_bp.route('/upgrade')
+@login_required
+def upgrade():
+    """Página de información de suscripción y upgrade."""
+    plan = {
+        'price': '$10,000 MXN',
+        'period': 'mensual',
+        'payment_link': 'https://mpago.la/174b7d8',
+        'benefits': [
+            'Sin límites en órdenes de trabajo',
+            'Sin límites en equipos registrados',
+            'Sin límites en refacciones',
+            'Usuarios ilimitados',
+            'Reportes avanzados',
+            'Soporte prioritario'
+        ],
+        'features': [
+            {'name': 'Órdenes de trabajo', 'free': 'Limitado (100)', 'unlimited': 'Ilimitado'},
+            {'name': 'Equipos', 'free': 'Limitado (50)', 'unlimited': 'Ilimitado'},
+            {'name': 'Refacciones', 'free': 'Limitado (200)', 'unlimited': 'Ilimitado'},
+            {'name': 'Usuarios', 'free': 'Limitado (5)', 'unlimited': 'Ilimitado'},
+            {'name': 'Reportes PDF', 'free': '✓', 'unlimited': '✓'},
+            {'name': 'Soporte', 'free': 'Estándar', 'unlimited': 'Prioritario'},
+        ]
+    }
+    return render_template('dashboard/upgrade.html', plan=plan)
+
 @dashboard_bp.route('/')
 @login_required
 def index():
