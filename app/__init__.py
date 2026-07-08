@@ -25,7 +25,9 @@ def create_app(config_class=None):
     @app.context_processor
     def license_context():
         from app.services.license_service import LicenseService
-        return {
+
+        # Datos de licencia del sistema (límites)
+        license_data = {
             'license_is_unlimited': LicenseService.is_unlimited(),
             'remaining_work_orders': LicenseService.get_remaining('work_orders'),
             'remaining_equipment': LicenseService.get_remaining('equipment'),
@@ -35,6 +37,32 @@ def create_app(config_class=None):
             'work_orders_percent': LicenseService.get_usage_percent('work_orders'),
             'equipment_percent': LicenseService.get_usage_percent('equipment'),
         }
+
+        # Datos de licencia del usuario actual
+        if current_user and current_user.is_authenticated:
+            license_data.update({
+                'user_license_type': current_user.license_type,
+                'user_license_status': current_user.license_status,
+                'user_license_days_left': current_user.license_days_left,
+                'user_license_is_expired': current_user.license_is_expired,
+                'user_license_is_warning': current_user.license_is_warning,
+                'user_license_expires_at': current_user.license_formatted_expiry,
+                'user_has_unlimited': current_user.has_unlimited_license,
+                'user_license_expires_at_raw': current_user.license_expires_at,
+            })
+        else:
+            license_data.update({
+                'user_license_type': 'free',
+                'user_license_status': 'free',
+                'user_license_days_left': None,
+                'user_license_is_expired': False,
+                'user_license_is_warning': False,
+                'user_license_expires_at': None,
+                'user_has_unlimited': False,
+                'user_license_expires_at_raw': None,
+            })
+
+        return license_data
 
     # ============================================
     # AGREGAR CABECERAS PARA EVITAR CACHÉ DEL NAVEGADOR
