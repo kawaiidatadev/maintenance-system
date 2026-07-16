@@ -1,79 +1,263 @@
+import os
 import re
+from decimal import Decimal
 from app.services.pdf_generator import WorkOrderPDF, normalize
 from app.utils import format_datetime, format_date
-from app.utils.currency_utils import format_amount
+from app.utils.currency_utils import format_amount, format_amount_for_user, get_user_currency
+from flask_login import current_user
+
+
+# ============================================================
+# FUNCIONES AUXILIARES DE SEGURIDAD
+# ============================================================
+
+def safe_float(value, default=0.0):
+    """Convierte a float de forma segura, manejando None, Decimal, str."""
+    if value is None:
+        return default
+    if isinstance(value, Decimal):
+        return float(value)
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
+
+
+def safe_str(value, default=''):
+    """Convierte a string de forma segura."""
+    if value is None:
+        return default
+    return str(value)
 
 
 class ExternalServicePDF(WorkOrderPDF):
     def draw_report(self, objeto=None, preview_mode=False, **kwargs):
+        """
+        Genera el reporte PDF para un servicio externo.
+        Maneja de forma segura valores Decimal y None.
+        """
         self.add_page()
 
-        # Título
+        # ============================================
+        # TÍTULO
+        # ============================================
         self.set_font('Helvetica', 'B', 16)
         self.set_text_color(0, 51, 102)
         if preview_mode:
             title = 'Vista previa - Reporte de Servicio Externo'
         else:
-            title = f'Reporte de Servicio Externo #{objeto.code}'
+            title = f'Reporte de Servicio Externo #{objeto.code if objeto else "N/A"}'
         self.cell(0, 10, normalize(title), 0, 1, 'C')
         self.ln(6)
 
+        # ============================================
+        # DATOS DEL SERVICIO
+        # ============================================
         if preview_mode:
-            # Usar format_amount para el ejemplo
-            self.draw_table([
-                ('Código', 'SX-2025-XXXX'),
-                ('Título', 'Ejemplo de servicio externo'),
-                ('Proveedor', 'Proveedor de ejemplo'),
-                ('Costo total', format_amount(15000, currency='MXN')),
-                ('Fecha inicio', '01/01/2025'),
-                ('Fecha fin', '15/01/2025'),
-                ('Equipo', 'EQ-001 - Compresor'),
-                ('Afecta RAM', 'Sí')
-            ])
-            self.section_title('Descripción')
-            self._draw_wrapped_paragraph('Este es un ejemplo de descripción del servicio.')
+            # Modo vista previa
+            self._draw_preview_mode()
         else:
-            # Formatear costo usando format_amount con la moneda guardada en el registro
-            costo_formateado = format_amount(objeto.cost, currency=objeto.currency_code) if objeto.cost else ''
+            # Modo normal con datos reales
+            self._draw_service_data(objeto)
 
-            rows = [
-                ('Código', objeto.code),
-                ('Título', objeto.title),
-                ('Descripción', objeto.description or ''),
-                ('Proveedor', objeto.provider_name or ''),
-                ('Contacto', objeto.provider_contact or ''),
-                ('Costo total', costo_formateado),
-                ('Fecha inicio', format_date(objeto.start_date) if objeto.start_date else ''),
-                ('Fecha fin', format_date(objeto.end_date) if objeto.end_date else ''),
-                ('Equipo asociado', objeto.equipment.code if objeto.equipment else ''),
-                ('Afecta RAM', 'Sí' if objeto.affects_ram else 'No'),
-                ('Estado', 'Finalizado' if objeto.status == 'finalizado' else 'En proceso'),
-                ('Solicitado por', objeto.created_by.full_name or objeto.created_by.username),
-                ('Fecha creación', format_datetime(objeto.created_at)),
-            ]
-            self.draw_table(rows)
+        # ============================================
+        # DOCUMENTOS ADJUNTOS
+        # ============================================
+        if not preview_mode and objeto and hasattr(objeto, 'documents') and objeto.documents:
+            self.section_title('Documentos adjuntos')
+            self._draw_documents_table(objeto.documents)
 
-            if objeto.documents:
-                self.section_title('Documentos adjuntos')
-                self.draw_3_column_table(
-                    headers=['Tipo', 'Nombre archivo', 'Descripción'],
-                    rows=[[
-                        doc.document_type,
-                        doc.original_filename,
-                        doc.description or ''
-                    ] for doc in objeto.documents]
-                )
+        # ============================================
+        # ORDEN DE TRABAJO GENERADA
+        # ============================================
+        if not preview_mode and objeto and hasattr(objeto, 'work_order') and objeto.work_order:
+            self.section_title('Orden de Trabajo generada')
+            self._draw_work_order_table(objeto.work_order)
 
-            if objeto.work_order:
-                self.section_title('Orden de Trabajo generada')
-                self.draw_table([
-                    ('Número OT', objeto.work_order.number),
-                    ('Equipo', objeto.work_order.equipment.code if objeto.work_order.equipment else ''),
-                    ('Downtime (horas)', objeto.work_order.downtime_hours or ''),
-                ])
+        # ============================================
+        # RESUMEN FINANCIERO (si aplica)
+        # ============================================
+        if not preview_mode and objeto and hasattr(objeto, 'cost') and objeto.cost:
+            self._draw_financial_summary(objeto)
+
+    # ============================================================
+    # MÉTODOS AUXILIARES
+    # ============================================================
+
+    def _draw_preview_mode(self):
+        """Dibuja datos de ejemplo en modo vista previa."""
+        # Obtener moneda del usuario para el ejemplo
+        user_currency = None
+        if current_user and current_user.is_authenticated:
+            pref = getattr(current_user, 'currency_preference', None)
+            if pref and hasattr(pref, 'currency') and pref.currency:
+                user_currency = pref.currency
+        if not user_currency:
+            user_currency = get_user_currency()
+
+        costo_formateado = format_amount_for_user(
+            15000,
+            from_currency_code='MXN',
+            target_currency=user_currency
+        )
+
+        self.draw_table([
+            ('Código', 'SX-2025-XXXX'),
+            ('Título', 'Ejemplo de servicio externo'),
+            ('Proveedor', 'Proveedor de ejemplo'),
+            ('Costo total', costo_formateado),
+            ('Fecha inicio', '01/01/2025'),
+            ('Fecha fin', '15/01/2025'),
+            ('Equipo', 'EQ-001 - Compresor'),
+            ('Afecta RAM', 'Sí')
+        ])
+
+        self.section_title('Descripción')
+        self._draw_wrapped_paragraph('Este es un ejemplo de descripción del servicio.')
+
+    def _draw_service_data(self, objeto):
+        """Dibuja los datos del servicio real."""
+        # Obtener moneda del usuario para formateo
+        user_currency = None
+        if current_user and current_user.is_authenticated:
+            pref = getattr(current_user, 'currency_preference', None)
+            if pref and hasattr(pref, 'currency') and pref.currency:
+                user_currency = pref.currency
+        if not user_currency:
+            user_currency = get_user_currency()
+
+        # ✅ Convertir costos a float de forma segura
+        cost_value = safe_float(objeto.cost)
+        currency_code = getattr(objeto, 'currency_code', 'MXN') or 'MXN'
+
+        # Formatear costo con la moneda del usuario
+        if cost_value > 0:
+            costo_formateado = format_amount_for_user(
+                cost_value,
+                from_currency_code=currency_code,
+                target_currency=user_currency
+            )
+        else:
+            costo_formateado = ''
+
+        # Construir filas de la tabla
+        rows = [
+            ('Código', safe_str(objeto.code)),
+            ('Título', safe_str(objeto.title)),
+            ('Descripción', safe_str(objeto.description)),
+            ('Proveedor', safe_str(objeto.provider_name)),
+            ('Contacto', safe_str(objeto.provider_contact)),
+            ('Costo total', costo_formateado),
+            ('Fecha inicio', format_date(objeto.start_date) if objeto.start_date else ''),
+            ('Fecha fin', format_date(objeto.end_date) if objeto.end_date else ''),
+            ('Equipo asociado', safe_str(objeto.equipment.code) + ' - ' + safe_str(objeto.equipment.name) if objeto.equipment else ''),
+            ('Afecta RAM', 'Sí' if objeto.affects_ram else 'No'),
+            ('Estado', 'Finalizado' if objeto.status == 'finalizado' else 'En proceso'),
+            ('Solicitado por', safe_str(objeto.created_by.full_name) if objeto.created_by and hasattr(objeto.created_by, 'full_name') else safe_str(objeto.created_by.username) if objeto.created_by else ''),
+            ('Fecha creación', format_datetime(objeto.created_at) if objeto.created_at else ''),
+        ]
+
+        self.draw_table(rows)
+
+        # Descripción extendida (si hay más texto)
+        if objeto.description and len(objeto.description) > 100:
+            self.section_title('Descripción detallada')
+            self._draw_wrapped_paragraph(safe_str(objeto.description))
+
+    def _draw_documents_table(self, documents):
+        """Dibuja la tabla de documentos adjuntos."""
+        rows = []
+        for doc in documents:
+            doc_type = getattr(doc, 'document_type', 'Otros') or 'Otros'
+            doc_name = getattr(doc, 'original_filename', 'Sin nombre') or 'Sin nombre'
+            doc_desc = getattr(doc, 'description', '') or ''
+            rows.append([doc_type, doc_name, doc_desc[:50]])
+
+        if rows:
+            self.draw_3_column_table(
+                headers=['Tipo', 'Nombre archivo', 'Descripción'],
+                rows=rows
+            )
+
+    def _draw_work_order_table(self, work_order):
+        """Dibuja la tabla de la orden de trabajo generada."""
+        # ✅ Convertir downtime a float de forma segura
+        downtime = safe_float(getattr(work_order, 'downtime_hours', 0))
+
+        rows = [
+            ('Número OT', safe_str(getattr(work_order, 'number', 'N/A'))),
+            ('Equipo', safe_str(work_order.equipment.code) if work_order.equipment else ''),
+            ('Downtime (horas)', f"{downtime:.2f}" if downtime > 0 else '0.00'),
+        ]
+        self.draw_table(rows)
+
+        # Si la OT tiene descripción
+        if hasattr(work_order, 'problem_description') and work_order.problem_description:
+            self.ln(4)
+            self.set_font('Helvetica', 'B', 10)
+            self.cell(0, 6, normalize('Descripción del problema:'), 0, 1)
+            self.set_font('Helvetica', '', 9)
+            self._draw_wrapped_paragraph(safe_str(work_order.problem_description))
+
+    def _draw_financial_summary(self, objeto):
+        """Dibuja un resumen financiero adicional."""
+        # Obtener moneda del usuario
+        user_currency = None
+        if current_user and current_user.is_authenticated:
+            pref = getattr(current_user, 'currency_preference', None)
+            if pref and hasattr(pref, 'currency') and pref.currency:
+                user_currency = pref.currency
+        if not user_currency:
+            user_currency = get_user_currency()
+
+        # ✅ Convertir costos a float de forma segura
+        cost = safe_float(objeto.cost)
+        currency_code = getattr(objeto, 'currency_code', 'MXN') or 'MXN'
+
+        if cost > 0:
+            self.section_title('Resumen financiero')
+            costo_formateado = format_amount_for_user(
+                cost,
+                from_currency_code=currency_code,
+                target_currency=user_currency
+            )
+            self._draw_wrapped_paragraph(
+                f'Costo total del servicio: {costo_formateado}'
+            )
+
+            # Calcular IVA (si aplica - ejemplo)
+            iva = cost * 0.16
+            iva_formateado = format_amount_for_user(
+                iva,
+                from_currency_code=currency_code,
+                target_currency=user_currency
+            )
+            self._draw_wrapped_paragraph(
+                f'IVA (16%): {iva_formateado}'
+            )
+
+            total_con_iva = cost + iva
+            total_formateado = format_amount_for_user(
+                total_con_iva,
+                from_currency_code=currency_code,
+                target_currency=user_currency
+            )
+            self._draw_wrapped_paragraph(
+                f'Total con IVA: {total_formateado}'
+            )
+
+    # ============================================================
+    # MÉTODO DE TABLA DE 3 COLUMNAS (mejorado)
+    # ============================================================
 
     def draw_3_column_table(self, headers, rows, col_widths=None):
-        """Método auxiliar para tablas con 3 columnas y cabecera"""
+        """
+        Método auxiliar para tablas con 3 columnas y cabecera.
+        Maneja celdas vacías y texto largo.
+        """
+        if not rows:
+            return
+
         if not col_widths:
             page_width = self.w - self.l_margin - self.r_margin
             col_widths = [page_width * 0.30, page_width * 0.40, page_width * 0.30]
@@ -82,7 +266,7 @@ class ExternalServicePDF(WorkOrderPDF):
         self.set_font('Helvetica', 'B', 9)
         self.set_fill_color(200, 200, 200)
         for i, header in enumerate(headers):
-            self.cell(col_widths[i], 8, normalize(header), 1, 0, 'C', 1)
+            self.cell(col_widths[i], 8, normalize(safe_str(header)), 1, 0, 'C', 1)
         self.ln(8)
 
         # Dibujar filas
@@ -90,8 +274,57 @@ class ExternalServicePDF(WorkOrderPDF):
         self.set_fill_color(255, 255, 255)
         fill = False
         for row in rows:
+            # Asegurar que la fila tenga 3 elementos
+            while len(row) < 3:
+                row = list(row) + ['']
+
             for i, cell in enumerate(row):
-                cell_text = str(cell)[:60] if cell else ''
+                cell_text = safe_str(cell)
+                # Truncar si es muy largo (opcional)
+                max_len = 60
+                if len(cell_text) > max_len:
+                    cell_text = cell_text[:max_len - 3] + '...'
                 self.cell(col_widths[i], 8, normalize(cell_text), 1, 0, 'L', fill)
             self.ln(8)
             fill = not fill
+
+    # ============================================================
+    # MÉTODO PARA PÁRRAFOS ENVUELTOS
+    # ============================================================
+
+    def _draw_wrapped_paragraph(self, text, max_width=None):
+        """
+        Dibuja un párrafo con ajuste de texto automático.
+        """
+        if not text:
+            return
+
+        if max_width is None:
+            max_width = self.w - self.l_margin - self.r_margin
+
+        self.set_font('Helvetica', '', 9)
+        self.set_text_color(0, 0, 0)
+
+        # Dividir el texto en palabras y envolver
+        words = text.split()
+        lines = []
+        current_line = []
+
+        for word in words:
+            # Probar la línea con la nueva palabra
+            test_line = ' '.join(current_line + [word])
+            test_width = self.get_string_width(test_line)
+            if test_width <= max_width - 4:  # Margen pequeño
+                current_line.append(word)
+            else:
+                if current_line:
+                    lines.append(' '.join(current_line))
+                current_line = [word]
+
+        if current_line:
+            lines.append(' '.join(current_line))
+
+        # Dibujar cada línea
+        for line in lines:
+            self.cell(max_width, 6, normalize(line), 0, 1)
+        self.ln(2)

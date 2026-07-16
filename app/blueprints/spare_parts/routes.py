@@ -4,6 +4,7 @@ import os
 import re
 from datetime import datetime, timedelta
 from functools import wraps
+from decimal import Decimal
 
 from app import db
 from app.blueprints.spare_parts.forms import SparePartForm
@@ -19,6 +20,33 @@ from . import spare_parts_bp
 from .services import get_or_create_stock, register_movement, transfer_stock
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
+
+
+# ============================================================
+# FUNCIONES AUXILIARES DE SEGURIDAD
+# ============================================================
+
+def safe_float(value, default=0.0):
+    """Convierte a float de forma segura, manejando None, Decimal, str."""
+    if value is None:
+        return default
+    if isinstance(value, Decimal):
+        return float(value)
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
+
+
+def safe_int(value, default=0):
+    """Convierte a int de forma segura."""
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return default
+
 
 # Configuración de extensiones permitidas
 ALLOWED_EXTENSIONS = {'pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'rar', 'stl', '3ds',
@@ -82,6 +110,15 @@ def create():
             except:
                 tech_data = form.technical_data.data
 
+        # ✅ Conversión segura de valores numéricos
+        unit_price = safe_float(form.unit_price.data)
+        shipping_cost = safe_float(form.shipping_cost.data)
+        estimated_life_hours = safe_float(form.estimated_life_hours.data)
+        estimated_life_years = safe_float(form.estimated_life_years.data)
+        minimum_stock = safe_float(form.minimum_stock.data)
+        maximum_stock = safe_float(form.maximum_stock.data)
+        reorder_point = safe_float(form.reorder_point.data)
+
         part = SparePart(
             code=form.code.data,
             name=form.name.data,
@@ -97,11 +134,11 @@ def create():
             unit=form.unit.data,
             criticality=form.criticality.data,
             purchase_url=form.purchase_url.data,
-            unit_price=form.unit_price.data,
-            shipping_cost=form.shipping_cost.data,
+            unit_price=unit_price,
+            shipping_cost=shipping_cost,
             currency_code=form.currency_code.data or 'MXN',
-            estimated_life_hours=form.estimated_life_hours.data,
-            estimated_life_years=form.estimated_life_years.data,
+            estimated_life_hours=estimated_life_hours,
+            estimated_life_years=estimated_life_years,
             image_path=None,
             barcode=form.barcode.data
         )
@@ -121,9 +158,9 @@ def create():
         # 1. PRIMERO: Crear el stock (para que la ubicación esté disponible)
         # ============================================
         stock = get_or_create_stock(part.id)
-        stock.minimum_stock = form.minimum_stock.data or 0
-        stock.maximum_stock = form.maximum_stock.data or 0
-        stock.reorder_point = form.reorder_point.data or 0
+        stock.minimum_stock = minimum_stock
+        stock.maximum_stock = maximum_stock
+        stock.reorder_point = reorder_point
         stock.location_shelf = form.location_shelf.data
         db.session.commit()
 
@@ -173,14 +210,24 @@ def edit(id):
         db.session.commit()
 
     if request.method == 'GET':
-        form.minimum_stock.data = stock.minimum_stock
-        form.maximum_stock.data = stock.maximum_stock
-        form.reorder_point.data = stock.reorder_point
+        # ✅ Convertir valores a float para mostrarlos en el formulario
+        form.minimum_stock.data = safe_float(stock.minimum_stock)
+        form.maximum_stock.data = safe_float(stock.maximum_stock)
+        form.reorder_point.data = safe_float(stock.reorder_point)
         form.location_shelf.data = stock.location_shelf
         form.currency_code.data = part.currency_code or 'MXN'
 
     if request.method == 'POST':
         if form.validate_on_submit():
+            # ✅ Conversión segura de valores numéricos
+            unit_price = safe_float(form.unit_price.data)
+            shipping_cost = safe_float(form.shipping_cost.data)
+            estimated_life_hours = safe_float(form.estimated_life_hours.data)
+            estimated_life_years = safe_float(form.estimated_life_years.data)
+            minimum_stock = safe_float(form.minimum_stock.data)
+            maximum_stock = safe_float(form.maximum_stock.data)
+            reorder_point = safe_float(form.reorder_point.data)
+
             # ============================================
             # 1. PRIMERO: Actualizar datos de la refacción
             # ============================================
@@ -198,20 +245,20 @@ def edit(id):
             part.unit = form.unit.data
             part.criticality = form.criticality.data
             part.purchase_url = form.purchase_url.data
-            part.unit_price = form.unit_price.data
-            part.shipping_cost = form.shipping_cost.data
+            part.unit_price = unit_price
+            part.shipping_cost = shipping_cost
             part.currency_code = form.currency_code.data or 'MXN'
-            part.estimated_life_hours = form.estimated_life_hours.data
-            part.estimated_life_years = form.estimated_life_years.data
+            part.estimated_life_hours = estimated_life_hours
+            part.estimated_life_years = estimated_life_years
             part.barcode = form.barcode.data
             db.session.commit()
 
             # ============================================
             # 2. SEGUNDO: Actualizar stock
             # ============================================
-            stock.minimum_stock = form.minimum_stock.data or 0
-            stock.maximum_stock = form.maximum_stock.data or 0
-            stock.reorder_point = form.reorder_point.data or 0
+            stock.minimum_stock = minimum_stock
+            stock.maximum_stock = maximum_stock
+            stock.reorder_point = reorder_point
             stock.location_shelf = form.location_shelf.data
             db.session.commit()
 
@@ -248,6 +295,7 @@ def edit(id):
                     flash(f'Error en el campo {field}: {error}', 'danger')
 
     return render_template('spare_parts/form.html', form=form, title='Editar Refacción', part=part)
+
 
 @spare_parts_bp.route('/delete/<int:id>', methods=['POST'])
 @login_required
@@ -316,10 +364,16 @@ def add_movement(part_id):
     part = SparePart.query.get_or_404(part_id)
     if request.method == 'POST':
         movement_type = request.form.get('movement_type')
-        quantity = int(request.form.get('quantity'))
+        # ✅ Conversión segura a int
+        quantity = safe_int(request.form.get('quantity'))
         warehouse = request.form.get('warehouse', 'General')
         reference_number = request.form.get('reference_number', '')
         description = request.form.get('description', '')
+
+        if quantity <= 0:
+            flash('La cantidad debe ser mayor a cero', 'danger')
+            return redirect(request.url)
+
         success = register_movement(
             spare_part_id=part.id,
             quantity=quantity,
@@ -360,10 +414,16 @@ def assign_activity():
 def assign_activity_post():
     activity_id = request.form.get('activity_id')
     spare_part_id = request.form.get('spare_part_id')
-    quantity_required = int(request.form.get('quantity_required', 1))
+    quantity_required = safe_int(request.form.get('quantity_required', 1))
+
     if not activity_id or not spare_part_id:
         flash('Debe seleccionar una actividad y una refacción', 'danger')
         return redirect(url_for('spare_parts.assign_activity'))
+
+    if quantity_required <= 0:
+        flash('La cantidad requerida debe ser mayor a cero', 'danger')
+        return redirect(url_for('spare_parts.assign_activity'))
+
     activity = PreventiveActivity.query.get_or_404(activity_id)
     spare_part = SparePart.query.get_or_404(spare_part_id)
     existing = ActivitySparePart.query.filter_by(preventive_activity_id=activity_id,
@@ -404,7 +464,7 @@ def api_activity_spare_parts(activity_id):
             'spare_part_id': assignment.spare_part_id,
             'code': assignment.spare_part.code if assignment.spare_part else '',
             'name': assignment.spare_part.name if assignment.spare_part else '',
-            'quantity_required': assignment.quantity_required,
+            'quantity_required': safe_float(assignment.quantity_required),
             'unit': assignment.spare_part.unit if assignment.spare_part else 'pieza'
         })
     return jsonify(data)
@@ -417,14 +477,16 @@ def api_equipment_spare_parts(equipment_id):
     data = []
     for assignment in assignments:
         if assignment.spare_part and assignment.spare_part.is_active:
+            stock = assignment.spare_part.stocks[0] if assignment.spare_part.stocks else None
+            current_stock = safe_float(stock.current_stock) if stock else 0
             data.append({
                 'id': assignment.id,
                 'spare_part_id': assignment.spare_part_id,
                 'code': assignment.spare_part.code,
                 'name': assignment.spare_part.name,
-                'quantity_required': assignment.quantity_required,
+                'quantity_required': safe_float(assignment.quantity_required),
                 'unit': assignment.spare_part.unit,
-                'current_stock': assignment.spare_part.stocks[0].current_stock if assignment.spare_part.stocks else 0
+                'current_stock': current_stock
             })
     return jsonify(data)
 
@@ -556,7 +618,7 @@ def api_spare_parts():
     data = []
     for part in parts:
         stock = InventoryStock.query.filter_by(spare_part_id=part.id).first()
-        current_stock = stock.current_stock if stock else 0
+        current_stock = safe_float(stock.current_stock) if stock else 0
         data.append({
             'id': part.id,
             'code': part.code,
@@ -575,8 +637,8 @@ def api_stock_locations(spare_part_id):
         'id': s.id,
         'warehouse': s.warehouse,
         'location_shelf': s.location_shelf,
-        'current_stock': s.current_stock
-    } for s in stocks if s.current_stock > 0]
+        'current_stock': safe_float(s.current_stock)
+    } for s in stocks if safe_float(s.current_stock) > 0]
     return jsonify(data)
 
 
@@ -604,7 +666,7 @@ def transfer_post():
     spare_part_id = request.form.get('spare_part_id', type=int)
     from_warehouse = request.form.get('from_warehouse')
     to_warehouse = request.form.get('to_warehouse')
-    quantity = request.form.get('quantity', type=int)
+    quantity = safe_int(request.form.get('quantity'))
     comment = request.form.get('comment', '').strip()
 
     # Manejar nuevo almacén
@@ -627,7 +689,7 @@ def transfer_post():
         return redirect(url_for('spare_parts.transfer'))
 
     from_stock = InventoryStock.query.filter_by(spare_part_id=spare_part_id, warehouse=from_warehouse).first()
-    if not from_stock or from_stock.current_stock < quantity:
+    if not from_stock or safe_float(from_stock.current_stock) < quantity:
         flash(f'Stock insuficiente en {from_warehouse}', 'danger')
         return redirect(url_for('spare_parts.transfer'))
 
@@ -674,10 +736,10 @@ def api_spare_part_stock(id):
     stocks = InventoryStock.query.filter_by(spare_part_id=id).all()
     origins = []
     for s in stocks:
-        if s.current_stock > 0:
+        if safe_float(s.current_stock) > 0:
             origins.append({
                 'warehouse': s.warehouse,
-                'current_stock': s.current_stock,
+                'current_stock': safe_float(s.current_stock),
                 'location_shelf': s.location_shelf or ''
             })
     all_warehouses = list(set([s.warehouse for s in stocks]))
@@ -769,8 +831,7 @@ def stock_inventory():
     elif status_filter == 'reorder':
         query = query.filter(
             InventoryStock.current_stock <= InventoryStock.reorder_point,
-            InventoryStock.current_stock > InventoryStock.minimum_stock
-        )
+            InventoryStock.current_stock > InventoryStock.minimum_stock)
     elif status_filter == 'normal':
         query = query.filter(InventoryStock.current_stock > InventoryStock.reorder_point)
 

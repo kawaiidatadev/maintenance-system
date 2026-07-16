@@ -14,65 +14,65 @@ from app.services.pdf_registry import PDFRegistry
 from app.utils import format_datetime
 
 
+# ============================================================
+# FUNCIONES AUXILIARES DE SEGURIDAD
+# ============================================================
 
-# Normalización de caracteres para fuentes estándar
+def safe_float(value, default=0.0):
+    """Convierte a float de forma segura, manejando None, Decimal, str."""
+    if value is None:
+        return default
+    from decimal import Decimal
+    if isinstance(value, Decimal):
+        return float(value)
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
+
+
+def safe_str(value, default=''):
+    """Convierte a string de forma segura."""
+    if value is None:
+        return default
+    return str(value)
+
+
+# ============================================================
+# NORMALIZACIÓN DE CARACTERES
+# ============================================================
+
 _REPS = {
     'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u',
     'Á': 'A', 'É': 'E', 'Í': 'I', 'Ó': 'O', 'Ú': 'U',
     'ñ': 'n', 'Ñ': 'N', 'ü': 'u', 'Ü': 'U',
     'à': 'a', 'è': 'e', 'ì': 'i', 'ò': 'o', 'ù': 'u',
     'ç': 'c', 'Ç': 'C',
-    # ============================================
-    # CARACTERES ESPECIALES Y EMOJIS
-    # ============================================
-    '→': '->',           # flecha derecha
-    '←': '<-',           # flecha izquierda
-    '↑': '^',            # flecha arriba
-    '↓': 'v',            # flecha abajo
-    '•': '-',            # bullet
-    '✓': '[v]',          # check mark
-    '✔': '[v]',          # check mark
-    '✗': '[x]',          # cross mark
-    '✘': '[x]',          # cross mark
-    '★': '*',            # estrella
-    '☆': '*',            # estrella
-    '�': '?',            # caracteres no reconocidos
-    '❤': '<3',           # corazón
-    '😂': ':D',          # emoji risa
-    '😊': ':)',          # emoji feliz
-    '😢': ';(',          # emoji triste
-    '👍': '[OK]',        # pulgar arriba
-    '👎': '[NO]',        # pulgar abajo
-    '🔧': '[tool]',      # herramienta
-    '📎': '[attach]',    # clip
-    '📅': '[date]',      # calendario
-    '✅': '[OK]',        # check verde
-    '❌': '[NO]',        # cross rojo
-    '⚠️': '[!]',         # warning
-    '▶': '>',            # triángulo derecho
-    '◀': '<',            # triángulo izquierdo
-    '▲': '^',            # triángulo arriba
-    '▼': 'v',            # triángulo abajo
-    '–': '-',            # guión largo
-    '—': '-',            # guión más largo
-    '"': '"',            # comillas dobles
-    '"': '"',            # comillas dobles
-    ''': "'",           # comilla simple
-    ''': "'",           # comilla simple
-    '€': 'EUR',          # euro
-    '$': 'USD',          # dólar
-    '£': 'GBP',          # libra
-    '¥': 'JPY',          # yen
+    # Caracteres especiales y emojis
+    '→': '->', '←': '<-', '↑': '^', '↓': 'v',
+    '•': '-', '✓': '[v]', '✔': '[v]', '✗': '[x]', '✘': '[x]',
+    '★': '*', '☆': '*', '�': '?', '❤': '<3',
+    '😂': ':D', '😊': ':)', '😢': ';(', '👍': '[OK]',
+    '👎': '[NO]', '🔧': '[tool]', '📎': '[attach]', '📅': '[date]',
+    '✅': '[OK]', '❌': '[NO]', '⚠️': '[!]', '▶': '>',
+    '◀': '<', '▲': '^', '▼': 'v', '–': '-', '—': '-',
+    '"': '"', '"': '"', ''': "'", ''': "'",
+    '€': 'EUR', '$': 'USD', '£': 'GBP', '¥': 'JPY',
 }
+
 
 def normalize(txt):
     if not txt:
         return ''
-    txt = str(txt)
+    txt = safe_str(txt)
     for src, dst in _REPS.items():
         txt = txt.replace(src, dst)
     return txt
 
+
+# ============================================================
+# CLASE PRINCIPAL WorkOrderPDF
+# ============================================================
 
 class WorkOrderPDF(FPDF):
     """
@@ -475,15 +475,17 @@ class WorkOrderPDF(FPDF):
         fill = False
         for mov in movements:
             if mov.spare_part:
-                name = normalize(mov.spare_part.name)
-                qty = f"{mov.quantity} {mov.spare_part.unit}"
+                # ✅ Conversión segura de quantity
+                qty = safe_float(mov.quantity)
+                qty_str = f"{qty} {safe_str(mov.spare_part.unit or '')}"
+                name = normalize(mov.spare_part.name or 'Sin nombre')
                 ref = normalize(mov.reference_number or '')
             else:
                 name = f"ID {mov.spare_part_id}"
-                qty = str(mov.quantity)
+                qty_str = safe_str(mov.quantity)
                 ref = normalize(mov.reference_number or '')
             self.cell(80, 6, name, 1, 0, 'L', fill)
-            self.cell(30, 6, qty, 1, 0, 'C', fill)
+            self.cell(30, 6, qty_str, 1, 0, 'C', fill)
             self.cell(40, 6, ref, 1, 0, 'L', fill)
             self.ln()
             fill = not fill
@@ -525,24 +527,34 @@ class WorkOrderPDF(FPDF):
             closing_text = 'Se realizaron pruebas de funcionamiento, el equipo opera correctamente. Se recomienda lubricacion cada 3 meses.'
         else:
             wo = work_order
+            # ✅ Acceso seguro con normalización
+            equipment_name = wo.equipment.name if wo.equipment else 'N/A'
+            equipment_code = wo.equipment.code if wo.equipment else 'N/A'
+            assigned_to = wo.assigned_to.username if wo.assigned_to else 'No asignado'
+            created_by = wo.created_by.username if wo.created_by else 'Sistema'
+
+            # ✅ Conversión segura de downtime_hours
+            downtime_hours = safe_float(wo.downtime_hours)
+            downtime_str = f'{downtime_hours} horas' if downtime_hours > 0 else 'N/A'
+
             table_rows = [
-                ('Equipo', wo.equipment.name if wo.equipment else 'N/A'),
-                ('Codigo', wo.equipment.code if wo.equipment else 'N/A'),
-                ('Tecnico asignado', wo.assigned_to.username if wo.assigned_to else 'No asignado'),
-                ('Creado por', wo.created_by.username if wo.created_by else 'Sistema'),
+                ('Equipo', equipment_name),
+                ('Codigo', equipment_code),
+                ('Tecnico asignado', assigned_to),
+                ('Creado por', created_by),
                 ('Fecha reporte', format_datetime(wo.created_at) if wo.created_at else 'N/A'),
                 ('Fecha inicio', format_datetime(wo.start_date) if wo.start_date else 'N/A'),
                 ('Fecha fin', format_datetime(wo.completion_date) if wo.completion_date else 'N/A'),
-                ('Tiempo parada', f'{wo.downtime_hours} horas' if wo.downtime_hours else 'N/A'),
+                ('Tiempo parada', downtime_str),
             ]
-            problem_text = wo.problem_description or 'N/A'
+            problem_text = safe_str(wo.problem_description, 'N/A')
             tech_items = [
-                ('Tipo de falla', wo.failure_type),
-                ('Causa raiz', wo.root_cause),
-                ('Trabajo realizado', wo.work_performed),
-                ('Repuestos', wo.parts_used),
+                ('Tipo de falla', safe_str(wo.failure_type, 'N/A')),
+                ('Causa raiz', safe_str(wo.root_cause, 'N/A')),
+                ('Trabajo realizado', safe_str(wo.work_performed, 'N/A')),
+                ('Repuestos', safe_str(wo.parts_used, 'N/A')),
             ]
-            closing_text = wo.resolution_summary
+            closing_text = safe_str(wo.resolution_summary, '')
 
         self.draw_table(table_rows)
 
@@ -575,9 +587,9 @@ class WorkOrderPDF(FPDF):
         return buffer
 
 
-# ============================================
+# ============================================================
 # FUNCIONES PRINCIPALES (FUERA DE LA CLASE)
-# ============================================
+# ============================================================
 
 def generate_work_order_pdf(work_order):
     """Genera el PDF según el tipo de orden (correctivo o preventivo)"""
@@ -638,6 +650,11 @@ def generate_preview_pdf(template_key=None):
     pdf = PDFRegistry.get_generator(template_key, config, company_name, company_logo)
     pdf.draw_report(work_order=None, preview_mode=True)
     return pdf.output_to_bytes()
+
+
+# ============================================================
+# CLASE BASE DE FALLBACK
+# ============================================================
 
 class BaseReportPDF(FPDF):
     """
