@@ -38,9 +38,7 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
 
     # Si no hay preferencias, crearlas por defecto
     if not pref:
-        print(
-            f"   ⚠️ No hay preferencias para usuario {user_id}, regla {rule.id} - creando predeterminadas"
-        )
+        print(f"   ⚠️ No hay preferencias para usuario {user_id}, regla {rule.id} - creando predeterminadas")
 
         pref = UserNotificationPreference(
             user_id=user_id,
@@ -56,16 +54,12 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         print(f"   ✅ Preferencias creadas: is_enabled={pref.is_enabled}")
 
     if not pref.is_enabled:
-        print(
-            f"   ⚠️ Usuario {user_id} tiene deshabilitadas las notificaciones para esta regla (is_enabled=False)"
-        )
+        print(f"   ⚠️ Usuario {user_id} tiene deshabilitadas las notificaciones para esta regla (is_enabled=False)")
         return
 
-    print(
-        f"   ✅ Preferencias: is_enabled={pref.is_enabled}, "
-        f"channel_in_app={pref.channel_in_app}, "
-        f"channel_email={pref.channel_email}"
-    )
+    print(f"   ✅ Preferencias: is_enabled={pref.is_enabled}, "
+          f"channel_in_app={pref.channel_in_app}, "
+          f"channel_email={pref.channel_email}")
 
     # Throttling: no repetir en menos de throttling_hours
     if rule.throttling_hours and rule.throttling_hours > 0:
@@ -75,21 +69,56 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
             related_id=related_id
         ).order_by(Notification.created_at.desc()).first()
 
-        if (
-            last_notif and
-            last_notif.created_at >
-            datetime.utcnow() - timedelta(hours=rule.throttling_hours)
-        ):
-            print(
-                f"   ⏱️ Throttling activo: última notificación fue a las "
-                f"{last_notif.created_at}"
-            )
+        if (last_notif and
+            last_notif.created_at > datetime.utcnow() - timedelta(hours=rule.throttling_hours)):
+            print(f"   ⏱️ Throttling activo: última notificación fue a las {last_notif.created_at}")
             return
 
-        print(
-            f"   ✅ Throttling pasado: última notificación hace más de "
-            f"{rule.throttling_hours} horas"
-        )
+        print(f"   ✅ Throttling pasado: última notificación hace más de {rule.throttling_hours} horas")
+
+    # ============================================
+    # CREAR EL LINK USANDO url_for CON _external=True
+    # ============================================
+    if link is None and related_id is not None:
+        # Generar enlace automáticamente según el tipo de evento
+        if event_type == 'work_order_assigned' or event_type == 'work_order_completed' or event_type == 'work_order_overdue':
+            try:
+                link = url_for('work_orders.view_order', id=related_id, _external=True)
+            except:
+                # Fallback si falla url_for
+                link = f"/work-orders/{related_id}"
+        elif event_type == 'equipment_life_critical':
+            try:
+                link = url_for('equipment.view_equipment', id=related_id, _external=True)
+            except:
+                link = f"/equipment/{related_id}"
+        elif event_type.startswith('line_stop_'):
+            try:
+                link = url_for('line_stops.detail_stop', id=related_id, _external=True)
+            except:
+                link = f"/line-stops/{related_id}"
+        elif event_type.startswith('preventive_'):
+            try:
+                link = url_for('preventive.tasks', _external=True)
+            except:
+                link = "/preventive/tasks"
+        elif event_type.startswith('inventory_'):
+            try:
+                link = url_for('spare_parts.inventory', _external=True)
+            except:
+                link = "/spare-parts/inventory"
+    elif link is not None and not link.startswith('http'):
+        # Si el link es relativo, convertirlo a absoluto usando url_for con _external
+        try:
+            # Si el link es una ruta Flask, intentar usar url_for
+            if link.startswith('/'):
+                # Extraer el endpoint de la URL (aproximado)
+                # Esto es un fallback, lo ideal es que se pase el link ya completo
+                pass
+        except:
+            pass
+
+    print(f"   🔗 Link generado: {link}")
 
     # Crear notificación in-app
     notif = Notification(
@@ -111,20 +140,14 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
     # DETERMINAR SI DEBE ENVIARSE CORREO
     # ============================================
     if event_type.startswith('preventive_'):
-        print(
-            f"   📧 Evento preventivo '{event_type}' - "
-            f"No se envía correo (se envía aparte con PDF)"
-        )
+        print(f"   📧 Evento preventivo '{event_type}' - No se envía correo (se envía aparte con PDF)")
         return notif
 
     # ============================================
     # EVITAR CORREO INDIVIDUAL PARA TODOS LOS EVENTOS DE PAROS DE LÍNEA
     # ============================================
     if event_type.startswith('line_stop_'):
-        print(
-            f"   📧 Evento de paro '{event_type}' - "
-            f"No se envía correo individual (se envía agrupado desde services.py)"
-        )
+        print(f"   📧 Evento de paro '{event_type}' - No se envía correo individual (se envía agrupado desde services.py)")
         return notif
 
     # ============================================
@@ -145,25 +168,15 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         if order:
             template_data.update({
                 'order_number': order.number,
-                'equipment_name': (
-                    order.equipment.name
-                    if order.equipment else 'No especificado'
-                ),
-                'equipment_location': (
-                    order.equipment.location
-                    if order.equipment else 'No especificada'
-                ),
+                'equipment_name': order.equipment.name if order.equipment else 'No especificado',
+                'equipment_location': order.equipment.location if order.equipment else 'No especificada',
                 'problem_description': order.problem_description,
-                'assigned_date': format_datetime(
-                    order.assigned_at or order.created_at
-                )
+                'assigned_date': format_datetime(order.assigned_at or order.created_at)
             })
 
             template_name = 'email/work_order_assigned.html'
 
-            print(
-                f"   📧 Preparando correo para work_order_assigned"
-            )
+            print(f"   📧 Preparando correo para work_order_assigned")
 
     elif event_type == 'work_order_completed' and related_id:
         order = WorkOrder.query.get(related_id)
@@ -171,24 +184,15 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         if order:
             template_data.update({
                 'order_number': order.number,
-                'equipment_name': (
-                    order.equipment.name
-                    if order.equipment else 'No especificado'
-                ),
-                'technician_name': (
-                    current_user.username
-                    if current_user.is_authenticated
-                    else 'Técnico'
-                ),
+                'equipment_name': order.equipment.name if order.equipment else 'No especificado',
+                'technician_name': current_user.username if current_user.is_authenticated else 'Técnico',
                 'resolution': order.resolution or 'No especificada',
                 'downtime_hours': order.downtime_hours or 0
             })
 
             template_name = 'email/work_order_completed.html'
 
-            print(
-                f"   📧 Preparando correo para work_order_completed"
-            )
+            print(f"   📧 Preparando correo para work_order_completed")
 
     elif event_type == 'work_order_overdue' and related_id:
         order = WorkOrder.query.get(related_id)
@@ -196,29 +200,18 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         if order:
             from datetime import date
 
-            overdue_days = (
-                (date.today() - order.assigned_at.date()).days
-                if order.assigned_at
-                else rule.threshold_value or 7
-            )
+            overdue_days = (date.today() - order.assigned_at.date()).days if order.assigned_at else rule.threshold_value or 7
 
             template_data.update({
                 'order_number': order.number,
-                'equipment_name': (
-                    order.equipment.name
-                    if order.equipment else 'No especificado'
-                ),
-                'assigned_date': format_date(
-                    order.assigned_at or order.created_at
-                ),
+                'equipment_name': order.equipment.name if order.equipment else 'No especificado',
+                'assigned_date': format_date(order.assigned_at or order.created_at),
                 'overdue_days': overdue_days
             })
 
             template_name = 'email/work_order_overdue.html'
 
-            print(
-                f"   📧 Preparando correo para work_order_overdue"
-            )
+            print(f"   📧 Preparando correo para work_order_overdue")
 
     elif event_type == 'equipment_life_critical' and related_id:
         eq = Equipment.query.get(related_id)
@@ -235,9 +228,7 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
 
             template_name = 'email/equipment_life_critical.html'
 
-            print(
-                f"   📧 Preparando correo para equipment_life_critical"
-            )
+            print(f"   📧 Preparando correo para equipment_life_critical")
 
     # ============================================
     # ENVIAR CORREO
@@ -245,53 +236,37 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
     if pref.channel_email:
         user = User.query.get(user_id)
 
-        print(
-            f"   📧 Usuario tiene email habilitado: "
-            f"channel_email={pref.channel_email}"
-        )
+        print(f"   📧 Usuario tiene email habilitado: channel_email={pref.channel_email}")
 
-        if (
-            rule.recipient_config and
-            rule.recipient_config.get('type') != 'none'
-        ):
+        if rule.recipient_config and rule.recipient_config.get('type') != 'none':
             config = rule.recipient_config
             recipients = []
 
             if config['type'] == 'all':
-                all_users = User.query.filter(
-                    User.email.isnot(None)
-                ).all()
-
+                all_users = User.query.filter(User.email.isnot(None)).all()
                 recipients = [u.email for u in all_users]
 
             elif config['type'] == 'roles':
                 roles = config.get('targets', [])
-
                 users_in_roles = User.query.filter(
                     User.role.in_(roles),
                     User.email.isnot(None)
                 ).all()
-
                 recipients = [u.email for u in users_in_roles]
 
             elif config['type'] == 'users':
                 user_ids = config.get('targets', [])
-
                 users_list = User.query.filter(
                     User.id.in_(user_ids),
                     User.email.isnot(None)
                 ).all()
-
                 recipients = [u.email for u in users_list]
 
             elif config['type'] == 'external':
                 recipients = config.get('targets', [])
 
             if recipients:
-                print(
-                    f"   📧 Enviando correo a "
-                    f"{len(recipients)} destinatarios"
-                )
+                print(f"   📧 Enviando correo a {len(recipients)} destinatarios")
 
                 send_email(
                     recipients,
@@ -306,10 +281,7 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
 
         else:
             if user and user.email:
-                print(
-                    f"   📧 Enviando correo individual a "
-                    f"{user.email}"
-                )
+                print(f"   📧 Enviando correo individual a {user.email}")
 
                 send_email(
                     user.email,
@@ -321,10 +293,7 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
                 )
 
     else:
-        print(
-            f"   📧 Usuario NO tiene email habilitado "
-            f"(channel_email=False)"
-        )
+        print(f"   📧 Usuario NO tiene email habilitado (channel_email=False)")
 
     print(f"   ✅ CREATE_NOTIFICATION finalizado exitosamente")
 

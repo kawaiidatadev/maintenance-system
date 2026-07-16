@@ -74,6 +74,7 @@ def get_data():
         if not ram_current or ram_current.get('n', 0) == 0:
             continue
 
+        # ✅ Agregar datos_insuficientes al item
         item = {
             'equipment_id': eq.id,
             'code': eq.code,
@@ -85,6 +86,8 @@ def get_data():
             'failures_per_year': round(ram_current['failures_per_year'], 2),
             'total_downtime': round(ram_current['total_downtime'], 1),
             'last_failure_date': ram_current.get('last_failure_date').isoformat() if ram_current.get('last_failure_date') else None,
+            'datos_insuficientes': ram_current.get('datos_insuficientes', False),
+            'razon': ram_current.get('razon', '')
         }
 
         if previous_start and previous_end:
@@ -181,7 +184,9 @@ def get_equipment_detail(equipment_id):
         'equipment': {
             'id': eq.id,
             'code': eq.code,
-            'name': eq.name
+            'name': eq.name,
+            'datos_insuficientes': ram.get('datos_insuficientes', False),
+            'razon': ram.get('razon', '')
         },
         'has_data': True,
         'ram': {
@@ -190,7 +195,8 @@ def get_equipment_detail(equipment_id):
             'availability': ram.get('operational_availability', 0),
             'health_score': ram.get('health_score', 0),
             'failures_per_year': ram.get('failures_per_year', 0),
-            'total_downtime': ram.get('total_downtime', 0)
+            'total_downtime': ram.get('total_downtime', 0),
+            'datos_insuficientes': ram.get('datos_insuficientes', False)
         },
         'timeline': timeline,
         'pareto_failure_types': pareto_failure_types,
@@ -476,7 +482,15 @@ def ai_analysis(equipment_id):
 - Modelo de mantenimiento: {costos_base.get('modelo_mantenimiento', 'No definido')}
 """
 
-    # 5. Construir prompt completo
+    # 5. Obtener valores seguros para todas las claves
+    mtbf_real = ram.get('mtbf_real', 0)
+    mtbf_approx = mtbf_real if mtbf_real > 0 else 0  # ✅ Si no existe, usar mtbf_real
+    mttr_std = ram.get('mttr_std', 0)
+    tendencia = ram.get('tendencia', 'Sin datos')
+    failure_type_pareto = ram.get('failure_type_pareto', [])
+    root_cause_pareto = ram.get('root_cause_pareto', [])
+
+    # 6. Construir prompt completo (con valores seguros)
     print("📝 Construyendo prompt para IA...")
     prompt = f"""
 Eres un experto en confiabilidad industrial y mantenimiento. Analiza el siguiente equipo a fondo y genera un informe ejecutivo detallado.
@@ -489,38 +503,38 @@ Ubicación: {equipment.location or 'No especificada'}
 Categoría: {equipment.category or 'No especificada'}
 Fecha de puesta en marcha: {equipment.commissioning_date if equipment.commissioning_date else 'No registrada'}
 Vida útil estimada: {equipment.estimated_life_hours or 0} horas
-Horas totales operadas: {ram['period_operating_hours']:.0f} horas
+Horas totales operadas: {ram.get('period_operating_hours', 0):.0f} horas
 
 === INDICADORES DE MANTENIMIENTO ===
-Número total de fallas: {ram['n']}
-Tiempo total de paro acumulado: {ram['total_downtime']:.1f} horas
+Número total de fallas: {ram.get('n', 0)}
+Tiempo total de paro acumulado: {ram.get('total_downtime', 0):.1f} horas
 
 === CONFIABILIDAD ===
-MTBF real: {ram['mtbf_real']:.1f} horas
-MTBF aproximado: {ram['mtbf_approx']:.1f} horas
-Tasa de fallas (λ): {ram['failure_rate']:.6f} fallas/hora
-Fallas por año: {ram['failures_per_year']:.2f}
+MTBF real: {mtbf_real:.1f} horas
+MTBF aproximado: {mtbf_approx:.1f} horas
+Tasa de fallas (λ): {ram.get('failure_rate', 0):.6f} fallas/hora
+Fallas por año: {ram.get('failures_per_year', 0):.2f}
 
 === MANTENIBILIDAD ===
-MTTR promedio: {ram['mttr']:.1f} horas
-MTTR máximo: {ram['mttr_max']:.1f} horas
-MTTR mínimo: {ram['mttr_min']:.1f} horas
-Desviación estándar MTTR: {ram['mttr_std']:.2f} horas
+MTTR promedio: {ram.get('mttr', 0):.1f} horas
+MTTR máximo: {ram.get('mttr_max', 0):.1f} horas
+MTTR mínimo: {ram.get('mttr_min', 0):.1f} horas
+Desviación estándar MTTR: {mttr_std:.2f} horas
 
 === DISPONIBILIDAD ===
-Disponibilidad inherente: {ram['inherent_availability']:.2f}%
-Disponibilidad operacional: {ram['operational_availability']:.2f}%
+Disponibilidad inherente: {ram.get('inherent_availability', 0):.2f}%
+Disponibilidad operacional: {ram.get('operational_availability', 0):.2f}%
 
 === INDICADORES DE DIAGNÓSTICO ===
-Health Score: {ram['health_score']:.1f}/100 ({ram['health_status']})
-Tendencia de confiabilidad: {ram.get('tendencia', 'Sin datos')}
+Health Score: {ram.get('health_score', 0):.1f}/100 ({ram.get('health_status', 'Sin datos')})
+Tendencia de confiabilidad: {tendencia}
 
 === ANÁLISIS DE FALLAS ===
 Tipos de falla más frecuentes (Pareto):
-{chr(10).join([f"- {f['tipo']}: {f['count']} fallas ({f['porcentaje']:.1f}%)" for f in ram['failure_type_pareto'][:5]])}
+{chr(10).join([f"- {f['tipo']}: {f['count']} fallas ({f['porcentaje']:.1f}%)" for f in failure_type_pareto[:5]]) if failure_type_pareto else "- No hay datos"}
 
 Causas raíz principales:
-{chr(10).join([f"- {c['causa']}: {c['count']} fallas ({c['porcentaje']:.1f}%)" for c in ram['root_cause_pareto'][:5]])}
+{chr(10).join([f"- {c['causa']}: {c['count']} fallas ({c['porcentaje']:.1f}%)" for c in root_cause_pareto[:5]]) if root_cause_pareto else "- No hay datos"}
 
 === DATOS FINANCIEROS AGREGADOS ===
 {finanzas_text}
@@ -575,7 +589,7 @@ Formato: texto claro, con viñetas y subsecciones. Sé específico y cuantifica 
 
     print(f"📏 Longitud del prompt: {len(prompt)} caracteres")
 
-    # 6. Llamar a Ollama
+    # 7. Llamar a Ollama
     print(f"🔄 Conectando a Ollama en {OLLAMA_URL}")
     print(f"🤖 Modelo: {OLLAMA_MODEL}")
     print("⏳ Enviando prompt a la IA... (esto puede tomar 15-45 segundos)")

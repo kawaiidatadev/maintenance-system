@@ -157,7 +157,7 @@ def get_link(endpoint, **kwargs):
     """
     Genera un enlace completo usando la BASE_URL configurada.
     """
-    base_url = current_app.config.get('BASE_URL', 'http://10.2.0.112:5000')
+    base_url = current_app.config.get('BASE_URL', 'http://localhost:5000')
     return f"{base_url}{url_for(endpoint, **kwargs)}"
 
 

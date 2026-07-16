@@ -59,6 +59,12 @@ def view_equipment(id):
 
     # Calcular indicadores RAM (solo una vez)
     ram_data = calculate_ram_indicators(equipment.id)
+    print("RAM DATA KEYS:", ram_data.keys() if ram_data else "None")
+    if ram_data:
+        print("RAM DATA KEYS:", list(ram_data.keys()))
+        print("period_operating_hours:", ram_data.get('period_operating_hours'))
+    else:
+        print("RAM DATA is None")
 
     # Obtener últimas lecturas si existen
     readings = EquipmentReading.query.filter_by(equipment_id=id).order_by(

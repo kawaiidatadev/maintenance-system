@@ -272,7 +272,7 @@ function updateChartsTheme() {
     updateChart(bathtubChart);
 }
 
-// ========== FUNCIÓN: TABLA DE HEALTH SCORE ==========
+// ========== FUNCIÓN: TABLA DE HEALTH SCORE (con datos insuficientes) ==========
 function updateHealthScoreTable(data) {
     const tbody = document.getElementById('healthScoreTableBody');
     const countSpan = document.getElementById('healthScoreCount');
@@ -291,17 +291,36 @@ function updateHealthScoreTable(data) {
         return;
     }
     const sorted = [...data].sort((a, b) => (b.health_score || 0) - (a.health_score || 0));
-    if (countSpan) countSpan.textContent = `${sorted.length} equipos`;
+    const validCount = sorted.filter(e => !e.datos_insuficientes).length;
+    if (countSpan) countSpan.textContent = `${validCount} equipos (${sorted.length - validCount} en monitoreo)`;
 
     tbody.innerHTML = sorted.map((eq, index) => {
         const healthScore = eq.health_score || 0;
-        const healthColor = healthScore >= 80 ? 'success' : (healthScore >= 50 ? 'warning' : 'danger');
-        const statusText = healthScore >= 80 ? 'Excelente' : (healthScore >= 50 ? 'Atención' : 'Crítico');
-        const statusIcon = healthScore >= 80 ? '✅' : (healthScore >= 50 ? '⚠️' : '🔴');
+        const isInsufficient = eq.datos_insuficientes === true;
+
+        let healthColor, statusText, statusIcon;
+        if (isInsufficient) {
+            healthColor = 'info';
+            statusText = 'En monitoreo';
+            statusIcon = '🔄';
+        } else {
+            healthColor = healthScore >= 80 ? 'success' : (healthScore >= 50 ? 'warning' : 'danger');
+            statusText = healthScore >= 80 ? 'Excelente' : (healthScore >= 50 ? 'Atención' : 'Crítico');
+            statusIcon = healthScore >= 80 ? '✅' : (healthScore >= 50 ? '⚠️' : '🔴');
+        }
+
         return `<tr style="cursor:pointer" onclick="selectEquipmentFromTable(${eq.equipment_id || eq.id}, '${escapeHtml(eq.code)}')">
             <td class="text-center">${index + 1}</td>
             <td><strong>${escapeHtml(eq.code)}</strong><br><small class="text-muted">${escapeHtml(eq.name || '')}</small></td>
-            <td style="min-width:180px"><div class="d-flex align-items-center"><div class="progress flex-grow-1 me-2" style="height:10px"><div class="progress-bar bg-${healthColor}" style="width:${healthScore}%"></div></div><span class="fw-bold">${healthScore}</span></div></td>
+            <td style="min-width:180px">
+                <div class="d-flex align-items-center">
+                    <div class="progress flex-grow-1 me-2" style="height:10px">
+                        <div class="progress-bar bg-${healthColor}" style="width:${isInsufficient ? 0 : healthScore}%"></div>
+                    </div>
+                    <span class="fw-bold">${isInsufficient ? 'En monitoreo' : healthScore}</span>
+                </div>
+                ${isInsufficient ? `<small class="text-muted d-block" title="${escapeHtml(eq.razon || 'Datos insuficientes')}">${escapeHtml(eq.razon || 'Datos insuficientes')}</small>` : ''}
+            </td>
             <td><span class="badge bg-${healthColor}">${statusIcon} ${statusText}</span></td>
             <td><span class="badge bg-secondary">${eq.mtbf || 0}h</span></td>
         </tr>`;
@@ -347,12 +366,16 @@ function updateFleetStatus(data) {
         return;
     }
 
-    const total = data.length;
-    const criticos = data.filter(e => (e.health_score || 0) < 50).length;
-    const observacion = data.filter(e => (e.health_score || 0) >= 50 && (e.health_score || 0) < 70).length;
-    const saludables = data.filter(e => (e.health_score || 0) >= 70).length;
+    // Excluir equipos con datos insuficientes
+    const validData = data.filter(e => !e.datos_insuficientes);
+    const total = validData.length;
+    const criticos = validData.filter(e => (e.health_score || 0) < 50).length;
+    const observacion = validData.filter(e => (e.health_score || 0) >= 50 && (e.health_score || 0) < 70).length;
+    const saludables = validData.filter(e => (e.health_score || 0) >= 70).length;
     const porcentaje = total > 0 ? (saludables / total * 100).toFixed(0) : 0;
-    statusText.innerHTML = `${porcentaje}% saludables | 🟢 ${saludables} | 🟡 ${observacion} | 🔴 ${criticos}`;
+    const enMonitoreo = data.filter(e => e.datos_insuficientes).length;
+
+    statusText.innerHTML = `${porcentaje}% saludables | 🟢 ${saludables} | 🟡 ${observacion} | 🔴 ${criticos}${enMonitoreo > 0 ? ` | 🔄 ${enMonitoreo} en monitoreo` : ''}`;
     statusDiv?.classList.remove('alert-success', 'alert-warning', 'alert-danger');
     if (criticos > 0) statusDiv?.classList.add('alert-danger');
     else if (observacion > 2) statusDiv?.classList.add('alert-warning');
@@ -366,14 +389,28 @@ function updateRankings(data) {
         document.getElementById('criticalEquipmentsBody').innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3"><i class="fas fa-info-circle me-2"></i>No hay equipos críticos o datos insuficientes</td></tr>';
         return;
     }
-    const sorted = [...data].sort((a, b) => (b.health_score || 0) - (a.health_score || 0));
+
+    // Filtrar equipos con datos suficientes para rankings
+    const validData = data.filter(e => !e.datos_insuficientes);
+    const sorted = [...validData].sort((a, b) => (b.health_score || 0) - (a.health_score || 0));
     const top5 = sorted.slice(0, 5);
     const worst5 = sorted.slice(-5).reverse();
-    const critical = data.filter(e => (e.health_score || 0) < 50);
+    const critical = validData.filter(e => (e.health_score || 0) < 50);
 
     document.getElementById('topEquipmentsBody').innerHTML = top5.map(e => `<tr><td><strong>${e.code}</strong></td><td>${e.health_score || 0} pts</td></tr>`).join('') || '<tr><td colspan="2" class="text-muted">No hay datos</td></tr>';
     document.getElementById('worstEquipmentsBody').innerHTML = worst5.map(e => `<tr><td><strong>${e.code}</strong></td><td class="text-danger">${e.health_score || 0} pts</td></tr>`).join('') || '<tr><td colspan="2" class="text-muted">No hay datos</td></tr>';
-    document.getElementById('criticalEquipmentsBody').innerHTML = critical.length > 0 ? critical.map(e => `<tr><td><strong>${e.code}</strong></td><td class="text-danger">${e.health_score || 0} pts</td><td>${e.mtbf || 0} h</td><td>${e.availability || 0}%</td></tr>`).join('') : '<tr><td colspan="4" class="text-success py-3">✅ No hay equipos críticos</td></tr>';
+
+    if (critical.length > 0) {
+        document.getElementById('criticalEquipmentsBody').innerHTML = critical.map(e => `<tr><td><strong>${e.code}</strong></td><td class="text-danger">${e.health_score || 0} pts</td><td>${e.mtbf || 0} h</td><td>${e.availability || 0}%</td></tr>`).join('');
+    } else {
+        // Verificar si hay equipos en monitoreo
+        const insuficientes = data.filter(e => e.datos_insuficientes);
+        if (insuficientes.length > 0) {
+            document.getElementById('criticalEquipmentsBody').innerHTML = `<tr><td colspan="4" class="text-info py-3">🔄 ${insuficientes.length} equipo(s) en monitoreo (datos insuficientes para evaluación)</td></tr>`;
+        } else {
+            document.getElementById('criticalEquipmentsBody').innerHTML = '<tr><td colspan="4" class="text-success py-3">✅ No hay equipos críticos</td></tr>';
+        }
+    }
 }
 
 function updateActiveFiltersUI() {
@@ -403,6 +440,14 @@ function generateInsights(data, avgMtbf, prevAvgMtbf, avgAvail, prevAvgAvail, fi
         return;
     }
 
+    // Excluir insuficientes para insights
+    const validData = data.filter(e => !e.datos_insuficientes);
+    if (validData.length === 0) {
+        insights = ['🔄 Todos los equipos tienen datos insuficientes (menos de 3 fallas). Se necesitan más datos para generar insights.'];
+        container.innerHTML = `<ul class="mb-0"><li>${insights[0]}</li></ul>`;
+        return;
+    }
+
     if (prevAvgMtbf && avgMtbf) {
         const change = ((avgMtbf - prevAvgMtbf) / prevAvgMtbf * 100).toFixed(1);
         if (change > 5) insights.push(`📈 MTBF mejoró ${change}%`);
@@ -420,7 +465,7 @@ function generateInsights(data, avgMtbf, prevAvgMtbf, avgAvail, prevAvgAvail, fi
     }
     if (filtered && filtered.length > 0) {
         const worst = filtered.reduce((p, c) => ((c.health_score || 0) < (p.health_score || 0)) ? c : p, filtered[0]);
-        if (worst) insights.push(`🔴 Peor salud: ${worst.code} (${worst.health_score || 0})`);
+        if (worst && !worst.datos_insuficientes) insights.push(`🔴 Peor salud: ${worst.code} (${worst.health_score || 0})`);
     }
     if (insights.length === 0) insights.push('No hay suficientes datos para insights automáticos.');
     container.innerHTML = `<ul class="mb-0">${insights.map(i => `<li>${i}</li>`).join('')}</ul>`;
@@ -437,8 +482,8 @@ function exportToExcel() {
         alert('No hay datos para exportar');
         return;
     }
-    const headers = ['Equipo', 'MTBF (h)', 'MTTR (h)', 'Disponibilidad (%)', 'Health Score', 'Fallas/año', 'Total Downtime (h)'];
-    const rows = currentFullData.map(d => [d.code, d.mtbf || 0, d.mttr || 0, d.availability || 0, d.health_score || 0, d.failures_per_year || 0, d.total_downtime || 0]);
+    const headers = ['Equipo', 'MTBF (h)', 'MTTR (h)', 'Disponibilidad (%)', 'Health Score', 'Fallas/año', 'Total Downtime (h)', 'Datos suficientes'];
+    const rows = currentFullData.map(d => [d.code, d.mtbf || 0, d.mttr || 0, d.availability || 0, d.health_score || 0, d.failures_per_year || 0, d.total_downtime || 0, d.datos_insuficientes ? 'No' : 'Sí']);
     const csv = [headers, ...rows].map(row => row.join(',')).join('\n');
     const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a');
@@ -476,20 +521,21 @@ async function showAIAnalysis() {
 }
 
 // ========== CORAZÓN FLOTANTE ==========
-function updateFloatingHeart(healthScore, equipmentName) {
+function updateFloatingHeart(healthScore, equipmentName, isInsufficient) {
     const heart = document.getElementById('floatingAnimatedHeart');
     const tooltipEquip = document.getElementById('floatingHeartEquipment');
     const tooltipStatus = document.getElementById('floatingHeartStatus');
     const progressBar = document.getElementById('floatingHeartProgress');
     const badge = document.getElementById('heartBadge');
     if (!heart) return;
-    if (healthScore === undefined || healthScore === null) {
+
+    if (healthScore === undefined || healthScore === null || isInsufficient) {
         heart.className = 'fas fa-heart heartbeat-none';
         heart.style.color = '#95a5a6';
         if (tooltipEquip) tooltipEquip.innerText = equipmentName || 'Sin equipo';
-        if (tooltipStatus) tooltipStatus.innerText = 'Health Score: --';
+        if (tooltipStatus) tooltipStatus.innerText = isInsufficient ? 'En monitoreo' : 'Health Score: --';
         if (progressBar) progressBar.style.width = '0%';
-        if (badge) badge.innerText = '?';
+        if (badge) badge.innerText = isInsufficient ? '📊' : '?';
         return;
     }
     if (tooltipEquip) tooltipEquip.innerText = equipmentName || 'Equipo';
@@ -517,14 +563,15 @@ async function syncFloatingHeart() {
     const equipmentId = select.value;
     const equipmentName = select.options[select.selectedIndex]?.text || 'Ningún equipo';
     if (!equipmentId) {
-        updateFloatingHeart(null, 'Seleccione un equipo');
+        updateFloatingHeart(null, 'Seleccione un equipo', false);
         return;
     }
     const heart = document.getElementById('floatingAnimatedHeart');
     if (heart) { heart.className = 'fas fa-heartbeat'; heart.style.color = '#3498db'; }
     try {
         if (window.equipmentsHealthCache && window.equipmentsHealthCache[equipmentId]) {
-            updateFloatingHeart(window.equipmentsHealthCache[equipmentId].health_score, equipmentName);
+            const cached = window.equipmentsHealthCache[equipmentId];
+            updateFloatingHeart(cached.health_score, equipmentName, cached.datos_insuficientes);
             return;
         }
         let url = `/ram-dashboard/equipment/${equipmentId}`;
@@ -534,11 +581,12 @@ async function syncFloatingHeart() {
         const data = await res.json();
         if (data && data.equipment) {
             const hs = data.equipment.health_score || 60;
-            updateFloatingHeart(hs, equipmentName);
+            const insuf = data.equipment.datos_insuficientes || false;
+            updateFloatingHeart(hs, equipmentName, insuf);
             if (!window.equipmentsHealthCache) window.equipmentsHealthCache = {};
-            window.equipmentsHealthCache[equipmentId] = { health_score: hs, name: equipmentName };
-        } else { updateFloatingHeart(null, equipmentName); }
-    } catch (error) { updateFloatingHeart(null, equipmentName); }
+            window.equipmentsHealthCache[equipmentId] = { health_score: hs, name: equipmentName, datos_insuficientes: insuf };
+        } else { updateFloatingHeart(null, equipmentName, false); }
+    } catch (error) { updateFloatingHeart(null, equipmentName, false); }
 }
 
 // ========== CORAZÓN FLOTANTE ARRASTRABLE ==========
@@ -676,12 +724,10 @@ async function loadData() {
         if (!res.ok) throw new Error();
         const response = await res.json();
 
-        // Extraer datos correctamente (el backend devuelve { data: [...] })
         const data = response.data || [];
         const hasData = response.has_data !== undefined ? response.has_data : (data.length > 0);
         currentFullData = data;
 
-        // Si no hay datos o la respuesta indica que no hay
         if (!hasData || data.length === 0) {
             if (loading) loading.style.display = 'none';
             if (noData) {
@@ -700,7 +746,6 @@ async function loadData() {
             updateRankings([]);
             generateInsights([], null, null, null, null, [], null);
 
-            // Limpiar gráficos
             if (mtbfChart) {
                 mtbfChart.data.labels = [];
                 mtbfChart.data.datasets[0].data = [];
@@ -725,18 +770,14 @@ async function loadData() {
                 bathtubChart.update();
             }
 
-            // Reset KPIs
             document.getElementById('avgMtbf').innerText = 'Sin datos';
             document.getElementById('avgAvailability').innerText = 'Sin datos';
             document.getElementById('avgHealth').innerText = 'Sin datos';
             document.getElementById('avgMttr').innerText = 'Sin datos';
-
-            // Reset trends
             document.getElementById('mtbfTrend').innerHTML = '<span class="text-muted">Sin datos</span>';
             document.getElementById('availTrend').innerHTML = '<span class="text-muted">Sin datos</span>';
             document.getElementById('healthTrend').innerHTML = '<span class="text-muted">Sin datos</span>';
 
-            // Tabla de fallas
             const tbody = document.querySelector('#failuresTable tbody');
             if (tbody) tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Seleccione un equipo para ver su historial</td></tr>';
 
@@ -750,27 +791,29 @@ async function loadData() {
         if (data.length > 0) {
             if (!window.equipmentsHealthCache) window.equipmentsHealthCache = {};
             data.forEach(eq => {
-                window.equipmentsHealthCache[eq.equipment_id] = {
+                window.equipmentsHealthCache[eq.equipment_id || eq.id] = {
                     health_score: eq.health_score || 0,
                     name: eq.code,
                     mtbf: eq.mtbf || 0,
-                    availability: eq.availability || 0
+                    availability: eq.availability || 0,
+                    datos_insuficientes: eq.datos_insuficientes || false
                 };
             });
             const selectedId = document.getElementById('equipmentSelect')?.value;
             if (selectedId && window.equipmentsHealthCache[selectedId]) {
                 const cached = window.equipmentsHealthCache[selectedId];
-                updateFloatingHeart(cached.health_score, document.getElementById('equipmentSelect')?.selectedOptions[0]?.text || cached.name);
+                updateFloatingHeart(cached.health_score, document.getElementById('equipmentSelect')?.selectedOptions[0]?.text || cached.name, cached.datos_insuficientes);
             }
         }
 
         updateHealthScoreTable(data);
         let filtered = data;
-        if (selectedEquipment) filtered = data.filter(d => d.equipment_id == selectedEquipment);
+        if (selectedEquipment) filtered = data.filter(d => (d.equipment_id || d.id) == selectedEquipment);
 
-        // Calcular promedios
+        // Calcular promedios SOLO con datos suficientes
+        const validData = data.filter(d => !d.datos_insuficientes);
         let mtbfSum = 0, prevMtbfSum = 0, mtbfCount = 0, availSum = 0, prevAvailSum = 0, availCount = 0, healthSum = 0, healthCount = 0;
-        filtered.forEach(d => {
+        validData.forEach(d => {
             if (d.mtbf && typeof d.mtbf === 'number') { mtbfSum += d.mtbf; mtbfCount++; }
             if (d.mtbf_prev) prevMtbfSum += d.mtbf_prev;
             if (d.availability && typeof d.availability === 'number') { availSum += d.availability; availCount++; }
@@ -784,25 +827,22 @@ async function loadData() {
         const prevAvgMtbf = hasPrev ? prevMtbfSum / mtbfCount : null;
         const prevAvgAvail = hasPrev && prevAvailSum > 0 ? prevAvailSum / availCount : null;
 
-        // Calcular históricos para sparklines
+        // Históricos para sparklines
         const historicalData = {
             mtbf_history: [],
             availability_history: [],
             health_history: []
         };
-
         if (data.length > 0 && data[0].monthly_data) {
             const monthlyData = data[0].monthly_data || [];
             historicalData.mtbf_history = monthlyData.map(m => m.avg_mtbf || 0);
             historicalData.availability_history = monthlyData.map(m => m.avg_availability || 0);
             historicalData.health_history = monthlyData.map(m => m.avg_health || 0);
         } else {
-            // Datos simulados si no hay históricos
             historicalData.mtbf_history = [350, 380, 420, 400, 450, 480, 500];
             historicalData.availability_history = [88, 90, 92, 91, 94, 95, 96];
             historicalData.health_history = [65, 68, 72, 70, 75, 78, 80];
         }
-
         updateTrendSparklines(historicalData);
 
         // Actualizar KPIs
@@ -810,8 +850,8 @@ async function loadData() {
         document.getElementById('avgAvailability').innerText = avgAvail > 0 ? avgAvail.toFixed(1) + '%' : 'Sin datos';
         document.getElementById('avgHealth').innerText = avgHealth > 0 ? avgHealth.toFixed(0) : 'Sin datos';
 
-        const mttrSum = filtered.reduce((a, d) => a + (d.mttr || 0), 0);
-        const mttrCount = filtered.filter(d => d.mttr).length;
+        const mttrSum = data.reduce((a, d) => a + (d.mttr || 0), 0);
+        const mttrCount = data.filter(d => d.mttr).length;
         document.getElementById('avgMttr').innerText = (mttrCount > 0 ? (mttrSum / mttrCount).toFixed(1) : '0') + ' h';
 
         // Tendencias
@@ -849,9 +889,9 @@ async function loadData() {
         const kpiHealth = document.getElementById('kpiHealthCard');
         if (kpiHealth) { kpiHealth.classList.remove('kpi-good', 'kpi-warning', 'kpi-critical'); if (avgHealth >= 70) kpiHealth.classList.add('kpi-good'); else if (avgHealth >= 50) kpiHealth.classList.add('kpi-warning'); else kpiHealth.classList.add('kpi-critical'); }
 
-        // Gráficos principales
-        const orderedMtbf = [...data].sort((a, b) => (b.mtbf || 0) - (a.mtbf || 0));
-        const orderedAvail = [...data].sort((a, b) => (b.availability || 0) - (a.availability || 0));
+        // Gráficos
+        const orderedMtbf = [...validData].sort((a, b) => (b.mtbf || 0) - (a.mtbf || 0));
+        const orderedAvail = [...validData].sort((a, b) => (b.availability || 0) - (a.availability || 0));
 
         if (mtbfChart) {
             mtbfChart.data.labels = orderedMtbf.map(d => d.code);
@@ -958,19 +998,17 @@ async function loadBathtub(equipmentId) {
 
 // ========== TEMAS Y PERSISTENCIA ==========
 function applyTheme(theme) {
-    // Modo oscuro eliminado - siempre claro
+    // Siempre modo claro
     document.body.classList.remove('dark-mode');
     localStorage.setItem('ram_theme', 'light');
 }
 
 function initTheme() {
-    // Siempre modo claro
     applyTheme('light');
     const themeSwitch = document.getElementById('themeSwitch');
     if (themeSwitch) {
         themeSwitch.checked = false;
         themeSwitch.addEventListener('change', () => {
-            // Forzar siempre claro
             applyTheme('light');
             themeSwitch.checked = false;
         });

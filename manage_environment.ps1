@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
   Gestor de entornos para el Sistema de Mantenimiento.
-  Soporta Docker y Local. Muestra múltiples puertos para compatibilidad con navegadores.
+  Soporta Docker y Local. Muestra multiples puertos para compatibilidad con navegadores.
 #>
 param(
     [string]$Action,
@@ -10,20 +10,6 @@ param(
     [switch]$AutoRepair,
     [switch]$Verbose
 )
-
-# Colores (con nombres simples)
-$Green = "Green"
-$Yellow = "Yellow"
-$Red = "Red"
-$Cyan = "Cyan"
-$Magenta = "Magenta"
-$White = "White"
-$Gray = "Gray"
-
-function Write-Color {
-    param($Text, $Color = "White")
-    Write-Host $Text -ForegroundColor $Color
-}
 
 # ============================================================
 # FUNCIONES DE VERIFICACION
@@ -77,10 +63,8 @@ function Get-AvailablePorts {
         }
     } catch {}
     if ($ports.Count -eq 0) {
-        # Puertos por defecto (compatibles con docker-compose.yml)
         $ports = @("5000", "5002", "8080")
     }
-    # Limpiar duplicados y ordenar
     $ports = $ports | Sort-Object -Unique
     return $ports
 }
@@ -96,56 +80,201 @@ function Retry-Command {
     $delay = $InitialDelay
     while ($attempt -lt $MaxRetries) {
         $attempt++
-        Write-Color "   Attempt $attempt of $MaxRetries..." $Yellow
+        Write-Host "   Attempt $attempt of $MaxRetries..."
         $result = & $ScriptBlock
         if ($LASTEXITCODE -eq 0 -or $result -eq $true) {
-            Write-Color "   OK" $Green
+            Write-Host "   OK"
             return $true
         }
-        Write-Color "   Failed (code $LASTEXITCODE)" $Red
+        Write-Host "   Failed (code $LASTEXITCODE)"
         if ($attempt -lt $MaxRetries) {
-            Write-Color "   Retrying in $delay seconds..." $Yellow
+            Write-Host "   Retrying in $delay seconds..."
             Start-Sleep -Seconds $delay
             $delay = $delay * 2
         }
     }
-    Write-Color "Error: $ErrorMessage after $MaxRetries attempts." $Red
+    Write-Host "Error: $ErrorMessage after $MaxRetries attempts."
     return $false
 }
 
 function Wait-ForContainers {
     param([int]$MaxAttempts = 30, [int]$Delay = 2)
-    Write-Color "Waiting for containers to be healthy..." $Yellow
+    Write-Host "Waiting for containers to be healthy..."
     $attempt = 0
     while ($attempt -lt $MaxAttempts) {
         $attempt++
         $web = docker inspect --format='{{.State.Health.Status}}' maintenance_web 2>$null
         $db = docker inspect --format='{{.State.Health.Status}}' maintenance_db 2>$null
         if ($web -eq "healthy" -and $db -eq "healthy") {
-            Write-Color "Containers healthy." $Green
+            Write-Host "Containers healthy."
             return $true
         }
         Write-Host "   Waiting... (attempt $attempt/$MaxAttempts)  Web: $web  DB: $db"
         Start-Sleep -Seconds $Delay
     }
-    Write-Color "Timeout: containers not healthy." $Red
+    Write-Host "Timeout: containers not healthy."
     return $false
+}
+
+function Invoke-FullRebuild {
+    Write-Host "`n============================================================"
+    Write-Host "   RECONSTRUCCION COMPLETA CON RESPALDO (TODOS LOS DATOS)"
+    Write-Host "============================================================"
+
+    # ---------- PASO 1: RESPALDO COMPLETO ----------
+    Write-Host "`n[PASO 1] Creando copia de seguridad completa..."
+    $backupDir = "$env:USERPROFILE\backups_mantenimiento"
+    if (-not (Test-Path $backupDir)) {
+        New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+    }
+    $timestamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+    $backupFile = "backup_completo_$timestamp.sql"
+    $backupPath = Join-Path $backupDir $backupFile
+
+    # ✅ MÉTODO CORREGIDO: Usar docker exec en lugar de docker-compose exec
+    Write-Host "   Ejecutando: docker exec maintenance_db mysqldump -u root -prootpass123 --default-character-set=utf8mb4 --hex-blob --complete-insert --routines --triggers --events maintenance_db > $backupPath"
+    docker exec maintenance_db mysqldump -u root -prootpass123 --default-character-set=utf8mb4 --hex-blob --complete-insert --routines --triggers --events maintenance_db > $backupPath 2>&1
+
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $backupPath) -or (Get-Item $backupPath).Length -eq 0) {
+        Write-Host "ERROR: No se pudo crear el respaldo. Abortando."
+        Write-Host "   Intenta manualmente:"
+        Write-Host "   docker exec maintenance_db mysqldump -u root -prootpass123 maintenance_db > $backupPath"
+        return $false
+    }
+    Write-Host "OK: Respaldo creado: $backupPath ($((Get-Item $backupPath).Length / 1KB) KB)"
+
+    # ---------- PASO 2: ELIMINAR TODO ----------
+    Write-Host "`n[PASO 2] Eliminando contenedores, volumenes e imagenes..."
+    docker-compose down 2>&1 | Out-Null
+    docker volume rm pythonproject_mysql_data 2>$null | Out-Null
+    docker rmi pythonproject-web 2>$null | Out-Null
+    docker container prune -f 2>&1 | Out-Null
+    docker volume prune -f 2>&1 | Out-Null
+    Write-Host "OK: Todo eliminado."
+
+    # ---------- PASO 3: RECONSTRUIR ----------
+    Write-Host "`n[PASO 3] Reconstruyendo imagen y levantando contenedores..."
+    docker-compose build --no-cache
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: No se pudo construir la imagen. Abortando."
+        return $false
+    }
+    docker-compose up -d
+    Write-Host "Esperando 30 segundos para que MySQL inicie completamente..."
+    Start-Sleep -Seconds 30
+
+    # Verificar que MySQL esté listo
+    Write-Host "   Verificando conexión a MySQL..."
+    $retries = 0
+    $maxRetries = 10
+    $mysqlReady = $false
+    while ($retries -lt $maxRetries -and -not $mysqlReady) {
+        $retries++
+        Write-Host "   Intento $retries/$maxRetries..."
+        $result = docker exec maintenance_db mysql -u root -prootpass123 -e "SELECT 1;" 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            $mysqlReady = $true
+            Write-Host "   MySQL listo!"
+        } else {
+            Write-Host "   MySQL no está listo, esperando 5 segundos..."
+            Start-Sleep -Seconds 5
+        }
+    }
+
+    if (-not $mysqlReady) {
+        Write-Host "ERROR: MySQL no responde después de $maxRetries intentos."
+        return $false
+    }
+
+    # ---------- PASO 4: RESTAURAR CON CODIFICACIÓN CORRECTA ----------
+    Write-Host "`n[PASO 4] Restaurando base de datos con utf8mb4..."
+
+    # 4.1 Copiar el respaldo al contenedor
+    Write-Host "   Copiando respaldo al contenedor..."
+    docker cp $backupPath maintenance_db:/backup.sql
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: No se pudo copiar el archivo al contenedor."
+        return $false
+    }
+    Write-Host "OK: Archivo copiado."
+
+    # 4.2 Eliminar la base de datos actual y crearla con utf8mb4
+    Write-Host "   Recreando base de datos con utf8mb4..."
+    docker exec maintenance_db mysql -u root -prootpass123 -e "DROP DATABASE IF EXISTS maintenance_db; CREATE DATABASE maintenance_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: No se pudo recrear la base de datos."
+        return $false
+    }
+    Write-Host "OK: Base de datos recreada."
+
+    # 4.3 Restaurar usando SOURCE dentro de MySQL
+    Write-Host "   Restaurando datos (esto puede tomar varios minutos)..."
+    Write-Host "   Ejecutando: docker exec -i maintenance_db mysql -u root -prootpass123 --default-character-set=utf8mb4 maintenance_db < $backupPath"
+
+    # Usar redirección desde archivo local al contenedor
+    Get-Content $backupPath | docker exec -i maintenance_db mysql -u root -prootpass123 --default-character-set=utf8mb4 maintenance_db
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: Falló la restauración desde archivo. Intentando con SOURCE..."
+        docker exec maintenance_db mysql -u root -prootpass123 --default-character-set=utf8mb4 maintenance_db -e "SOURCE /backup.sql;"
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "ERROR: Falló la restauración con SOURCE."
+            return $false
+        }
+    }
+
+    Write-Host "OK: Base de datos restaurada correctamente."
+
+    # ---------- PASO 5: VERIFICAR QUE HAY DATOS ----------
+    Write-Host "`n[PASO 5] Verificando datos..."
+    $tables = @("equipment", "work_orders", "users", "spare_parts", "external_services", "minutes", "line_stops")
+    foreach ($table in $tables) {
+        $count = docker exec maintenance_db mysql -u root -prootpass123 -e "USE maintenance_db; SELECT COUNT(*) FROM $table;" 2>$null
+        if ($count) {
+            Write-Host "   ${table}: $count registros"
+        }
+    }
+
+    # ---------- PASO 6: REINICIAR WEB ----------
+    Write-Host "`n[PASO 6] Reiniciando aplicacion web..."
+    docker-compose restart web
+    Start-Sleep -Seconds 5
+
+    # ---------- PASO 7: VERIFICAR WEB ----------
+    Write-Host "`n[PASO 7] Verificando aplicación web..."
+    $webCheck = docker inspect --format='{{.State.Health.Status}}' maintenance_web 2>$null
+    Write-Host "   Estado de web: $webCheck"
+
+    # ---------- MOSTRAR URLS ----------
+    $ports = Get-AvailablePorts
+    Write-Host "`n============================================================"
+    Write-Host "   PROCEDIMIENTO COMPLETADO CON EXITO"
+    Write-Host "============================================================"
+    Write-Host "Accede a la aplicacion en:"
+    foreach ($p in $ports) {
+        Write-Host "  http://localhost:$p"
+    }
+    Write-Host "`nRespaldo guardado en: $backupPath"
+    Write-Host "`nNOTA: Si ves caracteres extraños (ñ, acentos), verifica que el archivo .env tenga:"
+    Write-Host "  BASE_URL=http://localhost:5000"
+    Write-Host "  y reinicia el contenedor web."
+
+    return $true
 }
 
 # ============================================================
 # ACCIONES PRINCIPALES
 # ============================================================
 function Start-Docker {
-    Write-Color "`n=== STARTING DOCKER ENVIRONMENT ===" $Cyan
+    Write-Host "`n=== STARTING DOCKER ENVIRONMENT ==="
     if (-not (Test-Docker)) {
-        Write-Color "Docker is not installed or not available." $Red
+        Write-Host "Docker is not installed or not available."
         return $false
     }
 
-    # Ensure .env for Docker
     $envFile = Join-Path $PSScriptRoot ".env"
     if (-not (Test-Path $envFile)) {
-        Write-Color "Creating .env for Docker..." $Yellow
+        Write-Host "Creating .env for Docker..."
         @"
 FLASK_ENV=production
 SECRET_KEY=clave-para-docker-$(Get-Date -Format 'yyyyMMddHHmmss')
@@ -159,13 +288,12 @@ BREVO_FROM_EMAIL=
 BREVO_FROM_NAME=
 MERCADOPAGO_PAYMENT_LINK=https://mpago.li/12sPvqp
 "@ | Out-File -FilePath $envFile -Encoding UTF8
-        Write-Color ".env created." $Green
+        Write-Host ".env created."
     } else {
-        # Ensure Docker-specific settings
         $content = Get-Content $envFile
         $hasDbHost = $content | Where-Object { $_ -match "^DB_HOST=db" }
         if (-not $hasDbHost) {
-            Write-Color "Updating .env for Docker..." $Yellow
+            Write-Host "Updating .env for Docker..."
             $newContent = @()
             $found = @{}
             $vars = @{
@@ -191,19 +319,18 @@ MERCADOPAGO_PAYMENT_LINK=https://mpago.li/12sPvqp
                 if (-not $found[$key]) { $newContent += "$key=$($vars[$key])" }
             }
             $newContent | Out-File -FilePath $envFile -Encoding UTF8
-            Write-Color ".env updated." $Green
+            Write-Host ".env updated."
         }
     }
 
-    # Build
-    Write-Color "Building images..." $Yellow
+    Write-Host "Building images..."
     $buildOk = Retry-Command -ScriptBlock {
         docker-compose build --no-cache 2>&1 | Out-Null
         return $LASTEXITCODE -eq 0
     } -ErrorMessage "Build failed" -MaxRetries 3 -InitialDelay 5
 
     if (-not $buildOk) {
-        Write-Color "Attempting cleanup and rebuild..." $Yellow
+        Write-Host "Attempting cleanup and rebuild..."
         docker system prune -f 2>&1 | Out-Null
         $buildOk = Retry-Command -ScriptBlock {
             docker-compose build --no-cache 2>&1 | Out-Null
@@ -212,98 +339,92 @@ MERCADOPAGO_PAYMENT_LINK=https://mpago.li/12sPvqp
     }
 
     if (-not $buildOk) {
-        Write-Color "Failed to build images." $Red
+        Write-Host "Failed to build images."
         return $false
     }
 
-    # Up
-    Write-Color "Starting containers..." $Yellow
+    Write-Host "Starting containers..."
     $upOk = $false
     for ($i = 1; $i -le 3; $i++) {
-        Write-Color "   Attempt $i of 3..." $Yellow
+        Write-Host "   Attempt $i of 3..."
         docker-compose up -d 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 0) {
             $upOk = $true
             break
         }
-        Write-Color "   Failed, running docker-compose down..." $Yellow
+        Write-Host "   Failed, running docker-compose down..."
         docker-compose down 2>&1 | Out-Null
         Start-Sleep -Seconds 3
     }
 
     if (-not $upOk) {
-        Write-Color "Failed to start containers." $Red
+        Write-Host "Failed to start containers."
         return $false
     }
 
-    # Health check
     $healthy = Wait-ForContainers -MaxAttempts 30 -Delay 2
     if (-not $healthy) {
-        Write-Color "Containers not healthy, restarting..." $Yellow
+        Write-Host "Containers not healthy, restarting..."
         docker-compose restart 2>&1 | Out-Null
         Start-Sleep -Seconds 5
         $healthy = Wait-ForContainers -MaxAttempts 20 -Delay 2
         if (-not $healthy) {
-            Write-Color "Containers failed to become healthy. Showing logs..." $Red
+            Write-Host "Containers failed to become healthy. Showing logs..."
             docker-compose logs --tail=30 web 2>&1 | Out-Host
             return $false
         }
     }
 
-    # ============================================================
-    # MOSTRAR TODAS LAS URLS DISPONIBLES
-    # ============================================================
     $ports = Get-AvailablePorts
-    Write-Color "`nContainers started successfully." $Green
-    Write-Color "Access the app at:" $Green
+    Write-Host "`nContainers started successfully."
+    Write-Host "Access the app at:"
     foreach ($p in $ports) {
-        Write-Color "  http://localhost:$p" $White
+        Write-Host "  http://localhost:$p"
     }
-    Write-Color "" $White
-    Write-Color "If one doesn't work, try another." $Yellow
-    Write-Color "Chrome works best with port 5000 or 8080." $Yellow
+    Write-Host ""
+    Write-Host "If one doesn't work, try another."
+    Write-Host "Chrome works best with port 5000 or 8080."
     return $true
 }
 
 function Stop-Docker {
     param([bool]$RemoveVolumes = $false)
-    Write-Color "`n=== STOPPING DOCKER ENVIRONMENT ===" $Cyan
+    Write-Host "`n=== STOPPING DOCKER ENVIRONMENT ==="
     if (-not (Test-Docker)) {
-        Write-Color "Docker not available." $Yellow
+        Write-Host "Docker not available."
         return
     }
     if (-not (Test-DockerContainersExist)) {
-        Write-Color "No project containers found." $Yellow
+        Write-Host "No project containers found."
         return
     }
     if ($RemoveVolumes) {
-        Write-Color "Removing containers and volumes..." $Yellow
+        Write-Host "Removing containers and volumes..."
         docker-compose down -v
     } else {
-        Write-Color "Stopping containers (preserving volumes)..." $Yellow
+        Write-Host "Stopping containers (preserving volumes)..."
         docker-compose down
     }
     if ($LASTEXITCODE -eq 0) {
-        Write-Color "Containers stopped successfully." $Green
+        Write-Host "Containers stopped successfully."
     } else {
-        Write-Color "Failed to stop containers." $Red
+        Write-Host "Failed to stop containers."
     }
 }
 
 function Start-Local {
     param([bool]$RunApp = $true)
-    Write-Color "`n=== CONFIGURING LOCAL ENVIRONMENT ===" $Cyan
+    Write-Host "`n=== CONFIGURING LOCAL ENVIRONMENT ==="
 
     if (-not (Test-LocalEnv)) {
-        Write-Color "No local virtual environment found. Creating one..." $Yellow
+        Write-Host "No local virtual environment found. Creating one..."
         python -m venv .venv.local
         if ($LASTEXITCODE -ne 0) {
-            Write-Color "Failed to create virtual environment." $Red
+            Write-Host "Failed to create virtual environment."
             return
         }
     }
 
-    # Activate
     $venvPath = $null
     if (Test-Path ".venv.local") { $venvPath = ".venv.local" }
     elseif (Test-Path "venv") { $venvPath = "venv" }
@@ -311,27 +432,25 @@ function Start-Local {
         $activate = Join-Path $venvPath "Scripts\Activate.ps1"
         if (Test-Path $activate) {
             . $activate
-            Write-Color "Virtual environment activated." $Green
+            Write-Host "Virtual environment activated."
         } else {
-            Write-Color "Activation script not found." $Red
+            Write-Host "Activation script not found."
         }
     }
 
-    # Install dependencies (if requirements.txt exists)
     if (Test-Path "requirements.txt") {
-        Write-Color "Installing dependencies..." $Yellow
+        Write-Host "Installing dependencies..."
         pip install -r requirements.txt --quiet
         if ($LASTEXITCODE -ne 0) {
-            Write-Color "Failed to install dependencies." $Red
+            Write-Host "Failed to install dependencies."
         }
     }
 
-    # Ensure .env for local
     $envFile = ".env"
     if (Test-Path $envFile) {
         $content = Get-Content $envFile -Raw
         if ($content -match "DB_HOST=db") {
-            Write-Color "Updating .env for local..." $Yellow
+            Write-Host "Updating .env for local..."
             $newContent = $content -replace "DB_HOST=db", "DB_HOST=localhost" `
                 -replace "DB_USER=maintenance_user", "DB_USER=maintenance_user" `
                 -replace "DB_PASSWORD=userpass123", "DB_PASSWORD=userpass123" `
@@ -340,7 +459,7 @@ function Start-Local {
             $newContent | Out-File -FilePath $envFile -Encoding UTF8
         }
     } else {
-        Write-Color "Creating .env for local..." $Yellow
+        Write-Host "Creating .env for local..."
         @"
 FLASK_ENV=development
 SECRET_KEY=clave-local-$(Get-Date -Format 'yyyyMMddHHmmss')
@@ -350,22 +469,20 @@ DB_PASSWORD=userpass123
 DB_NAME=maintenance_db
 BASE_URL=http://localhost:5000
 "@ | Out-File -FilePath $envFile -Encoding UTF8
-        Write-Color ".env created." $Green
+        Write-Host ".env created."
     }
 
-    # Run init_db
     $resp = Read-Host "Run init_db.py? (Y/N)"
     if ($resp -match "^[Yy]") {
-        Write-Color "Running init_db.py..." $Yellow
+        Write-Host "Running init_db.py..."
         python init_db.py
         if ($LASTEXITCODE -eq 0) {
-            Write-Color "init_db.py completed successfully." $Green
+            Write-Host "init_db.py completed successfully."
         } else {
-            Write-Color "init_db.py failed." $Red
+            Write-Host "init_db.py failed."
         }
     }
 
-    # Run app
     if ($RunApp) {
         $resp2 = Read-Host "Start the application? (Y/N)"
         if ($resp2 -match "^[Yy]") {
@@ -376,39 +493,39 @@ BASE_URL=http://localhost:5000
             } elseif (Test-Path "app.py") {
                 python app.py
             } else {
-                Write-Color "No startup script found." $Red
+                Write-Host "No startup script found."
             }
         }
     }
 }
 
 function Run-Migration {
-    Write-Color "`n=== RUNNING MIGRATION: equipment_id NULL ===" $Cyan
+    Write-Host "`n=== RUNNING MIGRATION: equipment_id NULL ==="
     if (Test-DockerContainersRunning) {
-        Write-Color "Applying migration in Docker..." $Yellow
+        Write-Host "Applying migration in Docker..."
         $ok = Retry-Command -ScriptBlock {
             docker exec -i maintenance_db mysql -u root -prootpass123 maintenance_db -e "ALTER TABLE work_orders MODIFY COLUMN equipment_id INT NULL;" 2>&1 | Out-Null
             return $LASTEXITCODE -eq 0
         } -ErrorMessage "Migration failed in Docker"
-        if ($ok) { Write-Color "Migration applied in Docker." $Green }
-        else { Write-Color "Migration failed in Docker." $Red }
+        if ($ok) { Write-Host "Migration applied in Docker." }
+        else { Write-Host "Migration failed in Docker." }
     } else {
-        Write-Color "Applying migration in Local..." $Yellow
+        Write-Host "Applying migration in Local..."
         $cmd = 'mysql -u maintenance_user -puserpass123 -h localhost -P 3306 maintenance_db -e "ALTER TABLE work_orders MODIFY COLUMN equipment_id INT NULL;"'
         Invoke-Expression $cmd 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 0) {
-            Write-Color "Migration applied in Local." $Green
+            Write-Host "Migration applied in Local."
         } else {
-            Write-Color "Migration failed in Local. Ensure MySQL is running." $Red
+            Write-Host "Migration failed in Local. Ensure MySQL is running."
         }
     }
 }
 
 function Show-Status {
-    Write-Color "`n=== CURRENT STATUS ===" $Cyan
+    Write-Host "`n=== CURRENT STATUS ==="
     if (Test-Docker) {
         if (Test-DockerContainersRunning) {
-            Write-Color "[Docker] Containers running" $Green
+            Write-Host "[Docker] Containers running"
             $web = docker ps --filter "name=maintenance_web" --format "{{.Status}}" 2>$null
             $db = docker ps --filter "name=maintenance_db" --format "{{.Status}}" 2>$null
             Write-Host "  Web: $web"
@@ -419,61 +536,61 @@ function Show-Status {
                 Write-Host "    http://localhost:$p"
             }
         } elseif (Test-DockerContainersExist) {
-            Write-Color "[Docker] Containers exist (stopped)" $Yellow
+            Write-Host "[Docker] Containers exist (stopped)"
         } else {
-            Write-Color "[Docker] No project containers" $Yellow
+            Write-Host "[Docker] No project containers"
         }
     } else {
-        Write-Color "[Docker] Not installed or not available" $Red
+        Write-Host "[Docker] Not installed or not available"
     }
 
-    Write-Color "`n[Local]" $Cyan
+    Write-Host "`n[Local]"
     if (Test-LocalEnv) {
-        Write-Color "  Virtual environment detected" $Green
+        Write-Host "  Virtual environment detected"
     } else {
-        Write-Color "  Virtual environment not detected" $Yellow
+        Write-Host "  Virtual environment not detected"
     }
     if (Test-LocalScript) {
-        Write-Color "  Startup script available" $Green
+        Write-Host "  Startup script available"
     } else {
-        Write-Color "  Startup script not found" $Yellow
+        Write-Host "  Startup script not found"
     }
 
-    # Check local app
     $running = $false
     foreach ($p in @(5000, 5002, 8080)) {
         try {
             $response = Invoke-WebRequest -Uri "http://localhost:$p/health" -Method Head -TimeoutSec 2
             if ($response.StatusCode -eq 200) {
-                Write-Color "  Local app running on port $p" $Green
+                Write-Host "  Local app running on port $p"
                 $running = $true
                 break
             }
         } catch {}
     }
     if (-not $running -and -not (Test-DockerContainersRunning)) {
-        Write-Color "  Local app not detected" $Red
+        Write-Host "  Local app not detected"
     }
 }
 
 function Show-Menu {
     Clear-Host
-    Write-Color "`n======================================================" $Cyan
-    Write-Color "   MAINTENANCE SYSTEM - ENVIRONMENT MANAGER" $Cyan
-    Write-Color "======================================================" $Cyan
+    Write-Host "`n======================================================"
+    Write-Host "   MAINTENANCE SYSTEM - ENVIRONMENT MANAGER"
+    Write-Host "======================================================"
 
     Show-Status
 
-    Write-Color "`n--- MAIN MENU ---" $Yellow
-    Write-Color " 1. Start Docker environment" $Green
-    Write-Color " 2. Stop Docker (keep volumes)" $Yellow
-    Write-Color " 3. Stop Docker and remove volumes" $Red
-    Write-Color " 4. Setup Local environment" $Cyan
-    Write-Color " 5. Run Local environment" $Cyan
-    Write-Color " 6. Run migration" $Magenta
-    Write-Color " 7. Show status" $White
-    Write-Color " 8. Exit" $White
-    Write-Color "======================================================" $Cyan
+    Write-Host "`n--- MAIN MENU ---"
+    Write-Host " 1. Start Docker environment"
+    Write-Host " 2. Stop Docker (keep volumes)"
+    Write-Host " 3. Stop Docker and remove volumes"
+    Write-Host " 4. Setup Local environment"
+    Write-Host " 5. Run Local environment"
+    Write-Host " 6. Run migration"
+    Write-Host " 7. Show status"
+    Write-Host " 8. Exit"
+    Write-Host " 9. Full rebuild with backup"
+    Write-Host "======================================================"
 
     $choice = Read-Host "Select an option"
     switch ($choice) {
@@ -489,7 +606,8 @@ function Show-Menu {
         "6" { Run-Migration; Read-Host "Press Enter" }
         "7" { Show-Status; Read-Host "Press Enter" }
         "8" { exit 0 }
-        default { Write-Color "Invalid option" $Red; Start-Sleep -Seconds 1 }
+        "9" { Invoke-FullRebuild; Read-Host "Press Enter" }
+        default { Write-Host "Invalid option"; Start-Sleep -Seconds 1 }
     }
     if ($choice -ne "5" -and $choice -ne "8") { Show-Menu }
 }
@@ -506,8 +624,9 @@ if ($Action) {
         "local-init" { Start-Local -RunApp $false }
         "status" { Show-Status }
         "migrate" { Run-Migration }
+        "full-rebuild" { Invoke-FullRebuild }
         default {
-            Write-Color "Unknown action. Options: docker-up, docker-down, docker-down-v, local, local-init, status, migrate" $Red
+            Write-Host "Unknown action. Options: docker-up, docker-down, docker-down-v, local, local-init, status, migrate, full-rebuild"
             exit 1
         }
     }

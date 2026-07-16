@@ -10,6 +10,7 @@ load_dotenv('.env.local')
 # 2. Luego cargar .env (para producción/Docker), sin sobrescribir variables ya definidas
 load_dotenv('.env', override=False)
 
+
 # ============================================================
 # CONFIGURACIÓN
 # ============================================================
@@ -21,8 +22,8 @@ class Config:
     # CONFIGURACIÓN DE POOL DE CONEXIONES (SOLUCIONA ERROR 2013)
     # ============================================================
     SQLALCHEMY_ENGINE_OPTIONS = {
-        'pool_pre_ping': True,    # Verifica la conexión antes de usarla
-        'pool_recycle': 3600,     # Recicla conexiones cada hora
+        'pool_pre_ping': True,  # Verifica la conexión antes de usarla
+        'pool_recycle': 3600,  # Recicla conexiones cada hora
         'pool_size': 10,
         'max_overflow': 20
     }
@@ -55,8 +56,8 @@ class Config:
     # ============================================
     # URL BASE PARA NOTIFICACIONES (enlaces externos)
     # ============================================
-    # Reemplaza 10.2.0.112 con la IP real de tu computadora en la red local
-    BASE_URL = os.environ.get('BASE_URL', 'http://10.2.0.112:5000')
+    BASE_URL = os.environ.get('BASE_URL', 'http://localhost:5000')
+
     # MercadoPago
     MERCADOPAGO_PAYMENT_LINK = os.environ.get('MERCADOPAGO_PAYMENT_LINK', 'https://mpago.li/12sPvqp')
     LICENSE_PRICE = 15000  # Precio en MXN
@@ -93,7 +94,7 @@ class ProductionConfig(Config):
     # En producción cámbialo por tu dominio real
     SERVER_NAME = 'tudominio.com'
     PREFERRED_URL_SCHEME = 'https'
-    BASE_URL = os.environ.get('BASE_URL', 'https://tudominio.com')
+    base_url = os.environ.get('BASE_URL', 'http://localhost:5000')
 
 
 config = {
