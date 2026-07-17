@@ -75,7 +75,6 @@ def get_data():
         if not ram_current or ram_current.get('n', 0) == 0:
             continue
 
-        # ✅ Agregar datos_insuficientes al item
         item = {
             'equipment_id': eq.id,
             'code': eq.code,
@@ -86,7 +85,8 @@ def get_data():
             'health_score': round(ram_current['health_score'], 1),
             'failures_per_year': round(ram_current['failures_per_year'], 2),
             'total_downtime': round(ram_current['total_downtime'], 1),
-            'last_failure_date': ram_current.get('last_failure_date').isoformat() if ram_current.get('last_failure_date') else None,
+            'last_failure_date': ram_current.get('last_failure_date').isoformat() if ram_current.get(
+                'last_failure_date') else None,
             'datos_insuficientes': ram_current.get('datos_insuficientes', False),
             'razon': ram_current.get('razon', '')
         }
@@ -451,7 +451,8 @@ def ai_analysis(equipment_id):
     # Texto de preventivo
     prev_text = ""
     if preventive:
-        prev_text = "\n".join([f"- Grupo '{p['grupo']}' (cada {p['frecuencia']}) - Próxima: {p['proxima_fecha']}" for p in preventive])
+        prev_text = "\n".join(
+            [f"- Grupo '{p['grupo']}' (cada {p['frecuencia']}) - Próxima: {p['proxima_fecha']}" for p in preventive])
     else:
         prev_text = "No hay mantenimiento preventivo registrado."
 
@@ -485,15 +486,79 @@ def ai_analysis(equipment_id):
 
     # 5. Obtener valores seguros para todas las claves
     mtbf_real = ram.get('mtbf_real', 0)
-    mtbf_approx = mtbf_real if mtbf_real > 0 else 0  # ✅ Si no existe, usar mtbf_real
+    mtbf_approx = mtbf_real if mtbf_real > 0 else 0
     mttr_std = ram.get('mttr_std', 0)
     tendencia = ram.get('tendencia', 'Sin datos')
     failure_type_pareto = ram.get('failure_type_pareto', [])
     root_cause_pareto = ram.get('root_cause_pareto', [])
+    n_fallas = ram.get('n', 0)
+    datos_insuficientes = ram.get('datos_insuficientes', False)
+    razon = ram.get('razon', '')
 
     # 6. Construir prompt completo (con valores seguros)
     print("📝 Construyendo prompt para IA...")
-    prompt = f"""
+
+    # ============================================================
+    # ADAPTACIÓN PARA POCOS DATOS
+    # ============================================================
+    if datos_insuficientes or n_fallas < 3:
+        # Instrucción específica para cuando hay pocos datos
+        prompt = f"""
+Eres un experto en confiabilidad industrial y mantenimiento. El siguiente equipo TIENE MUY POCOS DATOS HISTÓRICOS de fallas.
+
+**IMPORTANTE:** 
+- El equipo tiene SOLO {n_fallas} falla(s) registrada(s) desde su puesta en marcha en {equipment.commissioning_date if equipment.commissioning_date else 'fecha desconocida'}.
+- Esto NO es suficiente para hacer un análisis estadístico confiable.
+- NO inventes datos ni recomendaciones sin base.
+- Sé HONESTO sobre la falta de información.
+- Enfócate en qué datos se necesitan recolectar para futuro.
+
+=== DATOS DEL EQUIPO ===
+Código: {equipment.code if equipment else 'N/A'}
+Nombre: {equipment.name if equipment else 'N/A'}
+Estado: {equipment.status if equipment else 'N/A'}
+Ubicación: {equipment.location or 'No especificada'}
+Categoría: {equipment.category or 'No especificada'}
+Fecha de puesta en marcha: {equipment.commissioning_date if equipment.commissioning_date else 'No registrada'}
+Vida útil estimada: {equipment.estimated_life_hours or 0} horas
+Horas totales operadas: {ram.get('period_operating_hours', 0):.0f} horas
+
+=== INDICADORES DE MANTENIMIENTO ===
+Número total de fallas: {n_fallas}
+Tiempo total de paro acumulado: {ram.get('total_downtime', 0):.1f} horas
+
+=== DATOS DISPONIBLES ===
+Razón de datos insuficientes: {razon}
+
+=== LO QUE SABEMOS ===
+- El equipo lleva {equipment.commissioning_date and (2026 - equipment.commissioning_date.year) or 'N/A'} años en operación.
+- Solo ha tenido {n_fallas} falla(s) registrada(s) en todo ese tiempo.
+- Esto podría significar que el equipo es confiable O que no se han registrado correctamente las fallas.
+
+=== TAREAS SOLICITADAS ===
+Genera un informe HONESTO que incluya:
+
+1. **DIAGNÓSTICO DE DATOS**
+   - Advertir claramente que los datos son insuficientes.
+   - Explicar que con {n_fallas} falla(s) NO se pueden calcular indicadores confiables.
+   - Recomendar cuántas fallas se necesitan (mínimo 10-15 para estadística básica).
+
+2. **RECOMENDACIONES PARA COLECTAR DATOS**
+   - Qué información adicional se debe registrar.
+   - Cómo mejorar el registro de fallas.
+   - Frecuencia recomendada de monitoreo.
+
+3. **CONCLUSIÓN**
+   - El equipo NO puede ser evaluado correctamente con los datos actuales.
+   - Priorizar la recolección de datos antes de tomar decisiones.
+
+**IMPORTANTE:** No inventes análisis de confiabilidad, MTBF, disponibilidad ni recomendaciones específicas. Sé claro en que NO HAY DATOS SUFICIENTES.
+"""
+    else:
+        # ============================================================
+        # PROMPT COMPLETO PARA DATOS SUFICIENTES
+        # ============================================================
+        prompt = f"""
 Eres un experto en confiabilidad industrial y mantenimiento. Analiza el siguiente equipo a fondo y genera un informe ejecutivo detallado.
 
 === DATOS DEL EQUIPO ===
@@ -507,7 +572,7 @@ Vida útil estimada: {equipment.estimated_life_hours or 0} horas
 Horas totales operadas: {ram.get('period_operating_hours', 0):.0f} horas
 
 === INDICADORES DE MANTENIMIENTO ===
-Número total de fallas: {ram.get('n', 0)}
+Número total de fallas: {n_fallas}
 Tiempo total de paro acumulado: {ram.get('total_downtime', 0):.1f} horas
 
 === CONFIABILIDAD ===
@@ -532,10 +597,10 @@ Tendencia de confiabilidad: {tendencia}
 
 === ANÁLISIS DE FALLAS ===
 Tipos de falla más frecuentes (Pareto):
-{chr(10).join([f"- {f['tipo']}: {f['count']} fallas ({f['porcentaje']:.1f}%)" for f in failure_type_pareto[:5]]) if failure_type_pareto else "- No hay datos"}
+{chr(10).join([f"- {f['tipo']}: {f['count']} fallas ({f['porcentaje']:.1f}%)" for f in failure_type_pareto[:5]]) if failure_type_pareto else "- No hay datos suficientes"}
 
 Causas raíz principales:
-{chr(10).join([f"- {c['causa']}: {c['count']} fallas ({c['porcentaje']:.1f}%)" for c in root_cause_pareto[:5]]) if root_cause_pareto else "- No hay datos"}
+{chr(10).join([f"- {c['causa']}: {c['count']} fallas ({c['porcentaje']:.1f}%)" for c in root_cause_pareto[:5]]) if root_cause_pareto else "- No hay datos suficientes"}
 
 === DATOS FINANCIEROS AGREGADOS ===
 {finanzas_text}
