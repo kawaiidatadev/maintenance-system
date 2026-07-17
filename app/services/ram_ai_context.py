@@ -246,7 +246,8 @@ def get_inventory_aggregated(equipment_id, target_currency=None):
         if spare:
             unit_price = safe_float(getattr(spare, 'unit_price', 0))
             qty = safe_float(m.total_quantity)
-            cost = qty * unit_price
+            # ✅ CORREGIDO: usar safe_float para ambos
+            cost = safe_float(qty) * safe_float(unit_price)
             total_cost += cost
             spare_currency = getattr(spare, 'currency_code', currency_code) or currency_code
             top_items.append({

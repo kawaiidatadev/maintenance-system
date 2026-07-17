@@ -15,8 +15,8 @@ from app.models.work_order import WorkOrder
 from datetime import datetime, date
 from sqlalchemy import func
 
-# 🔥 NUEVA IMPORTACIÓN: funciones de moneda
-from app.utils.currency_utils import get_currency_choices
+# 🔥 NUEVA IMPORTACIÓN: funciones de moneda y safe_float
+from app.utils.currency_utils import get_currency_choices, safe_float
 
 equipment_bp = Blueprint('equipment', __name__, url_prefix='/equipment')
 
@@ -43,8 +43,6 @@ def allowed_file(filename):
 @login_required
 def list_equipment():
     equipments = Equipment.query.order_by(Equipment.code).all()
-    # 🔥 CORREGIDO: Ya no pasamos 'systems' porque no se usa en list.html
-    # 🔥 Pasamos currency_choices por si se necesita en el template
     currency_choices = get_currency_choices(include_empty=False)
     return render_template('equipment/list.html', equipments=equipments, currency_choices=currency_choices)
 
@@ -97,6 +95,10 @@ def create_equipment():
             flash('El código de equipo ya existe', 'danger')
             return redirect(url_for('equipment.create_equipment'))
 
+        # ✅ CONVERSIÓN SEGURA A FLOAT
+        equipment_cost_value = request.form.get('equipment_cost')
+        downtime_cost_value = request.form.get('downtime_cost')
+
         equipment = Equipment(
             code=code,
             name=name,
@@ -106,22 +108,18 @@ def create_equipment():
             system_id=system_id,
             status=status,
             description=description,
-            # 🔥 NUEVOS CAMPOS ECONÓMICOS
             currency_code=request.form.get('currency_code') or 'MXN',
-            equipment_cost=float(request.form.get('equipment_cost')) if request.form.get(
-                'equipment_cost') and request.form.get('equipment_cost') != '' else None,
-            downtime_cost=float(request.form.get('downtime_cost')) if request.form.get(
-                'downtime_cost') and request.form.get('downtime_cost') != '' else None
+            equipment_cost=safe_float(
+                equipment_cost_value) if equipment_cost_value and equipment_cost_value != '' else None,
+            downtime_cost=safe_float(downtime_cost_value) if downtime_cost_value and downtime_cost_value != '' else None
         )
-        # 🔥 Calcular repair_cost automáticamente
+        # Calcular repair_cost automáticamente
         equipment.calculate_repair_cost()
 
         db.session.add(equipment)
         db.session.commit()
 
-        # ============================================
-        # INCREMENTAR CONTADOR DE LICENCIA
-        # ============================================
+        # Incrementar contador de licencia
         LicenseService.increment_count('equipment')
 
         # Mostrar advertencia si quedan pocos registros
@@ -134,11 +132,8 @@ def create_equipment():
         flash(f'Equipo {code} - {name} creado exitosamente', 'success')
         return redirect(url_for('equipment.list_equipment'))
 
-    # ============================================
     # GET: Mostrar formulario
-    # ============================================
     systems = System.query.order_by(System.code).all()
-    # 🔥 OBTENER OPCIONES DE MONEDA PARA EL FORMULARIO
     currency_choices = get_currency_choices(include_empty=False)
     return render_template('equipment/create.html', systems=systems, currency_choices=currency_choices)
 
@@ -178,7 +173,7 @@ def edit_equipment(id):
         # ATRIBUTOS AVANZADOS
         # ============================================
         estimated_life = request.form.get('estimated_life_hours')
-        equipment.estimated_life_hours = float(estimated_life) if estimated_life and estimated_life != '' else None
+        equipment.estimated_life_hours = safe_float(estimated_life) if estimated_life and estimated_life != '' else None
 
         commissioning_date = request.form.get('commissioning_date')
         equipment.commissioning_date = datetime.strptime(commissioning_date,
@@ -191,13 +186,18 @@ def edit_equipment(id):
                                                             '%Y-%m-%d').date() if last_maintenance else None
 
         # ============================================
-        # 🔥 DATOS ECONÓMICOS Y MONEDA
+        # DATOS ECONÓMICOS Y MONEDA (CONVERSIÓN SEGURA)
         # ============================================
         equipment.currency_code = request.form.get('currency_code') or 'MXN'
-        equipment_cost = request.form.get('equipment_cost')
-        equipment.equipment_cost = float(equipment_cost) if equipment_cost and equipment_cost != '' else None
-        downtime_cost = request.form.get('downtime_cost')
-        equipment.downtime_cost = float(downtime_cost) if downtime_cost and downtime_cost != '' else None
+
+        equipment_cost_value = request.form.get('equipment_cost')
+        equipment.equipment_cost = safe_float(
+            equipment_cost_value) if equipment_cost_value and equipment_cost_value != '' else None
+
+        downtime_cost_value = request.form.get('downtime_cost')
+        equipment.downtime_cost = safe_float(
+            downtime_cost_value) if downtime_cost_value and downtime_cost_value != '' else None
+
         # Calcular repair_cost automáticamente
         equipment.calculate_repair_cost()
 
@@ -209,16 +209,17 @@ def edit_equipment(id):
 
         if operating_method == 'manual_fixed':
             daily_hours = request.form.get('daily_operating_hours')
-            equipment.daily_operating_hours = float(daily_hours) if daily_hours and daily_hours != '' else None
+            equipment.daily_operating_hours = safe_float(daily_hours) if daily_hours and daily_hours != '' else None
             days_per_week = request.form.get('operating_days_per_week')
             equipment.operating_days_per_week = int(days_per_week) if days_per_week and days_per_week != '' else None
             equipment.initial_counter_value = None
             equipment.last_counter_value = None
         elif operating_method == 'counter_reading':
             initial_value = request.form.get('initial_counter_value')
-            equipment.initial_counter_value = float(initial_value) if initial_value and initial_value != '' else None
+            equipment.initial_counter_value = safe_float(
+                initial_value) if initial_value and initial_value != '' else None
             last_value = request.form.get('last_counter_value')
-            equipment.last_counter_value = float(last_value) if last_value and last_value != '' else None
+            equipment.last_counter_value = safe_float(last_value) if last_value and last_value != '' else None
             equipment.daily_operating_hours = None
             equipment.operating_days_per_week = None
         else:
@@ -231,7 +232,8 @@ def edit_equipment(id):
         # CÁLCULOS AUTOMÁTICOS
         # ============================================
         if equipment.estimated_life_hours and equipment.total_operating_hours is not None:
-            equipment.life_remaining_hours = max(0, equipment.estimated_life_hours - equipment.total_operating_hours)
+            equipment.life_remaining_hours = max(0, safe_float(equipment.estimated_life_hours) - safe_float(
+                equipment.total_operating_hours))
         else:
             equipment.life_remaining_hours = None
 
@@ -242,11 +244,8 @@ def edit_equipment(id):
         flash(f'Equipo {equipment.code} actualizado', 'success')
         return redirect(url_for('equipment.view_equipment', id=equipment.id))
 
-    # ============================================
     # GET: Mostrar formulario
-    # ============================================
     systems = System.query.order_by(System.code).all()
-    # 🔥 OBTENER OPCIONES DE MONEDA
     currency_choices = get_currency_choices(include_empty=False)
     return render_template('equipment/edit.html',
                            equipment=equipment,
@@ -263,9 +262,7 @@ def delete_equipment(id):
     db.session.delete(equipment)
     db.session.commit()
 
-    # ============================================
-    # DECREMENTAR CONTADOR DE LICENCIA
-    # ============================================
+    # Decrementar contador de licencia
     LicenseService.decrement_count('equipment')
 
     flash(f'Equipo {code} eliminado', 'success')
@@ -343,15 +340,16 @@ def add_reading(id):
         notes = request.form.get('notes')
 
         if reading_value and reading_value != '':
+            # ✅ Conversión segura a float
             reading = EquipmentReading(
                 equipment_id=equipment.id,
-                reading_value=float(reading_value),
+                reading_value=safe_float(reading_value),
                 operator_id=current_user.id,
                 notes=notes
             )
             db.session.add(reading)
 
-            equipment.last_counter_value = float(reading_value)
+            equipment.last_counter_value = safe_float(reading_value)
             equipment.last_counter_reading_date = datetime.now().date()
             equipment.update_operating_hours()
 

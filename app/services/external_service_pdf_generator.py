@@ -77,7 +77,7 @@ class ExternalServicePDF(WorkOrderPDF):
         # ============================================
         # RESUMEN FINANCIERO (si aplica)
         # ============================================
-        if not preview_mode and objeto and hasattr(objeto, 'cost') and objeto.cost:
+        if not preview_mode and objeto and hasattr(objeto, 'cost') and safe_float(objeto.cost) > 0:
             self._draw_financial_summary(objeto)
 
     # ============================================================
@@ -140,6 +140,19 @@ class ExternalServicePDF(WorkOrderPDF):
         else:
             costo_formateado = ''
 
+        # ✅ Obtener nombre del equipo de forma segura
+        equipment_text = ''
+        if objeto.equipment:
+            equipment_text = f"{safe_str(objeto.equipment.code)} - {safe_str(objeto.equipment.name)}"
+
+        # ✅ Obtener nombre del creador de forma segura
+        created_by_text = ''
+        if objeto.created_by:
+            if hasattr(objeto.created_by, 'full_name') and objeto.created_by.full_name:
+                created_by_text = safe_str(objeto.created_by.full_name)
+            else:
+                created_by_text = safe_str(objeto.created_by.username)
+
         # Construir filas de la tabla
         rows = [
             ('Código', safe_str(objeto.code)),
@@ -150,10 +163,10 @@ class ExternalServicePDF(WorkOrderPDF):
             ('Costo total', costo_formateado),
             ('Fecha inicio', format_date(objeto.start_date) if objeto.start_date else ''),
             ('Fecha fin', format_date(objeto.end_date) if objeto.end_date else ''),
-            ('Equipo asociado', safe_str(objeto.equipment.code) + ' - ' + safe_str(objeto.equipment.name) if objeto.equipment else ''),
+            ('Equipo asociado', equipment_text),
             ('Afecta RAM', 'Sí' if objeto.affects_ram else 'No'),
             ('Estado', 'Finalizado' if objeto.status == 'finalizado' else 'En proceso'),
-            ('Solicitado por', safe_str(objeto.created_by.full_name) if objeto.created_by and hasattr(objeto.created_by, 'full_name') else safe_str(objeto.created_by.username) if objeto.created_by else ''),
+            ('Solicitado por', created_by_text),
             ('Fecha creación', format_datetime(objeto.created_at) if objeto.created_at else ''),
         ]
 
@@ -184,9 +197,14 @@ class ExternalServicePDF(WorkOrderPDF):
         # ✅ Convertir downtime a float de forma segura
         downtime = safe_float(getattr(work_order, 'downtime_hours', 0))
 
+        # ✅ Obtener código del equipo de forma segura
+        equipment_code = ''
+        if work_order.equipment:
+            equipment_code = safe_str(work_order.equipment.code)
+
         rows = [
             ('Número OT', safe_str(getattr(work_order, 'number', 'N/A'))),
-            ('Equipo', safe_str(work_order.equipment.code) if work_order.equipment else ''),
+            ('Equipo', equipment_code),
             ('Downtime (horas)', f"{downtime:.2f}" if downtime > 0 else '0.00'),
         ]
         self.draw_table(rows)
@@ -225,8 +243,8 @@ class ExternalServicePDF(WorkOrderPDF):
                 f'Costo total del servicio: {costo_formateado}'
             )
 
-            # Calcular IVA (si aplica - ejemplo)
-            iva = cost * 0.16
+            # ✅ Calcular IVA con safe_float
+            iva = cost * safe_float(0.16)
             iva_formateado = format_amount_for_user(
                 iva,
                 from_currency_code=currency_code,

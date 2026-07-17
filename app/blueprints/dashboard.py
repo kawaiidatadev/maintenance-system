@@ -10,11 +10,27 @@ from datetime import datetime, timedelta
 from sqlalchemy import func
 
 
+# ============================================================
+# FUNCIÓN AUXILIAR DE SEGURIDAD
+# ============================================================
+
+def safe_float(value, default=0.0):
+    """Convierte a float de forma segura, manejando None, Decimal, str."""
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
+
+
 dashboard_bp = Blueprint('dashboard', __name__)
+
 
 @dashboard_bp.route('/health')
 def health():
     return jsonify({'status': 'ok', 'timestamp': datetime.utcnow().isoformat()})
+
 
 # ============================================
 # NUEVA RUTA: PÁGINA DE UPGRADE / SUSCRIPCIÓN
@@ -45,6 +61,7 @@ def upgrade():
         ]
     }
     return render_template('dashboard/upgrade.html', plan=plan)
+
 
 @dashboard_bp.route('/')
 @login_required
@@ -97,21 +114,23 @@ def index():
         completed_orders = WorkOrder.query.filter(WorkOrder.status == 'completed').count()
         pending_orders = WorkOrder.query.filter(WorkOrder.status == 'open').count()
 
-        # KPIs de tiempo (promedios) - solo correctivas
-        avg_response_time = db.session.query(
+        # ✅ KPIs de tiempo (promedios) - solo correctivas - CORREGIDO
+        avg_response_time_result = db.session.query(
             func.avg(func.datediff(WorkOrder.start_date, WorkOrder.created_at))
         ).filter(
             WorkOrder.start_date.isnot(None),
             WorkOrder.work_type == 'corrective'
-        ).scalar() or 0
+        ).scalar()
+        avg_response_time = safe_float(avg_response_time_result)
 
-        avg_completion_time = db.session.query(
+        avg_completion_time_result = db.session.query(
             func.avg(func.datediff(WorkOrder.completion_date, WorkOrder.start_date))
         ).filter(
             WorkOrder.completion_date.isnot(None),
             WorkOrder.start_date.isnot(None),
             WorkOrder.work_type == 'corrective'
-        ).scalar() or 0
+        ).scalar()
+        avg_completion_time = safe_float(avg_completion_time_result)
 
         # Top 3 equipos con más órdenes correctivas
         top_equipment = db.session.query(

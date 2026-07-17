@@ -10,7 +10,8 @@ import requests
 import json
 
 # Configuración de Ollama
-OLLAMA_URL = "http://localhost:11434/api/generate"
+# OLLAMA_URL = "http://localhost:11434/api/generate"
+OLLAMA_URL = "http://host.docker.internal:11434/api/generate"
 OLLAMA_MODEL = "llama3.2:3b"
 
 # Importar funciones de contexto ampliado para IA

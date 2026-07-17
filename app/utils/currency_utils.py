@@ -36,6 +36,32 @@ except ImportError as e:
     logger.error(f"❌ forex-python no instalado: {e}. Ejecuta: pip install forex-python")
 
 
+# ============================================================
+# FUNCIÓN AUXILIAR DE SEGURIDAD
+# ============================================================
+
+def safe_decimal(value, default=Decimal('0')):
+    """Convierte a Decimal de forma segura, manejando None, float, str."""
+    if value is None:
+        return default
+    if isinstance(value, Decimal):
+        return value
+    try:
+        return Decimal(str(value))
+    except (ValueError, TypeError, decimal.InvalidOperation):
+        return default
+
+
+def safe_float(value, default=0.0):
+    """Convierte a float de forma segura."""
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
+
+
 # ============================================
 # FUNCIONES BÁSICAS
 # ============================================
@@ -50,12 +76,15 @@ def get_system_base_currency():
     logger.info(f"🔍 [get_system_base_currency] base_id desde settings: {base_id}")
 
     if base_id:
-        currency = Currency.query.get(int(base_id))
-        if currency:
-            logger.info(f"✅ [get_system_base_currency] Moneda base encontrada: {currency.code} (id={currency.id})")
-            return currency
-        else:
-            logger.warning(f"⚠️ [get_system_base_currency] No se encontró moneda con id={base_id}")
+        try:
+            currency = Currency.query.get(int(base_id))
+            if currency:
+                logger.info(f"✅ [get_system_base_currency] Moneda base encontrada: {currency.code} (id={currency.id})")
+                return currency
+            else:
+                logger.warning(f"⚠️ [get_system_base_currency] No se encontró moneda con id={base_id}")
+        except (ValueError, TypeError):
+            logger.warning(f"⚠️ [get_system_base_currency] base_id no es un entero válido: {base_id}")
 
     fallback = Currency.query.filter_by(code='MXN').first() or Currency.query.filter_by(is_active=True).first()
     logger.info(f"🔍 [get_system_base_currency] Fallback: {fallback.code if fallback else 'None'}")
@@ -131,7 +160,7 @@ def fetch_and_save_rate(from_currency, to_currency, rate_date=None):
         else:
             rate = c.get_rate(from_currency.code, to_currency.code)
 
-        rate_decimal = Decimal(str(rate))
+        rate_decimal = safe_decimal(rate, Decimal('1'))
         logger.info(f"✅ [fetch_and_save_rate] Tasa obtenida: 1 {from_currency.code} = {rate_decimal} {to_currency.code}")
 
         # Guardar en BD
@@ -197,13 +226,8 @@ def convert_amount(amount, from_currency, to_currency, rate_date=None):
         logger.warning(f"   amount={amount}, from_currency={from_currency}, to_currency={to_currency}")
         return amount
 
-    if not isinstance(amount, Decimal):
-        try:
-            amount = Decimal(str(amount))
-            logger.info(f"✅ [convert_amount] Amount convertido a Decimal: {amount}")
-        except Exception as e:
-            logger.error(f"❌ [convert_amount] Error convirtiendo amount a Decimal: {e}")
-            return amount
+    # ✅ Conversión segura a Decimal
+    amount = safe_decimal(amount)
 
     if from_currency.id == to_currency.id:
         logger.info("ℹ️ [convert_amount] Misma moneda, no se convierte")
@@ -240,20 +264,26 @@ def convert_amount(amount, from_currency, to_currency, rate_date=None):
                 inv_query = inv_query.filter(ExchangeRate.date <= rate_date)
             inv_entry = inv_query.order_by(ExchangeRate.date.desc()).first()
             if inv_entry:
-                rate = Decimal(1) / inv_entry.rate
-                logger.info(f"✅ [convert_amount] Usando tasa inversa: {rate} (1 / {inv_entry.rate})")
+                # ✅ Conversión segura para la inversa
+                inv_rate = safe_decimal(inv_entry.rate, Decimal('1'))
+                if inv_rate != 0:
+                    rate = Decimal(1) / inv_rate
+                    logger.info(f"✅ [convert_amount] Usando tasa inversa: {rate} (1 / {inv_rate})")
+                else:
+                    logger.warning("❌ [convert_amount] Tasa inversa es cero, no se puede usar")
+                    return amount
             else:
                 logger.warning(f"❌ [convert_amount] No se encontró tasa de cambio de {from_currency.code} a {to_currency.code}")
                 logger.warning(f"   No hay tasa directa ni inversa. Retornando monto original.")
                 return amount
     else:
-        rate = rate_entry.rate
+        rate = safe_decimal(rate_entry.rate, Decimal('1'))
         logger.info(f"✅ [convert_amount] Tasa desde BD: {rate} (fecha {rate_entry.date})")
 
     # Aplicar conversión
     logger.info(f"🔄 [convert_amount] Aplicando conversión: {amount} * {rate} = {amount * rate}")
     converted = amount * rate
-    places = to_currency.decimal_places
+    places = to_currency.decimal_places or 2
     quantize_str = '1.' + '0' * places
     result = converted.quantize(Decimal(quantize_str), rounding=ROUND_HALF_UP)
     logger.info(f"✅ [convert_amount] RESULTADO: {result} {to_currency.code}")
@@ -286,64 +316,26 @@ def format_amount(amount, currency=None, decimal_places=None, decimal_sep=None, 
         logger.info("ℹ️ [format_amount] amount es None, retornando ''")
         return ''
 
-    if not isinstance(amount, Decimal):
-        try:
-            amount = Decimal(str(amount))
-            logger.info(f"✅ [format_amount] Amount convertido a Decimal: {amount}")
-        except Exception as e:
-            logger.error(f"❌ [format_amount] No se pudo convertir {amount} a Decimal: {e}")
-            return ''
+    # ✅ Conversión segura a Decimal
+    amount = safe_decimal(amount)
 
-    # 🔥 FIX: Si el valor es 0 o muy cercano a 0, retornar "0" formateado
+    # Si el valor es 0 o muy cercano a 0, retornar "0" formateado
     if amount == 0 or abs(amount) < Decimal('0.000000000000001'):
         logger.info("ℹ️ [format_amount] Amount es cero o muy cercano a cero")
         # Obtener la moneda para el símbolo
-        if currency is None:
-            target_currency = get_user_currency()
-            logger.info(f"🔍 [format_amount] target_currency obtenido de get_user_currency(): {target_currency.code if target_currency else 'None'}")
-        elif isinstance(currency, str):
-            target_currency = Currency.query.filter_by(code=currency).first()
-            logger.info(f"🔍 [format_amount] target_currency obtenido por código '{currency}': {target_currency.code if target_currency else 'None'}")
-            if not target_currency:
-                target_currency = get_user_currency()
-                logger.info(f"🔍 [format_amount] fallback a get_user_currency(): {target_currency.code if target_currency else 'None'}")
-        elif isinstance(currency, Currency):
-            target_currency = currency
-            logger.info(f"🔍 [format_amount] target_currency es objeto Currency: {target_currency.code}")
-        else:
-            target_currency = get_user_currency()
-            logger.info(f"🔍 [format_amount] target_currency por defecto: {target_currency.code if target_currency else 'None'}")
-
+        target_currency = _resolve_currency(currency)
         if not target_currency:
             target_currency = get_system_base_currency()
-            logger.info(f"🔍 [format_amount] fallback a get_system_base_currency(): {target_currency.code if target_currency else 'None'}")
 
         result = f"{target_currency.symbol}0"
         logger.info(f"✅ [format_amount] RESULTADO (cero): {result}")
         return result
 
     # Determinar moneda destino
-    logger.info(f"🔍 [format_amount] Determinando moneda destino...")
-    if currency is None:
-        target_currency = get_user_currency()
-        logger.info(f"🔍 [format_amount] currency=None → get_user_currency(): {target_currency.code if target_currency else 'None'}")
-    elif isinstance(currency, str):
-        target_currency = Currency.query.filter_by(code=currency).first()
-        logger.info(f"🔍 [format_amount] currency es string '{currency}' → Currency.query: {target_currency.code if target_currency else 'None'}")
-        if not target_currency:
-            target_currency = get_user_currency()
-            logger.info(f"🔍 [format_amount] fallback a get_user_currency(): {target_currency.code if target_currency else 'None'}")
-    elif isinstance(currency, Currency):
-        target_currency = currency
-        logger.info(f"🔍 [format_amount] currency es Currency: {target_currency.code}")
-    else:
-        target_currency = get_user_currency()
-        logger.info(f"🔍 [format_amount] currency desconocido → get_user_currency(): {target_currency.code if target_currency else 'None'}")
-
+    target_currency = _resolve_currency(currency)
     if not target_currency:
         logger.warning("⚠️ [format_amount] No se pudo determinar moneda destino, usando MXN por defecto")
         target_currency = get_system_base_currency()
-        logger.info(f"🔍 [format_amount] fallback a get_system_base_currency(): {target_currency.code if target_currency else 'None'}")
 
     logger.info(f"✅ [format_amount] Moneda destino: {target_currency.code} (symbol={target_currency.symbol}, decimal_places={target_currency.decimal_places})")
 
@@ -372,6 +364,23 @@ def format_amount(amount, currency=None, decimal_places=None, decimal_sep=None, 
     return formatted
 
 
+def _resolve_currency(currency):
+    """Función auxiliar para resolver un objeto Currency a partir de varios tipos."""
+    from app.models.currency import Currency
+
+    if currency is None:
+        return get_user_currency()
+    elif isinstance(currency, str):
+        curr = Currency.query.filter_by(code=currency).first()
+        if curr:
+            return curr
+        return get_user_currency()
+    elif isinstance(currency, Currency):
+        return currency
+    else:
+        return get_user_currency()
+
+
 def format_amount_advanced(amount, currency_code=None, exchange_rate_to_base=None,
                            conversion_mode='original', target_currency=None):
     """
@@ -386,8 +395,8 @@ def format_amount_advanced(amount, currency_code=None, exchange_rate_to_base=Non
         logger.info("ℹ️ [format_amount_advanced] amount es None, retornando ''")
         return ''
 
-    if not isinstance(amount, Decimal):
-        amount = Decimal(str(amount))
+    # ✅ Conversión segura a Decimal
+    amount = safe_decimal(amount)
 
     # Determinar moneda destino
     if target_currency is None:
@@ -423,7 +432,9 @@ def format_amount_advanced(amount, currency_code=None, exchange_rate_to_base=Non
     if conversion_mode == 'historical' and exchange_rate_to_base and exchange_rate_to_base != 1:
         logger.info(f"📊 [format_amount_advanced] Modo HISTORICAL: usando exchange_rate_to_base={exchange_rate_to_base}")
         base_currency = get_system_base_currency()
-        amount_in_base = amount * Decimal(str(exchange_rate_to_base))
+        # ✅ Conversión segura del rate
+        rate = safe_decimal(exchange_rate_to_base, Decimal('1'))
+        amount_in_base = amount * rate
         logger.info(f"🔍 [format_amount_advanced] amount_in_base: {amount_in_base}")
         if base_currency.id == target_currency.id:
             return format_amount(amount_in_base, currency=target_currency)
@@ -463,6 +474,9 @@ def format_amount_for_user(amount, from_currency_code=None, user_currency=None):
         logger.info("ℹ️ [format_amount_for_user] amount es None, retornando 'N/A'")
         return 'N/A'
 
+    # ✅ Conversión segura a Decimal
+    amount = safe_decimal(amount)
+
     # Si amount es 0, formatear como "0" en la moneda del usuario
     if amount == 0:
         logger.info("ℹ️ [format_amount_for_user] amount es 0")
@@ -470,14 +484,6 @@ def format_amount_for_user(amount, from_currency_code=None, user_currency=None):
             user_currency = get_user_currency()
             logger.info(f"🔍 [format_amount_for_user] user_currency obtenido: {user_currency.code if user_currency else 'None'}")
         return format_amount(Decimal('0'), currency=user_currency)
-
-    if not isinstance(amount, Decimal):
-        try:
-            amount = Decimal(str(amount))
-            logger.info(f"✅ [format_amount_for_user] amount convertido a Decimal: {amount}")
-        except Exception as e:
-            logger.error(f"❌ [format_amount_for_user] No se pudo convertir {amount} a Decimal: {e}")
-            return 'N/A'
 
     # Obtener moneda del usuario
     if user_currency is None:
@@ -504,6 +510,11 @@ def format_amount_for_user(amount, from_currency_code=None, user_currency=None):
         logger.info(f"🔍 [format_amount_for_user] from_currency fallback a base: {from_currency.code if from_currency else 'None'}")
     else:
         logger.info(f"✅ [format_amount_for_user] from_currency encontrado: {from_currency.code} (id={from_currency.id})")
+
+    # Si el usuario no tiene moneda, usar la base
+    if not user_currency:
+        user_currency = get_system_base_currency()
+        logger.info(f"🔍 [format_amount_for_user] user_currency fallback a base: {user_currency.code if user_currency else 'None'}")
 
     logger.info(f"📊 [format_amount_for_user] from_currency: {from_currency.code}, user_currency: {user_currency.code}")
 

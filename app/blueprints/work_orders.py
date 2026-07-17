@@ -9,7 +9,6 @@ from datetime import datetime
 from app.notifications_helper import create_notification
 from flask import url_for
 from app.models.work_order_report import WorkOrderReport
-# 🔥 ELIMINADA la importación de generate_work_order_pdf (se moverá dentro de close_order)
 from app.models.setting import Setting
 from app.email_dispatcher import send_work_order_closed_email, send_preventive_completed_email
 from app.models.preventive_schedule import PreventiveSchedule
@@ -19,6 +18,21 @@ from app.blueprints.spare_parts.models import SparePartMovement
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
 from app.utils.work_order_utils import generate_work_order_number
+
+
+# ============================================================
+# FUNCIÓN AUXILIAR DE SEGURIDAD
+# ============================================================
+
+def safe_float(value, default=0.0):
+    """Convierte a float de forma segura, manejando None, Decimal, str."""
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
+
 
 work_orders_bp = Blueprint('work_orders', __name__, url_prefix='/work-orders')
 
@@ -138,7 +152,8 @@ def create_order():
         work_order.root_cause = request.form.get('root_cause') or None
         work_order.work_performed = request.form.get('work_performed') or None
         work_order.parts_used = request.form.get('parts_used') or None
-        work_order.downtime_hours = float(request.form.get('downtime_hours') or 0)
+        # ✅ Conversión segura a float
+        work_order.downtime_hours = safe_float(request.form.get('downtime_hours'))
 
         db.session.add(work_order)
         db.session.commit()
@@ -182,7 +197,7 @@ def view_order(id):
                 # Obtener TODOS los stocks de esta refacción (todas las ubicaciones)
                 stocks = InventoryStock.query.filter_by(spare_part_id=esp.spare_part_id).all()
                 esp.stock_locations = stocks
-                esp.total_stock = sum(s.current_stock for s in stocks)
+                esp.total_stock = sum(safe_float(s.current_stock) for s in stocks)
 
     return render_template('work_orders/view.html',
                            order=order,
@@ -242,7 +257,8 @@ def edit_order(id):
             order.root_cause = request.form.get('root_cause') or None
             order.work_performed = request.form.get('work_performed') or None
             order.parts_used = request.form.get('parts_used') or None
-            order.downtime_hours = float(request.form.get('downtime_hours') or 0)
+            # ✅ Conversión segura a float
+            order.downtime_hours = safe_float(request.form.get('downtime_hours'))
 
         order.resolution_summary = request.form.get('resolution_summary') or None
         order.updated_at = datetime.utcnow()
@@ -252,12 +268,9 @@ def edit_order(id):
         return redirect(url_for('work_orders.view_order', id=id))
 
     equipments = Equipment.query.order_by(Equipment.code).all()
-    # ============================================
-    # MODIFICACIÓN: Filtrar solo usuarios activos
-    # ============================================
     technicians = User.query.filter(
         User.role.in_(['tecnico', 'supervisor', 'admin']),
-        User.is_active == True  # ← Solo usuarios activos
+        User.is_active == True
     ).all()
     status_choices = [
         ('open', 'Abierta'),
@@ -298,9 +311,7 @@ def complete_order(id):
         flash('No puedes completar esta OT', 'danger')
         return redirect(url_for('work_orders.list_orders'))
 
-    # ============================================
-    # OBTENER REFACCIONES CON SUS UBICACIONES DE STOCK
-    # ============================================
+    # Obtener refacciones con sus ubicaciones de stock
     equipment_spare_parts = []
     if order.equipment_id and order.work_type == 'corrective':
         from app.blueprints.spare_parts.models import EquipmentSparePart, SparePart, InventoryStock
@@ -311,13 +322,14 @@ def complete_order(id):
             # Obtener TODOS los stocks de esta refacción (todas las ubicaciones)
             stocks = InventoryStock.query.filter_by(spare_part_id=esp.spare_part_id).all()
             esp.stock_locations = stocks
-            esp.total_stock = sum(s.current_stock for s in stocks)
+            esp.total_stock = sum(safe_float(s.current_stock) for s in stocks)
 
     if request.method == 'POST':
         order.status = 'completed'
         order.completion_date = datetime.utcnow()
         order.resolution = request.form.get('resolution')
-        order.downtime_hours = float(request.form.get('downtime_hours') or 0)
+        # ✅ Conversión segura a float
+        order.downtime_hours = safe_float(request.form.get('downtime_hours'))
         order.failure_type = request.form.get('failure_type') or None
         order.root_cause = request.form.get('root_cause') or None
         order.work_performed = request.form.get('work_performed') or None
@@ -325,9 +337,7 @@ def complete_order(id):
         order.closed_by_id = current_user.id
         db.session.commit()
 
-        # ============================================
-        # PROCESAR CONSUMOS DE REFACCIONES POR UBICACIÓN
-        # ============================================
+        # Procesar consumos de refacciones por ubicación
         if order.work_type == 'corrective' and order.equipment_id:
             import json
             from app.blueprints.spare_parts.services import consume_spare_part
@@ -342,7 +352,7 @@ def complete_order(id):
             for item in consumptions:
                 spare_part_id = item['spare_part_id']
                 stock_id = item['stock_id']
-                quantity = item['quantity']
+                quantity = safe_float(item.get('quantity', 0))
                 if quantity <= 0:
                     continue
 
@@ -351,10 +361,12 @@ def complete_order(id):
                     flash(f'Ubicación de stock no encontrada para refacción ID {spare_part_id}', 'warning')
                     continue
 
-                if stock_record.current_stock < quantity:
+                # ✅ Conversión segura para comparación
+                current_stock = safe_float(stock_record.current_stock)
+                if current_stock < quantity:
                     part = SparePart.query.get(spare_part_id)
                     flash(
-                        f'⚠️ Stock insuficiente de {part.name} en {stock_record.warehouse}. Disponible: {stock_record.current_stock}',
+                        f'⚠️ Stock insuficiente de {part.name} en {stock_record.warehouse}. Disponible: {current_stock}',
                         'warning')
                     continue
 
@@ -396,7 +408,7 @@ def complete_order(id):
 @work_orders_bp.route('/<int:id>/close', methods=['POST'])
 @login_required
 def close_order(id):
-    # 🔥 Importación local para evitar import circular
+    # Importación local para evitar import circular
     from app.services.pdf_generator import generate_work_order_pdf
 
     order = WorkOrder.query.get_or_404(id)

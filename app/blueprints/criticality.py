@@ -3,9 +3,35 @@ from flask_login import login_required, current_user
 from app import db
 from app.models.equipment import Equipment
 from datetime import datetime
-from app.utils.currency_utils import get_currency_choices  # 🔥 NUEVO
+from app.utils.currency_utils import get_currency_choices
 
 criticality_bp = Blueprint('criticality', __name__, url_prefix='/criticality')
+
+
+# ============================================================
+# FUNCIÓN AUXILIAR DE SEGURIDAD
+# ============================================================
+
+def safe_float(value, default=None):
+    """
+    Convierte a float de forma segura, manejando None y strings vacíos.
+    Si default es None, retorna None para valores no válidos.
+    """
+    if value is None:
+        return default
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        if value.strip() == '':
+            return default
+        try:
+            return float(value)
+        except (ValueError, TypeError):
+            return default
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
 
 
 def admin_or_supervisor_required(func):
@@ -52,18 +78,20 @@ def evaluate(id):
     equipment.quality_score = int(request.form.get('quality_score') or 0)
     equipment.maintenance_score = int(request.form.get('maintenance_score') or 0)
 
-    # 2. Datos económicos (usar los nuevos nombres)
+    # 2. Datos económicos (usar safe_float en lugar de float)
+    # ✅ CORREGIDO: usar safe_float
     downtime_cost = request.form.get('downtime_cost')
-    equipment.downtime_cost = float(downtime_cost) if downtime_cost and downtime_cost != '' else None
+    equipment.downtime_cost = safe_float(downtime_cost, default=None)
 
     equipment_cost = request.form.get('equipment_cost')
-    equipment.equipment_cost = float(equipment_cost) if equipment_cost and equipment_cost != '' else None
+    equipment.equipment_cost = safe_float(equipment_cost, default=None)
 
-    # 3. Moneda (🔥 NUEVO)
+    # 3. Moneda
     currency_code = request.form.get('currency_code')
     equipment.currency_code = currency_code if currency_code else 'MXN'
 
     # Calcular repair_cost automáticamente (50% del equipment_cost)
+    # ✅ CORREGIDO: equipment.calculate_repair_cost() ya usa safe_float internamente
     equipment.calculate_repair_cost()
 
     # 4. Disponibilidad cualitativa
