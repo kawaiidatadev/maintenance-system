@@ -73,7 +73,7 @@ class SparePart(db.Model, CurrencyMixin):
     @property
     def total_unit_cost(self):
         """
-        ✅ CORREGIDO: Retorna float en lugar de Decimal.
+        Retorna float en lugar de Decimal.
         """
         unit_price = safe_float(self.unit_price)
         shipping_cost = safe_float(self.shipping_cost)
@@ -81,17 +81,17 @@ class SparePart(db.Model, CurrencyMixin):
 
     @property
     def unit_price_float(self):
-        """✅ Retorna unit_price como float para cálculos seguros."""
+        """Retorna unit_price como float para cálculos seguros."""
         return safe_float(self.unit_price)
 
     @property
     def shipping_cost_float(self):
-        """✅ Retorna shipping_cost como float para cálculos seguros."""
+        """Retorna shipping_cost como float para cálculos seguros."""
         return safe_float(self.shipping_cost)
 
     def get_formatted_price(self, target_currency=None):
         """
-        ✅ Retorna el precio formateado en la moneda objetivo.
+        Retorna el precio formateado en la moneda objetivo.
         """
         from app.utils.currency_utils import format_amount_advanced, get_user_currency
 
@@ -111,116 +111,148 @@ class SparePart(db.Model, CurrencyMixin):
 
 class InventoryStock(db.Model):
     __tablename__ = 'inventory_stocks'
+
     id = db.Column(db.Integer, primary_key=True)
     spare_part_id = db.Column(db.Integer, db.ForeignKey('spare_parts.id'), nullable=False)
     warehouse = db.Column(db.String(50), default='General')
     location_shelf = db.Column(db.String(50))
-    minimum_stock = db.Column(db.Integer, default=0)
-    maximum_stock = db.Column(db.Integer, default=0)
-    reorder_point = db.Column(db.Integer, default=0)
-    current_stock = db.Column(db.Integer, default=0)
+
+    # ============================================
+    # 🔥 CAMBIADOS A DECIMAL PARA ACEPTAR DECIMALES
+    # ============================================
+    minimum_stock = db.Column(db.Numeric(10, 2), default=0)
+    maximum_stock = db.Column(db.Numeric(10, 2), default=0)
+    reorder_point = db.Column(db.Numeric(10, 2), default=0)
+    current_stock = db.Column(db.Numeric(10, 2), default=0)
+
     last_count_date = db.Column(db.Date)
+
     __table_args__ = (db.UniqueConstraint('spare_part_id', 'warehouse', name='unique_spare_warehouse'),)
 
     @property
     def current_stock_float(self):
-        """✅ Retorna current_stock como float para cálculos seguros."""
+        """Retorna current_stock como float para cálculos seguros."""
         return safe_float(self.current_stock)
 
     @property
     def minimum_stock_float(self):
-        """✅ Retorna minimum_stock como float para cálculos seguros."""
+        """Retorna minimum_stock como float para cálculos seguros."""
         return safe_float(self.minimum_stock)
 
     @property
+    def maximum_stock_float(self):
+        """Retorna maximum_stock como float para cálculos seguros."""
+        return safe_float(self.maximum_stock)
+
+    @property
+    def reorder_point_float(self):
+        """Retorna reorder_point como float para cálculos seguros."""
+        return safe_float(self.reorder_point)
+
+    @property
     def is_low_stock(self):
-        """✅ Verifica si el stock está por debajo del mínimo."""
-        return safe_int(self.current_stock) <= safe_int(self.minimum_stock)
+        """Verifica si el stock está por debajo del mínimo."""
+        return self.current_stock_float <= self.minimum_stock_float
 
     @property
     def needs_reorder(self):
-        """✅ Verifica si se necesita reordenar."""
-        return safe_int(self.current_stock) <= safe_int(self.reorder_point)
+        """Verifica si se necesita reordenar."""
+        return self.current_stock_float <= self.reorder_point_float
+
+    @property
+    def stock_percentage(self):
+        """Calcula el porcentaje de stock actual respecto al máximo."""
+        max_stock = self.maximum_stock_float
+        if max_stock > 0:
+            return min(100, (self.current_stock_float / max_stock) * 100)
+        return 0
 
 
 class SparePartMovement(db.Model):
     __tablename__ = 'spare_part_movements'
+
     id = db.Column(db.Integer, primary_key=True)
     spare_part_id = db.Column(db.Integer, db.ForeignKey('spare_parts.id'), nullable=False)
     warehouse = db.Column(db.String(50), default='General')
     movement_type = db.Column(db.Enum('in', 'out'), nullable=False)
-    quantity = db.Column(db.Integer, nullable=False)
+    quantity = db.Column(db.Numeric(10, 2), nullable=False)
     reference_number = db.Column(db.String(100))
     description = db.Column(db.Text)
     performed_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=True)
     preventive_execution_log_id = db.Column(db.Integer, db.ForeignKey('preventive_execution_log.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
     performed_by = db.relationship('User', foreign_keys=[performed_by_id])
     work_order = db.relationship('WorkOrder', foreign_keys=[work_order_id])
     preventive_log = db.relationship('PreventiveExecutionLog', foreign_keys=[preventive_execution_log_id])
 
     @property
     def quantity_float(self):
-        """✅ Retorna quantity como float para cálculos seguros."""
+        """Retorna quantity como float para cálculos seguros."""
         return safe_float(self.quantity)
 
     @property
     def is_entry(self):
-        """✅ Retorna True si es entrada."""
+        """Retorna True si es entrada."""
         return self.movement_type == 'in'
 
     @property
     def is_exit(self):
-        """✅ Retorna True si es salida."""
+        """Retorna True si es salida."""
         return self.movement_type == 'out'
 
 
 class EquipmentSparePart(db.Model):
     __tablename__ = 'equipment_spare_parts'
+
     id = db.Column(db.Integer, primary_key=True)
     equipment_id = db.Column(db.Integer, db.ForeignKey('equipment.id'), nullable=False)
     spare_part_id = db.Column(db.Integer, db.ForeignKey('spare_parts.id'), nullable=False)
-    quantity_required = db.Column(db.Integer, default=1)
+    quantity_required = db.Column(db.Numeric(10, 2), default=1)
     notes = db.Column(db.Text)
+
     equipment = db.relationship('Equipment', backref='spare_parts_links')
+
     __table_args__ = (db.UniqueConstraint('equipment_id', 'spare_part_id', name='unique_equipment_spare'),)
 
     @property
     def quantity_required_float(self):
-        """✅ Retorna quantity_required como float para cálculos seguros."""
+        """Retorna quantity_required como float para cálculos seguros."""
         return safe_float(self.quantity_required)
 
     @property
     def spare_part(self):
-        """✅ Obtiene la refacción asociada."""
+        """Obtiene la refacción asociada."""
         from app.blueprints.spare_parts.models import SparePart
         return SparePart.query.get(self.spare_part_id)
 
 
 class ActivitySparePart(db.Model):
     __tablename__ = 'activity_spare_parts'
+
     id = db.Column(db.Integer, primary_key=True)
     preventive_activity_id = db.Column(db.Integer, db.ForeignKey('preventive_activities.id'))
     spare_part_id = db.Column(db.Integer, db.ForeignKey('spare_parts.id'))
-    quantity_required = db.Column(db.Integer, default=1)
+    quantity_required = db.Column(db.Numeric(10, 2), default=1)
 
     preventive_activity = db.relationship('PreventiveActivity', back_populates='spare_parts_links')
 
     @property
     def quantity_required_float(self):
-        """✅ Retorna quantity_required como float para cálculos seguros."""
+        """Retorna quantity_required como float para cálculos seguros."""
         return safe_float(self.quantity_required)
 
     @property
     def spare_part(self):
-        """✅ Obtiene la refacción asociada."""
+        """Obtiene la refacción asociada."""
         from app.blueprints.spare_parts.models import SparePart
         return SparePart.query.get(self.spare_part_id)
 
 
 class StockAlert(db.Model):
     __tablename__ = 'stock_alerts'
+
     id = db.Column(db.Integer, primary_key=True)
     spare_part_id = db.Column(db.Integer, db.ForeignKey('spare_parts.id'), nullable=False)
     warehouse = db.Column(db.String(50))
@@ -228,17 +260,18 @@ class StockAlert(db.Model):
     triggered_at = db.Column(db.DateTime, default=datetime.utcnow)
     resolved_at = db.Column(db.DateTime)
     resolved_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+
     spare_part = db.relationship('SparePart', backref='alerts')
     resolved_by = db.relationship('User', foreign_keys=[resolved_by_id])
 
     @property
     def is_resolved(self):
-        """✅ Verifica si la alerta está resuelta."""
+        """Verifica si la alerta está resuelta."""
         return self.resolved_at is not None
 
     @property
     def time_to_resolve(self):
-        """✅ Calcula el tiempo para resolver la alerta."""
+        """Calcula el tiempo para resolver la alerta."""
         if self.resolved_at and self.triggered_at:
             return (self.resolved_at - self.triggered_at).total_seconds()
         return None
@@ -263,16 +296,16 @@ class SparePartDocument(db.Model):
 
     @property
     def file_size_kb(self):
-        """✅ Retorna el tamaño del archivo en KB."""
+        """Retorna el tamaño del archivo en KB."""
         return safe_float(self.file_size) / 1024 if self.file_size else 0
 
     @property
     def file_size_mb(self):
-        """✅ Retorna el tamaño del archivo en MB."""
+        """Retorna el tamaño del archivo en MB."""
         return self.file_size_kb / 1024 if self.file_size_kb > 0 else 0
 
     def get_file_size_formatted(self):
-        """✅ Retorna el tamaño formateado (KB o MB)."""
+        """Retorna el tamaño formateado (KB o MB)."""
         size = safe_float(self.file_size)
         if size > 1024 * 1024:
             return f"{size / (1024 * 1024):.2f} MB"

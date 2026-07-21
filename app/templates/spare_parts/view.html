@@ -1,351 +1,149 @@
 {% extends "base.html" %}
+
 {% block content %}
-<div class="row">
-    <div class="col-md-12">
-        <div class="card">
-            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                <h4 class="mb-0">{{ part.name }} ({{ part.code }})</h4>
-                <span class="badge {% if part.item_type == 'spare' %}bg-warning{% else %}bg-info{% endif %}">
-                    <i class="fas {% if part.item_type == 'spare' %}fa-microchip{% else %}fa-tint{% endif %}"></i>
-                    {{ 'Refacción' if part.item_type == 'spare' else 'Consumible' }}
-                </span>
+<div class="card">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h4><i class="fas fa-chart-simple"></i> Inventario por stock</h4>
+        <a href="{{ url_for('spare_parts.inventory') }}" class="btn btn-light btn-sm">
+            <i class="fas fa-arrow-left"></i> Volver
+        </a>
+    </div>
+    <div class="card-body">
+        <!-- Filtros -->
+        <form method="GET" class="row g-3 mb-4">
+            <div class="col-md-4">
+                <label class="form-label">Buscar por código o nombre</label>
+                <input type="text" name="search" class="form-control" value="{{ search }}" placeholder="Ej: REF001">
             </div>
-            <div class="card-body">
-                <div class="row">
-                    <!-- Columna izquierda: Información general -->
-                    <div class="col-md-6">
-                        <div class="card">
-                            <div class="card-header bg-light">
-                                <h5><i class="fas fa-info-circle"></i> Información general</h5>
-                            </div>
-                            <div class="card-body p-0">
-                                <table class="table table-bordered mb-0">
-                                    <tr><th style="width: 40%">Código</th><td>{{ part.code }}</td></tr>
-                                    <tr><th>Nombre</th><td>{{ part.name }}</td></tr>
-                                    <tr><th>Marca</th><td>{{ part.brand or '-' }}</td></tr>
-                                    <tr><th>Modelo</th><td>{{ part.model or '-' }}</td></tr>
-                                    <tr><th>Número de serie</th><td>{{ part.serial_number or '-' }}</td></tr>
-                                    <tr><th>Proveedor</th><td>{{ part.supplier or '-' }}</td></tr>
-                                    <tr><th>N° pieza proveedor</th><td>{{ part.supplier_part_number or '-' }}</td></tr>
-                                    <tr><th>Categoría</th><td>{{ part.category or '-' }}</td></tr>
-                                    <tr><th>Unidad</th><td>{{ part.unit }}</td></tr>
-                                    <tr><th>Criticidad</th><td>
-                                        <span class="badge {% if part.criticality == 'critical' %}bg-danger{% elif part.criticality == 'high' %}bg-warning{% elif part.criticality == 'medium' %}bg-info{% else %}bg-secondary{% endif %}">
-                                            {% if part.criticality == 'critical' %}Crítica
-                                            {% elif part.criticality == 'high' %}Alta
-                                            {% elif part.criticality == 'medium' %}Media
-                                            {% else %}Baja{% endif %}
-                                        </span>
-                                    </td></tr>
-                                    <tr>
-                                        <th>Precio unitario</th>
-                                        <td class="fw-bold">
-                                            {{ format_amount_for_user(part.unit_price, part.currency_code) if part.unit_price is not none else 'N/A' }}
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <th>Costo de envío</th>
-                                        <td>
-                                            {{ format_amount_for_user(part.shipping_cost, part.currency_code) if part.shipping_cost is not none else 'N/A' }}
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <th>Costo total x unidad</th>
-                                        <td class="fw-bold text-success">
-                                            {% set total = (part.unit_price or 0) + (part.shipping_cost or 0) %}
-                                            {{ format_amount_for_user(total, part.currency_code) if total else 'N/A' }}
-                                        </td>
-                                    </tr>
-                                    <tr><th>Vida útil (horas)</th><td>{{ part.estimated_life_hours or '-' }}</td></tr>
-                                    <tr><th>Vida útil (años)</th><td>{{ part.estimated_life_years or '-' }}</td></tr>
-                                    <tr><th>URL de compra</th><td>{% if part.purchase_url %}<a href="{{ part.purchase_url }}" target="_blank"><i class="fas fa-external-link-alt"></i> Ver</a>{% else %}-{% endif %}</td></tr>
-                                    <tr><th>Código de barras</th><td>{{ part.barcode or '-' }}</td></tr>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+            <div class="col-md-3">
+                <label class="form-label">Almacén</label>
+                <select name="warehouse" class="form-select">
+                    <option value="">Todos</option>
+                    {% for w in warehouses %}
+                    <option value="{{ w }}" {% if warehouse == w %}selected{% endif %}>{{ w }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Estado del stock</label>
+                <select name="status" class="form-select">
+                    <option value="">Todos</option>
+                    <option value="low" {% if status_filter == 'low' %}selected{% endif %}>Crítico (≤ mínimo)</option>
+                    <option value="reorder" {% if status_filter == 'reorder' %}selected{% endif %}>Punto de pedido</option>
+                    <option value="normal" {% if status_filter == 'normal' %}selected{% endif %}>Normal</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="submit" class="btn btn-primary w-100">Filtrar</button>
+            </div>
+        </form>
 
-                    <!-- Columna derecha: Inventario e IMAGEN -->
-                    <div class="col-md-6">
-                        <!-- Inventario actual -->
-                        <div class="card">
-                            <div class="card-header bg-info text-white">
-                                <h5><i class="fas fa-boxes"></i> Inventario actual</h5>
-                            </div>
-                            <div class="card-body">
-                                {% if stock %}
-                                <table class="table table-sm">
-                                    <tr><th style="width: 40%">Almacén:</th><td><strong>{{ stock.warehouse }}</strong></td></tr>
-                                    <tr><th>Stock actual:</th>
-                                        <td class="{% if stock.current_stock <= stock.minimum_stock and stock.current_stock > 0 %}text-danger fw-bold{% elif stock.current_stock == 0 %}text-danger fw-bold{% endif %}">
-                                            <span class="badge {% if stock.current_stock <= stock.minimum_stock %}bg-danger{% elif stock.current_stock <= stock.reorder_point %}bg-warning text-dark{% else %}bg-success{% endif %} fs-6">
-                                                {{ stock.current_stock }}
-                                            </span>
-                                            <small class="text-muted"> {{ part.unit }}</small>
-                                         </td>
-                                     </tr>
-                                    <tr><th>Stock mínimo:</th><td>{{ stock.minimum_stock }} {{ part.unit }}</td></tr>
-                                    <tr><th>Stock máximo:</th><td>{{ stock.maximum_stock }} {{ part.unit }}</td></tr>
-                                    <tr><th>Punto de reorden:</th><td>{{ stock.reorder_point }} {{ part.unit }}</td></tr>
-                                    <tr><th>Ubicación:</th><td><i class="fas fa-map-marker-alt text-muted"></i> {{ stock.location_shelf or 'No especificada' }}</td></tr>
-                                    <tr>
-                                        <th>Último conteo:</th>
-                                        <td>{{ format_date(stock.last_count_date) if stock.last_count_date else 'No registrado' }}</td>
-                                    </tr>
-                                </table>
-                                {% else %}
-                                <p class="text-muted text-center py-3">Sin inventario registrado.</p>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <!-- IMAGEN DE LA REFACCIÓN -->
-                        <div class="card mt-3">
-                            <div class="card-header bg-secondary text-white">
-                                <h5><i class="fas fa-image"></i> Imagen de la refacción</h5>
-                            </div>
-                            <div class="card-body text-center">
-                                {% if part.image_path %}
-                                    <img src="{{ url_for('static', filename=part.image_path) }}" alt="{{ part.name }}" style="max-width: 100%; max-height: 250px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
-                                    <div class="mt-2">
-                                        <small class="text-muted">Imagen actual</small>
-                                    </div>
-                                {% else %}
-                                    <div class="text-muted py-3">
-                                        <i class="fas fa-camera fa-4x mb-2"></i>
-                                        <p>No hay imagen disponible</p>
-                                    </div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <!-- CÓDIGOS DE BARRAS Y QR -->
-                        <div class="card mt-3">
-                            <div class="card-header bg-secondary text-white">
-                                <h5><i class="fas fa-barcode"></i> Códigos de identificación</h5>
-                            </div>
-                            <div class="card-body text-center">
-                                <div class="row">
-                                    <div class="col-md-6">
-                                        <strong>Código de barras (Code128):</strong><br>
-                                        {% if part.barcode_image %}
-                                            <img src="{{ url_for('static', filename=part.barcode_image) }}" class="img-fluid mt-2" style="max-height: 100px;">
-                                            <div class="mt-2">
-                                                <a href="{{ url_for('static', filename=part.barcode_image) }}" download class="btn btn-sm btn-outline-primary">
-                                                    <i class="fas fa-download"></i> Descargar
-                                                </a>
-                                            </div>
-                                        {% else %}
-                                            <p class="text-muted mt-2">No generado</p>
-                                        {% endif %}
-                                    </div>
-                                    <div class="col-md-6">
-                                        <strong>Código QR:</strong><br>
-                                        {% if part.qr_image %}
-                                            <img src="{{ url_for('static', filename=part.qr_image) }}" class="img-fluid mt-2" style="max-height: 120px;">
-                                            <div class="mt-2">
-                                                <a href="{{ url_for('static', filename=part.qr_image) }}" download class="btn btn-sm btn-outline-primary">
-                                                    <i class="fas fa-download"></i> Descargar
-                                                </a>
-                                            </div>
-                                        {% else %}
-                                            <p class="text-muted mt-2">No generado</p>
-                                        {% endif %}
-                                    </div>
-                                </div>
-                                <div class="mt-3 small text-muted border-top pt-2">
-                                    <i class="fas fa-info-circle"></i> El código QR contiene: código, nombre, marca, modelo, proveedor, ubicación y enlace a esta página.
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- DATOS TÉCNICOS -->
-                {% if part.technical_data %}
-                <div class="card mt-3">
-                    <div class="card-header bg-secondary text-white">
-                        <h5><i class="fas fa-microchip"></i> Datos técnicos</h5>
-                    </div>
-                    <div class="card-body p-0">
-                        <div class="table-responsive">
-                            <table class="table table-sm table-bordered mb-0">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th style="width: 40%">Parámetro</th>
-                                        <th style="width: 40%">Valor</th>
-                                        <th style="width: 20%">Unidad</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% if part.technical_data is string %}
-                                        {% set tech_data = part.technical_data|from_json %}
-                                    {% else %}
-                                        {% set tech_data = part.technical_data %}
-                                    {% endif %}
-
-                                    {% for key, value in tech_data.items() %}
-                                    <tr>
-                                        <td><strong>{{ key }}</strong></td>
-                                        <td>{{ value.value if value.value is defined else value }}</td>
-                                        <td>{{ value.unit if value.unit is defined else '—' }}</td>
-                                     </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-
-                <!-- DESCRIPCIÓN -->
-                {% if part.description %}
-                <div class="card mt-3">
-                    <div class="card-header bg-light">
-                        <h5><i class="fas fa-align-left"></i> Descripción</h5>
-                    </div>
-                    <div class="card-body">
-                        <p class="mb-0">{{ part.description }}</p>
-                    </div>
-                </div>
-                {% endif %}
-
-                <!-- MOVIMIENTOS RECIENTES -->
-                <div class="card mt-3">
-                    <div class="card-header bg-light">
-                        <h5><i class="fas fa-exchange-alt"></i> Movimientos recientes</h5>
-                        <small class="text-muted">Últimos 20 movimientos</small>
-                    </div>
-                    <div class="card-body p-0">
-                        <div class="table-responsive">
-                            <table class="table table-sm mb-0">
-                                <thead class="table-dark">
-                                    <tr>
-                                        <th>Fecha</th>
-                                        <th>Tipo</th>
-                                        <th>Cantidad</th>
-                                        <th>Referencia</th>
-                                        <th>Descripción</th>
-                                        <th>Realizado por</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for m in movements %}
-                                    <tr class="{% if m.movement_type == 'in' %}table-success{% else %}table-warning{% endif %}">
-                                        <td>{{ format_datetime(m.created_at) }}</td>
-                                        <td>
-                                            {% if m.movement_type == 'in' %}
-                                                <i class="fas fa-arrow-down text-success"></i> Entrada
-                                            {% else %}
-                                                <i class="fas fa-arrow-up text-danger"></i> Salida
-                                            {% endif %}
-                                         </td>
-                                        <td class="fw-bold">{{ m.quantity }} {{ part.unit }}</td>
-                                        <td>{{ m.reference_number or '-' }}</td>
-                                        <td>{{ m.description or '-' }}</td>
-                                        <td>{{ m.performed_by.username if m.performed_by else 'Sistema' }}</td>
-                                     </tr>
-                                    {% else %}
-                                    <tr>
-                                        <td colspan="6" class="text-center py-4 text-muted">
-                                            <i class="fas fa-history fa-2x mb-2 d-block"></i>
-                                            No hay movimientos registrados
-                                         </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- SECCIÓN DE DOCUMENTOS ADJUNTOS -->
-                <hr>
-                <h5><i class="fas fa-paperclip"></i> Documentos adjuntos</h5>
-
-                <!-- Formulario de subida -->
-                <form method="POST" action="{{ url_for('spare_parts.upload_document', id=part.id) }}" enctype="multipart/form-data" class="mb-3">
-                    <div class="row g-2 align-items-end">
-                        <div class="col-md-6">
-                            <input type="file" name="file" class="form-control" required>
-                        </div>
-                        <div class="col-md-4">
-                            <input type="text" name="description" class="form-control" placeholder="Descripción (opcional)">
-                        </div>
-                        <div class="col-md-2">
-                            <button type="submit" class="btn btn-primary w-100">
-                                <i class="fas fa-upload"></i> Subir
-                            </button>
-                        </div>
-                    </div>
-                    <small class="text-muted">Formatos permitidos: PDF, Word, Excel, imágenes, ZIP, STL, 3DS, STEP. Máx 16MB.</small>
-                </form>
-
-                <!-- Listado de archivos -->
-                <div class="table-responsive">
-                    <table class="table table-sm table-bordered">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Nombre</th>
-                                <th>Descripción</th>
-                                <th>Tamaño</th>
-                                <th>Subido por</th>
-                                <th>Fecha</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for doc in part.documents|sort(attribute='uploaded_at', reverse=true) %}
-                            <tr>
-                                <td>
-                                    <i class="fas {% if doc.mime_type.startswith('image') %}fa-file-image{% elif doc.mime_type == 'application/pdf' %}fa-file-pdf{% elif 'word' in doc.mime_type %}fa-file-word{% elif 'excel' in doc.mime_type %}fa-file-excel{% else %}fa-file{% endif %}"></i>
-                                    <a href="{{ url_for('spare_parts.download_document', doc_id=doc.id) }}">{{ doc.filename }}</a>
-                                </td>
-                                <td>{{ doc.description or '-' }}</td>
-                                <td>{{ (doc.file_size / 1024)|round|int }} KB</td>
-                                <td>{{ doc.uploaded_by.username if doc.uploaded_by else '-' }}</td>
-                                <td>{{ format_datetime(doc.uploaded_at) }}</td>
-                                <td>
-                                    <div class="btn-group btn-group-sm">
-                                        <a href="{{ url_for('spare_parts.download_document', doc_id=doc.id) }}" class="btn btn-sm btn-success" title="Descargar">
-                                            <i class="fas fa-download"></i>
-                                        </a>
-                                        {% if current_user.role == 'admin' %}
-                                        <form method="POST" action="{{ url_for('spare_parts.delete_document', doc_id=doc.id) }}" style="display:inline;" onsubmit="return confirm('¿Eliminar este documento?')">
-                                            <button class="btn btn-sm btn-danger" title="Eliminar">
-                                                <i class="fas fa-trash-alt"></i>
-                                            </button>
-                                        </form>
-                                        {% endif %}
-                                    </div>
-                                </td>
-                            </tr>
+        <!-- Tabla de inventario -->
+        <div class="table-responsive">
+            <table class="table table-sm table-bordered table-hover">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Código</th>
+                        <th>Nombre</th>
+                        <th>Almacén</th>
+                        <th>Ubicación</th>
+                        <th>Stock actual</th>
+                        <th>Mínimo</th>
+                        <th>Máximo</th>
+                        <th>Punto pedido</th>
+                        <th>Estado</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for stock in stocks %}
+                    {% set status_class = 'danger' if stock.current_stock <= stock.minimum_stock else 'warning' if stock.current_stock <= stock.reorder_point else 'success' %}
+                    <tr class="table-{{ status_class }}">
+                        <td><a href="{{ url_for('spare_parts.view', id=stock.spare_part.id) }}">{{ stock.spare_part.code }}</a></td>
+                        <td>{{ stock.spare_part.name }}</td>
+                        <td>{{ stock.warehouse }}</td>
+                        <td>{{ stock.location_shelf or '-' }}</td>
+                        <td><strong>{{ stock.current_stock }}</strong> {{ stock.spare_part.unit }}</td>
+                        <td>{{ stock.minimum_stock }}</td>
+                        <!-- 🔥 Muestra '-' si máximo es 0 -->
+                        <td>
+                            {% if stock.maximum_stock > 0 %}
+                                {{ stock.maximum_stock }}
                             {% else %}
-                            <tr>
-                                <td colspan="6" class="text-center text-muted">No hay documentos adjuntos</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- BOTONES DE ACCIÓN -->
-                <div class="mt-4 d-flex gap-2 flex-wrap">
-                    <a href="{{ url_for('spare_parts.edit', id=part.id) }}" class="btn btn-warning">
-                        <i class="fas fa-edit"></i> Editar refacción
-                    </a>
-                    <a href="{{ url_for('spare_parts.transfer', spare_part_id=part.id) }}" class="btn btn-success">
-                        <i class="fas fa-exchange-alt"></i> Transferir stock
-                    </a>
-                    <a href="{{ url_for('spare_parts.inventory') }}" class="btn btn-info">
-                        <i class="fas fa-boxes"></i> Ver inventario
-                    </a>
-                    <a href="{{ url_for('spare_parts.index') }}" class="btn btn-secondary">
-                        <i class="fas fa-arrow-left"></i> Volver al catálogo
-                    </a>
-                </div>
-            </div>
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <!-- 🔥 Muestra '-' si reorder_point es 0 -->
+                        <td>
+                            {% if stock.reorder_point > 0 %}
+                                {{ stock.reorder_point }}
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if stock.current_stock <= stock.minimum_stock %}
+                                <span class="badge bg-danger">⚠️ Crítico</span>
+                            {% elif stock.current_stock <= stock.reorder_point %}
+                                <span class="badge bg-warning text-dark">🔔 Pedir</span>
+                            {% else %}
+                                <span class="badge bg-success">✔️ Normal</span>
+                            {% endif %}
+                         </td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{{ url_for('spare_parts.transfer', spare_part_id=stock.spare_part.id) }}" class="btn btn-primary" title="Transferir stock">
+                                    <i class="fas fa-exchange-alt"></i>
+                                </a>
+                                <a href="{{ url_for('spare_parts.movements', part_id=stock.spare_part.id) }}" class="btn btn-info" title="Historial">
+                                    <i class="fas fa-history"></i>
+                                </a>
+                            </div>
+                         </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" class="text-center">No hay registros de inventario</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
+
+        <!-- Paginación -->
+        {% if pagination and pagination.pages > 1 %}
+        <nav aria-label="Paginación" class="mt-4">
+            <ul class="pagination justify-content-center">
+                {% if pagination.has_prev %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('spare_parts.stock_inventory', page=pagination.prev_num, search=search, warehouse=warehouse, status=status_filter) }}">« Anterior</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">« Anterior</span></li>
+                {% endif %}
+
+                {% for p in pagination.iter_pages(left_edge=2, left_current=2, right_current=3, right_edge=2) %}
+                    {% if p %}
+                        {% if p == pagination.page %}
+                        <li class="page-item active"><span class="page-link">{{ p }}</span></li>
+                        {% else %}
+                        <li class="page-item">
+                            <a class="page-link" href="{{ url_for('spare_parts.stock_inventory', page=p, search=search, warehouse=warehouse, status=status_filter) }}">{{ p }}</a>
+                        </li>
+                        {% endif %}
+                    {% else %}
+                        <li class="page-item disabled"><span class="page-link">…</span></li>
+                    {% endif %}
+                {% endfor %}
+
+                {% if pagination.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('spare_parts.stock_inventory', page=pagination.next_num, search=search, warehouse=warehouse, status=status_filter) }}">Siguiente »</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">Siguiente »</span></li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

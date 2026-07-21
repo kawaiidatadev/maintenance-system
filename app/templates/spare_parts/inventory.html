@@ -45,9 +45,30 @@
                         <td>{{ 'Refacción' if stock.spare_part.item_type == 'spare' else 'Consumible' }}</td>
                         <td>{{ stock.warehouse }}</td>
                         <td><strong>{{ stock.current_stock }}</strong> {{ stock.spare_part.unit }}</td>
-                        <td>{{ stock.minimum_stock }}</td>
-                        <td>{{ stock.maximum_stock or '-' }}</td>
-                        <td>{{ stock.reorder_point or '-' }}</td>
+                        <!-- 🔥 Muestra '-' si mínimo es 0 -->
+                        <td>
+                            {% if stock.minimum_stock and stock.minimum_stock > 0 %}
+                                {{ stock.minimum_stock }}
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <!-- 🔥 Muestra '-' si máximo es 0 -->
+                        <td>
+                            {% if stock.maximum_stock and stock.maximum_stock > 0 %}
+                                {{ stock.maximum_stock }}
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <!-- 🔥 Muestra '-' si reorder_point es 0 -->
+                        <td>
+                            {% if stock.reorder_point and stock.reorder_point > 0 %}
+                                {{ stock.reorder_point }}
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
                         <td>
                             {% if stock.current_stock <= stock.minimum_stock %}
                                 <span class="badge bg-danger">⚠️ Stock crítico</span>
@@ -60,9 +81,6 @@
                         <td>{{ stock.location_shelf or '-' }}</td>
                         <td>
                             <div class="btn-group btn-group-sm">
-                                <!-- ============================================ -->
-                                <!-- CAMBIADO: de add_movement a transfer con spare_part_id -->
-                                <!-- ============================================ -->
                                 <a href="{{ url_for('spare_parts.transfer', spare_part_id=stock.spare_part.id) }}" class="btn btn-primary" title="Transferir stock">
                                     <i class="fas fa-exchange-alt"></i>
                                 </a>

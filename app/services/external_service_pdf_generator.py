@@ -98,7 +98,7 @@ class ExternalServicePDF(WorkOrderPDF):
         costo_formateado = format_amount_for_user(
             15000,
             from_currency_code='MXN',
-            target_currency=user_currency
+            user_currency=user_currency
         )
 
         self.draw_table([
@@ -135,7 +135,7 @@ class ExternalServicePDF(WorkOrderPDF):
             costo_formateado = format_amount_for_user(
                 cost_value,
                 from_currency_code=currency_code,
-                target_currency=user_currency
+                user_currency=user_currency
             )
         else:
             costo_formateado = ''
@@ -237,7 +237,7 @@ class ExternalServicePDF(WorkOrderPDF):
             costo_formateado = format_amount_for_user(
                 cost,
                 from_currency_code=currency_code,
-                target_currency=user_currency
+                user_currency=user_currency
             )
             self._draw_wrapped_paragraph(
                 f'Costo total del servicio: {costo_formateado}'
@@ -248,7 +248,7 @@ class ExternalServicePDF(WorkOrderPDF):
             iva_formateado = format_amount_for_user(
                 iva,
                 from_currency_code=currency_code,
-                target_currency=user_currency
+                user_currency=user_currency
             )
             self._draw_wrapped_paragraph(
                 f'IVA (16%): {iva_formateado}'
@@ -258,7 +258,7 @@ class ExternalServicePDF(WorkOrderPDF):
             total_formateado = format_amount_for_user(
                 total_con_iva,
                 from_currency_code=currency_code,
-                target_currency=user_currency
+                user_currency=user_currency
             )
             self._draw_wrapped_paragraph(
                 f'Total con IVA: {total_formateado}'

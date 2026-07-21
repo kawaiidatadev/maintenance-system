@@ -49,9 +49,9 @@ class SparePartForm(FlaskForm):
     barcode = StringField('Código de barras', validators=[Optional(), Length(max=100)])
 
     # Parámetros de inventario (se guardan en InventoryStock)
-    minimum_stock = IntegerField('Stock mínimo', validators=[Optional()], default=0)
-    maximum_stock = IntegerField('Stock máximo', validators=[Optional()], default=0)
-    reorder_point = IntegerField('Punto de pedido', validators=[Optional()], default=0)
+    minimum_stock = DecimalField('Stock mínimo', places=2, validators=[Optional()], default=0)
+    maximum_stock = DecimalField('Stock máximo', places=2, validators=[Optional()], default=0)
+    reorder_point = DecimalField('Punto de pedido', places=2, validators=[Optional()], default=0)
     location_shelf = StringField('Ubicación (estante)', validators=[Optional(), Length(max=50)])
 
     def __init__(self, *args, **kwargs):
