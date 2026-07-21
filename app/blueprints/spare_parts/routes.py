@@ -12,6 +12,7 @@ from app.blueprints.spare_parts.models import ActivitySparePart, EquipmentSpareP
     SparePartDocument, SparePartMovement
 from app.models.equipment import Equipment
 from app.models.preventive_activity import PreventiveActivity
+from app.models.system import System
 from flask import current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
 from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
@@ -90,9 +91,21 @@ def index():
 def view(id):
     part = SparePart.query.get_or_404(id)
     stock = InventoryStock.query.filter_by(spare_part_id=id).first()
-    movements = SparePartMovement.query.filter_by(spare_part_id=id).order_by(SparePartMovement.created_at.desc()).limit(
-        20).all()
-    return render_template('spare_parts/view.html', part=part, stock=stock, movements=movements)
+    movements = SparePartMovement.query.filter_by(spare_part_id=id).order_by(
+        SparePartMovement.created_at.desc()).limit(20).all()
+
+    from app.models.equipment import Equipment
+    from app.models.system import System
+
+    # ✅ CORREGIDO: System NO tiene is_active, se quita el filtro
+    systems = System.query.order_by(System.name).all()
+    all_equipments = Equipment.query.order_by(Equipment.code).all()
+    return render_template('spare_parts/view.html',
+                           part=part,
+                           stock=stock,
+                           movements=movements,
+                           systems=systems,
+                           all_equipments=all_equipments)
 
 
 @spare_parts_bp.route('/create', methods=['GET', 'POST'])
@@ -401,6 +414,7 @@ def add_movement(part_id):
 def assign_activity():
     activities = PreventiveActivity.query.filter_by(is_active=True).all()
     spare_parts = SparePart.query.filter_by(is_active=True).all()
+    # ✅ CORREGIDO: Equipment usa status='Operativo', no is_active
     equipments = Equipment.query.filter_by(status='Operativo').order_by(Equipment.name).all()
     return render_template('spare_parts/assign_activity.html',
                            activities=activities,
@@ -858,3 +872,64 @@ def stock_inventory():
 def help():
     """Página de documentación con conceptos de almacén, ubicación y procesos"""
     return render_template('spare_parts/help.html')
+
+
+# ============================================================
+# ENDPOINTS PARA ASIGNACIÓN REFACCIÓN ↔ EQUIPOS (DESDE LA REFACCIÓN)
+# ============================================================
+
+@spare_parts_bp.route('/<int:id>/equipment/assign', methods=['POST'])
+@login_required
+def assign_equipment(id):
+    """
+    Asigna una lista de equipos a una refacción (reemplaza las existentes).
+    Usa el modelo EquipmentSparePart que ya existe.
+    """
+    part = SparePart.query.get_or_404(id)
+    data = request.get_json()
+    equipment_ids = data.get('equipment_ids', [])
+
+    # Limpiar relaciones anteriores de esta refacción
+    EquipmentSparePart.query.filter_by(spare_part_id=id).delete()
+
+    # Crear nuevas relaciones
+    for eq_id in equipment_ids:
+        if Equipment.query.get(eq_id):
+            db.session.add(EquipmentSparePart(equipment_id=eq_id, spare_part_id=id))
+
+    db.session.commit()
+    return jsonify({'success': True, 'message': 'Equipos actualizados'}), 200
+
+
+@spare_parts_bp.route('/<int:id>/equipment', methods=['GET'])
+@login_required
+def get_equipment_for_part(id):
+    """
+    Devuelve los IDs de los equipos asignados a esta refacción.
+    """
+    part = SparePart.query.get_or_404(id)
+    assigned_ids = [rel.equipment_id for rel in part.equipment_links]
+    return jsonify({'assigned_ids': assigned_ids}), 200
+
+
+# ============================================================
+# NUEVO ENDPOINT: OBTENER EQUIPOS POR SISTEMA
+# ============================================================
+@spare_parts_bp.route('/equipment-by-system/<int:system_id>', methods=['GET'])
+@login_required
+def get_equipment_by_system_api(system_id):
+    """
+    Devuelve los IDs de equipos activos que pertenecen a un sistema específico.
+    """
+    from app.models.system import System
+
+    system = System.query.get(system_id)
+    if not system:
+        return jsonify({'equipment_ids': []}), 200
+
+    equipments = Equipment.query.filter_by(
+        system_id=system_id,
+        status='Operativo'
+    ).all()
+
+    return jsonify({'equipment_ids': [eq.id for eq in equipments]}), 200
