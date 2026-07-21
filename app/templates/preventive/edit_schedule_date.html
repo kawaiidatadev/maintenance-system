@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header bg-warning">
+            <h5 class="mb-0"><i class="fas fa-calendar-edit me-2"></i> Editar fecha de mantenimiento</h5>
+        </div>
+        <div class="card-body">
+            <!-- Información de la tarea -->
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header bg-light">
+                            <strong><i class="fas fa-info-circle me-2"></i> Información de la tarea</strong>
+                        </div>
+                        <div class="card-body">
+                            <table class="table table-sm table-bordered">
+                                <tr>
+                                    <th style="width: 40%">Equipo</th>
+                                    <td><strong>{{ equipment.name }}</strong> ({{ equipment.code }})</td>
+                                </tr>
+                                <tr>
+                                    <th>Grupo</th>
+                                    <td><strong>{{ group.name }}</strong></td>
+                                </tr>
+                                <tr>
+                                    <th>Frecuencia</th>
+                                    <td>Cada {{ group.freq_value }}
+                                        {% if group.freq_type == 'days' %}días
+                                        {% elif group.freq_type == 'weeks' %}semanas
+                                        {% elif group.freq_type == 'months' %}meses
+                                        {% else %}años{% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th>Última ejecución</th>
+                                    <td>
+                                        {% if schedule.last_execution_date %}
+                                            <span class="text-success">{{ format_date(schedule.last_execution_date) }}</span>
+                                        {% else %}
+                                            <span class="text-muted">No registrada</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th>Próxima fecha</th>
+                                    <td>
+                                        <strong class="text-primary">{{ format_date(schedule.next_due_date) }}</strong>
+                                        <span class="badge bg-{{ schedule.status_class }} ms-2">{{ schedule.status_text }}</span>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th>Días restantes</th>
+                                    <td>
+                                        {% if schedule.days_left is not none %}
+                                            <span class="badge bg-{{ schedule.status_class }}">{{ schedule.days_left }} días</span>
+                                        {% else %}
+                                            <span class="text-muted">N/A</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header bg-light">
+                            <strong><i class="fas fa-clock me-2"></i> Resumen de estado</strong>
+                        </div>
+                        <div class="card-body text-center">
+                            <div class="display-4 mb-3">
+                                {% if schedule.is_overdue %}
+                                    <span class="text-danger"><i class="fas fa-times-circle"></i> VENCIDO</span>
+                                {% elif schedule.days_left <= 3 %}
+                                    <span class="text-warning"><i class="fas fa-exclamation-triangle"></i> ¡PRÓXIMO!</span>
+                                {% elif schedule.days_left <= 7 %}
+                                    <span class="text-info"><i class="fas fa-info-circle"></i> Programado</span>
+                                {% else %}
+                                    <span class="text-success"><i class="fas fa-check-circle"></i> OK</span>
+                                {% endif %}
+                            </div>
+                            <div class="progress" style="height: 20px;">
+                                {% set progress = 100 - ((schedule.days_left or 0) / 30 * 100) if schedule.days_left is not none and schedule.days_left > 0 else 0 %}
+                                <div class="progress-bar bg-{{ schedule.status_class }}"
+                                     role="progressbar"
+                                     style="width: {{ progress if progress < 100 else 100 }}%;"
+                                     aria-valuenow="{{ progress }}"
+                                     aria-valuemin="0"
+                                     aria-valuemax="100">
+                                </div>
+                            </div>
+                            <small class="text-muted mt-2 d-block">Progreso del ciclo</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <hr>
+
+            <!-- Formulario -->
+            <form method="POST">
+                {{ form.hidden_tag() }}
+
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Fecha de ejecución</label>
+                            {{ form.execution_date(class="form-control", type="date") }}
+                            {% if form.execution_date.errors %}
+                                <div class="text-danger">{{ form.execution_date.errors[0] }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Acción</label>
+                            {{ form.action(class="form-select") }}
+                            <small class="text-muted">Selecciona cómo quieres actualizar la fecha</small>
+                        </div>
+
+                        <div class="mb-3" id="days-to-add-group" style="display: none;">
+                            <label class="form-label fw-bold">Días a agregar</label>
+                            {{ form.days_to_add(class="form-control", type="number", min=1, max=365) }}
+                            <small class="text-muted">Número de días para reprogramar</small>
+                        </div>
+
+                        <div class="mb-3" id="manual-next-date-group" style="display: none;">
+                            <label class="form-label fw-bold">Próxima fecha (manual)</label>
+                            {{ form.manual_next_date(class="form-control", type="date") }}
+                            <small class="text-muted">Forza una fecha específica como próxima</small>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Notas / Comentario</label>
+                            {{ form.notes(class="form-control", rows=5, placeholder="Motivo del cambio, observaciones...") }}
+                            <small class="text-muted">Este comentario quedará registrado en el histórico</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-info mt-3">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <strong>¿Qué pasa al actualizar?</strong>
+                    <ul class="mb-0 mt-1">
+                        <li>Se registrará la nueva fecha de ejecución</li>
+                        <li>La próxima fecha se recalculará automáticamente</li>
+                        <li>Se guardará un registro en el histórico con el cambio</li>
+                        <li>El estado se actualizará según la nueva fecha</li>
+                    </ul>
+                </div>
+
+                <div class="mt-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save"></i> Guardar cambios
+                    </button>
+                    <a href="{{ url_for('preventive.dashboard') }}" class="btn btn-secondary">Cancelar</a>
+                    <a href="{{ url_for('preventive.schedule_history', schedule_id=schedule.id) }}" class="btn btn-info ms-auto">
+                        <i class="fas fa-history"></i> Ver histórico
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const actionSelect = document.getElementById('action');
+    const daysGroup = document.getElementById('days-to-add-group');
+    const manualDateGroup = document.getElementById('manual-next-date-group');
+
+    function toggleFields() {
+        const action = actionSelect.value;
+        daysGroup.style.display = action === 'postpone' ? 'block' : 'none';
+        manualDateGroup.style.display = action === 'adjust' ? 'block' : 'none';
+    }
+
+    actionSelect.addEventListener('change', toggleFields);
+    toggleFields();
+});
+</script>
+{% endblock %}

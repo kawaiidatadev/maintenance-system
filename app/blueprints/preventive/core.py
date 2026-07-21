@@ -34,6 +34,7 @@ def dashboard():
             tasks.append({
                 'group': group,
                 'equipment': equipment,
+                'schedule': schedule,
                 'days_left': days_left,
                 'next_date': schedule.next_due_date,
                 'status_class': 'danger' if days_left < 0 else 'warning' if days_left <= group.tolerance_days else 'success',
@@ -48,33 +49,25 @@ def dashboard():
 @preventive_bp.route('/tasks')
 @login_required
 def tasks():
-    groups = FrequencyGroup.query.filter_by(is_active=True).all()
-    today = datetime.utcnow().date()
-    pending_tasks = []
+    """Lista todas las tareas preventivas programadas con información completa"""
+    from app.models.preventive_schedule import PreventiveSchedule
 
-    for group in groups:
-        if group.assigned_to_id and group.assigned_to_id != current_user.id and current_user.role not in ['admin', 'supervisor']:
-            continue
+    # Obtener todas las tareas con fecha programada
+    tasks = PreventiveSchedule.query.filter(
+        PreventiveSchedule.next_due_date.isnot(None)
+    ).order_by(PreventiveSchedule.next_due_date.asc()).all()
 
-        schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
-        if not schedule or not schedule.next_due_date:
-            continue
+    # Filtrar solo las que tienen grupo y equipo asociado
+    filtered_tasks = []
+    for task in tasks:
+        if task.group and task.equipment:
+            # Verificar permisos
+            if task.group.assigned_to_id and task.group.assigned_to_id != current_user.id and current_user.role not in [
+                'admin', 'supervisor']:
+                continue
+            filtered_tasks.append(task)
 
-        days_left = (schedule.next_due_date.date() - today).days
-        if days_left > group.tolerance_days:
-            continue
-
-        for equipment in group.equipments:
-            pending_tasks.append({
-                'group': group,
-                'equipment': equipment,
-                'days_left': days_left,
-                'next_date': schedule.next_due_date,
-                'schedule_id': schedule.id
-            })
-
-    pending_tasks.sort(key=lambda x: x['next_date'])
-    return render_template('preventive/tasks.html', tasks=pending_tasks)
+    return render_template('preventive/tasks.html', tasks=filtered_tasks)
 
 
 @preventive_bp.route('/execute-group/<int:group_id>/<int:equipment_id>', methods=['GET', 'POST'])
@@ -121,7 +114,7 @@ def execute_group_for_equipment(group_id, equipment_id):
                                group=group,
                                equipment=equipment,
                                activities=activities,
-                               stock_data=stock_data)   # ← datos inyectados
+                               stock_data=stock_data)
 
     # =========================
     # POST: procesar checklist
@@ -301,10 +294,10 @@ def execute_group_for_equipment(group_id, equipment_id):
         print(f"✅ Consumido {total_qty} de {part.name} ({part.code})")
 
     # =========================
-    # Actualizar schedule
+    # 🔥 CORREGIDO: Actualizar schedule con last_execution_date
     # =========================
-    schedule.last_completion_date = now
-    schedule.next_due_date = schedule.compute_next_due(schedule.last_completion_date)
+    schedule.last_execution_date = now
+    schedule.next_due_date = schedule.compute_next_due(schedule.last_execution_date)
     schedule.status = 'done'
     db.session.commit()
 

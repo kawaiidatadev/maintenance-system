@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header bg-info text-white d-flex justify-content-between align-items-center">
+            <div>
+                <h5 class="mb-0"><i class="fas fa-history me-2"></i> Histórico de cambios</h5>
+                <small class="text-white-50">{{ equipment.name }} ({{ equipment.code }}) - {{ group.name }}</small>
+            </div>
+            <div>
+                <a href="{{ url_for('preventive.edit_schedule_date', schedule_id=schedule.id) }}" class="btn btn-warning btn-sm">
+                    <i class="fas fa-edit"></i> Editar fecha
+                </a>
+                <a href="{{ url_for('preventive.dashboard') }}" class="btn btn-light btn-sm">
+                    <i class="fas fa-arrow-left"></i> Volver
+                </a>
+            </div>
+        </div>
+        <div class="card-body">
+            <!-- Resumen actual -->
+            <div class="row mb-4">
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-body text-center">
+                            <h6 class="text-muted">Última ejecución</h6>
+                            <h5>
+                                {% if schedule.last_execution_date %}
+                                    {{ format_date(schedule.last_execution_date) }}
+                                {% else %}
+                                    <span class="text-muted">No registrada</span>
+                                {% endif %}
+                            </h5>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-body text-center">
+                            <h6 class="text-muted">Próxima fecha</h6>
+                            <h5 class="text-primary">{{ format_date(schedule.next_due_date) }}</h5>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-body text-center">
+                            <h6 class="text-muted">Estado</h6>
+                            <h5>
+                                <span class="badge bg-{{ schedule.status_class }} fs-6">{{ schedule.status_text }}</span>
+                            </h5>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <hr>
+
+            <!-- Tabla de histórico -->
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered" id="history-table">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Usuario</th>
+                            <th>Cambio</th>
+                            <th>Notas</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in history %}
+                        <tr>
+                            <td>{{ format_datetime(item.changed_at) }}</td>
+                            <td>
+                                <span class="badge bg-secondary">{{ item.changed_by_name }}</span>
+                            </td>
+                            <td>{{ item.change_summary }}</td>
+                            <td>
+                                {% if item.notes %}
+                                    <span class="text-muted">{{ item.notes }}</span>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4" class="text-center py-4 text-muted">
+                                <i class="fas fa-inbox fa-2x d-block mb-2"></i>
+                                No hay cambios registrados para esta tarea.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-3 d-flex gap-2">
+                <a href="{{ url_for('preventive.edit_schedule_date', schedule_id=schedule.id) }}" class="btn btn-warning">
+                    <i class="fas fa-edit"></i> Editar fecha
+                </a>
+                <a href="{{ url_for('preventive.dashboard') }}" class="btn btn-secondary">
+                    <i class="fas fa-arrow-left"></i> Volver
+                </a>
+                <button class="btn btn-outline-info ms-auto" onclick="window.print()">
+                    <i class="fas fa-print"></i> Imprimir
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block scripts %}
+<script>
+$(document).ready(function() {
+    $('#history-table').DataTable({
+        language: {
+            url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json'
+        },
+        order: [[0, 'desc']],
+        pageLength: 25,
+        responsive: true
+    });
+});
+</script>
+{% endblock %}
+{% endblock %}

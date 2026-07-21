@@ -3,18 +3,23 @@
 {% block content %}
 <div class="container-fluid">
     <div class="card">
-        <div class="card-header bg-primary text-white">
-            <h5 class="mb-0"><i class="fas fa-tasks me-2"></i> Actividades por equipo</h5>
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <h4 class="mb-0"><i class="fas fa-tasks me-2"></i> Actividades por equipo</h4>
+            <div>
+                <span class="badge bg-warning text-dark me-2">⚠️ Próximos 7 días</span>
+                <span class="badge bg-danger">🔴 Vencidos</span>
+            </div>
         </div>
         <div class="card-body">
             {% if tasks %}
             <div class="table-responsive">
-                <table class="table table-hover table-bordered">
+                <table class="table table-hover table-bordered" id="tasks-table">
                     <thead class="table-dark">
                         <tr>
                             <th>Grupo</th>
                             <th>Equipo</th>
                             <th>Frecuencia</th>
+                            <th>Última ejecución</th>
                             <th>Próxima fecha</th>
                             <th>Días</th>
                             <th>Responsable</th>
@@ -24,12 +29,15 @@
                     </thead>
                     <tbody>
                         {% for task in tasks %}
-                        <tr>
+                        <tr class="{% if task.status_class == 'danger' %}table-danger{% elif task.status_class == 'warning' %}table-warning{% else %}table-success{% endif %}">
                             <td>
                                 <strong>{{ task.group.name }}</strong><br>
                                 <small class="text-muted">{{ task.group.description|truncate(40) }}</small>
                             </td>
-                            <td>{{ task.equipment.name }} ({{ task.equipment.code }})</td>
+                            <td>
+                                <strong>{{ task.equipment.name }}</strong><br>
+                                <small class="text-muted">{{ task.equipment.code }}</small>
+                            </td>
                             <td>
                                 Cada {{ task.group.freq_value }}
                                 {% if task.group.freq_type == 'days' %}días
@@ -37,8 +45,21 @@
                                 {% elif task.group.freq_type == 'months' %}meses
                                 {% else %}años{% endif %}
                             </td>
-                            <td>{{ format_date(task.next_date) }}</td>
-                            <td>{{ task.days_left }} días</td>
+                            <td>
+                                {% if task.schedule and task.schedule.last_execution_date %}
+                                    <span class="text-success">{{ format_date(task.schedule.last_execution_date) }}</span>
+                                {% else %}
+                                    <span class="text-muted"><i class="fas fa-minus-circle"></i> No registrada</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <strong class="text-primary">{{ format_date(task.next_date) }}</strong>
+                            </td>
+                            <td>
+                                <span class="badge bg-{{ task.status_class }} fs-6">
+                                    {{ task.days_left }} días
+                                </span>
+                            </td>
                             <td>
                                 {% if task.group.responsible_role == 'specialized' %}
                                     <span class="badge bg-primary">Especializado</span>
@@ -47,26 +68,77 @@
                                 {% endif %}
                             </td>
                             <td>
-                                <span class="badge bg-{{ task.status_class }}">{{ task.status_text }}</span>
+                                <span class="badge bg-{{ task.status_class }} fs-6">{{ task.status_text }}</span>
                             </td>
                             <td>
-                                <a href="{{ url_for('preventive.execute_group_for_equipment', group_id=task.group.id, equipment_id=task.equipment.id) }}" class="btn btn-sm btn-success">
-                                    <i class="fas fa-play"></i> Ejecutar
-                                </a>
-                                <a href="{{ url_for('preventive.group_details', group_id=task.group.id) }}" class="btn btn-sm btn-info">
-                                    <i class="fas fa-eye"></i> Detalles
-                                </a>
-
-                             </td>
-                         </tr>
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <!-- Botón Ejecutar -->
+                                    <a href="{{ url_for('preventive.execute_group_for_equipment', group_id=task.group.id, equipment_id=task.equipment.id) }}"
+                                       class="btn btn-success"
+                                       title="Ejecutar mantenimiento">
+                                        <i class="fas fa-play"></i>
+                                    </a>
+                                    <!-- Botón Editar fecha (CALENDARIO) -->
+                                    {% if task.schedule %}
+                                    <a href="{{ url_for('preventive.edit_schedule_date', schedule_id=task.schedule.id) }}"
+                                       class="btn btn-warning"
+                                       title="Editar fecha de ejecución">
+                                        <i class="fas fa-calendar-days"></i>
+                                    </a>
+                                    <!-- Botón Histórico -->
+                                    <a href="{{ url_for('preventive.schedule_history', schedule_id=task.schedule.id) }}"
+                                       class="btn btn-info"
+                                       title="Ver histórico de cambios">
+                                        <i class="fas fa-clock-rotate-left"></i>
+                                    </a>
+                                    {% else %}
+                                    <span class="badge bg-secondary" title="Sin programación">Sin agenda</span>
+                                    {% endif %}
+                                    <!-- Botón Detalles del grupo -->
+                                    <a href="{{ url_for('preventive.group_details', group_id=task.group.id) }}"
+                                       class="btn btn-secondary"
+                                       title="Ver detalles del grupo">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
             {% else %}
-            <div class="alert alert-success">No hay tareas pendientes.</div>
+            <div class="alert alert-success">
+                <i class="fas fa-check-circle me-2"></i>
+                No hay tareas pendientes.
+            </div>
             {% endif %}
         </div>
     </div>
 </div>
+
+{% block scripts %}
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+
+<script>
+$(document).ready(function() {
+    if ($('#tasks-table').length) {
+        $('#tasks-table').DataTable({
+            language: {
+                url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json'
+            },
+            order: [[4, 'asc']],
+            pageLength: 25,
+            responsive: true,
+            columnDefs: [
+                { orderable: false, targets: 8 }
+            ]
+        });
+    }
+});
+</script>
+{% endblock %}
 {% endblock %}

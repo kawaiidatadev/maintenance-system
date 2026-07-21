@@ -1,29 +1,261 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="card">
-    <div class="card-header bg-primary text-white">
-        <h4><i class="fas fa-tasks"></i> Mis tareas pendientes</h4>
-    </div>
-    <div class="card-body">
-        {% if tasks %}
-        <div class="list-group">
-            {% for task in tasks %}
-            <div class="list-group-item list-group-item-{% if task.days_left < 0 %}danger{% elif task.days_left <= 2 %}warning{% else %}info{% endif %}">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <h5 class="mb-1">{{ task.group.name }}</h5>
-                        <p class="mb-1">Equipo: {{ task.equipment.name }} ({{ task.equipment.code }})</p>
-                        <small>Vence: {{ format_date(task.next_date) }} ({{ task.days_left }} días)</small>
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <h4 class="mb-0"><i class="fas fa-tasks me-2"></i> Tareas de mantenimiento preventivo</h4>
+            <div>
+                <span class="badge bg-warning text-dark me-2">⚠️ Próximos 7 días</span>
+                <span class="badge bg-danger">🔴 Vencidos</span>
+            </div>
+        </div>
+        <div class="card-body">
+            {% if tasks %}
+            <div class="table-responsive">
+                <table class="table table-hover table-bordered" id="tasks-table">
+                    <thead class="table-dark">
+                        <tr>
+                            <th style="width: 40px;"><input type="checkbox" id="select-all"></th>
+                            <th>Grupo</th>
+                            <th>Equipo</th>
+                            <th>Frecuencia</th>
+                            <th>Última ejecución</th>
+                            <th>Próxima fecha</th>
+                            <th>Días</th>
+                            <th>Responsable</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for task in tasks %}
+                        <tr class="{% if task.is_overdue %}table-danger{% elif task.days_left <= 3 %}table-warning{% elif task.days_left <= 7 %}table-info{% endif %}">
+                            <td>
+                                <input type="checkbox" class="task-select" value="{{ task.id }}">
+                            </td>
+                            <td>
+                                <strong>{{ task.group.name }}</strong><br>
+                                <small class="text-muted">{{ task.group.description|truncate(40) }}</small>
+                            </td>
+                            <td>
+                                <strong>{{ task.equipment.name }}</strong><br>
+                                <small class="text-muted">{{ task.equipment.code }}</small>
+                            </td>
+                            <td>
+                                Cada {{ task.group.freq_value }}
+                                {% if task.group.freq_type == 'days' %}días
+                                {% elif task.group.freq_type == 'weeks' %}semanas
+                                {% elif task.group.freq_type == 'months' %}meses
+                                {% else %}años{% endif %}
+                            </td>
+                            <td>
+                                {% if task.last_execution_date %}
+                                    <span class="text-success">{{ format_datetime(task.last_execution_date) }}</span>
+                                {% else %}
+                                    <span class="text-muted"><i class="fas fa-minus-circle"></i> No registrada</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <strong class="text-primary">{{ format_datetime(task.next_due_date) }}</strong>
+                            </td>
+                            <td>
+                                {% if task.days_left is not none %}
+                                    <span class="badge bg-{{ task.status_class }} fs-6">
+                                        {{ task.days_left }} días
+                                    </span>
+                                {% else %}
+                                    <span class="text-muted">N/A</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if task.group.responsible_role == 'specialized' %}
+                                    <span class="badge bg-primary">Especializado</span>
+                                {% else %}
+                                    <span class="badge bg-dark">Externo</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge bg-{{ task.status_class }} fs-6">{{ task.status_text }}</span>
+                            </td>
+                            <td>
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <!-- Botón Ejecutar -->
+                                    <a href="{{ url_for('preventive.execute_group_for_equipment', group_id=task.group.id, equipment_id=task.equipment.id) }}"
+                                       class="btn btn-success"
+                                       title="Ejecutar mantenimiento">
+                                        <i class="fas fa-play"></i>
+                                    </a>
+                                    <!-- Botón Editar fecha -->
+                                    <a href="{{ url_for('preventive.edit_schedule_date', schedule_id=task.id) }}"
+                                       class="btn btn-warning"
+                                       title="Editar fecha de ejecución">
+                                        <i class="fas fa-calendar-edit"></i>
+                                    </a>
+                                    <!-- Botón Histórico -->
+                                    <a href="{{ url_for('preventive.schedule_history', schedule_id=task.id) }}"
+                                       class="btn btn-info"
+                                       title="Ver histórico de cambios">
+                                        <i class="fas fa-history"></i>
+                                    </a>
+                                    <!-- Botón Detalles del grupo -->
+                                    <a href="{{ url_for('preventive.group_details', group_id=task.group.id) }}"
+                                       class="btn btn-secondary"
+                                       title="Ver detalles del grupo">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- ACCIONES MASIVAS -->
+            <div class="row mt-4">
+                <div class="col-md-12">
+                    <div class="card">
+                        <div class="card-header bg-light">
+                            <strong><i class="fas fa-tasks me-2"></i> Acciones masivas</strong>
+                        </div>
+                        <div class="card-body">
+                            <form method="POST" action="{{ url_for('preventive.bulk_update_schedule') }}" class="row g-3 align-items-end" id="bulk-form">
+                                <div class="col-md-3">
+                                    <label class="form-label">Seleccionados: <span id="selected-count">0</span></label>
+                                    <input type="hidden" name="schedule_ids" id="selected-ids">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="selectAllVisible()">
+                                        <i class="fas fa-check-double"></i> Seleccionar todos
+                                    </button>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Acción</label>
+                                    <select name="action" class="form-select">
+                                        <option value="postpone">⏰ Reprogramar (+días)</option>
+                                        <option value="complete">✅ Marcar como completado</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label">Días</label>
+                                    <input type="number" name="days" class="form-control" value="7" min="1" max="365">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label">Notas</label>
+                                    <input type="text" name="notes" class="form-control" placeholder="Motivo...">
+                                </div>
+                                <div class="col-md-1">
+                                    <button type="submit" class="btn btn-primary w-100">
+                                        <i class="fas fa-play"></i>
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
-                    <a href="{{ url_for('preventive.execute_group_for_equipment', group_id=task.group.id, equipment_id=task.equipment.id) }}" class="btn btn-sm btn-success">Ejecutar</a>
                 </div>
             </div>
-            {% endfor %}
+
+            {% else %}
+            <div class="alert alert-success">
+                <i class="fas fa-check-circle me-2"></i>
+                No hay tareas pendientes.
+            </div>
+            {% endif %}
         </div>
-        {% else %}
-        <div class="alert alert-success">No hay tareas pendientes.</div>
-        {% endif %}
     </div>
 </div>
+
+<!-- ============================================================
+     SCRIPTS
+     ============================================================ -->
+{% block scripts %}
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+
+<script>
+$(document).ready(function() {
+    // ============================================================
+    // INICIALIZAR DATATABLE
+    // ============================================================
+    if ($('#tasks-table').length) {
+        $('#tasks-table').DataTable({
+            language: {
+                url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json'
+            },
+            order: [[5, 'asc']],
+            pageLength: 25,
+            responsive: true,
+            columnDefs: [
+                { orderable: false, targets: [0, 9] }
+            ],
+            drawCallback: function() {
+                updateSelectedCount();
+            }
+        });
+    }
+
+    // ============================================================
+    // SELECCIÓN DE TAREAS
+    // ============================================================
+    // Select all checkbox
+    $('#select-all').on('change', function() {
+        const isChecked = $(this).prop('checked');
+        $('.task-select').prop('checked', isChecked);
+        updateSelectedCount();
+    });
+
+    // Update count when checkbox changes
+    $(document).on('change', '.task-select', function() {
+        updateSelectedCount();
+    });
+
+    function updateSelectedCount() {
+        const count = $('.task-select:checked').length;
+        $('#selected-count').text(count);
+
+        const ids = [];
+        $('.task-select:checked').each(function() {
+            ids.push($(this).val());
+        });
+        $('#selected-ids').val(ids.join(','));
+    }
+
+    function selectAllVisible() {
+        $('.task-select').prop('checked', true);
+        updateSelectedCount();
+    }
+
+    window.selectAllVisible = selectAllVisible;
+
+    // ============================================================
+    // INICIALIZAR CONTADOR
+    // ============================================================
+    updateSelectedCount();
+
+    // ============================================================
+    // VALIDACIÓN DEL FORMULARIO MASIVO
+    // ============================================================
+    $('#bulk-form').on('submit', function(e) {
+        const ids = $('#selected-ids').val();
+        if (!ids || ids.trim() === '') {
+            e.preventDefault();
+            alert('⚠️ Debes seleccionar al menos una tarea.');
+            return false;
+        }
+        return true;
+    });
+});
+</script>
+
+<style>
+#tasks-table thead th:first-child {
+    width: 40px;
+}
+#tasks-table tbody td:first-child {
+    text-align: center;
+    vertical-align: middle;
+}
+</style>
+{% endblock %}
 {% endblock %}
