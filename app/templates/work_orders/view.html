@@ -369,6 +369,15 @@
                         {% endif %}
                     {% endif %}
 
+                    <!-- ============================================ -->
+                    <!--  BOTÓN EDITAR FECHAS -->
+                    <!-- ============================================ -->
+                    {% if current_user.role in ['admin', 'supervisor'] and order.status in ['completed', 'closed'] %}
+                    <a href="{{ url_for('work_orders.edit_dates', id=order.id) }}" class="btn btn-warning">
+                        <i class="fas fa-calendar-edit"></i> Editar fechas
+                    </a>
+                    {% endif %}
+
                     <a href="{{ url_for('work_orders.list_orders') }}" class="btn btn-secondary">
                         <i class="fas fa-arrow-left"></i> Volver
                     </a>
