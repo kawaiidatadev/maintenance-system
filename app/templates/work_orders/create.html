@@ -29,14 +29,27 @@
                     </div>
 
                     <div id="existing_equipment_section">
+                        <!-- ============================================ -->
+                        <!-- BUSCADOR DE EQUIPOS (NUEVO) -->
+                        <!-- ============================================ -->
+                        <div class="mb-3">
+                            <label for="equipment_search" class="form-label">Buscar equipo</label>
+                            <input type="text" id="equipment_search" class="form-control" placeholder="Escribe para filtrar por código, nombre o ubicación...">
+                            <small class="text-muted">Filtra la lista de equipos mientras escribes</small>
+                        </div>
+
                         <div class="mb-3">
                             <label for="equipment_id" class="form-label">Equipo *</label>
-                            <select class="form-control" id="equipment_id" name="equipment_id">
-                                <option value="">Seleccionar equipo...</option>
+                            <select class="form-control" id="equipment_id" name="equipment_id" size="8" required>
+                                <option value="">-- Seleccionar equipo --</option>
                                 {% for eq in equipments %}
-                                <option value="{{ eq.id }}">{{ eq.code }} - {{ eq.name }} - {{ eq.location }}</option>
+                                <option value="{{ eq.id }}" data-code="{{ eq.code }}" data-name="{{ eq.name }}" data-location="{{ eq.location or '' }}">
+                                    {{ eq.code }} - {{ eq.name }}
+                                    {% if eq.location %} - {{ eq.location }}{% endif %}
+                                </option>
                                 {% endfor %}
                             </select>
+                            <small class="text-muted">Selecciona un equipo de la lista</small>
                         </div>
                     </div>
 
@@ -59,8 +72,14 @@
                         <textarea class="form-control" id="problem_description" name="problem_description" rows="4" required placeholder="Ej: Hace un ruido extraño, no enciende, vibra mucho, sale humo..."></textarea>
                     </div>
 
-                    <button type="submit" class="btn btn-primary">Reportar Problema</button>
-                    <a href="{{ url_for('work_orders.list_orders') }}" class="btn btn-secondary">Cancelar</a>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-paper-plane me-1"></i> Reportar Problema
+                        </button>
+                        <a href="{{ url_for('work_orders.list_orders') }}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-left me-1"></i> Cancelar
+                        </a>
+                    </div>
                 </form>
             </div>
         </div>
@@ -68,30 +87,190 @@
 </div>
 
 <script>
-    const existingRadio = document.getElementById('existing');
-    const newRadio = document.getElementById('new_equipment');
-    const existingSection = document.getElementById('existing_equipment_section');
-    const newSection = document.getElementById('new_equipment_section');
-    const equipmentSelect = document.getElementById('equipment_id');
+// ============================================================
+// ELEMENTOS DEL DOM
+// ============================================================
+const existingRadio = document.getElementById('existing');
+const newRadio = document.getElementById('new_equipment');
+const existingSection = document.getElementById('existing_equipment_section');
+const newSection = document.getElementById('new_equipment_section');
+const equipmentSelect = document.getElementById('equipment_id');
+const searchInput = document.getElementById('equipment_search');
+const tempLocation = document.getElementById('temporary_location');
+const tempDescription = document.getElementById('temporary_description');
 
-    existingRadio.addEventListener('change', function() {
-        if (this.checked) {
-            existingSection.style.display = 'block';
-            newSection.style.display = 'none';
-            equipmentSelect.required = true;
-            document.getElementById('temporary_location').required = false;
-            document.getElementById('temporary_description').required = false;
+// ============================================================
+// FUNCIÓN: FILTRAR EQUIPOS
+// ============================================================
+function filterEquipments() {
+    const filter = searchInput.value.toLowerCase().trim();
+    const options = equipmentSelect.querySelectorAll('option');
+    let visibleCount = 0;
+
+    options.forEach(opt => {
+        // Saltar el primer option (placeholder)
+        if (opt.value === '') {
+            opt.style.display = '';
+            return;
         }
+
+        const text = opt.textContent.toLowerCase();
+        const code = (opt.dataset.code || '').toLowerCase();
+        const name = (opt.dataset.name || '').toLowerCase();
+        const location = (opt.dataset.location || '').toLowerCase();
+
+        // Buscar en código, nombre o ubicación
+        const match = text.includes(filter) ||
+                     code.includes(filter) ||
+                     name.includes(filter) ||
+                     location.includes(filter);
+
+        opt.style.display = match ? '' : 'none';
+        if (match) visibleCount++;
     });
 
-    newRadio.addEventListener('change', function() {
-        if (this.checked) {
-            existingSection.style.display = 'none';
-            newSection.style.display = 'block';
-            equipmentSelect.required = false;
-            document.getElementById('temporary_location').required = true;
-            document.getElementById('temporary_description').required = true;
+    // Mostrar mensaje si no hay resultados
+    let infoMsg = document.getElementById('filter-info');
+    if (!infoMsg) {
+        infoMsg = document.createElement('small');
+        infoMsg.id = 'filter-info';
+        infoMsg.className = 'text-muted d-block mt-1';
+        equipmentSelect.parentElement.appendChild(infoMsg);
+    }
+
+    if (filter && visibleCount === 0) {
+        infoMsg.textContent = '⚠️ No se encontraron equipos que coincidan con la búsqueda.';
+        infoMsg.style.color = '#dc3545';
+    } else if (filter) {
+        infoMsg.textContent = `✅ ${visibleCount} equipo(s) encontrado(s)`;
+        infoMsg.style.color = '#28a745';
+    } else {
+        infoMsg.textContent = `📋 ${equipmentSelect.options.length - 1} equipos disponibles`;
+        infoMsg.style.color = '#6c757d';
+    }
+}
+
+// ============================================================
+// FUNCIÓN: SELECCIONAR EQUIPO CON TECLADO (Enter)
+// ============================================================
+function selectFirstVisible() {
+    const options = equipmentSelect.querySelectorAll('option');
+    for (let opt of options) {
+        if (opt.style.display !== 'none' && opt.value !== '') {
+            opt.selected = true;
+            // Scroll al elemento seleccionado
+            opt.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            return true;
         }
-    });
+    }
+    return false;
+}
+
+// ============================================================
+// EVENTOS
+// ============================================================
+
+// Cambio entre "existente" y "nuevo"
+existingRadio.addEventListener('change', function() {
+    if (this.checked) {
+        existingSection.style.display = 'block';
+        newSection.style.display = 'none';
+        equipmentSelect.required = true;
+        tempLocation.required = false;
+        tempDescription.required = false;
+        // Resetear valores de equipo no registrado
+        tempLocation.value = '';
+        tempDescription.value = '';
+    }
+});
+
+newRadio.addEventListener('change', function() {
+    if (this.checked) {
+        existingSection.style.display = 'none';
+        newSection.style.display = 'block';
+        equipmentSelect.required = false;
+        tempLocation.required = true;
+        tempDescription.required = true;
+        // Resetear selección de equipo
+        equipmentSelect.value = '';
+    }
+});
+
+// Buscador de equipos (filtro en tiempo real)
+searchInput.addEventListener('input', filterEquipments);
+
+// Al presionar Enter en el buscador, seleccionar el primer equipo visible
+searchInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        const selected = selectFirstVisible();
+        if (selected) {
+            // Opcional: feedback visual
+            this.classList.add('is-valid');
+            setTimeout(() => this.classList.remove('is-valid'), 1500);
+        } else {
+            this.classList.add('is-invalid');
+            setTimeout(() => this.classList.remove('is-invalid'), 1500);
+        }
+    }
+});
+
+// Al perder el foco el buscador, si hay un solo equipo visible, seleccionarlo automáticamente
+searchInput.addEventListener('blur', function() {
+    const visibleOptions = equipmentSelect.querySelectorAll('option:not([style*="display: none"])');
+    const visibleWithValue = Array.from(visibleOptions).filter(opt => opt.value !== '');
+    if (visibleWithValue.length === 1) {
+        visibleWithValue[0].selected = true;
+    }
+});
+
+// ============================================================
+// INICIALIZACIÓN
+// ============================================================
+document.addEventListener('DOMContentLoaded', function() {
+    // Contar equipos disponibles
+    const total = equipmentSelect.options.length - 1;
+    const infoMsg = document.createElement('small');
+    infoMsg.id = 'filter-info';
+    infoMsg.className = 'text-muted d-block mt-1';
+    infoMsg.textContent = `📋 ${total} equipos disponibles`;
+    equipmentSelect.parentElement.appendChild(infoMsg);
+
+    // Asegurar que el estado inicial sea correcto
+    if (existingRadio.checked) {
+        existingSection.style.display = 'block';
+        newSection.style.display = 'none';
+        equipmentSelect.required = true;
+        tempLocation.required = false;
+        tempDescription.required = false;
+    }
+});
+
+// ============================================================
+// ESTILOS ADICIONALES (injectados dinámicamente)
+// ============================================================
+const style = document.createElement('style');
+style.textContent = `
+    #equipment_id option:checked {
+        background: #0d6efd;
+        color: white;
+    }
+    #equipment_id option[style*="display: none"] {
+        display: none !important;
+    }
+    #equipment_id {
+        cursor: pointer;
+        min-height: 120px;
+    }
+    .is-valid {
+        border-color: #28a745 !important;
+        box-shadow: 0 0 0 0.25rem rgba(40, 167, 69, 0.25) !important;
+    }
+    .is-invalid {
+        border-color: #dc3545 !important;
+        box-shadow: 0 0 0 0.25rem rgba(220, 53, 69, 0.25) !important;
+    }
+`;
+document.head.appendChild(style);
 </script>
 {% endblock %}

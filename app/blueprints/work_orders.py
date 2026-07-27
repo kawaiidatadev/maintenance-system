@@ -609,6 +609,10 @@ def resend_email(id):
 # NUEVA RUTA: EDITAR FECHAS DE UNA ORDEN DE TRABAJO
 # ============================================================
 
+# ============================================================
+# NUEVA RUTA: EDITAR FECHAS DE UNA ORDEN DE TRABAJO
+# ============================================================
+
 @work_orders_bp.route('/<int:id>/edit-dates', methods=['GET', 'POST'])
 @login_required
 @admin_or_supervisor_required
@@ -616,8 +620,11 @@ def edit_dates(id):
     """
     Editar las fechas de una orden de trabajo (solo admin/supervisor).
     Al guardar, se regenera el PDF automáticamente.
+    Las fechas se manejan con zona horaria.
     """
     try:
+        from app.utils import parse_local_datetime, localize_datetime
+
         order = WorkOrder.query.get_or_404(id)
 
         # Solo permitir editar órdenes completadas o cerradas
@@ -633,25 +640,30 @@ def edit_dates(id):
             closed_at_str = request.form.get('closed_at')
             downtime_hours_str = request.form.get('downtime_hours')
 
-            # Validar y convertir fechas
+            # ============================================================
+            # 🔥 CONVERTIR FECHAS LOCALES A UTC usando parse_local_datetime
+            # ============================================================
             try:
                 if created_at_str:
-                    order.created_at = datetime.strptime(created_at_str, '%Y-%m-%dT%H:%M')
+                    order.created_at = parse_local_datetime(created_at_str)
                 if start_date_str:
-                    order.start_date = datetime.strptime(start_date_str, '%Y-%m-%dT%H:%M')
+                    order.start_date = parse_local_datetime(start_date_str)
                 if completion_date_str:
-                    order.completion_date = datetime.strptime(completion_date_str, '%Y-%m-%dT%H:%M')
+                    order.completion_date = parse_local_datetime(completion_date_str)
                 if closed_at_str:
-                    order.closed_at = datetime.strptime(closed_at_str, '%Y-%m-%dT%H:%M')
-                if downtime_hours_str:
+                    order.closed_at = parse_local_datetime(closed_at_str)
+
+                # Manejar downtime_hours
+                if downtime_hours_str and downtime_hours_str.strip():
                     order.downtime_hours = safe_float(downtime_hours_str)
                 else:
-                    # Si no se proporciona, calcular automáticamente
+                    # Calcular automáticamente si no se proporcionó
                     if order.start_date and order.completion_date:
                         delta = order.completion_date - order.start_date
                         order.downtime_hours = delta.total_seconds() / 3600.0
                     else:
                         order.downtime_hours = 0.0
+
             except ValueError as ve:
                 flash(f'Error en el formato de fecha: {str(ve)}. Use el formato YYYY-MM-DDTHH:MM.', 'danger')
                 return redirect(request.url)
@@ -659,16 +671,20 @@ def edit_dates(id):
             # Guardar cambios
             db.session.commit()
 
-            # Regenerar PDF
-            pdf_generated = False
+            # ============================================================
+            # REGENERAR PDF CON LAS NUEVAS FECHAS
+            # ============================================================
             try:
                 pdf_info = generate_work_order_pdf(order)
                 report = WorkOrderReport.query.filter_by(work_order_id=order.id).first()
+
                 if report:
+                    # Actualizar reporte existente
                     report.file_path = pdf_info['file_path']
                     report.filename = pdf_info['filename']
                     report.file_size = pdf_info['file_size']
                 else:
+                    # Crear nuevo reporte
                     report = WorkOrderReport(
                         work_order_id=order.id,
                         file_path=pdf_info['file_path'],
@@ -676,20 +692,26 @@ def edit_dates(id):
                         file_size=pdf_info['file_size']
                     )
                     db.session.add(report)
+
                 db.session.commit()
-                pdf_generated = True
                 flash('✅ Fechas actualizadas y PDF regenerado correctamente.', 'success')
+
             except Exception as pdf_error:
                 current_app.logger.error(f"Error regenerando PDF para OT {order.id}: {str(pdf_error)}")
-                flash('⚠️ Fechas actualizadas pero hubo un error al regenerar el PDF. Puede descargar el PDF existente o intentar nuevamente.', 'warning')
+                flash(
+                    '⚠️ Fechas actualizadas pero hubo un error al regenerar el PDF. Puede descargar el PDF existente o intentar nuevamente.',
+                    'warning')
 
-            # Redirigir a la vista de la orden
             return redirect(url_for('work_orders.view_order', id=order.id))
 
-        # GET: mostrar formulario con valores actuales
+        # ============================================================
+        # GET: mostrar formulario con valores convertidos a local
+        # ============================================================
         def format_for_input(dt):
             if dt:
-                return dt.strftime('%Y-%m-%dT%H:%M')
+                # Convertir UTC a local para mostrar en el input datetime-local
+                local_dt = localize_datetime(dt)
+                return local_dt.strftime('%Y-%m-%dT%H:%M')
             return ''
 
         return render_template('work_orders/edit_dates.html',

@@ -1,3 +1,5 @@
+# app/blueprints/external_services/routes.py
+
 from flask import render_template, redirect, url_for, flash, request, send_file
 from flask_login import login_required, current_user
 from app import db
@@ -47,7 +49,17 @@ def list_services():
 @login_required
 def create():
     form = ExternalServiceForm()
+    form._service_id = None
+
     if form.validate_on_submit():
+        # 🔥 Convertir existing_order_id a int si no está vacío
+        existing_order_id = None
+        if form.existing_order_id.data and form.existing_order_id.data != '':
+            try:
+                existing_order_id = int(form.existing_order_id.data)
+            except ValueError:
+                existing_order_id = None
+
         data = {
             'title': form.title.data,
             'description': form.description.data,
@@ -58,11 +70,47 @@ def create():
             'start_date': form.start_date.data,
             'end_date': form.end_date.data,
             'equipment_id': form.equipment_id.data,
-            'affects_ram': form.affects_ram.data
+            'affects_ram': form.affects_ram.data,
+            'link_to_existing_order': form.link_to_existing_order.data,
+            'existing_order_id': existing_order_id,
+            'generate_new_order_on_completion': form.generate_new_order_on_completion.data,
+            'force_close_order': form.force_close_order.data
         }
+
         service = create_external_service(data)
+
+        # Si se vinculó a una OT existente, guardar la relación
+        if form.link_to_existing_order.data and existing_order_id:
+            work_order = WorkOrder.query.get(existing_order_id)
+            if work_order:
+                service.work_order_id = work_order.id
+                service.work_order_generated = False
+
+                if work_order.status in ['open', 'assigned', 'in_progress']:
+                    work_order.status = 'closed'
+                    work_order.closed_at = datetime.utcnow()
+                    work_order.closed_by_id = current_user.id
+                    note = f"Cerrada por servicio externo: {service.title} (ID {service.id})"
+                    if work_order.resolution_summary:
+                        work_order.resolution_summary += f"\n\n{note}"
+                    else:
+                        work_order.resolution_summary = note
+                elif work_order.status == 'completed' and form.force_close_order.data:
+                    work_order.status = 'closed'
+                    work_order.closed_at = datetime.utcnow()
+                    work_order.closed_by_id = current_user.id
+                    note = f"Forzada a cerrar por servicio externo: {service.title} (ID {service.id})"
+                    if work_order.resolution_summary:
+                        work_order.resolution_summary += f"\n\n{note}"
+                    else:
+                        work_order.resolution_summary = note
+
+                db.session.commit()
+                flash(f'Servicio vinculado a la OT {work_order.number}.', 'info')
+
         flash(f'Servicio externo {service.code} creado exitosamente.', 'success')
         return redirect(url_for('external_services.view_service', id=service.id))
+
     return render_template('external_services/create.html', form=form)
 
 
@@ -92,7 +140,20 @@ def edit_service(id):
         return redirect(url_for('external_services.view_service', id=id))
 
     form = ExternalServiceForm(obj=service)
+    form._service_id = service.id
+    if service.work_order_id:
+        form.link_to_existing_order.data = True
+        form.existing_order_id.data = str(service.work_order_id)
+
     if form.validate_on_submit():
+        # 🔥 Convertir existing_order_id a int si no está vacío
+        existing_order_id = None
+        if form.existing_order_id.data and form.existing_order_id.data != '':
+            try:
+                existing_order_id = int(form.existing_order_id.data)
+            except ValueError:
+                existing_order_id = None
+
         data = {
             'title': form.title.data,
             'description': form.description.data,
@@ -103,16 +164,58 @@ def edit_service(id):
             'start_date': form.start_date.data,
             'end_date': form.end_date.data,
             'equipment_id': form.equipment_id.data,
-            'affects_ram': form.affects_ram.data
+            'affects_ram': form.affects_ram.data,
+            'link_to_existing_order': form.link_to_existing_order.data,
+            'existing_order_id': existing_order_id,
+            'generate_new_order_on_completion': form.generate_new_order_on_completion.data,
+            'force_close_order': form.force_close_order.data
         }
+
+        new_work_order_id = existing_order_id
+
+        if service.work_order_id and not new_work_order_id:
+            service.work_order_id = None
+            service.work_order_generated = False
+            flash('Se ha desvinculado la OT del servicio.', 'info')
+
+        elif new_work_order_id and new_work_order_id != service.work_order_id:
+            work_order = WorkOrder.query.get(new_work_order_id)
+            if work_order:
+                service.work_order_id = work_order.id
+                service.work_order_generated = False
+
+                if work_order.status in ['open', 'assigned', 'in_progress']:
+                    work_order.status = 'closed'
+                    work_order.closed_at = datetime.utcnow()
+                    work_order.closed_by_id = current_user.id
+                    note = f"Cerrada por servicio externo: {service.title} (ID {service.id})"
+                    if work_order.resolution_summary:
+                        work_order.resolution_summary += f"\n\n{note}"
+                    else:
+                        work_order.resolution_summary = note
+                elif work_order.status == 'completed' and form.force_close_order.data:
+                    work_order.status = 'closed'
+                    work_order.closed_at = datetime.utcnow()
+                    work_order.closed_by_id = current_user.id
+                    note = f"Forzada a cerrar por servicio externo: {service.title} (ID {service.id})"
+                    if work_order.resolution_summary:
+                        work_order.resolution_summary += f"\n\n{note}"
+                    else:
+                        work_order.resolution_summary = note
+                db.session.commit()
+                flash(f'Servicio vinculado a la OT {work_order.number}.', 'info')
+
         update_external_service(service, data)
         flash('Servicio actualizado correctamente.', 'success')
         return redirect(url_for('external_services.view_service', id=id))
 
-    return render_template('external_services/edit.html', form=form, service=service)
+    return render_template('external_services/edit.html',
+                           form=form,
+                           service=service,
+                           current_work_order=service.work_order)
 
 
-@external_services_bp.route('/<int:id>/finalize', methods=['POST'])
+@external_services_bp.route('/<int:id>/finalize', methods=['GET', 'POST'])
 @login_required
 def finalize(id):
     service = ExternalService.query.get_or_404(id)
@@ -123,10 +226,71 @@ def finalize(id):
         flash('El servicio ya estaba finalizado.', 'info')
         return redirect(url_for('external_services.view_service', id=id))
 
-    service = finalize_service(service)
+    if request.method == 'GET':
+        active_orders = WorkOrder.query.filter(
+            WorkOrder.status.in_(['open', 'assigned', 'in_progress', 'completed'])
+        ).order_by(WorkOrder.created_at.desc()).all()
+
+        return render_template('external_services/finalize.html',
+                               service=service,
+                               active_orders=active_orders)
+
+    action = request.form.get('order_action')
+    existing_order_id = request.form.get('existing_order_id', type=int)
+    force_close = request.form.get('force_close', 'false') == 'true'
+
+    if action == 'link_existing':
+        if not existing_order_id:
+            flash('Debes seleccionar una OT existente para vincular.', 'danger')
+            return redirect(url_for('external_services.finalize', id=id))
+
+        work_order = WorkOrder.query.get(existing_order_id)
+        if not work_order:
+            flash('La OT seleccionada no existe.', 'danger')
+            return redirect(url_for('external_services.finalize', id=id))
+
+        if work_order.status == 'closed':
+            flash(f'La OT {work_order.number} ya está cerrada.', 'warning')
+            service.work_order_id = work_order.id
+            service.work_order_generated = False
+            db.session.commit()
+            flash(f'Servicio asociado a la OT {work_order.number} (ya estaba cerrada).', 'info')
+        else:
+            service.work_order_id = work_order.id
+            service.work_order_generated = False
+            work_order.status = 'closed'
+            work_order.closed_at = datetime.utcnow()
+            work_order.closed_by_id = current_user.id
+            note = f"Cerrada por servicio externo: {service.title} (ID {service.id})"
+            if work_order.resolution_summary:
+                work_order.resolution_summary += f"\n\n{note}"
+            else:
+                work_order.resolution_summary = note
+            db.session.commit()
+            flash(f'OT {work_order.number} vinculada y cerrada correctamente.', 'success')
+
+    else:  # generate_new
+        if not service.equipment_id:
+            flash('No se puede generar una OT sin equipo asociado.', 'warning')
+            return redirect(url_for('external_services.finalize', id=id))
+
+        if not service.affects_ram:
+            flash('Para generar una OT automática, el servicio debe afectar RAM.', 'warning')
+            return redirect(url_for('external_services.finalize', id=id))
+
+        service = finalize_service(service)
+        if service.work_order_id:
+            flash(f'Se ha generado una Orden de Trabajo correctiva (#{service.work_order.number}) vinculada.',
+                  'success')
+        else:
+            flash('No se pudo generar la OT automáticamente.', 'warning')
+
+    service.status = 'finalizado'
+    if not service.end_date:
+        service.end_date = datetime.utcnow().date()
+    db.session.commit()
+
     flash(f'Servicio {service.code} finalizado.', 'success')
-    if service.work_order_id:
-        flash(f'Se ha generado una Orden de Trabajo correctiva (#{service.work_order.number}) vinculada.', 'success')
     return redirect(url_for('external_services.view_service', id=id))
 
 
@@ -177,7 +341,6 @@ def restore(id):
         flash('No tienes permiso para restaurar este servicio.', 'danger')
         return redirect(url_for('external_services.view_service', id=id))
 
-    # Obtener la OT asociada (si existe)
     work_order = None
     if service.work_order_id:
         work_order = WorkOrder.query.get(service.work_order_id)
@@ -187,11 +350,8 @@ def restore(id):
                                service=service,
                                work_order=work_order)
 
-    # POST - procesar restauración
-    # 🔥 CAMBIADO: obtener ot_action en lugar de restore_ot checkbox
     ot_action = request.form.get('ot_action', 'keep_cancelled')
 
-    # Llamar a la función de servicios con la acción
     from .services import restore_external_service
     success, message, impact = restore_external_service(service, ot_action)
 
@@ -286,23 +446,16 @@ def download_pdf(id):
 @external_services_bp.route('/<int:id>/hard-delete', methods=['GET', 'POST'])
 @login_required
 def hard_delete(id):
-    """
-    Borrado definitivo (hard delete) de un servicio externo.
-    Solo disponible para servicios que ya están eliminados (soft delete).
-    """
     service = ExternalService.query.get_or_404(id)
 
-    # Verificar que el servicio esté eliminado (soft delete)
     if not service.is_deleted:
         flash('El servicio debe estar eliminado (soft delete) antes de poder borrarlo definitivamente.', 'danger')
         return redirect(url_for('external_services.view_service', id=id))
 
-    # Verificar permisos: solo admin o creador
     if current_user.role != 'admin' and service.created_by_id != current_user.id:
         flash('No tienes permiso para borrar definitivamente este servicio.', 'danger')
         return redirect(url_for('external_services.view_service', id=id))
 
-    # GET: mostrar confirmación
     if request.method == 'GET':
         work_order = None
         if service.work_order_id:
@@ -311,7 +464,6 @@ def hard_delete(id):
                                service=service,
                                work_order=work_order)
 
-    # POST: procesar el borrado definitivo
     confirm = request.form.get('confirm_delete')
     if confirm != 'yes':
         flash('Debes confirmar la eliminación marcando la casilla de verificación.', 'danger')

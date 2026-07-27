@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-header bg-success text-white">
+                    <h4 class="mb-0"><i class="fas fa-check-circle me-2"></i> Finalizar servicio externo</h4>
+                </div>
+                <div class="card-body">
+                    <!-- Resumen del servicio -->
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Servicio:</strong> {{ service.code }} - {{ service.title }}
+                        <br>
+                        <strong>Equipo:</strong> {{ service.equipment.name if service.equipment else 'Sin equipo' }}
+                        <br>
+                        <strong>Estado actual:</strong>
+                        <span class="badge bg-warning">En proceso</span>
+                        <br>
+                        <strong>Afecta RAM:</strong>
+                        {% if service.affects_ram %}
+                            <span class="badge bg-danger">Sí</span>
+                        {% else %}
+                            <span class="badge bg-secondary">No</span>
+                        {% endif %}
+                        <br>
+                        <strong>Proveedor:</strong> {{ service.provider_name or 'No especificado' }}
+                    </div>
+
+                    <form method="POST" action="{{ url_for('external_services.finalize', id=service.id) }}" id="finalizeForm">
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">¿Qué deseas hacer con la orden de trabajo?</label>
+
+                            <div class="card mb-2 border-2 {% if service.equipment_id and service.affects_ram %}border-success{% else %}border-secondary{% endif %}">
+                                <div class="card-body">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="order_action" id="generate_new" value="generate_new"
+                                               {% if service.equipment_id and service.affects_ram %}checked{% else %}disabled{% endif %}>
+                                        <label class="form-check-label" for="generate_new">
+                                            <strong>🤖 Generar una nueva OT automáticamente</strong>
+                                            <br>
+                                            <small class="text-muted">
+                                                {% if service.equipment_id and service.affects_ram %}
+                                                    Se creará una nueva orden de trabajo correctiva con los datos del servicio.
+                                                {% else %}
+                                                    <span class="text-danger">No disponible: el servicio debe tener equipo asociado y afectar RAM.</span>
+                                                {% endif %}
+                                            </small>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="card mb-2 border-2 border-info">
+                                <div class="card-body">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="order_action" id="link_existing" value="link_existing" checked>
+                                        <label class="form-check-label" for="link_existing">
+                                            <strong>🔗 Vincular a una OT existente</strong>
+                                            <br>
+                                            <small class="text-muted">Selecciona una OT abierta para cerrarla y vincularla a este servicio.</small>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Selector de OT existente (visible cuando se selecciona "Vincular a una OT existente") -->
+                        <div id="existing_order_section" class="mb-3">
+                            <div class="card border-info">
+                                <div class="card-body">
+                                    <label for="existing_order_id" class="form-label fw-bold">Seleccionar OT existente</label>
+                                    <select name="existing_order_id" id="existing_order_id" class="form-select">
+                                        <option value="">-- Seleccionar una OT --</option>
+                                        {% for order in active_orders %}
+                                            <option value="{{ order.id }}">
+                                                {{ order.number }} -
+                                                {{ order.equipment.name if order.equipment else 'Sin equipo' }}
+                                                ({{ order.status|capitalize }})
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                    <small class="text-muted">
+                                        <i class="fas fa-info-circle me-1"></i>
+                                        Se mostrarán las OTs en estado: abierta, asignada, en progreso o completada.
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Opciones adicionales -->
+                        <div id="additional_options" class="mb-3">
+                            <div class="card border-secondary">
+                                <div class="card-body">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="force_close" id="force_close" value="true">
+                                        <label class="form-check-label" for="force_close">
+                                            <strong>Forzar cierre de la OT</strong>
+                                            <br>
+                                            <small class="text-muted">
+                                                Si la OT está en estado "completada" o "cerrada", se forzará su cierre de todos modos.
+                                                No recomendado para OTs que ya están cerradas.
+                                            </small>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Nota de advertencia -->
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            <strong>¡Importante!</strong>
+                            <ul class="mb-0 mt-1">
+                                <li>Al finalizar el servicio, su estado cambiará a <strong>Finalizado</strong>.</li>
+                                <li>La fecha de fin se establecerá automáticamente a hoy.</li>
+                                <li>No se podrá editar después de finalizar.</li>
+                            </ul>
+                        </div>
+
+                        <!-- Botones -->
+                        <div class="d-flex gap-2 mt-3">
+                            <button type="submit" class="btn btn-success" id="submitBtn">
+                                <i class="fas fa-check-circle me-1"></i> Finalizar servicio
+                            </button>
+                            <a href="{{ url_for('external_services.view_service', id=service.id) }}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left me-1"></i> Cancelar
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const radioGenerate = document.getElementById('generate_new');
+        const radioLink = document.getElementById('link_existing');
+        const existingSection = document.getElementById('existing_order_section');
+        const additionalOptions = document.getElementById('additional_options');
+        const submitBtn = document.getElementById('submitBtn');
+
+        function toggleSections() {
+            if (radioLink.checked) {
+                existingSection.style.display = 'block';
+                additionalOptions.style.display = 'block';
+                document.getElementById('existing_order_id').required = true;
+            } else {
+                existingSection.style.display = 'none';
+                additionalOptions.style.display = 'none';
+                document.getElementById('existing_order_id').required = false;
+            }
+        }
+
+        // Validar antes de enviar
+        document.getElementById('finalizeForm').addEventListener('submit', function(e) {
+            if (radioLink.checked) {
+                const selectedOrder = document.getElementById('existing_order_id').value;
+                if (!selectedOrder) {
+                    e.preventDefault();
+                    alert('⚠️ Debes seleccionar una OT existente para vincular.');
+                    document.getElementById('existing_order_id').focus();
+                    return false;
+                }
+            }
+
+            // Confirmación final
+            const action = radioLink.checked ? 'vincular a una OT existente' : 'generar una nueva OT';
+            return confirm(
+                '⚠️ ¿Estás seguro de finalizar este servicio?\n\n' +
+                'Acción seleccionada: ' + action + '\n' +
+                'Servicio: ' + '{{ service.code }}' + ' - ' + '{{ service.title }}' + '\n' +
+                'Esta acción no se puede deshacer.'
+            );
+        });
+
+        // Eventos
+        radioGenerate.addEventListener('change', toggleSections);
+        radioLink.addEventListener('change', toggleSections);
+
+        // Estado inicial
+        toggleSections();
+    });
+</script>
+
+<style>
+    .border-2 {
+        border-width: 2px !important;
+    }
+    .card-body .form-check {
+        padding-left: 2.5rem;
+    }
+    .form-check-input[disabled] + label .text-muted {
+        color: #6c757d !important;
+    }
+    .form-check-input[disabled] + label .text-danger {
+        color: #dc3545 !important;
+    }
+</style>
+{% endblock %}

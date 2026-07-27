@@ -27,7 +27,12 @@ class ExternalService(db.Model):
     affects_ram = db.Column(db.Boolean, default=False)
     equipment_id = db.Column(db.Integer, db.ForeignKey('equipment.id'), nullable=True)
 
+    # ============================================================
+    # 🔥 RELACIÓN CON ORDEN DE TRABAJO (mejorada)
+    # ============================================================
     work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=True)  # OT generada al finalizar
+    work_order_generated = db.Column(db.Boolean,
+                                     default=False)  # True si se generó automáticamente, False si se vinculó manualmente
 
     status = db.Column(db.Enum('en_proceso', 'finalizado', name='external_service_status'), default='en_proceso')
     is_deleted = db.Column(db.Boolean, default=False)  # Soft delete
@@ -43,6 +48,10 @@ class ExternalService(db.Model):
 
     # Relación con historial
     history_entries = db.relationship('ExternalServiceHistory', backref='service', lazy='dynamic')
+
+    # ============================================================
+    # MÉTODOS PARA GESTIONAR LA ORDEN DE TRABAJO
+    # ============================================================
 
     def generate_code(self):
         """Genera un código único basado en el año y un contador"""
@@ -71,6 +80,58 @@ class ExternalService(db.Model):
             new_code = f'SX-{year}-{new_num:04d}'
 
         return new_code
+
+    def link_to_work_order(self, work_order, generated=False):
+        """
+        Vincula una orden de trabajo a este servicio.
+
+        Args:
+            work_order: Objeto WorkOrder a vincular
+            generated: Booleano que indica si la OT fue generada automáticamente (True) o vinculada manualmente (False)
+        """
+        if not work_order:
+            return False
+        self.work_order_id = work_order.id
+        self.work_order_generated = generated
+        # Cerrar la OT si está en estado abierto o asignado
+        if work_order.status in ['open', 'assigned', 'in_progress']:
+            work_order.status = 'closed'
+            work_order.closed_at = datetime.utcnow()
+            # Agregar nota sobre el servicio externo
+            note = f"Cerrada por servicio externo: {self.title} (ID {self.id})"
+            if work_order.resolution_summary:
+                work_order.resolution_summary += f"\n\n{note}"
+            else:
+                work_order.resolution_summary = note
+        db.session.commit()
+        return True
+
+    def unlink_work_order(self):
+        """Desvincula la orden de trabajo de este servicio (sin eliminarla)"""
+        self.work_order_id = None
+        self.work_order_generated = False
+        db.session.commit()
+
+    @property
+    def has_work_order(self):
+        """Retorna True si el servicio tiene una OT asociada."""
+        return self.work_order_id is not None
+
+    @property
+    def work_order_number(self):
+        """Retorna el número de la OT asociada, o None."""
+        return self.work_order.number if self.work_order else None
+
+    @property
+    def is_work_order_generated(self):
+        """Retorna True si la OT fue generada automáticamente por el sistema."""
+        return self.work_order_generated
+
+    @property
+    def is_work_order_linked(self):
+        """Retorna True si la OT fue vinculada manualmente (no generada)."""
+        return self.has_work_order and not self.work_order_generated
+
     def __repr__(self):
         return f'<ExternalService {self.code}>'
 

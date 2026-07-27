@@ -1,8 +1,11 @@
+# app/blueprints/external_services/forms.py
+
 from flask_wtf import FlaskForm
 from wtforms import StringField, TextAreaField, DecimalField, DateField, BooleanField, SelectField
 from wtforms.validators import DataRequired, Optional, Length, ValidationError
 from app.models.equipment import Equipment
 from app.models.currency import Currency
+from app.models.work_order import WorkOrder
 
 
 class ExternalServiceForm(FlaskForm):
@@ -17,21 +20,54 @@ class ExternalServiceForm(FlaskForm):
     equipment_id = SelectField('Equipo asociado', coerce=int, validators=[Optional()])
     affects_ram = BooleanField('¿Afecta RAM? (solo si hay equipo asociado y fue correctivo)')
 
+    # 🔥 CAMBIADO: existing_order_id usa coerce=str y luego se convierte manualmente
+    link_to_existing_order = BooleanField(
+        'Vincular a una orden de trabajo existente',
+        default=False
+    )
+    existing_order_id = SelectField(
+        'Orden de trabajo existente',
+        choices=[],  # Se llena en __init__
+        coerce=str,  # 🔥 CAMBIADO: str en lugar de int
+        validators=[Optional()]
+    )
+    generate_new_order_on_completion = BooleanField(
+        'Generar nueva OT al finalizar (si no se vincula a una existente)',
+        default=True
+    )
+    force_close_order = BooleanField(
+        'Forzar cierre de la OT (aunque esté en estado completado)',
+        default=False
+    )
+
     def __init__(self, *args, **kwargs):
         super(ExternalServiceForm, self).__init__(*args, **kwargs)
 
-        # Cargar equipos activos (con status 'Operativo')
         try:
             equipos = Equipment.query.filter_by(status='Operativo').order_by(Equipment.code).all()
         except:
-            # Si no existe el campo status, cargar todos
             equipos = Equipment.query.order_by(Equipment.code).all()
         self.equipment_id.choices = [(0, '-- Ninguno --')] + [(eq.id, f"{eq.code} - {eq.name}") for eq in equipos]
 
-        # Cargar monedas activas para el selector
         self.currency_code.choices = [('', '-- Seleccionar moneda --')] + [
             (c.code, f"{c.code} - {c.name} ({c.symbol})")
             for c in Currency.query.filter_by(is_active=True).order_by(Currency.code).all()
+        ]
+
+        active_orders = WorkOrder.query.filter(
+            WorkOrder.status.in_(['open', 'assigned', 'in_progress'])
+        ).order_by(WorkOrder.created_at.desc()).all()
+
+        completed_orders = WorkOrder.query.filter(
+            WorkOrder.status.in_(['completed'])
+        ).order_by(WorkOrder.created_at.desc()).limit(10).all()
+
+        all_orders = active_orders + completed_orders
+
+        # 🔥 CAMBIADO: choices usan string para evitar error de coerción
+        self.existing_order_id.choices = [('', '-- Seleccionar OT --')] + [
+            (str(o.id), f"{o.number} - {o.equipment.name if o.equipment else 'Sin equipo'} ({o.status})")
+            for o in all_orders
         ]
 
     def validate_end_date(self, field):
@@ -42,8 +78,42 @@ class ExternalServiceForm(FlaskForm):
         if field.data and (not self.equipment_id.data or self.equipment_id.data == 0):
             raise ValidationError('Para afectar RAM debes seleccionar un equipo asociado.')
 
+    def validate_existing_order_id(self, field):
+        # 🔥 CAMBIADO: verificar que el valor no esté vacío
+        if self.link_to_existing_order.data and (not field.data or field.data == ''):
+            raise ValidationError('Debes seleccionar una OT existente para vincular.')
+
+        if field.data and field.data != '':
+            try:
+                order_id = int(field.data)
+                order = WorkOrder.query.get(order_id)
+                if not order:
+                    raise ValidationError('La OT seleccionada no existe.')
+            except ValueError:
+                raise ValidationError('Selección inválida.')
+
+    def validate_link_to_existing_order(self, field):
+        if field.data and self.existing_order_id.data and self.existing_order_id.data != '':
+            from app.blueprints.external_services.models import ExternalService
+            try:
+                order_id = int(self.existing_order_id.data)
+                existing = ExternalService.query.filter(
+                    ExternalService.work_order_id == order_id,
+                    ExternalService.is_deleted == False,
+                    ExternalService.id != getattr(self, '_service_id', None)
+                ).first()
+                if existing:
+                    raise ValidationError(f'La OT ya está asociada al servicio {existing.code} - {existing.title}.')
+            except ValueError:
+                pass
+
+
+# ============================================================
+# FORMULARIO PARA SUBIR DOCUMENTOS
+# ============================================================
 
 class DocumentUploadForm(FlaskForm):
+    """Formulario para subir documentos a un servicio externo"""
     document_type = SelectField('Tipo de documento', choices=[
         ('cotizacion', 'Cotización'),
         ('factura', 'Factura'),

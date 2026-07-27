@@ -35,6 +35,21 @@ def log_history(service, action, field_name=None, old_value=None, new_value=None
     return entry
 
 
+def log_history_by_id(service_id, user_id, action, field_name=None, old_value=None, new_value=None):
+    """Registra una entrada en el historial usando IDs directamente"""
+    entry = ExternalServiceHistory(
+        service_id=service_id,
+        user_id=user_id,
+        action=action,
+        field_name=field_name,
+        old_value=old_value,
+        new_value=new_value
+    )
+    db.session.add(entry)
+    db.session.commit()
+    return entry
+
+
 def get_changes(old_obj, new_data, fields):
     """
     Compara un objeto existente con nuevos datos y devuelve los cambios.
@@ -140,6 +155,11 @@ def create_external_service(form_data):
     service.created_by_id = current_user.id
     service.status = 'en_proceso'
     service.is_deleted = False
+
+    # Nuevos campos para vinculación con OT
+    if form_data.get('link_to_existing_order') and form_data.get('existing_order_id'):
+        service.work_order_id = form_data.get('existing_order_id')
+        service.work_order_generated = False
 
     trans_date = service.start_date or datetime.utcnow().date()
     set_exchange_rate(service, trans_date)
@@ -270,13 +290,6 @@ def delete_external_service(service, cancel_ot=False, disconnect_ot=False):
 def restore_external_service(service, ot_action='keep_cancelled'):
     """
     Restaura un servicio eliminado (soft delete).
-
-    Parámetros:
-    - service: objeto ExternalService a restaurar
-    - ot_action: string que indica cómo manejar la OT asociada
-        - 'keep_cancelled' (default): mantiene la OT cancelada (si está cancelada)
-        - 'restore_closed': cambia la OT de 'cancelled' a 'closed'
-        - 'keep_ot': OT no está cancelada, no se modifica (o no hay OT)
     """
     if not service.is_deleted:
         return False, "El servicio no está eliminado.", None
@@ -290,18 +303,15 @@ def restore_external_service(service, ot_action='keep_cancelled'):
         'ram_impact': 'Sin afectación'
     }
 
-    # Buscar la OT si existe
     work_order = None
     if service.work_order_id:
-        work_order = WorkOrder.query.get(service.work_order_id)
+        work_order = service.work_order
         if work_order:
             impact_summary['has_work_order'] = True
             impact_summary['work_order_number'] = work_order.number
             impact_summary['downtime_hours'] = work_order.downtime_hours or 0
 
-            # Según la acción seleccionada
             if ot_action == 'restore_closed' and work_order.status == 'cancelled':
-                # Cambiar estado a 'closed'
                 work_order.status = 'closed'
                 work_order.resolution_summary = f"{work_order.resolution_summary or ''}\n[{datetime.utcnow().strftime('%Y-%m-%d %H:%M')}] OT restaurada a 'closed' por restauración del servicio {service.code} (Usuario: {current_user.username})"
                 impact_summary['action_taken'] = 'restore_ot'
@@ -309,19 +319,15 @@ def restore_external_service(service, ot_action='keep_cancelled'):
                     'ram_impact'] = f"OT {work_order.number} restaurada a 'closed'. Se sumarán {work_order.downtime_hours or 0}h a los cálculos RAM."
 
             elif ot_action == 'keep_cancelled' and work_order.status == 'cancelled':
-                # Mantener OT cancelada
                 impact_summary['action_taken'] = 'keep_ot_cancelled'
                 impact_summary[
                     'ram_impact'] = f"OT {work_order.number} permanece cancelada. No se modifican cálculos RAM."
 
             else:
-                # OT no está cancelada o no se modificó (keep_ot)
                 impact_summary['action_taken'] = 'keep_ot_unchanged'
                 impact_summary['ram_impact'] = f"OT {work_order.number} no se modifica (estado: {work_order.status})."
 
-    # Restaurar el servicio (marcar is_deleted = False)
     service.is_deleted = False
-    # Registrar en historial
     log_history(service, 'restore')
 
     if not impact_summary['has_work_order']:
@@ -339,25 +345,20 @@ def finalize_service(service):
     old_status = service.status
     service.status = 'finalizado'
 
-    # Registrar cambio de estado en historial
     log_history(service, 'update', 'status', old_status, 'finalizado')
 
     # Si afecta RAM y tiene equipo asociado, crear OT correctiva
     if service.affects_ram and service.equipment_id:
-        # Calcular downtime si existen fechas
         downtime = 0
         if service.start_date and service.end_date:
             delta = service.end_date - service.start_date
             downtime = delta.days * 24
 
-        # Construir mensaje de costo con moneda si está disponible
         costo_texto = f" {service.cost} {service.currency_code or 'MXN'}" if service.cost else ''
 
-        # 🔥 CORREGIDO: Usar la función centralizada de generación de número
         from app.utils.work_order_utils import generate_work_order_number
         new_number = generate_work_order_number()
 
-        # Crear la OT correctiva
         work_order = WorkOrder(
             number=new_number,
             equipment_id=service.equipment_id,
@@ -378,8 +379,8 @@ def finalize_service(service):
         db.session.add(work_order)
         db.session.flush()
         service.work_order_id = work_order.id
+        service.work_order_generated = True
 
-        # Registrar creación de OT en historial
         log_history(service, 'update', 'work_order_id', None, str(work_order.id))
 
     db.session.commit()
@@ -423,9 +424,7 @@ def save_document(service, file, doc_type, description):
 def generate_service_pdf(service_id):
     """
     Genera el PDF del servicio externo usando el sistema de plantillas.
-    🔥 Importa PDFRegistry dentro de la función para evitar import circular.
     """
-    # 🔥 Importar aquí para evitar circular
     from app.services.pdf_registry import PDFRegistry
 
     service = ExternalService.query.get_or_404(service_id)
@@ -443,10 +442,6 @@ def generate_service_pdf(service_id):
 def hard_delete_external_service(service, ot_action='keep_ot'):
     """
     Borrado definitivo (hard delete) de un servicio externo.
-    - Elimina el servicio de la BD.
-    - Elimina documentos físicos y registros de documentos.
-    - Elimina historial.
-    - Maneja la OT según ot_action.
     """
     import os
     import shutil
@@ -463,9 +458,6 @@ def hard_delete_external_service(service, ot_action='keep_ot'):
         'ram_impact': ''
     }
 
-    # ============================================
-    # 1. Manejar la OT asociada (sin desvincular)
-    # ============================================
     work_order = None
     if service.work_order_id:
         work_order = service.work_order
@@ -473,11 +465,9 @@ def hard_delete_external_service(service, ot_action='keep_ot'):
         impact_summary['work_order_number'] = work_order.number
 
         if ot_action == 'delete_ot':
-            # Eliminar la OT y sus reportes
             from app.models.work_order_report import WorkOrderReport
             reports = WorkOrderReport.query.filter_by(work_order_id=work_order.id).all()
             for report in reports:
-                # Eliminar archivo físico si existe
                 full_path = os.path.join(current_app.root_path, 'static', report.file_path)
                 if os.path.exists(full_path):
                     try:
@@ -485,35 +475,25 @@ def hard_delete_external_service(service, ot_action='keep_ot'):
                     except:
                         pass
                 db.session.delete(report)
-
-            # Eliminar la OT
             db.session.delete(work_order)
             impact_summary['ot_deleted'] = True
             impact_summary['ram_impact'] = f"OT {work_order.number} eliminada junto con sus reportes."
 
         elif ot_action == 'cancel_ot':
-            # Solo cancelar la OT, no desvincular
             work_order.status = 'cancelled'
             work_order.resolution_summary = f"{work_order.resolution_summary or ''}\n[{datetime.utcnow().strftime('%Y-%m-%d %H:%M')}] OT cancelada por borrado definitivo del servicio {service.code} (Usuario: {current_user.username})"
             impact_summary['ot_cancelled'] = True
             impact_summary['ram_impact'] = f"OT {work_order.number} cancelada (permanece asociada)."
 
         else:  # keep_ot
-            # No hacer nada con la OT, mantenerla asociada
             impact_summary['ot_kept'] = True
             impact_summary['ram_impact'] = f"OT {work_order.number} mantenida (asociada al servicio eliminado)."
 
-        # 🔥 IMPORTANTE: NO desvincular la OT (no asignar None)
-        # service.work_order_id se mantiene como estaba
-
-    # ============================================
-    # 2. Eliminar documentos físicos y registros
-    # ============================================
+    # Eliminar documentos
     documents = service.documents
     upload_folder = os.path.join(current_app.root_path, 'static', f'uploads/external_{service.id}')
 
     for doc in documents:
-        # Eliminar archivo físico
         full_path = os.path.join(current_app.root_path, 'static', doc.file_path)
         if os.path.exists(full_path):
             try:
@@ -521,27 +501,20 @@ def hard_delete_external_service(service, ot_action='keep_ot'):
                 impact_summary['documents_deleted'] += 1
             except Exception as e:
                 pass
-
-        # Eliminar registro de documento
         db.session.delete(doc)
 
-    # Eliminar carpeta si existe
     if os.path.exists(upload_folder):
         try:
             shutil.rmtree(upload_folder)
         except Exception as e:
             pass
 
-    # ============================================
-    # 3. Eliminar historial
-    # ============================================
+    # Eliminar historial
     history_entries = service.history_entries
     for entry in history_entries:
         db.session.delete(entry)
 
-    # ============================================
-    # 4. Eliminar el servicio
-    # ============================================
+    # Eliminar el servicio
     db.session.delete(service)
     db.session.commit()
 
