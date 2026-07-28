@@ -264,6 +264,22 @@ def edit_order(id):
                 elif new_status == 'assigned' and not order.assigned_at:
                     order.assigned_at = datetime.utcnow()
 
+                # ============================================================
+                # 🔥 VALIDACIÓN: Asegurar que start_date >= created_at
+                # ============================================================
+                if order.start_date and order.created_at and order.start_date < order.created_at:
+                    flash('La fecha de inicio no puede ser anterior a la fecha de creación.', 'danger')
+                    db.session.rollback()
+                    return redirect(request.url)
+
+                # ============================================================
+                # 🔥 VALIDACIÓN: Asegurar que completion_date >= start_date
+                # ============================================================
+                if order.completion_date and order.start_date and order.completion_date < order.start_date:
+                    flash('La fecha de completado no puede ser anterior a la fecha de inicio.', 'danger')
+                    db.session.rollback()
+                    return redirect(request.url)
+
             if order.work_type == 'corrective':
                 order.failure_type = request.form.get('failure_type') or None
                 order.root_cause = request.form.get('root_cause') or None
@@ -273,6 +289,17 @@ def edit_order(id):
 
             order.resolution_summary = request.form.get('resolution_summary') or None
             order.updated_at = datetime.utcnow()
+
+            # ============================================================
+            # 🔥 VALIDACIÓN FINAL ANTES DE GUARDAR (usando el modelo)
+            # ============================================================
+            try:
+                order.validate_dates()
+            except ValueError as ve:
+                flash(f'⚠️ Error de validación: {str(ve)}', 'danger')
+                db.session.rollback()
+                return redirect(request.url)
+
             db.session.commit()
 
             flash(f'OT {order.number} actualizada', 'success')
@@ -314,6 +341,15 @@ def start_order(id):
 
         order.status = 'in_progress'
         order.start_date = datetime.utcnow()
+
+        # ============================================================
+        # 🔥 VALIDACIÓN: Asegurar que start_date >= created_at
+        # ============================================================
+        if order.start_date and order.created_at and order.start_date < order.created_at:
+            flash('La fecha de inicio no puede ser anterior a la fecha de creación.', 'danger')
+            db.session.rollback()
+            return redirect(url_for('work_orders.view_order', id=id))
+
         db.session.commit()
         flash(f'OT {order.number} iniciada', 'success')
         return redirect(url_for('work_orders.view_order', id=id))
@@ -352,6 +388,33 @@ def complete_order(id):
             order.work_performed = request.form.get('work_performed') or None
             order.parts_used = request.form.get('parts_used') or None
             order.closed_by_id = current_user.id
+
+            # ============================================================
+            # 🔥 VALIDACIÓN: Asegurar que completion_date >= created_at
+            # ============================================================
+            if order.completion_date and order.created_at and order.completion_date < order.created_at:
+                flash('La fecha de completado no puede ser anterior a la fecha de creación.', 'danger')
+                db.session.rollback()
+                return redirect(request.url)
+
+            # ============================================================
+            # 🔥 VALIDACIÓN: Asegurar que completion_date >= start_date
+            # ============================================================
+            if order.completion_date and order.start_date and order.completion_date < order.start_date:
+                flash('La fecha de completado no puede ser anterior a la fecha de inicio.', 'danger')
+                db.session.rollback()
+                return redirect(request.url)
+
+            # ============================================================
+            # 🔥 VALIDACIÓN FINAL (usando el modelo)
+            # ============================================================
+            try:
+                order.validate_dates()
+            except ValueError as ve:
+                flash(f'⚠️ Error de validación: {str(ve)}', 'danger')
+                db.session.rollback()
+                return redirect(request.url)
+
             db.session.commit()
 
             if order.work_type == 'corrective' and order.equipment_id:
@@ -445,6 +508,33 @@ def close_order(id):
         order.status = 'closed'
         order.closed_by_id = current_user.id
         order.closed_at = datetime.utcnow()
+
+        # ============================================================
+        # 🔥 VALIDACIÓN: Asegurar que closed_at >= completion_date
+        # ============================================================
+        if order.closed_at and order.completion_date and order.closed_at < order.completion_date:
+            flash('La fecha de cierre no puede ser anterior a la fecha de completado.', 'danger')
+            db.session.rollback()
+            return redirect(request.url)
+
+        # ============================================================
+        # 🔥 VALIDACIÓN: Asegurar que closed_at >= created_at
+        # ============================================================
+        if order.closed_at and order.created_at and order.closed_at < order.created_at:
+            flash('La fecha de cierre no puede ser anterior a la fecha de creación.', 'danger')
+            db.session.rollback()
+            return redirect(request.url)
+
+        # ============================================================
+        # 🔥 VALIDACIÓN FINAL (usando el modelo)
+        # ============================================================
+        try:
+            order.validate_dates()
+        except ValueError as ve:
+            flash(f'⚠️ Error de validación: {str(ve)}', 'danger')
+            db.session.rollback()
+            return redirect(request.url)
+
         db.session.commit()
 
         if order.work_type == 'preventive' and order.preventive_schedule_id:
@@ -606,11 +696,11 @@ def resend_email(id):
     except Exception as e:
         current_app.logger.error(f"Error en resend_email para ID {id}: {str(e)}")
         flash('Ocurrió un error al reenviar el correo. Por favor, intente más tarde.', 'danger')
-        return redirect(url_for('work_orders.view_order', id=order.id))
+        return redirect(url_for('work_orders.view_order', id=id))
 
 
 # ============================================================
-# RUTA: EDITAR FECHAS DE UNA ORDEN DE TRABAJO
+# RUTA: EDITAR FECHAS DE UNA ORDEN DE TRABAJO (SIMPLIFICADA)
 # ============================================================
 
 @work_orders_bp.route('/<int:id>/edit-dates', methods=['GET', 'POST'])
@@ -620,36 +710,47 @@ def edit_dates(id):
     """
     Editar las fechas de una orden de trabajo (solo admin/supervisor).
     Al guardar, se regenera el PDF automáticamente.
-    Las fechas se manejan con zona horaria.
     """
+    from app.utils import parse_local_datetime, localize_datetime
+
+    # ============================================================
+    # 🔥 CRÍTICO: Limpiar la sesión antes de cualquier operación
+    # ============================================================
     try:
-        from app.utils import parse_local_datetime, localize_datetime
+        db.session.rollback()
+    except:
+        pass
 
-        order = WorkOrder.query.get_or_404(id)
+    order = WorkOrder.query.get_or_404(id)
 
-        # Solo permitir editar órdenes completadas o cerradas
-        if order.status not in ['completed', 'closed']:
-            flash('Solo se pueden editar fechas de órdenes completadas o cerradas.', 'warning')
-            return redirect(url_for('work_orders.view_order', id=order.id))
+    # Solo permitir editar órdenes completadas o cerradas
+    if order.status not in ['completed', 'closed']:
+        flash('Solo se pueden editar fechas de órdenes completadas o cerradas.', 'warning')
+        return redirect(url_for('work_orders.view_order', id=order.id))
 
-        if request.method == 'POST':
-            # Obtener fechas del formulario
-            created_at_str = request.form.get('created_at')
-            start_date_str = request.form.get('start_date')
-            completion_date_str = request.form.get('completion_date')
-            closed_at_str = request.form.get('closed_at')
-            downtime_hours_str = request.form.get('downtime_hours')
+    def format_for_input(dt):
+        if dt:
+            local_dt = localize_datetime(dt)
+            return local_dt.strftime('%Y-%m-%dT%H:%M')
+        return ''
 
-            try:
-                if created_at_str:
-                    order.created_at = parse_local_datetime(created_at_str)
-                if start_date_str:
-                    order.start_date = parse_local_datetime(start_date_str)
-                if completion_date_str:
-                    order.completion_date = parse_local_datetime(completion_date_str)
-                if closed_at_str:
-                    order.closed_at = parse_local_datetime(closed_at_str)
+    if request.method == 'POST':
+        # ============================================================
+        # 🔥 Usar begin_nested() para tener un savepoint
+        # ============================================================
+        try:
+            with db.session.begin_nested():
+                # 1. Leer y parsear fechas
+                if request.form.get('created_at'):
+                    order.created_at = parse_local_datetime(request.form.get('created_at'))
+                if request.form.get('start_date'):
+                    order.start_date = parse_local_datetime(request.form.get('start_date'))
+                if request.form.get('completion_date'):
+                    order.completion_date = parse_local_datetime(request.form.get('completion_date'))
+                if request.form.get('closed_at'):
+                    order.closed_at = parse_local_datetime(request.form.get('closed_at'))
 
+                downtime_hours_str = request.form.get('downtime_hours')
                 if downtime_hours_str and downtime_hours_str.strip():
                     order.downtime_hours = safe_float(downtime_hours_str)
                 else:
@@ -659,55 +760,86 @@ def edit_dates(id):
                     else:
                         order.downtime_hours = 0.0
 
-            except ValueError as ve:
-                flash(f'Error en el formato de fecha: {str(ve)}. Use el formato YYYY-MM-DDTHH:MM.', 'danger')
-                return redirect(request.url)
+        except ValueError as ve:
+            flash(f'Error en el formato de fecha: {str(ve)}', 'danger')
+            db.session.rollback()
+            return render_template('work_orders/edit_dates.html',
+                                   order=order,
+                                   created_at=format_for_input(order.created_at),
+                                   start_date=format_for_input(order.start_date),
+                                   completion_date=format_for_input(order.completion_date),
+                                   closed_at=format_for_input(order.closed_at))
+
+        # 2. Validación antes del commit
+        errors = order.validate_dates()
+        if errors:
+            db.session.rollback()
+            for err in errors:
+                flash(f'⚠️ {err}', 'danger')
+            return render_template('work_orders/edit_dates.html',
+                                   order=order,
+                                   created_at=format_for_input(order.created_at),
+                                   start_date=format_for_input(order.start_date),
+                                   completion_date=format_for_input(order.completion_date),
+                                   closed_at=format_for_input(order.closed_at))
+
+        # 3. Guardar (el evento before_update hará la validación final)
+        try:
+            db.session.commit()
+            flash('✅ Fechas actualizadas correctamente.', 'success')
+        except ValueError as ve:
+            db.session.rollback()
+            flash(f'⚠️ {str(ve)}', 'danger')
+            return render_template('work_orders/edit_dates.html',
+                                   order=order,
+                                   created_at=format_for_input(order.created_at),
+                                   start_date=format_for_input(order.start_date),
+                                   completion_date=format_for_input(order.completion_date),
+                                   closed_at=format_for_input(order.closed_at))
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error al guardar: {str(e)}', 'danger')
+            return render_template('work_orders/edit_dates.html',
+                                   order=order,
+                                   created_at=format_for_input(order.created_at),
+                                   start_date=format_for_input(order.start_date),
+                                   completion_date=format_for_input(order.completion_date),
+                                   closed_at=format_for_input(order.closed_at))
+
+        # 4. Regenerar PDF (solo si se guardó correctamente)
+        try:
+            pdf_info = generate_work_order_pdf(order)
+            report = WorkOrderReport.query.filter_by(work_order_id=order.id).first()
+
+            if report:
+                report.file_path = pdf_info['file_path']
+                report.filename = pdf_info['filename']
+                report.file_size = pdf_info['file_size']
+            else:
+                report = WorkOrderReport(
+                    work_order_id=order.id,
+                    file_path=pdf_info['file_path'],
+                    filename=pdf_info['filename'],
+                    file_size=pdf_info['file_size']
+                )
+                db.session.add(report)
 
             db.session.commit()
+            flash('✅ PDF regenerado correctamente.', 'success')
 
-            try:
-                pdf_info = generate_work_order_pdf(order)
-                report = WorkOrderReport.query.filter_by(work_order_id=order.id).first()
+        except Exception as pdf_error:
+            current_app.logger.error(f"Error regenerando PDF: {str(pdf_error)}")
+            flash('⚠️ Fechas actualizadas pero hubo un error al regenerar el PDF.', 'warning')
 
-                if report:
-                    report.file_path = pdf_info['file_path']
-                    report.filename = pdf_info['filename']
-                    report.file_size = pdf_info['file_size']
-                else:
-                    report = WorkOrderReport(
-                        work_order_id=order.id,
-                        file_path=pdf_info['file_path'],
-                        filename=pdf_info['filename'],
-                        file_size=pdf_info['file_size']
-                    )
-                    db.session.add(report)
+        return redirect(url_for('work_orders.view_order', id=order.id))
 
-                db.session.commit()
-                flash('✅ Fechas actualizadas y PDF regenerado correctamente.', 'success')
-
-            except Exception as pdf_error:
-                current_app.logger.error(f"Error regenerando PDF para OT {order.id}: {str(pdf_error)}")
-                flash('⚠️ Fechas actualizadas pero hubo un error al regenerar el PDF.', 'warning')
-
-            return redirect(url_for('work_orders.view_order', id=order.id))
-
-        def format_for_input(dt):
-            if dt:
-                local_dt = localize_datetime(dt)
-                return local_dt.strftime('%Y-%m-%dT%H:%M')
-            return ''
-
-        return render_template('work_orders/edit_dates.html',
-                               order=order,
-                               created_at=format_for_input(order.created_at),
-                               start_date=format_for_input(order.start_date),
-                               completion_date=format_for_input(order.completion_date),
-                               closed_at=format_for_input(order.closed_at))
-
-    except Exception as e:
-        current_app.logger.error(f"Error en edit_dates para ID {id}: {str(e)}")
-        flash('Ocurrió un error al cargar el formulario de edición de fechas.', 'danger')
-        return redirect(url_for('work_orders.view_order', id=id))
+    # GET: mostrar formulario con valores actuales
+    return render_template('work_orders/edit_dates.html',
+                           order=order,
+                           created_at=format_for_input(order.created_at),
+                           start_date=format_for_input(order.start_date),
+                           completion_date=format_for_input(order.completion_date),
+                           closed_at=format_for_input(order.closed_at))
 
 
 # ============================================================

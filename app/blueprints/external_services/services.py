@@ -357,8 +357,12 @@ def restore_external_service(service, ot_action='keep_cancelled'):
     return True, f"Servicio {service.code} restaurado correctamente.", impact_summary
 
 
+# ============================================================
+# 🔥 FINALIZE SERVICE CON VALIDACIÓN DE FECHAS
+# ============================================================
+
 def finalize_service(service):
-    """Finaliza el servicio: cambia estado y, si afecta RAM, crea OT correctiva"""
+    """Finaliza el servicio: cambia estado y, si afecta RAM, crea OT correctiva con validación de fechas"""
     if service.status == 'finalizado':
         return service
 
@@ -379,6 +383,32 @@ def finalize_service(service):
         from app.utils.work_order_utils import generate_work_order_number
         new_number = generate_work_order_number()
 
+        # ============================================================
+        # CREAR OT
+        # ============================================================
+        created_at = datetime.utcnow()
+        start_date = service.start_date
+        completion_date = service.end_date
+        closed_at = datetime.utcnow()
+
+        # ============================================================
+        # 🔥 VALIDACIÓN DE FECHAS
+        # ============================================================
+        # 1. start_date no puede ser anterior a created_at
+        if start_date and start_date < created_at:
+            start_date = created_at
+
+        # 2. completion_date no puede ser anterior a start_date
+        if completion_date and start_date and completion_date < start_date:
+            completion_date = start_date
+
+        # 3. closed_at no puede ser anterior a completion_date
+        if closed_at and completion_date and closed_at < completion_date:
+            closed_at = completion_date
+
+        # ============================================================
+        # CREAR LA OT CON FECHAS VALIDADAS
+        # ============================================================
         work_order = WorkOrder(
             number=new_number,
             equipment_id=service.equipment_id,
@@ -386,12 +416,12 @@ def finalize_service(service):
             work_type='corrective',
             status='closed',
             created_by_id=service.created_by_id,
-            created_at=datetime.utcnow(),
+            created_at=created_at,
             assigned_to_id=service.created_by_id,
             assigned_at=datetime.utcnow(),
-            start_date=service.start_date,
-            completion_date=service.end_date,
-            closed_at=datetime.utcnow(),
+            start_date=start_date,
+            completion_date=completion_date,
+            closed_at=closed_at,
             downtime_hours=downtime,
             root_cause=f"Servicio externo contratado (Proveedor: {service.provider_name})",
             work_performed=f"Según factura/evidencia del servicio externo. Costo:{costo_texto}"

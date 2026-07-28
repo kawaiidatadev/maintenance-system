@@ -32,7 +32,7 @@
                 {% endif %}
             {% endwith %}
 
-            <form method="POST" id="editDatesForm" onsubmit="return confirmSave()">
+            <form method="POST" id="editDatesForm" onsubmit="return validateAndConfirm()">
                 <div class="row">
                     <div class="col-md-6">
                         <!-- Fecha de creación -->
@@ -228,7 +228,7 @@
 </div>
 
 <!-- ============================================================
-     SCRIPT
+     SCRIPT: VALIDACIÓN FRONTEND MEJORADA
      ============================================================ -->
 <script>
 // ============================================================
@@ -270,21 +270,147 @@ function updateLocalTime() {
 }
 
 // ============================================================
-// FUNCIÓN: VALIDAR FECHAS (COMPLETO)
+// 🔥 FUNCIÓN: VALIDAR FECHAS (SILENCIOSA - SOLO MARCA ERRORES)
 // ============================================================
-function validateAllDates() {
-    const startDate = document.getElementById('start_date');
-    const completionDate = document.getElementById('completion_date');
-    const closedAt = document.getElementById('closed_at');
-    const now = new Date();
-    let isValid = true;
+function validateDatesSilent() {
+    const created = document.getElementById('created_at');
+    const start = document.getElementById('start_date');
+    const completion = document.getElementById('completion_date');
+    const closed = document.getElementById('closed_at');
 
     // Limpiar errores anteriores
     document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
 
+    let hasErrors = false;
+
+    const createdDate = created && created.value ? new Date(created.value) : null;
+    const startDate = start && start.value ? new Date(start.value) : null;
+    const completionDate = completion && completion.value ? new Date(completion.value) : null;
+    const closedDate = closed && closed.value ? new Date(closed.value) : null;
+
     // ============================================================
-    // VALIDACIÓN 1: Fechas futuras (no permitir)
+    // VALIDACIÓN 1: start_date NO puede ser anterior a created_at
     // ============================================================
+    if (startDate && createdDate && startDate < createdDate) {
+        if (start) start.classList.add('is-invalid');
+        if (created) created.classList.add('is-invalid');
+        hasErrors = true;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 2: completion_date NO puede ser anterior a start_date
+    // ============================================================
+    if (completionDate && startDate && completionDate < startDate) {
+        if (completion) completion.classList.add('is-invalid');
+        if (start) start.classList.add('is-invalid');
+        hasErrors = true;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 3: closed_at NO puede ser anterior a completion_date
+    // ============================================================
+    if (closedDate && completionDate && closedDate < completionDate) {
+        if (closed) closed.classList.add('is-invalid');
+        if (completion) completion.classList.add('is-invalid');
+        hasErrors = true;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 4: Fechas futuras
+    // ============================================================
+    const now = new Date();
+    const dateFields = [
+        { id: 'created_at' },
+        { id: 'start_date' },
+        { id: 'completion_date' },
+        { id: 'closed_at' }
+    ];
+
+    dateFields.forEach(field => {
+        const el = document.getElementById(field.id);
+        if (el && el.value && !el.disabled) {
+            const selected = new Date(el.value);
+            if (selected > now) {
+                el.classList.add('is-invalid');
+                hasErrors = true;
+            }
+        }
+    });
+
+    // Actualizar mensajes de error en los campos
+    const invalidFields = document.querySelectorAll('.is-invalid');
+    invalidFields.forEach(el => {
+        const feedback = el.parentElement.querySelector('.invalid-feedback');
+        if (feedback) {
+            if (el.id === 'start_date' && startDate && createdDate && startDate < createdDate) {
+                feedback.textContent = '⚠️ La fecha de inicio no puede ser anterior a la fecha de creación.';
+            } else if (el.id === 'completion_date' && completionDate && startDate && completionDate < startDate) {
+                feedback.textContent = '⚠️ La fecha de completado no puede ser anterior a la fecha de inicio.';
+            } else if (el.id === 'closed_at' && closedDate && completionDate && closedDate < completionDate) {
+                feedback.textContent = '⚠️ La fecha de cierre no puede ser anterior a la fecha de completado.';
+            } else {
+                feedback.textContent = '⚠️ Fecha no válida.';
+            }
+        }
+    });
+
+    return hasErrors;
+}
+
+// ============================================================
+// 🔥 FUNCIÓN: VALIDAR CON ALERTA (SOLO AL GUARDAR)
+// ============================================================
+function validateWithAlert() {
+    // Limpiar errores anteriores
+    document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
+    const created = document.getElementById('created_at');
+    const start = document.getElementById('start_date');
+    const completion = document.getElementById('completion_date');
+    const closed = document.getElementById('closed_at');
+
+    const createdDate = created && created.value ? new Date(created.value) : null;
+    const startDate = start && start.value ? new Date(start.value) : null;
+    const completionDate = completion && completion.value ? new Date(completion.value) : null;
+    const closedDate = closed && closed.value ? new Date(closed.value) : null;
+
+    let errors = [];
+    let isValid = true;
+
+    // ============================================================
+    // VALIDACIÓN 1: start_date NO puede ser anterior a created_at
+    // ============================================================
+    if (startDate && createdDate && startDate < createdDate) {
+        errors.push('La fecha de inicio no puede ser anterior a la fecha de creación.');
+        if (start) start.classList.add('is-invalid');
+        if (created) created.classList.add('is-invalid');
+        isValid = false;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 2: completion_date NO puede ser anterior a start_date
+    // ============================================================
+    if (completionDate && startDate && completionDate < startDate) {
+        errors.push('La fecha de completado no puede ser anterior a la fecha de inicio.');
+        if (completion) completion.classList.add('is-invalid');
+        if (start) start.classList.add('is-invalid');
+        isValid = false;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 3: closed_at NO puede ser anterior a completion_date
+    // ============================================================
+    if (closedDate && completionDate && closedDate < completionDate) {
+        errors.push('La fecha de cierre no puede ser anterior a la fecha de completado.');
+        if (closed) closed.classList.add('is-invalid');
+        if (completion) completion.classList.add('is-invalid');
+        isValid = false;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 4: Fechas futuras
+    // ============================================================
+    const now = new Date();
     const dateFields = [
         { id: 'created_at', label: 'Fecha de creación' },
         { id: 'start_date', label: 'Fecha de inicio' },
@@ -296,62 +422,19 @@ function validateAllDates() {
         const el = document.getElementById(field.id);
         if (el && el.value && !el.disabled) {
             const selected = new Date(el.value);
-            // Permitir fechas pasadas o actuales, NO futuras
             if (selected > now) {
+                errors.push(`${field.label} no puede ser futura.`);
                 el.classList.add('is-invalid');
-                const feedback = el.parentElement.querySelector('.invalid-feedback');
-                if (feedback) {
-                    feedback.textContent = `⚠️ ${field.label} no puede ser futura.`;
-                }
                 isValid = false;
             }
         }
     });
 
-    // ============================================================
-    // VALIDACIÓN 2: completion_date >= start_date
-    // ============================================================
-    if (startDate && completionDate && !startDate.disabled && !completionDate.disabled) {
-        const start = new Date(startDate.value);
-        const completion = new Date(completionDate.value);
-        if (start && completion && completion < start) {
-            completionDate.classList.add('is-invalid');
-            const feedback = completionDate.parentElement.querySelector('.invalid-feedback');
-            if (feedback) {
-                feedback.textContent = '⚠️ La fecha de completado debe ser posterior a la fecha de inicio.';
-            }
-            isValid = false;
-        }
-    }
-
-    // ============================================================
-    // VALIDACIÓN 3: closed_at >= completion_date
-    // ============================================================
-    if (completionDate && closedAt && !completionDate.disabled && !closedAt.disabled) {
-        const completion = new Date(completionDate.value);
-        const closed = new Date(closedAt.value);
-        if (completion && closed && closed < completion) {
-            closedAt.classList.add('is-invalid');
-            const feedback = closedAt.parentElement.querySelector('.invalid-feedback');
-            if (feedback) {
-                feedback.textContent = '⚠️ La fecha de cierre debe ser posterior a la fecha de completado.';
-            }
-            isValid = false;
-        }
-    }
-
-    return isValid;
-}
-
-// ============================================================
-// FUNCIÓN: VALIDAR ANTES DE CONFIRMAR
-// ============================================================
-function validateBeforeConfirm() {
-    const isValid = validateAllDates();
     if (!isValid) {
-        alert('⚠️ Hay errores en las fechas. Corrígelos antes de continuar.');
+        alert('⚠️ ' + errors.join('\n'));
         return false;
     }
+
     return true;
 }
 
@@ -407,11 +490,11 @@ function getChanges() {
 }
 
 // ============================================================
-// FUNCIÓN: CONFIRMAR GUARDADO (MODAL)
+// 🔥 FUNCIÓN: CONFIRMAR GUARDADO (CON VALIDACIÓN + ALERTA)
 // ============================================================
-function confirmSave() {
-    // Primero validar fechas
-    if (!validateBeforeConfirm()) {
+function validateAndConfirm() {
+    // Primero validar con alerta (solo aquí se muestra el alert)
+    if (!validateWithAlert()) {
         return false;
     }
 
@@ -452,9 +535,8 @@ function confirmSave() {
 
     // Configurar botón de confirmación
     confirmBtn.onclick = function() {
-        // Validar nuevamente antes de enviar
-        if (!validateAllDates()) {
-            alert('⚠️ Hay errores en las fechas. Corrígelos antes de guardar.');
+        // Validar nuevamente antes de enviar (con alerta)
+        if (!validateWithAlert()) {
             return;
         }
         document.getElementById('editDatesForm').submit();
@@ -500,17 +582,17 @@ document.addEventListener('DOMContentLoaded', function() {
     setInterval(updateLocalTime, 1000);
 
     // ============================================================
-    // EVENTOS DE VALIDACIÓN EN TIEMPO REAL
+    // EVENTOS DE VALIDACIÓN SILENCIOSA (SOLO MARCA ERRORES)
     // ============================================================
 
-    // Validación en cambio de cualquier fecha
+    // Validación en cambio de cualquier fecha (SILENCIOSA)
     const dateInputs = document.querySelectorAll('input[type="datetime-local"]');
     dateInputs.forEach(input => {
         input.addEventListener('change', function() {
-            validateAllDates();
+            validateDatesSilent(); // Sin alertas
         });
         input.addEventListener('blur', function() {
-            validateAllDates();
+            validateDatesSilent(); // Sin alertas
         });
     });
 
@@ -547,8 +629,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // Validación inicial
-    validateAllDates();
+    // Validación inicial silenciosa
+    validateDatesSilent();
 });
 </script>
 
