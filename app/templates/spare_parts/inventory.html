@@ -38,41 +38,62 @@
                 </thead>
                 <tbody>
                     {% for stock in stocks %}
-                    {% set row_status = 'danger' if stock.current_stock <= stock.minimum_stock else 'warning' if stock.current_stock <= stock.reorder_point else 'success' %}
+                    {% set min_stock = stock.minimum_stock|float if stock.minimum_stock is not none else 0 %}
+                    {% set max_stock = stock.maximum_stock|float if stock.maximum_stock is not none else 0 %}
+                    {% set reorder = stock.reorder_point|float if stock.reorder_point is not none else 0 %}
+                    {% set current = stock.current_stock|float if stock.current_stock is not none else 0 %}
+
+                    {# 🔥 LÓGICA CORREGIDA: Solo mostrar alertas si los límites están configurados #}
+                    {% set is_critical = false %}
+                    {% set is_reorder = false %}
+                    {% set is_normal = true %}
+
+                    {% if min_stock > 0 and current <= min_stock %}
+                        {% set is_critical = true %}
+                        {% set is_normal = false %}
+                    {% elif reorder > 0 and current <= reorder %}
+                        {% set is_reorder = true %}
+                        {% set is_normal = false %}
+                    {% endif %}
+
+                    {% set row_status = 'danger' if is_critical else 'warning' if is_reorder else 'success' %}
                     <tr class="table-{{ row_status }}">
                         <td><a href="{{ url_for('spare_parts.view', id=stock.spare_part.id) }}">{{ stock.spare_part.code }}</a></td>
                         <td>{{ stock.spare_part.name }}</td>
                         <td>{{ 'Refacción' if stock.spare_part.item_type == 'spare' else 'Consumible' }}</td>
                         <td>{{ stock.warehouse }}</td>
-                        <td><strong>{{ stock.current_stock }}</strong> {{ stock.spare_part.unit }}</td>
+                        <td><strong>{{ current|round(2) if current else 0 }}</strong> {{ stock.spare_part.unit }}</td>
                         <!-- 🔥 Muestra '-' si mínimo es 0 -->
                         <td>
-                            {% if stock.minimum_stock and stock.minimum_stock > 0 %}
-                                {{ stock.minimum_stock }}
+                            {% if min_stock > 0 %}
+                                {{ min_stock|round(2) }}
                             {% else %}
                                 <span class="text-muted">—</span>
                             {% endif %}
                         </td>
                         <!-- 🔥 Muestra '-' si máximo es 0 -->
                         <td>
-                            {% if stock.maximum_stock and stock.maximum_stock > 0 %}
-                                {{ stock.maximum_stock }}
+                            {% if max_stock > 0 %}
+                                {{ max_stock|round(2) }}
                             {% else %}
                                 <span class="text-muted">—</span>
                             {% endif %}
                         </td>
                         <!-- 🔥 Muestra '-' si reorder_point es 0 -->
                         <td>
-                            {% if stock.reorder_point and stock.reorder_point > 0 %}
-                                {{ stock.reorder_point }}
+                            {% if reorder > 0 %}
+                                {{ reorder|round(2) }}
                             {% else %}
                                 <span class="text-muted">—</span>
                             {% endif %}
                         </td>
                         <td>
-                            {% if stock.current_stock <= stock.minimum_stock %}
+                            {# 🔥 LÓGICA DE ESTADO CORREGIDA #}
+                            {% if min_stock <= 0 and reorder <= 0 %}
+                                <span class="badge bg-secondary">⚙️ Sin límites</span>
+                            {% elif is_critical %}
                                 <span class="badge bg-danger">⚠️ Stock crítico</span>
-                            {% elif stock.current_stock <= stock.reorder_point %}
+                            {% elif is_reorder %}
                                 <span class="badge bg-warning text-dark">🔔 Punto de pedido</span>
                             {% else %}
                                 <span class="badge bg-success">✔️ Normal</span>
@@ -86,6 +107,9 @@
                                 </a>
                                 <a href="{{ url_for('spare_parts.movements', part_id=stock.spare_part.id) }}" class="btn btn-info" title="Historial">
                                     <i class="fas fa-history"></i>
+                                </a>
+                                <a href="{{ url_for('spare_parts.view', id=stock.spare_part.id) }}" class="btn btn-secondary" title="Ver detalle">
+                                    <i class="fas fa-eye"></i>
                                 </a>
                             </div>
                         </td>
