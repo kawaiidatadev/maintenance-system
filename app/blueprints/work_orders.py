@@ -5,7 +5,7 @@ from app import db
 from app.models.work_order import WorkOrder
 from app.models.equipment import Equipment
 from app.models.user import User
-from datetime import datetime
+from datetime import datetime, timedelta
 from app.notifications_helper import create_notification
 from flask import url_for
 from app.models.work_order_report import WorkOrderReport
@@ -13,12 +13,13 @@ from app.models.setting import Setting
 from app.email_dispatcher import send_work_order_closed_email, send_preventive_completed_email
 from app.models.preventive_schedule import PreventiveSchedule
 from app.models.preventive_execution_log import PreventiveExecutionLog
-from sqlalchemy import asc, desc
+from sqlalchemy import asc, desc, or_
 from app.blueprints.spare_parts.models import SparePartMovement
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
 from app.utils.work_order_utils import generate_work_order_number
 from app.services.pdf_generator import generate_work_order_pdf
+
 
 # ============================================================
 # FUNCIÓN AUXILIAR DE SEGURIDAD
@@ -118,7 +119,8 @@ def create_order():
         if request.method == 'POST':
             work_type = request.form.get('work_type', 'corrective')
             if work_type != 'corrective':
-                flash('No se permiten órdenes preventivas manuales. Use el módulo de mantenimiento preventivo.', 'warning')
+                flash('No se permiten órdenes preventivas manuales. Use el módulo de mantenimiento preventivo.',
+                      'warning')
                 return redirect(url_for('work_orders.create_order'))
 
             number = generate_work_order_number()
@@ -504,7 +506,8 @@ def close_order(id):
                     order.email_sent = True
                     order.email_failed_at = None
                 else:
-                    flash('OT cerrada, pero no se pudo enviar el correo (error de conexión o límite diario).', 'warning')
+                    flash('OT cerrada, pero no se pudo enviar el correo (error de conexión o límite diario).',
+                          'warning')
                     order.email_sent = False
                     order.email_failed_at = datetime.utcnow()
                 db.session.commit()
@@ -523,8 +526,9 @@ def close_order(id):
                     order.email_sent = True
                     order.email_failed_at = None
                 else:
-                    flash('Mantenimiento completado, pero no se pudo enviar el correo (error de conexión o límite diario).',
-                          'warning')
+                    flash(
+                        'Mantenimiento completado, pero no se pudo enviar el correo (error de conexión o límite diario).',
+                        'warning')
                     order.email_sent = False
                     order.email_failed_at = datetime.utcnow()
                 db.session.commit()
@@ -606,11 +610,7 @@ def resend_email(id):
 
 
 # ============================================================
-# NUEVA RUTA: EDITAR FECHAS DE UNA ORDEN DE TRABAJO
-# ============================================================
-
-# ============================================================
-# NUEVA RUTA: EDITAR FECHAS DE UNA ORDEN DE TRABAJO
+# RUTA: EDITAR FECHAS DE UNA ORDEN DE TRABAJO
 # ============================================================
 
 @work_orders_bp.route('/<int:id>/edit-dates', methods=['GET', 'POST'])
@@ -640,9 +640,6 @@ def edit_dates(id):
             closed_at_str = request.form.get('closed_at')
             downtime_hours_str = request.form.get('downtime_hours')
 
-            # ============================================================
-            # 🔥 CONVERTIR FECHAS LOCALES A UTC usando parse_local_datetime
-            # ============================================================
             try:
                 if created_at_str:
                     order.created_at = parse_local_datetime(created_at_str)
@@ -653,11 +650,9 @@ def edit_dates(id):
                 if closed_at_str:
                     order.closed_at = parse_local_datetime(closed_at_str)
 
-                # Manejar downtime_hours
                 if downtime_hours_str and downtime_hours_str.strip():
                     order.downtime_hours = safe_float(downtime_hours_str)
                 else:
-                    # Calcular automáticamente si no se proporcionó
                     if order.start_date and order.completion_date:
                         delta = order.completion_date - order.start_date
                         order.downtime_hours = delta.total_seconds() / 3600.0
@@ -668,23 +663,17 @@ def edit_dates(id):
                 flash(f'Error en el formato de fecha: {str(ve)}. Use el formato YYYY-MM-DDTHH:MM.', 'danger')
                 return redirect(request.url)
 
-            # Guardar cambios
             db.session.commit()
 
-            # ============================================================
-            # REGENERAR PDF CON LAS NUEVAS FECHAS
-            # ============================================================
             try:
                 pdf_info = generate_work_order_pdf(order)
                 report = WorkOrderReport.query.filter_by(work_order_id=order.id).first()
 
                 if report:
-                    # Actualizar reporte existente
                     report.file_path = pdf_info['file_path']
                     report.filename = pdf_info['filename']
                     report.file_size = pdf_info['file_size']
                 else:
-                    # Crear nuevo reporte
                     report = WorkOrderReport(
                         work_order_id=order.id,
                         file_path=pdf_info['file_path'],
@@ -698,18 +687,12 @@ def edit_dates(id):
 
             except Exception as pdf_error:
                 current_app.logger.error(f"Error regenerando PDF para OT {order.id}: {str(pdf_error)}")
-                flash(
-                    '⚠️ Fechas actualizadas pero hubo un error al regenerar el PDF. Puede descargar el PDF existente o intentar nuevamente.',
-                    'warning')
+                flash('⚠️ Fechas actualizadas pero hubo un error al regenerar el PDF.', 'warning')
 
             return redirect(url_for('work_orders.view_order', id=order.id))
 
-        # ============================================================
-        # GET: mostrar formulario con valores convertidos a local
-        # ============================================================
         def format_for_input(dt):
             if dt:
-                # Convertir UTC a local para mostrar en el input datetime-local
                 local_dt = localize_datetime(dt)
                 return local_dt.strftime('%Y-%m-%dT%H:%M')
             return ''
@@ -723,5 +706,81 @@ def edit_dates(id):
 
     except Exception as e:
         current_app.logger.error(f"Error en edit_dates para ID {id}: {str(e)}")
-        flash('Ocurrió un error al cargar el formulario de edición de fechas. Por favor, intente nuevamente.', 'danger')
+        flash('Ocurrió un error al cargar el formulario de edición de fechas.', 'danger')
         return redirect(url_for('work_orders.view_order', id=id))
+
+
+# ============================================================
+# 🔥 NUEVA RUTA: API DE BÚSQUEDA DE OTs (para servicios externos)
+# ============================================================
+
+@work_orders_bp.route('/api/search', methods=['GET'])
+@login_required
+def api_search_orders():
+    """API para buscar OTs con filtros (usado en servicios externos)"""
+
+    # Obtener parámetros de búsqueda
+    search = request.args.get('search', '').strip()
+    equipment_id = request.args.get('equipment_id', type=int)
+    status_filter = request.args.get('status', '')
+    date_from = request.args.get('date_from', '')
+    date_to = request.args.get('date_to', '')
+
+    query = WorkOrder.query
+
+    # Filtro por búsqueda (número o equipo)
+    if search:
+        query = query.join(Equipment).filter(
+            or_(
+                WorkOrder.number.ilike(f'%{search}%'),
+                Equipment.name.ilike(f'%{search}%'),
+                Equipment.code.ilike(f'%{search}%')
+            )
+        )
+
+    if equipment_id:
+        query = query.filter(WorkOrder.equipment_id == equipment_id)
+
+    if status_filter:
+        query = query.filter(WorkOrder.status == status_filter)
+
+    if date_from:
+        try:
+            from_dt = datetime.strptime(date_from, '%Y-%m-%d')
+            query = query.filter(WorkOrder.created_at >= from_dt)
+        except:
+            pass
+
+    if date_to:
+        try:
+            to_dt = datetime.strptime(date_to, '%Y-%m-%d') + timedelta(days=1)
+            query = query.filter(WorkOrder.created_at < to_dt)
+        except:
+            pass
+
+    # Ordenar por fecha de creación descendente
+    query = query.order_by(WorkOrder.created_at.desc()).limit(50)
+
+    # Preparar respuesta JSON
+    results = []
+    for wo in query.all():
+        results.append({
+            'id': wo.id,
+            'number': wo.number,
+            'equipment_name': wo.equipment.name if wo.equipment else 'Sin equipo',
+            'equipment_code': wo.equipment.code if wo.equipment else '',
+            'status': wo.status,
+            'status_label': {
+                'open': 'Abierta',
+                'assigned': 'Asignada',
+                'in_progress': 'En Progreso',
+                'completed': 'Completada',
+                'closed': 'Cerrada',
+                'cancelled': 'Cancelada'
+            }.get(wo.status, wo.status),
+            'created_at': wo.created_at.isoformat(),
+            'closed_at': wo.closed_at.isoformat() if wo.closed_at else None,
+            'downtime_hours': float(wo.downtime_hours) if wo.downtime_hours else 0
+        })
+
+    return jsonify({'orders': results})

@@ -15,6 +15,7 @@ from app.utils import format_datetime, format_date
 import os
 from flask import current_app, send_from_directory
 from app.models.work_order import WorkOrder
+from app.models.equipment import Equipment
 from datetime import datetime
 
 
@@ -215,6 +216,10 @@ def edit_service(id):
                            current_work_order=service.work_order)
 
 
+# ============================================================
+# 🔥 FINALIZE - MODIFICADO (PASO 2)
+# ============================================================
+
 @external_services_bp.route('/<int:id>/finalize', methods=['GET', 'POST'])
 @login_required
 def finalize(id):
@@ -227,14 +232,13 @@ def finalize(id):
         return redirect(url_for('external_services.view_service', id=id))
 
     if request.method == 'GET':
-        active_orders = WorkOrder.query.filter(
-            WorkOrder.status.in_(['open', 'assigned', 'in_progress', 'completed'])
-        ).order_by(WorkOrder.created_at.desc()).all()
-
+        # 🔥 CAMBIADO: Obtener lista de equipos para el filtro del modal
+        equipments = Equipment.query.filter_by(status='Operativo').order_by(Equipment.code).all()
         return render_template('external_services/finalize.html',
                                service=service,
-                               active_orders=active_orders)
+                               equipments=equipments)
 
+    # POST: procesar finalización
     action = request.form.get('order_action')
     existing_order_id = request.form.get('existing_order_id', type=int)
     force_close = request.form.get('force_close', 'false') == 'true'
@@ -249,15 +253,15 @@ def finalize(id):
             flash('La OT seleccionada no existe.', 'danger')
             return redirect(url_for('external_services.finalize', id=id))
 
-        if work_order.status == 'closed':
-            flash(f'La OT {work_order.number} ya está cerrada.', 'warning')
-            service.work_order_id = work_order.id
-            service.work_order_generated = False
-            db.session.commit()
-            flash(f'Servicio asociado a la OT {work_order.number} (ya estaba cerrada).', 'info')
-        else:
-            service.work_order_id = work_order.id
-            service.work_order_generated = False
+        # 🔥 NUEVO COMPORTAMIENTO: si la OT está cerrada y force_close está activo, actualizar closed_at
+        if work_order.status == 'closed' and force_close:
+            work_order.closed_at = datetime.utcnow()
+            work_order.resolution_summary = (work_order.resolution_summary or '') + \
+                                            f"\n[{datetime.utcnow().strftime('%Y-%m-%d %H:%M')}] Fecha de cierre actualizada por vinculación con servicio externo {service.code}"
+            flash(f'OT {work_order.number} ya estaba cerrada, pero se actualizó la fecha de cierre a hoy.', 'info')
+
+        # Si la OT no está cerrada, cerrarla
+        if work_order.status != 'closed':
             work_order.status = 'closed'
             work_order.closed_at = datetime.utcnow()
             work_order.closed_by_id = current_user.id
@@ -266,14 +270,17 @@ def finalize(id):
                 work_order.resolution_summary += f"\n\n{note}"
             else:
                 work_order.resolution_summary = note
-            db.session.commit()
             flash(f'OT {work_order.number} vinculada y cerrada correctamente.', 'success')
+        else:
+            flash(f'OT {work_order.number} ya estaba cerrada. Se mantiene.', 'info')
+
+        service.work_order_id = work_order.id
+        service.work_order_generated = False
 
     else:  # generate_new
         if not service.equipment_id:
             flash('No se puede generar una OT sin equipo asociado.', 'warning')
             return redirect(url_for('external_services.finalize', id=id))
-
         if not service.affects_ram:
             flash('Para generar una OT automática, el servicio debe afectar RAM.', 'warning')
             return redirect(url_for('external_services.finalize', id=id))
@@ -291,7 +298,7 @@ def finalize(id):
     db.session.commit()
 
     flash(f'Servicio {service.code} finalizado.', 'success')
-    return redirect(url_for('external_services.view_service', id=id))
+    return redirect(url_for('external_services.view_service', id=service.id))
 
 
 @external_services_bp.route('/<int:id>/delete', methods=['GET', 'POST'])

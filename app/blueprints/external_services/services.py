@@ -146,7 +146,17 @@ def create_external_service(form_data):
     service.description = form_data.get('description')
     service.provider_name = form_data.get('provider_name')
     service.provider_contact = form_data.get('provider_contact')
-    service.cost = form_data.get('cost')
+
+    # 🔥 CONVERTIR cost a Decimal correctamente
+    cost_value = form_data.get('cost')
+    if cost_value is not None and cost_value != '':
+        try:
+            service.cost = Decimal(str(cost_value))
+        except (ValueError, TypeError):
+            service.cost = None
+    else:
+        service.cost = None
+
     service.currency_code = form_data.get('currency_code') or None
     service.start_date = form_data.get('start_date')
     service.end_date = form_data.get('end_date')
@@ -170,7 +180,7 @@ def create_external_service(form_data):
     # Registrar creación en historial
     log_history(service, 'create', None, None, json.dumps({
         'title': service.title,
-        'cost': str(service.cost),
+        'cost': str(service.cost) if service.cost else None,
         'currency_code': service.currency_code,
         'provider_name': service.provider_name
     }))
@@ -201,7 +211,17 @@ def update_external_service(service, form_data):
     service.description = form_data.get('description')
     service.provider_name = form_data.get('provider_name')
     service.provider_contact = form_data.get('provider_contact')
-    service.cost = form_data.get('cost')
+
+    # 🔥 CONVERTIR cost a Decimal correctamente
+    cost_value = form_data.get('cost')
+    if cost_value is not None and cost_value != '':
+        try:
+            service.cost = Decimal(str(cost_value))
+        except (ValueError, TypeError):
+            service.cost = None
+    else:
+        service.cost = None
+
     service.currency_code = form_data.get('currency_code') or None
     service.start_date = form_data.get('start_date')
     service.end_date = form_data.get('end_date')
