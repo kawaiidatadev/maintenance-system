@@ -276,16 +276,16 @@
 {% if current_user.role in ['admin', 'supervisor'] %}
 <div class="row mt-4">
     <div class="col-md-4 mb-3">
-        <div class="card">
-            <div class="card-header bg-secondary text-white">
-                <i class="fas fa-clock"></i> Tiempos promedio
-            </div>
-            <div class="card-body text-center">
-                <p><strong>Respuesta:</strong> {{ avg_response_time }} días</p>
-                <p><strong>Completado:</strong> {{ avg_completion_time }} días</p>
-            </div>
+    <div class="card">
+        <div class="card-header bg-secondary text-white">
+            <i class="fas fa-clock"></i> Tiempos promedio
+        </div>
+        <div class="card-body text-center">
+            <p><strong>Respuesta:</strong> {{ avg_response_time }} días</p>
+            <p><strong>Completado:</strong> {{ avg_completion_time }} días</p>
         </div>
     </div>
+</div>
     <div class="col-md-4 mb-3">
         <div class="card">
             <div class="card-header bg-secondary text-white">
