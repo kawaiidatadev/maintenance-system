@@ -50,7 +50,7 @@ class Config:
     # ============================================
     # IMPORTANTE PARA APSCHEDULER + url_for
     # ============================================
-    SERVER_NAME = '127.0.0.1:5000'
+    SERVER_NAME = None  # Dejar que Flask use el host de la solicitud
     PREFERRED_URL_SCHEME = 'http'
 
     # ============================================
@@ -92,9 +92,9 @@ class ProductionConfig(Config):
     )
 
     # En producción cámbialo por tu dominio real
-    SERVER_NAME = 'tudominio.com'
-    PREFERRED_URL_SCHEME = 'https'
-    base_url = os.environ.get('BASE_URL', 'http://localhost:5000')
+    SERVER_NAME = None
+    PREFERRED_URL_SCHEME = 'http'
+    BASE_URL = os.environ.get('BASE_URL', 'http://localhost:8080')
 
 
 config = {
