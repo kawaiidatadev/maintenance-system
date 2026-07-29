@@ -51,13 +51,13 @@
                             </td>
                             <td>
                                 {% if task.last_execution_date %}
-                                    <span class="text-success">{{ format_datetime(task.last_execution_date) }}</span>
+                                    <span class="text-success">{{ format_date(task.last_execution_date) }}</span>
                                 {% else %}
                                     <span class="text-muted"><i class="fas fa-minus-circle"></i> No registrada</span>
                                 {% endif %}
                             </td>
                             <td>
-                                <strong class="text-primary">{{ format_datetime(task.next_due_date) }}</strong>
+                                <strong class="text-primary">{{ format_date(task.next_due_date) }}</strong>
                             </td>
                             <td>
                                 {% if task.days_left is not none %}

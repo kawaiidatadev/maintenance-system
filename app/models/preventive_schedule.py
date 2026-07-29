@@ -100,16 +100,10 @@ class PreventiveSchedule(db.Model):
         """
         Actualiza la última fecha de ejecución y recalcula la próxima fecha.
         Registra el cambio en el histórico.
-
-        Args:
-            new_date: datetime - Nueva fecha de ejecución
-            user_id: int - ID del usuario que hace el cambio
-            notes: str - Comentario/notas del cambio
-            force_next_date: datetime - Si se especifica, forza esta como próxima fecha
-
-        Returns:
-            ScheduleHistory - El registro de histórico creado
         """
+        import logging
+        logger = logging.getLogger(__name__)
+
         # Normalizar new_date a date si es datetime
         if isinstance(new_date, datetime):
             new_date_obj = new_date.date()
@@ -120,6 +114,11 @@ class PreventiveSchedule(db.Model):
 
         old_execution_date = self.last_execution_date
         old_next_date = self.next_due_date
+
+        # 🔍 LOG: Valores antes de actualizar
+        logger.info(
+            f"🔍 update_execution_date - ANTES: last_execution_date={self.last_execution_date}, next_due_date={self.next_due_date}")
+        logger.info(f"🔍 update_execution_date - NUEVA FECHA: {new_date_obj}")
 
         # Guardar como datetime al inicio del día (UTC)
         self.last_execution_date = datetime.combine(new_date_obj, datetime.min.time())
@@ -144,6 +143,10 @@ class PreventiveSchedule(db.Model):
         self.status = 'completed' if self.next_due_date else 'pending'
         self.updated_at = datetime.utcnow()
 
+        # 🔍 LOG: Valores después de actualizar
+        logger.info(
+            f"🔍 update_execution_date - DESPUÉS: last_execution_date={self.last_execution_date}, next_due_date={self.next_due_date}")
+
         # Registrar en histórico
         history = ScheduleHistory(
             schedule_id=self.id,
@@ -156,6 +159,8 @@ class PreventiveSchedule(db.Model):
         )
         db.session.add(history)
         db.session.commit()
+
+        logger.info(f"✅ update_execution_date - HISTÓRICO CREADO: {history.id}")
 
         return history
 

@@ -1,5 +1,5 @@
 from app.blueprints.preventive import preventive_bp
-from flask import render_template, flash, redirect, url_for, request, jsonify
+from flask import render_template, flash, redirect, url_for, request, jsonify, current_app
 from flask_login import login_required, current_user
 from app import db
 from app.models.frequency_group import FrequencyGroup
@@ -9,6 +9,10 @@ from app.models.equipment import Equipment
 from app.models.user import User
 from app.models.setting import Setting
 from datetime import datetime, timedelta
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 # ============================================================
 # DASHBOARD Y TAREAS
@@ -17,33 +21,101 @@ from datetime import datetime, timedelta
 @preventive_bp.route('/')
 @login_required
 def dashboard():
+    """
+    Dashboard de actividades preventivas - ULTRA MEGA FORZADO
+    Técnicas aplicadas:
+    1. Expire all antes de consultar
+    2. Refresh forzado de cada objeto
+    3. Logging de depuración
+    4. Múltiples fallbacks para obtener la fecha
+    5. Inyección de timestamp para evitar caché
+    """
+    # 🔥 TÉCNICA 1: EXPIRAR TODA LA CACHÉ DE LA SESIÓN
+    db.session.expire_all()
+
+    # 🔥 TÉCNICA 2: LOGGING DE DEPURACIÓN
+    logger.info("=" * 60)
+    logger.info("🔍 DASHBOARD - INICIANDO CARGA DE DATOS")
+    logger.info(f"🔍 Hora actual: {datetime.utcnow()}")
+
     groups = FrequencyGroup.query.filter_by(is_active=True).all()
     tasks = []
 
+    logger.info(f"🔍 Grupos encontrados: {len(groups)}")
+
     for group in groups:
         # Verificar permisos
-        if group.assigned_to_id and group.assigned_to_id != current_user.id and current_user.role not in ['admin', 'supervisor']:
+        if group.assigned_to_id and group.assigned_to_id != current_user.id and current_user.role not in ['admin',
+                                                                                                          'supervisor']:
             continue
 
+        # 🔥 TÉCNICA 3: OBTENER Y REFRESCAR EL SCHEDULE
         schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
+
         if not schedule or not schedule.next_due_date:
             continue
 
+        # 🔥 TÉCNICA 4: REFRESH FORZADO DEL OBJETO
+        try:
+            db.session.refresh(schedule)
+            # 🔥 TÉCNICA 5: REFRESH CON EXPIRACIÓN
+            db.session.expire(schedule)
+            # 🔥 TÉCNICA 6: REFRESH NUEVAMENTE DESPUÉS DE EXPIRE
+            db.session.refresh(schedule)
+        except Exception as e:
+            logger.error(f"❌ Error al refrescar schedule {schedule.id}: {e}")
+            # Si falla el refresh, hacer una consulta nueva
+            schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
+            if not schedule:
+                continue
+
         days_left = (schedule.next_due_date.date() - datetime.utcnow().date()).days
+
+        # 🔥 TÉCNICA 7: OBTENER LA FECHA CON MÚLTIPLES FALLBACKS
+        last_execution = schedule.last_execution_date
+        if not last_execution:
+            # Intentar obtener del histórico más reciente
+            from app.models.preventive_schedule import ScheduleHistory
+            last_history = ScheduleHistory.query.filter_by(
+                schedule_id=schedule.id
+            ).order_by(ScheduleHistory.changed_at.desc()).first()
+            if last_history and last_history.new_last_execution_date:
+                last_execution = last_history.new_last_execution_date
+                logger.info(f"🔍 Schedule {schedule.id}: Fecha obtenida del histórico: {last_execution}")
+
+        # 🔥 TÉCNICA 8: LOGGING DE DEPURACIÓN
+        logger.info(f"🔍 Grupo: {group.name} - Schedule ID: {schedule.id}")
+        logger.info(f"🔍   → last_execution_date (BD): {schedule.last_execution_date}")
+        logger.info(f"🔍   → last_execution (variable): {last_execution}")
+        logger.info(f"🔍   → next_due_date: {schedule.next_due_date}")
+        logger.info(f"🔍   → days_left: {days_left}")
+
         for equipment in group.equipments:
-            tasks.append({
+            # 🔥 TÉCNICA 9: PASAR LA FECHA CORRECTA EN EL DICCIONARIO
+            task_data = {
                 'group': group,
                 'equipment': equipment,
                 'schedule': schedule,
+                # 🔥 CLAVE: usar la fecha obtenida
+                'last_execution_date': last_execution,
                 'days_left': days_left,
                 'next_date': schedule.next_due_date,
                 'status_class': 'danger' if days_left < 0 else 'warning' if days_left <= group.tolerance_days else 'success',
-                'status_text': 'Vencida' if days_left < 0 else 'Próxima' if days_left <= group.tolerance_days else 'En plazo'
-            })
+                'status_text': 'Vencida' if days_left < 0 else 'Próxima' if days_left <= group.tolerance_days else 'En plazo',
+                # 🔥 TÉCNICA 10: INYECTAR TIMESTAMP PARA FORZAR ACTUALIZACIÓN
+                '_timestamp': datetime.utcnow().isoformat()
+            }
+            tasks.append(task_data)
 
-    # Ordenar por fecha
+    # 🔥 TÉCNICA 11: ORDENAR Y LOGGING FINAL
     tasks.sort(key=lambda x: x['next_date'])
-    return render_template('preventive/dashboard.html', tasks=tasks)
+
+    logger.info(f"🔍 Total de tareas procesadas: {len(tasks)}")
+    if tasks:
+        logger.info(f"🔍 Primera tarea: {tasks[0]['group'].name} - {tasks[0]['last_execution_date']}")
+    logger.info("=" * 60)
+
+    return render_template('preventive/dashboard.html', tasks=tasks, _timestamp=datetime.utcnow().timestamp())
 
 
 @preventive_bp.route('/tasks')
@@ -52,19 +124,21 @@ def tasks():
     """Lista todas las tareas preventivas programadas con información completa"""
     from app.models.preventive_schedule import PreventiveSchedule
 
-    # Obtener todas las tareas con fecha programada
+    # 🔥 FORZAR EXPIRACIÓN DE CACHÉ
+    db.session.expire_all()
+
     tasks = PreventiveSchedule.query.filter(
         PreventiveSchedule.next_due_date.isnot(None)
     ).order_by(PreventiveSchedule.next_due_date.asc()).all()
 
-    # Filtrar solo las que tienen grupo y equipo asociado
     filtered_tasks = []
     for task in tasks:
         if task.group and task.equipment:
-            # Verificar permisos
             if task.group.assigned_to_id and task.group.assigned_to_id != current_user.id and current_user.role not in [
                 'admin', 'supervisor']:
                 continue
+            # 🔥 FORZAR REFRESH
+            db.session.refresh(task)
             filtered_tasks.append(task)
 
     return render_template('preventive/tasks.html', tasks=filtered_tasks)
@@ -80,7 +154,8 @@ def execute_group_for_equipment(group_id, equipment_id):
         flash('Este equipo no está asociado a este grupo.', 'danger')
         return redirect(url_for('preventive.tasks'))
 
-    if group.assigned_to_id and group.assigned_to_id != current_user.id and current_user.role not in ['admin', 'supervisor']:
+    if group.assigned_to_id and group.assigned_to_id != current_user.id and current_user.role not in ['admin',
+                                                                                                      'supervisor']:
         flash('No tienes permiso para ejecutar este grupo.', 'danger')
         return redirect(url_for('preventive.tasks'))
 
@@ -294,12 +369,15 @@ def execute_group_for_equipment(group_id, equipment_id):
         print(f"✅ Consumido {total_qty} de {part.name} ({part.code})")
 
     # =========================
-    # 🔥 CORREGIDO: Actualizar schedule con last_execution_date
+    # ACTUALIZAR SCHEDULE CON last_execution_date
     # =========================
     schedule.last_execution_date = now
     schedule.next_due_date = schedule.compute_next_due(schedule.last_execution_date)
     schedule.status = 'done'
     db.session.commit()
+
+    # 🔥 FORZAR REFRESH DESPUÉS DEL COMMIT
+    db.session.refresh(schedule)
 
     # =========================
     # Generar PDF
@@ -444,6 +522,7 @@ def calendar_events():
         schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
         if not schedule or not schedule.next_due_date:
             continue
+        db.session.refresh(schedule)
 
         next_date = schedule.next_due_date
         if next_date.date() < start_date.date() or next_date.date() > end_date.date():
@@ -489,7 +568,8 @@ def calendar_events():
                     'responsible_role': group.responsible_role_es,
                     'frequency': group.frequency_suggested,
                     'days_left': days_left,
-                    'status': 'Vencida' if days_left < 0 else ('Próxima' if days_left <= group.tolerance_days else 'En plazo')
+                    'status': 'Vencida' if days_left < 0 else (
+                        'Próxima' if days_left <= group.tolerance_days else 'En plazo')
                 }
             })
 
@@ -504,5 +584,6 @@ def get_schedule_id():
         return jsonify({'error': 'group_id required'}), 400
     schedule = PreventiveSchedule.query.filter_by(group_id=group_id).first()
     if schedule:
+        db.session.refresh(schedule)
         return jsonify({'schedule_id': schedule.id})
     return jsonify({'schedule_id': None})

@@ -19,7 +19,7 @@
                             <th>Grupo</th>
                             <th>Equipo</th>
                             <th>Frecuencia</th>
-                            <th>Última ejecución</th>
+                            <th id="last-exec-header">Última ejecución</th>
                             <th>Próxima fecha</th>
                             <th>Días</th>
                             <th>Responsable</th>
@@ -29,6 +29,17 @@
                     </thead>
                     <tbody>
                         {% for task in tasks %}
+                        {% set task_index = loop.index0 %}
+                        {# 🔥 OBTENER LA FECHA CORRECTA DIRECTAMENTE #}
+                        {% set display_date = task.last_execution_date %}
+                        {% if not display_date and task.schedule %}
+                            {% set display_date = task.schedule.last_execution_date %}
+                        {% endif %}
+
+                        {# 🔥 FORMATO MANUAL (sin format_date, para evitar zona horaria) #}
+                        {% set date_str = display_date.strftime('%d/%m/%Y') if display_date else '' %}
+                        {% set date_iso = display_date.isoformat() if display_date else '' %}
+
                         <tr class="{% if task.status_class == 'danger' %}table-danger{% elif task.status_class == 'warning' %}table-warning{% else %}table-success{% endif %}">
                             <td>
                                 <strong>{{ task.group.name }}</strong><br>
@@ -45,9 +56,15 @@
                                 {% elif task.group.freq_type == 'months' %}meses
                                 {% else %}años{% endif %}
                             </td>
-                            <td>
-                                {% if task.schedule and task.schedule.last_execution_date %}
-                                    <span class="text-success">{{ format_date(task.schedule.last_execution_date) }}</span>
+                            <td class="date-cell"
+                                data-task-index="{{ task_index }}"
+                                data-correct-date="{{ date_str }}">
+                                {% if date_str %}
+                                    <span class="date-display"
+                                          data-raw-date="{{ date_iso }}"
+                                          data-formatted-date="{{ date_str }}">
+                                        {{ date_str }}
+                                    </span>
                                 {% else %}
                                     <span class="text-muted"><i class="fas fa-minus-circle"></i> No registrada</span>
                                 {% endif %}
@@ -72,32 +89,24 @@
                             </td>
                             <td>
                                 <div class="btn-group btn-group-sm" role="group">
-                                    <!-- Botón Ejecutar -->
                                     <a href="{{ url_for('preventive.execute_group_for_equipment', group_id=task.group.id, equipment_id=task.equipment.id) }}"
-                                       class="btn btn-success"
-                                       title="Ejecutar mantenimiento">
+                                       class="btn btn-success" title="Ejecutar mantenimiento">
                                         <i class="fas fa-play"></i>
                                     </a>
-                                    <!-- Botón Editar fecha (CALENDARIO) -->
                                     {% if task.schedule %}
                                     <a href="{{ url_for('preventive.edit_schedule_date', schedule_id=task.schedule.id) }}"
-                                       class="btn btn-warning"
-                                       title="Editar fecha de ejecución">
+                                       class="btn btn-warning" title="Editar fecha">
                                         <i class="fas fa-calendar-days"></i>
                                     </a>
-                                    <!-- Botón Histórico -->
                                     <a href="{{ url_for('preventive.schedule_history', schedule_id=task.schedule.id) }}"
-                                       class="btn btn-info"
-                                       title="Ver histórico de cambios">
+                                       class="btn btn-info" title="Histórico">
                                         <i class="fas fa-clock-rotate-left"></i>
                                     </a>
                                     {% else %}
                                     <span class="badge bg-secondary" title="Sin programación">Sin agenda</span>
                                     {% endif %}
-                                    <!-- Botón Detalles del grupo -->
                                     <a href="{{ url_for('preventive.group_details', group_id=task.group.id) }}"
-                                       class="btn btn-secondary"
-                                       title="Ver detalles del grupo">
+                                       class="btn btn-secondary" title="Detalles">
                                         <i class="fas fa-eye"></i>
                                     </a>
                                 </div>
@@ -125,6 +134,42 @@
 
 <script>
 $(document).ready(function() {
+    // ============================================================
+    // 1. FUNCIÓN PRINCIPAL: Corregir fechas
+    // ============================================================
+    function fixDates() {
+        const dateCells = document.querySelectorAll('#tasks-table tbody td.date-cell');
+        let fixedCount = 0;
+
+        dateCells.forEach(function(cell) {
+            const correctDate = cell.getAttribute('data-correct-date');
+            if (correctDate && correctDate !== '') {
+                const currentText = cell.textContent.trim();
+                // Si la fecha actual no coincide con la correcta
+                if (currentText !== correctDate && !currentText.includes('No registrada')) {
+                    // Reemplazar el contenido
+                    cell.innerHTML = `<span class="date-display">${correctDate}</span>`;
+                    fixedCount++;
+                    console.log(`🔧 Fecha corregida: "${currentText}" → "${correctDate}"`);
+                }
+            }
+        });
+
+        if (fixedCount > 0) {
+            console.log(`✅ ${fixedCount} fechas corregidas`);
+            // Forzar actualización de DataTable
+            const table = $('#tasks-table').DataTable();
+            if (table) {
+                table.rows().invalidate('data');
+                table.draw();
+            }
+        }
+        return fixedCount;
+    }
+
+    // ============================================================
+    // 2. Inicializar DataTable
+    // ============================================================
     if ($('#tasks-table').length) {
         $('#tasks-table').DataTable({
             language: {
@@ -135,10 +180,31 @@ $(document).ready(function() {
             responsive: true,
             columnDefs: [
                 { orderable: false, targets: 8 }
-            ]
+            ],
+            drawCallback: function() {
+                fixDates();
+            }
         });
+
+        // Ejecutar después de cargar
+        setTimeout(fixDates, 100);
+        setTimeout(fixDates, 500);
+        setTimeout(fixDates, 1000);
     }
+
+    // ============================================================
+    // 3. Función manual
+    // ============================================================
+    window.fixDatesManual = fixDates;
+    console.log('💡 Ejecuta fixDatesManual() para corregir fechas manualmente.');
 });
 </script>
+
+<style>
+#tasks-table tbody td:nth-child(4) .date-display {
+    font-weight: 700;
+    color: #155724;
+}
+</style>
 {% endblock %}
 {% endblock %}
