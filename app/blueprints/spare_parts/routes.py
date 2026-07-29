@@ -426,30 +426,79 @@ def assign_activity():
 @login_required
 @admin_required
 def assign_activity_post():
+    """Asigna una refacción a una actividad preventiva Y automáticamente la relaciona con el equipo"""
+    from app.models.preventive_activity import PreventiveActivity
+    from app.models.frequency_group import FrequencyGroup
+    from app.models.equipment import Equipment
+    from app.blueprints.spare_parts.models import SparePart, EquipmentSparePart
+
     activity_id = request.form.get('activity_id')
     spare_part_id = request.form.get('spare_part_id')
+    equipment_id = request.form.get('equipment_id')
     quantity_required = safe_int(request.form.get('quantity_required', 1))
 
-    if not activity_id or not spare_part_id:
-        flash('Debe seleccionar una actividad y una refacción', 'danger')
+    if not activity_id or not spare_part_id or not equipment_id:
+        flash('Debe seleccionar una actividad, una refacción y un equipo', 'danger')
         return redirect(url_for('spare_parts.assign_activity'))
 
     if quantity_required <= 0:
         flash('La cantidad requerida debe ser mayor a cero', 'danger')
         return redirect(url_for('spare_parts.assign_activity'))
 
+    # Obtener objetos
     activity = PreventiveActivity.query.get_or_404(activity_id)
     spare_part = SparePart.query.get_or_404(spare_part_id)
-    existing = ActivitySparePart.query.filter_by(preventive_activity_id=activity_id,
-                                                 spare_part_id=spare_part_id).first()
+    equipment = Equipment.query.get_or_404(equipment_id)
+
+    # ============================================
+    # 1. CREAR ASIGNACIÓN EN activity_spare_parts
+    # ============================================
+    existing = ActivitySparePart.query.filter_by(
+        preventive_activity_id=activity_id,
+        spare_part_id=spare_part_id
+    ).first()
+
     if existing:
         flash(f'La refacción {spare_part.code} ya está asignada a esta actividad', 'warning')
         return redirect(url_for('spare_parts.assign_activity'))
-    assignment = ActivitySparePart(preventive_activity_id=activity_id, spare_part_id=spare_part_id,
-                                   quantity_required=quantity_required)
+
+    assignment = ActivitySparePart(
+        preventive_activity_id=activity_id,
+        spare_part_id=spare_part_id,
+        quantity_required=quantity_required
+    )
     db.session.add(assignment)
+
+    # ============================================
+    # 2. CREAR RELACIÓN EN equipment_spare_parts (AUTOMÁTICO)
+    # ============================================
+    # Verificar si ya existe la relación equipo-refacción
+    existing_equipment_relation = EquipmentSparePart.query.filter_by(
+        equipment_id=equipment_id,
+        spare_part_id=spare_part_id
+    ).first()
+
+    if not existing_equipment_relation:
+        # Crear la relación automáticamente
+        equip_rel = EquipmentSparePart(
+            equipment_id=equipment_id,
+            spare_part_id=spare_part_id,
+            notes=f"Relación automática desde actividad: {activity.name}"
+        )
+        db.session.add(equip_rel)
+        flash(f'✅ También se creó la relación entre {spare_part.code} y el equipo {equipment.code} automáticamente.',
+              'success')
+    else:
+        flash(f'ℹ️ La refacción {spare_part.code} ya estaba relacionada con el equipo {equipment.code}.', 'info')
+
     db.session.commit()
+
     flash(f'Refacción {spare_part.code} asignada a "{activity.name}" con cantidad {quantity_required}', 'success')
+
+    # Redirigir de vuelta al grupo si se proporcionó
+    if request.referrer and 'group_activities' in request.referrer:
+        return redirect(request.referrer)
+
     return redirect(url_for('spare_parts.assign_activity'))
 
 
@@ -457,12 +506,53 @@ def assign_activity_post():
 @login_required
 @admin_required
 def delete_activity_assignment(assignment_id):
+    """Elimina una asignación de refacción a actividad"""
+    from app.models.equipment import Equipment
+    from app.models.preventive_activity import PreventiveActivity
+    from app.blueprints.spare_parts.models import EquipmentSparePart
+
     assignment = ActivitySparePart.query.get_or_404(assignment_id)
-    activity_name = assignment.preventive_activity.name if assignment.preventive_activity else 'N/A'
-    spare_code = assignment.spare_part.code if assignment.spare_part else 'N/A'
+    activity_id = assignment.preventive_activity_id
+    spare_part_id = assignment.spare_part_id
+
+    # Obtener la actividad y el grupo
+    activity = PreventiveActivity.query.get(activity_id)
+    equipment = None
+    group = None
+
+    if activity and activity.group_id:
+        from app.models.frequency_group import FrequencyGroup
+        group = FrequencyGroup.query.get(activity.group_id)
+        if group:
+            # 🔥 CORREGIDO: group.equipments es una lista, usar indexación o len()
+            if group.equipments and len(group.equipments) > 0:
+                equipment = group.equipments[0]  # Tomar el primer equipo
+
+    # Eliminar la asignación
     db.session.delete(assignment)
     db.session.commit()
-    flash(f'Eliminada asignación de {spare_code} a actividad "{activity_name}"', 'success')
+
+    # Si hay equipo, verificar si eliminar la relación
+    if equipment:
+        # Buscar otras asignaciones de esta refacción en actividades del mismo equipo
+        other_assignments = ActivitySparePart.query.join(
+            PreventiveActivity
+        ).filter(
+            ActivitySparePart.spare_part_id == spare_part_id,
+            PreventiveActivity.group_id == group.id if group else None,
+            ActivitySparePart.id != assignment_id
+        ).count()
+
+        if other_assignments == 0:
+            # Si no hay otras asignaciones, eliminar la relación equipo-refacción
+            EquipmentSparePart.query.filter_by(
+                equipment_id=equipment.id,
+                spare_part_id=spare_part_id
+            ).delete()
+            db.session.commit()
+            flash(f'✅ También se eliminó la relación entre la refacción y el equipo {equipment.code}.', 'info')
+
+    flash('Eliminada asignación de refacción a actividad', 'success')
     return redirect(url_for('spare_parts.assign_activity'))
 
 

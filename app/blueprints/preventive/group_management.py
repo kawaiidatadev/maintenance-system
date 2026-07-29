@@ -381,3 +381,46 @@ def group_details(group_id):
                            activities=activities,
                            documents=documents,
                            equipments=equipments)
+
+
+# ============================================================
+# 🆕 NUEVA RUTA: ASIGNAR REFACCIONES DESDE ACTIVIDAD (SOLO UNA VEZ)
+# ============================================================
+
+@preventive_bp.route('/groups/activity/<int:activity_id>/assign-spare-parts')
+@login_required
+def group_activity_assign_spare_parts(activity_id):
+    """
+    Redirige a la asignación de refacciones para una actividad específica.
+    Muestra un selector de equipos para elegir a cuál(es) equipos se asignarán las refacciones.
+    """
+    from app.models.preventive_activity import PreventiveActivity
+    from app.models.frequency_group import FrequencyGroup
+
+    activity = PreventiveActivity.query.get_or_404(activity_id)
+
+    # Obtener el grupo al que pertenece la actividad
+    group = FrequencyGroup.query.filter_by(id=activity.group_id).first()
+    if not group:
+        flash('La actividad no pertenece a un grupo.', 'danger')
+        return redirect(url_for('preventive.groups_list'))
+
+    # 🔥 CORREGIDO: group.equipments ya es una lista, no usar .all()
+    equipments = group.equipments  # Esto ya es una lista de equipos
+    if not equipments:
+        flash('El grupo no tiene equipos asignados.', 'danger')
+        return redirect(url_for('preventive.group_activities', group_id=group.id))
+
+    # Si hay más de un equipo, mostrar selector para elegir
+    if len(equipments) > 1:
+        return render_template('preventive/select_equipment_for_assign.html',
+                               group=group,
+                               activity=activity,
+                               equipments=equipments)
+    else:
+        # Un solo equipo, redirigir directamente
+        equipment = equipments[0]
+        return redirect(url_for('spare_parts.assign_activity',
+                                equipment_id=equipment.id,
+                                group_id=group.id,
+                                activity_id=activity.id))

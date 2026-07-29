@@ -16,6 +16,9 @@
                 </div>
                 <div class="card-body">
                     <form method="POST" class="block-on-submit" id="assignmentForm">
+                        <!-- 🔥 CAMPO OCULTO PARA EQUIPMENT_ID -->
+                        <input type="hidden" id="equipment_id" name="equipment_id" value="{% if selected_equipment_id %}{{ selected_equipment_id }}{% endif %}">
+
                         <div class="row g-4">
                             <!-- 1. Equipo -->
                             <div class="col-md-3">
@@ -25,7 +28,7 @@
                                 <select id="equipmentSelect" class="form-select shadow-sm">
                                     <option value="">-- Seleccione equipo --</option>
                                     {% for eq in equipments %}
-                                    <option value="{{ eq.id }}">{{ eq.name }} ({{ eq.code }})</option>
+                                    <option value="{{ eq.id }}" {% if selected_equipment_id == eq.id %}selected{% endif %}>{{ eq.name }} ({{ eq.code }})</option>
                                     {% endfor %}
                                 </select>
                                 <small class="text-muted">Filtra actividades por equipo</small>
@@ -36,37 +39,37 @@
                                 <label class="form-label fw-semibold">
                                     <i class="fas fa-layer-group text-info me-1"></i> Grupo de actividades
                                 </label>
-                                <select id="groupSelect" class="form-select shadow-sm" disabled>
+                                <select id="groupSelect" class="form-select shadow-sm" {% if not selected_equipment_id %}disabled{% endif %}>
                                     <option value="">-- Primero seleccione equipo --</option>
                                 </select>
                                 <small class="text-muted">Seleccione el grupo de mantenimiento</small>
                             </div>
 
-                            <!-- 3. Actividad (buscable) -->
+                            <!-- 3. Actividad (buscable MEJORADO) -->
                             <div class="col-md-4">
                                 <label class="form-label fw-semibold">
                                     <i class="fas fa-tasks text-success me-1"></i> Actividad Preventiva <span class="text-danger">*</span>
                                 </label>
                                 <div class="input-group">
                                     <input type="text" id="activityInput" class="form-control shadow-sm" list="activityList"
-                                           placeholder="Escriba o seleccione..." autocomplete="off">
+                                           placeholder="Escriba para buscar actividad..." autocomplete="off" value="{% if selected_activity_id %}{{ activities|selectattr('id', 'equalto', selected_activity_id)|map(attribute='name')|first }}{% endif %}">
                                     <span class="input-group-text bg-light" id="activityStatus">
                                         <i class="fas fa-search text-muted"></i>
                                     </span>
                                 </div>
                                 <datalist id="activityList"></datalist>
-                                <input type="hidden" id="selectedActivityId" name="activity_id" required>
+                                <input type="hidden" id="selectedActivityId" name="activity_id" value="{% if selected_activity_id %}{{ selected_activity_id }}{% endif %}" required>
                                 <div id="selectedActivityInfo" class="small mt-1"></div>
                             </div>
 
-                            <!-- 4. Refacción (buscable) -->
+                            <!-- 4. Refacción (buscable MEJORADO) -->
                             <div class="col-md-4">
                                 <label class="form-label fw-semibold">
                                     <i class="fas fa-boxes text-warning me-1"></i> Refacción / Consumible <span class="text-danger">*</span>
                                 </label>
                                 <div class="input-group">
                                     <input type="text" id="spareInput" class="form-control shadow-sm" list="spareList"
-                                           placeholder="Escriba código, nombre o marca..." autocomplete="off">
+                                           placeholder="Buscar por código, nombre, marca o categoría..." autocomplete="off">
                                     <span class="input-group-text bg-light" id="spareStatus">
                                         <i class="fas fa-search text-muted"></i>
                                     </span>
@@ -74,10 +77,13 @@
                                 <datalist id="spareList">
                                     {% for sp in spare_parts %}
                                     {% set stock = sp.stocks[0].current_stock if sp.stocks else 0 %}
-                                    <option value="{{ sp.code }} - {{ sp.name }} (Stock: {{ stock }})"
+                                    <option value="{{ sp.code }} - {{ sp.name }} ({{ sp.brand or 'Sin marca' }})"
                                             data-id="{{ sp.id }}"
                                             data-stock="{{ stock }}"
-                                            data-unit="{{ sp.unit or 'pieza' }}">
+                                            data-unit="{{ sp.unit or 'pieza' }}"
+                                            data-brand="{{ sp.brand or '' }}"
+                                            data-category="{{ sp.category or '' }}"
+                                            data-code="{{ sp.code }}">
                                     {% endfor %}
                                 </datalist>
                                 <input type="hidden" id="selectedSpareId" name="spare_part_id" required>
@@ -259,6 +265,24 @@
     {% endfor %}
 
     // ============================================
+    // DATOS DE REFACCIONES (para búsqueda mejorada)
+    // ============================================
+    const sparePartsData = [];
+    {% for sp in spare_parts %}
+    {% set stock = sp.stocks[0].current_stock if sp.stocks else 0 %}
+    sparePartsData.push({
+        id: {{ sp.id }},
+        code: "{{ sp.code|e }}",
+        name: "{{ sp.name|e }}",
+        brand: "{{ sp.brand|e or '' }}",
+        category: "{{ sp.category|e or '' }}",
+        stock: {{ stock }},
+        unit: "{{ sp.unit or 'pieza' }}",
+        searchText: "{{ sp.code|e }} {{ sp.name|e }} {{ sp.brand|e or '' }} {{ sp.category|e or '' }}".toLowerCase()
+    });
+    {% endfor %}
+
+    // ============================================
     // ELEMENTOS DOM
     // ============================================
     const equipmentSelect = document.getElementById('equipmentSelect');
@@ -276,6 +300,7 @@
     const quantityRequired = document.getElementById('quantityRequired');
     const stockWarning = document.getElementById('stockWarning');
     const submitBtn = document.getElementById('submitBtn');
+    const equipmentIdHidden = document.getElementById('equipment_id');
 
     // ============================================
     // FUNCIONES DE CASCADA
@@ -288,6 +313,10 @@
         activityList.innerHTML = '';
         selectedActivityId.value = '';
         selectedActivityInfo.innerHTML = '';
+
+        if (equipmentIdHidden) {
+            equipmentIdHidden.value = equipId || '';
+        }
 
         if (!equipId) return;
 
@@ -332,6 +361,44 @@
     }
 
     // ============================================
+    // 🔥 BÚSQUEDA MEJORADA DE REFACCIONES
+    // ============================================
+    function searchSpareParts(searchTerm) {
+        if (!searchTerm || searchTerm.trim() === '') {
+            return sparePartsData;
+        }
+        const term = searchTerm.toLowerCase().trim();
+        return sparePartsData.filter(sp => sp.searchText.includes(term));
+    }
+
+    function updateSpareList(searchTerm) {
+        const results = searchSpareParts(searchTerm);
+        spareList.innerHTML = '';
+
+        if (results.length === 0) {
+            const opt = document.createElement('option');
+            opt.value = 'No se encontraron refacciones';
+            opt.setAttribute('data-id', '');
+            opt.setAttribute('data-stock', '0');
+            opt.setAttribute('data-unit', '');
+            spareList.appendChild(opt);
+            return;
+        }
+
+        results.forEach(sp => {
+            const opt = document.createElement('option');
+            opt.value = `${sp.code} - ${sp.name} (${sp.brand || 'Sin marca'})`;
+            opt.setAttribute('data-id', sp.id);
+            opt.setAttribute('data-stock', sp.stock);
+            opt.setAttribute('data-unit', sp.unit);
+            opt.setAttribute('data-brand', sp.brand);
+            opt.setAttribute('data-category', sp.category);
+            opt.setAttribute('data-code', sp.code);
+            spareList.appendChild(opt);
+        });
+    }
+
+    // ============================================
     // MANEJO DE SELECCIÓN DE ACTIVIDAD
     // ============================================
     activityInput.addEventListener('input', function() {
@@ -361,25 +428,26 @@
     });
 
     // ============================================
-    // MANEJO DE SELECCIÓN DE REFACCIÓN
+    // 🔥 MANEJO DE SELECCIÓN DE REFACCIÓN (MEJORADO)
     // ============================================
     spareInput.addEventListener('input', function() {
         const val = this.value;
-        const matched = Array.from(spareList.options).find(opt => opt.value === val);
+        // Buscar en los datos de refacciones
+        const matched = sparePartsData.find(sp =>
+            `${sp.code} - ${sp.name} (${sp.brand || 'Sin marca'})` === val ||
+            sp.code === val ||
+            sp.name === val
+        );
 
-        if (matched && matched.getAttribute('data-id')) {
-            const id = matched.getAttribute('data-id');
-            const stock = matched.getAttribute('data-stock');
-            const unit = matched.getAttribute('data-unit') || 'pieza';
-
-            selectedSpareId.value = id;
+        if (matched) {
+            selectedSpareId.value = matched.id;
             let stockIcon = '';
             let stockClass = '';
 
-            if (parseInt(stock) <= 0) {
+            if (matched.stock <= 0) {
                 stockIcon = '<i class="fas fa-exclamation-triangle text-danger me-1"></i>';
                 stockClass = 'text-danger';
-            } else if (parseInt(stock) < parseInt(quantityRequired.value)) {
+            } else if (matched.stock < parseInt(quantityRequired.value)) {
                 stockIcon = '<i class="fas fa-exclamation-triangle text-warning me-1"></i>';
                 stockClass = 'text-warning';
             } else {
@@ -389,9 +457,11 @@
 
             selectedSpareInfo.innerHTML = `
                 <span class="badge bg-info">
-                    <i class="fas fa-box me-1"></i> Refacción seleccionada: ${matched.value}
+                    <i class="fas fa-box me-1"></i> ${matched.code} - ${matched.name}
+                    ${matched.brand ? `(${matched.brand})` : ''}
                 </span>
-                <span class="ms-2 ${stockClass}">${stockIcon} Stock disponible: ${stock} ${unit}</span>
+                <span class="ms-2 ${stockClass}">${stockIcon} Stock: ${matched.stock} ${matched.unit}</span>
+                ${matched.category ? `<span class="ms-2 badge bg-secondary">${matched.category}</span>` : ''}
             `;
             spareStatus.innerHTML = '<i class="fas fa-check-circle text-success"></i>';
             spareInput.classList.add('border-success');
@@ -402,23 +472,30 @@
             spareStatus.innerHTML = '<i class="fas fa-search text-muted"></i>';
             spareInput.classList.remove('border-success');
             stockWarning.innerHTML = '';
+            // Actualizar lista de sugerencias
+            updateSpareList(val);
+        }
+    });
+
+    // 🔥 Al hacer clic en el input, mostrar todas las refacciones
+    spareInput.addEventListener('focus', function() {
+        if (this.value === '') {
+            updateSpareList('');
         }
     });
 
     function checkStockAvailability() {
         if (selectedSpareId.value) {
-            const spareOption = Array.from(spareList.options).find(opt => opt.getAttribute('data-id') === selectedSpareId.value);
-            if (spareOption) {
-                const stock = parseInt(spareOption.getAttribute('data-stock') || 0);
+            const spare = sparePartsData.find(sp => sp.id === parseInt(selectedSpareId.value));
+            if (spare) {
                 const quantity = parseInt(quantityRequired.value);
-                const unit = spareOption.getAttribute('data-unit') || 'pieza';
 
-                if (quantity > stock) {
-                    stockWarning.innerHTML = `<span class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i>⚠️ La cantidad (${quantity}) supera el stock disponible (${stock} ${unit})</span>`;
+                if (quantity > spare.stock) {
+                    stockWarning.innerHTML = `<span class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i>⚠️ La cantidad (${quantity}) supera el stock disponible (${spare.stock} ${spare.unit})</span>`;
                     submitBtn.disabled = true;
                     submitBtn.title = "Stock insuficiente para esta cantidad";
-                } else if (stock - quantity <= 5 && stock > 0) {
-                    stockWarning.innerHTML = `<span class="text-info"><i class="fas fa-info-circle me-1"></i>ℹ️ Después de esta asignación quedarán ${stock - quantity} ${unit} en stock</span>`;
+                } else if (spare.stock - quantity <= 5 && spare.stock > 0) {
+                    stockWarning.innerHTML = `<span class="text-info"><i class="fas fa-info-circle me-1"></i>ℹ️ Después de esta asignación quedarán ${spare.stock - quantity} ${spare.unit} en stock</span>`;
                     submitBtn.disabled = false;
                     submitBtn.title = "";
                 } else {
@@ -438,15 +515,66 @@
     quantityRequired.addEventListener('input', checkStockAvailability);
 
     // ============================================
+    // 🔥 PROCESAR PARÁMETROS DE URL (PRESELECCIÓN)
+    // ============================================
+    function processUrlParams() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const equipmentId = urlParams.get('equipment_id');
+        const groupId = urlParams.get('group_id');
+        const activityId = urlParams.get('activity_id');
+
+        console.log('📥 Parámetros de URL:', { equipmentId, groupId, activityId });
+
+        // 1. Preseleccionar equipo
+        if (equipmentId) {
+            equipmentSelect.value = equipmentId;
+            if (equipmentIdHidden) {
+                equipmentIdHidden.value = equipmentId;
+            }
+            equipmentSelect.dispatchEvent(new Event('change'));
+        }
+
+        // 2. Preseleccionar grupo
+        if (groupId) {
+            setTimeout(() => {
+                groupSelect.value = groupId;
+                groupSelect.dispatchEvent(new Event('change'));
+            }, 150);
+        }
+
+        // 3. Preseleccionar actividad
+        if (activityId) {
+            setTimeout(() => {
+                const act = activitiesMap.get(parseInt(activityId));
+                if (act) {
+                    activityInput.value = act.name;
+                    selectedActivityId.value = activityId;
+                    selectedActivityInfo.innerHTML = `
+                        <span class="badge bg-success">
+                            <i class="fas fa-check-circle me-1"></i> Actividad seleccionada: ${act.name}
+                        </span>
+                        <small class="text-muted ms-2">(Grupo: ${act.groupName})</small>
+                    `;
+                    activityStatus.innerHTML = '<i class="fas fa-check-circle text-success"></i>';
+                    activityInput.classList.add('border-success');
+                }
+            }, 300);
+        }
+    }
+
+    // ============================================
     // EVENTOS PRINCIPALES
     // ============================================
-    equipmentSelect.addEventListener('change', updateGroups);
+    equipmentSelect.addEventListener('change', function() {
+        if (equipmentIdHidden) {
+            equipmentIdHidden.value = this.value;
+        }
+        updateGroups();
+    });
     groupSelect.addEventListener('change', updateActivities);
 
-    if (equipmentSelect.value) updateGroups();
-
     // ============================================
-    // TABLA DE ASIGNACIONES (con paginación)
+    // TABLA DE ASIGNACIONES
     // ============================================
     let allRows = [], filteredRows = [], currentPage = 1, rowsPerPage = 25, currentSort = { column: null, direction: 'asc' };
 
@@ -651,11 +779,11 @@
     // ============================================
     // INICIALIZACIÓN
     // ============================================
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', function() {
         loadData();
         attachTableEvents();
+        processUrlParams();
 
-        // Tooltips para Bootstrap (opcional)
         if (typeof bootstrap !== 'undefined') {
             var tooltipTriggerList = [].slice.call(document.querySelectorAll('[title]'));
             tooltipTriggerList.map(function (tooltipTriggerEl) {
