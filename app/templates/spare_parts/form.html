@@ -74,6 +74,27 @@
                         </div>
                     </div>
 
+                    <!-- ============================================================
+                         REFACCIÓN DE EMERGENCIA
+                         ============================================================ -->
+                    <div class="row mb-3">
+                        <div class="col-md-12">
+                            <div class="form-check">
+                                {{ form.is_emergency(class="form-check-input", id="is_emergency") }}
+                                <label class="form-check-label" for="is_emergency">
+                                    <i class="fas fa-exclamation-triangle text-warning me-1"></i>
+                                    <strong>Refacción de emergencia</strong>
+                                </label>
+                                <div class="mt-1">
+                                    <small class="text-muted">
+                                        Marca esta opción si es una refacción usada/dañada que solo se usará en emergencias.
+                                        No afectará los indicadores de stock ni generará alertas.
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- ============================================ -->
                     <!-- PRECIOS CON MONEDA SELECCIONABLE -->
                     <!-- ============================================ -->
@@ -181,7 +202,8 @@
                     <hr>
                     <h5><i class="fas fa-warehouse me-2"></i> Parámetros de inventario</h5>
 
-                    <div class="row">
+                    <!-- 🔥 CAMPOS DE STOCK CON CLASE 'stock-field' PARA OCULTAR EN EMERGENCIAS -->
+                    <div class="row stock-field">
                         <div class="col-md-4 mb-2">
                             {{ form.minimum_stock.label }}
                             <div class="input-group">
@@ -190,7 +212,7 @@
                             </div>
                         </div>
 
-                        <div class="col-md-4 mb-2">
+                        <div class="col-md-4 mb-2 stock-field">
                             {{ form.maximum_stock.label }}
                             <div class="input-group">
                                 {{ form.maximum_stock(class="form-control") }}
@@ -198,7 +220,7 @@
                             </div>
                         </div>
 
-                        <div class="col-md-4 mb-2">
+                        <div class="col-md-4 mb-2 stock-field">
                             {{ form.reorder_point.label }}
                             <div class="input-group">
                                 {{ form.reorder_point(class="form-control") }}
@@ -206,7 +228,7 @@
                             </div>
                         </div>
 
-                        <div class="col-md-12 mb-2">
+                        <div class="col-md-12 mb-2 stock-field">
                             {{ form.location_shelf.label }}
                             <div class="input-group">
                                 <span class="input-group-text"><i class="fas fa-map-marker-alt"></i></span>
@@ -273,7 +295,7 @@ function updateCurrencySymbol() {
 }
 
 // ============================================
-// DATOS TÉCNICOS DINÁMICOS (TABLA)
+// 🔥 OCULTAR/MOSTRAR CAMPOS DE STOCK EN EMERGENCIAS
 // ============================================
 document.addEventListener('DOMContentLoaded', function() {
     // Configurar selector de moneda
@@ -283,6 +305,32 @@ document.addEventListener('DOMContentLoaded', function() {
         updateCurrencySymbol();
     }
 
+    // 🔥 LÓGICA DE EMERGENCIA
+    const emergencyCheckbox = document.getElementById('is_emergency');
+    const stockFields = document.querySelectorAll('.stock-field');
+
+    function toggleStockFields() {
+        const isEmergency = emergencyCheckbox.checked;
+        stockFields.forEach(el => {
+            // Buscar el contenedor más cercano (row, div, etc.)
+            const parent = el.closest('.row, .col-md-12, .mb-2, .mb-3');
+            if (parent) {
+                parent.style.display = isEmergency ? 'none' : '';
+            } else {
+                el.style.display = isEmergency ? 'none' : '';
+            }
+        });
+    }
+
+    if (emergencyCheckbox) {
+        // Si el checkbox ya está marcado (edición), ocultar campos
+        emergencyCheckbox.addEventListener('change', toggleStockFields);
+        toggleStockFields(); // Ejecutar al cargar
+    }
+
+    // ============================================
+    // DATOS TÉCNICOS DINÁMICOS (TABLA)
+    // ============================================
     const container = document.getElementById('tech-table-body');
     const hiddenJsonField = document.getElementById('technical_data_json');
     let fieldIndex = 0;

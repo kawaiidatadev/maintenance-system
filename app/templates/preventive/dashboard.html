@@ -2,45 +2,127 @@
 
 {% block content %}
 <div class="container-fluid">
-    <div class="card">
-        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-            <h4 class="mb-0"><i class="fas fa-tasks me-2"></i> Actividades por equipo</h4>
-            <div>
-                <span class="badge bg-warning text-dark me-2">⚠️ Próximos 7 días</span>
-                <span class="badge bg-danger">🔴 Vencidos</span>
+
+    <!-- ============================================================
+         KPI TARJETAS (DASHBOARD EJECUTIVO)
+         ============================================================ -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3 col-6">
+            <div class="card text-white bg-primary h-100 shadow-sm">
+                <div class="card-body text-center">
+                    <h2 class="display-4 fw-bold mb-0">{{ tasks|length }}</h2>
+                    <p class="mb-0"><i class="fas fa-tasks me-1"></i> Total grupos</p>
+                </div>
             </div>
         </div>
+        <div class="col-md-3 col-6">
+            <div class="card text-white bg-danger h-100 shadow-sm">
+                <div class="card-body text-center">
+                    {% set overdue_count = tasks|selectattr('status_class', 'equalto', 'danger')|list|length %}
+                    <h2 class="display-4 fw-bold mb-0">{{ overdue_count }}</h2>
+                    <p class="mb-0"><i class="fas fa-exclamation-triangle me-1"></i> Vencidos</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card text-dark bg-warning h-100 shadow-sm">
+                <div class="card-body text-center">
+                    {% set due_soon_count = tasks|selectattr('status_class', 'equalto', 'warning')|list|length %}
+                    <h2 class="display-4 fw-bold mb-0">{{ due_soon_count }}</h2>
+                    <p class="mb-0"><i class="fas fa-clock me-1"></i> Próximos 7 días</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card text-white bg-success h-100 shadow-sm">
+                <div class="card-body text-center">
+                    {% set ok_count = tasks|selectattr('status_class', 'equalto', 'success')|list|length %}
+                    <h2 class="display-4 fw-bold mb-0">{{ ok_count }}</h2>
+                    <p class="mb-0"><i class="fas fa-check-circle me-1"></i> En plazo</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         FILTROS (Estado + Búsqueda + Frecuencia secundaria)
+         ============================================================ -->
+    <div class="card shadow-sm mb-4">
         <div class="card-body">
-            {% if tasks %}
+            <div class="row g-3 align-items-end">
+                <!-- Filtro por Estado (principal) -->
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold"><i class="fas fa-flag me-1"></i> Estado</label>
+                    <div class="btn-group w-100 flex-wrap" role="group" id="statusFilters">
+                        <button type="button" class="btn btn-outline-secondary active btn-sm" data-filter="all">Todos</button>
+                        <button type="button" class="btn btn-outline-danger btn-sm" data-filter="overdue">Vencidos</button>
+                        <button type="button" class="btn btn-outline-warning btn-sm" data-filter="due_soon">Próximos 7d</button>
+                        <button type="button" class="btn btn-outline-success btn-sm" data-filter="ok">En plazo</button>
+                    </div>
+                </div>
+
+                <!-- 🔥 BUSCADOR BONITO (restaurado) -->
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold"><i class="fas fa-search me-1"></i> Buscar</label>
+                    <input type="text" id="taskSearch" class="form-control form-control-sm" placeholder="Grupo, equipo, código...">
+                </div>
+
+                <!-- Filtro por Frecuencia (secundario, más compacto) -->
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold"><i class="fas fa-clock me-1"></i> Frecuencia</label>
+                    <select id="frequencySelect" class="form-select form-select-sm">
+                        <option value="all">Todos</option>
+                        <option value="days">Diario</option>
+                        <option value="weeks">Semanal</option>
+                        <option value="months">Mensual</option>
+                        <option value="years">Anual</option>
+                    </select>
+                </div>
+
+                <!-- Contador de resultados -->
+                <div class="col-md-2 text-end">
+                    <span class="badge bg-secondary fs-6 p-2" id="resultCount">
+                        <i class="fas fa-list me-1"></i> <span id="countValue">0</span> grupos
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         TABLA DE ACTIVIDADES
+         ============================================================ -->
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
             <div class="table-responsive">
-                <table class="table table-hover table-bordered" id="tasks-table">
+                <table class="table table-hover table-striped mb-0" id="tasks-table">
                     <thead class="table-dark">
                         <tr>
-                            <th>Grupo</th>
-                            <th>Equipo</th>
-                            <th>Frecuencia</th>
-                            <th id="last-exec-header">Última ejecución</th>
-                            <th>Próxima fecha</th>
-                            <th>Días</th>
-                            <th>Responsable</th>
-                            <th>Estado</th>
-                            <th>Acciones</th>
+                            <th style="min-width: 180px;">Grupo</th>
+                            <th style="min-width: 150px;">Equipo</th>
+                            <th style="min-width: 100px;">Frecuencia</th>
+                            <th style="min-width: 130px;">Última ejecución</th>
+                            <th style="min-width: 120px;">Próxima fecha</th>
+                            <th style="min-width: 100px;">Días</th>
+                            <th style="min-width: 100px;">Criticidad</th>
+                            <th style="min-width: 100px;">Estado</th>
+                            <th style="min-width: 180px;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for task in tasks %}
-                        {% set task_index = loop.index0 %}
-                        {# 🔥 OBTENER LA FECHA CORRECTA DIRECTAMENTE #}
                         {% set display_date = task.last_execution_date %}
                         {% if not display_date and task.schedule %}
                             {% set display_date = task.schedule.last_execution_date %}
                         {% endif %}
-
-                        {# 🔥 FORMATO MANUAL (sin format_date, para evitar zona horaria) #}
                         {% set date_str = display_date.strftime('%d/%m/%Y') if display_date else '' %}
-                        {% set date_iso = display_date.isoformat() if display_date else '' %}
+                        {% set criticality = task.equipment.criticality if task.equipment and task.equipment.criticality else 'Baja' %}
+                        {% set criticality_class = 'danger' if criticality in ['A', 'Alta', 'Crítica'] else 'warning' if criticality in ['B', 'Media'] else 'success' %}
 
-                        <tr class="{% if task.status_class == 'danger' %}table-danger{% elif task.status_class == 'warning' %}table-warning{% else %}table-success{% endif %}">
+                        <tr class="task-row"
+                            data-status="{% if task.status_class == 'danger' %}overdue{% elif task.status_class == 'warning' %}due_soon{% else %}ok{% endif %}"
+                            data-frequency="{{ task.group.freq_type }}"
+                            data-search="{{ task.group.name }} {{ task.equipment.name }} {{ task.equipment.code }} {{ task.group.description or '' }}".toLowerCase()>
                             <td>
                                 <strong>{{ task.group.name }}</strong><br>
                                 <small class="text-muted">{{ task.group.description|truncate(40) }}</small>
@@ -50,21 +132,22 @@
                                 <small class="text-muted">{{ task.equipment.code }}</small>
                             </td>
                             <td>
-                                Cada {{ task.group.freq_value }}
-                                {% if task.group.freq_type == 'days' %}días
-                                {% elif task.group.freq_type == 'weeks' %}semanas
-                                {% elif task.group.freq_type == 'months' %}meses
-                                {% else %}años{% endif %}
+                                <span class="badge {% if task.group.freq_type == 'days' %}bg-primary{% elif task.group.freq_type == 'weeks' %}bg-info{% elif task.group.freq_type == 'months' %}bg-success{% else %}bg-warning text-dark{% endif %}">
+                                    {% if task.group.freq_type == 'days' %}📅 Diario
+                                    {% elif task.group.freq_type == 'weeks' %}📅 Semanal
+                                    {% elif task.group.freq_type == 'months' %}📅 Mensual
+                                    {% else %}📅 Anual{% endif %}
+                                </span>
+                                <br><small class="text-muted">Cada {{ task.group.freq_value }}
+                                    {% if task.group.freq_type == 'days' %}días
+                                    {% elif task.group.freq_type == 'weeks' %}semanas
+                                    {% elif task.group.freq_type == 'months' %}meses
+                                    {% else %}años{% endif %}
+                                </small>
                             </td>
-                            <td class="date-cell"
-                                data-task-index="{{ task_index }}"
-                                data-correct-date="{{ date_str }}">
+                            <td class="date-cell">
                                 {% if date_str %}
-                                    <span class="date-display"
-                                          data-raw-date="{{ date_iso }}"
-                                          data-formatted-date="{{ date_str }}">
-                                        {{ date_str }}
-                                    </span>
+                                    <span class="date-display">{{ date_str }}</span>
                                 {% else %}
                                     <span class="text-muted"><i class="fas fa-minus-circle"></i> No registrada</span>
                                 {% endif %}
@@ -73,16 +156,34 @@
                                 <strong class="text-primary">{{ format_date(task.next_date) }}</strong>
                             </td>
                             <td>
-                                <span class="badge bg-{{ task.status_class }} fs-6">
-                                    {{ task.days_left }} días
-                                </span>
+                                {% if task.days_left < 0 %}
+                                    <span class="badge bg-danger">
+                                        <i class="fas fa-exclamation-circle me-1"></i> Vencido {{ task.days_left|abs }} días
+                                    </span>
+                                {% elif task.days_left <= 3 %}
+                                    <span class="badge bg-warning text-dark">
+                                        <i class="fas fa-clock me-1"></i> Vence en {{ task.days_left }} días
+                                    </span>
+                                {% elif task.days_left <= 7 %}
+                                    <span class="badge bg-info text-dark">
+                                        <i class="fas fa-hourglass-half me-1"></i> {{ task.days_left }} días
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-success">
+                                        <i class="fas fa-check-circle me-1"></i> {{ task.days_left }} días
+                                    </span>
+                                {% endif %}
                             </td>
                             <td>
-                                {% if task.group.responsible_role == 'specialized' %}
-                                    <span class="badge bg-primary">Especializado</span>
-                                {% else %}
-                                    <span class="badge bg-dark">Externo</span>
-                                {% endif %}
+                                <span class="badge bg-{{ criticality_class }}">
+                                    {% if criticality in ['A', 'Alta', 'Crítica'] %}
+                                        <i class="fas fa-circle text-danger me-1"></i> Alta
+                                    {% elif criticality in ['B', 'Media'] %}
+                                        <i class="fas fa-circle text-warning me-1"></i> Media
+                                    {% else %}
+                                        <i class="fas fa-circle text-success me-1"></i> Baja
+                                    {% endif %}
+                                </span>
                             </td>
                             <td>
                                 <span class="badge bg-{{ task.status_class }} fs-6">{{ task.status_text }}</span>
@@ -116,16 +217,20 @@
                     </tbody>
                 </table>
             </div>
-            {% else %}
-            <div class="alert alert-success">
-                <i class="fas fa-check-circle me-2"></i>
-                No hay tareas pendientes.
-            </div>
-            {% endif %}
         </div>
     </div>
+
+    {% if not tasks %}
+    <div class="alert alert-success mt-3">
+        <i class="fas fa-check-circle me-2"></i>
+        No hay tareas pendientes.
+    </div>
+    {% endif %}
 </div>
 
+<!-- ============================================================
+     SCRIPTS
+     ============================================================ -->
 {% block scripts %}
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
@@ -135,43 +240,73 @@
 <script>
 $(document).ready(function() {
     // ============================================================
-    // 1. FUNCIÓN PRINCIPAL: Corregir fechas
+    // VARIABLES DE FILTRO
     // ============================================================
-    function fixDates() {
-        const dateCells = document.querySelectorAll('#tasks-table tbody td.date-cell');
-        let fixedCount = 0;
+    let currentStatusFilter = 'all';
+    let currentFrequencyFilter = 'all';
+    let searchTerm = '';
 
-        dateCells.forEach(function(cell) {
-            const correctDate = cell.getAttribute('data-correct-date');
-            if (correctDate && correctDate !== '') {
-                const currentText = cell.textContent.trim();
-                // Si la fecha actual no coincide con la correcta
-                if (currentText !== correctDate && !currentText.includes('No registrada')) {
-                    // Reemplazar el contenido
-                    cell.innerHTML = `<span class="date-display">${correctDate}</span>`;
-                    fixedCount++;
-                    console.log(`🔧 Fecha corregida: "${currentText}" → "${correctDate}"`);
-                }
+    // ============================================================
+    // 1. FUNCIÓN PARA APLICAR FILTROS
+    // ============================================================
+    function applyFilters() {
+        const rows = document.querySelectorAll('#tasks-table tbody tr.task-row');
+        let visibleCount = 0;
+
+        rows.forEach(function(row) {
+            const status = row.getAttribute('data-status') || 'ok';
+            const frequency = row.getAttribute('data-frequency') || '';
+            const search = row.getAttribute('data-search') || '';
+            const searchLower = searchTerm.toLowerCase();
+
+            let statusMatch = (currentStatusFilter === 'all' || status === currentStatusFilter);
+            let freqMatch = (currentFrequencyFilter === 'all' || frequency === currentFrequencyFilter);
+            let searchMatch = (searchTerm === '' || search.includes(searchLower));
+
+            if (statusMatch && freqMatch && searchMatch) {
+                row.style.display = '';
+                visibleCount++;
+            } else {
+                row.style.display = 'none';
             }
         });
 
-        if (fixedCount > 0) {
-            console.log(`✅ ${fixedCount} fechas corregidas`);
-            // Forzar actualización de DataTable
-            const table = $('#tasks-table').DataTable();
-            if (table) {
-                table.rows().invalidate('data');
-                table.draw();
-            }
-        }
-        return fixedCount;
+        document.getElementById('countValue').textContent = visibleCount;
+        return visibleCount;
     }
 
     // ============================================================
-    // 2. Inicializar DataTable
+    // 2. FILTROS DE ESTADO (botones)
+    // ============================================================
+    $('#statusFilters .btn').on('click', function() {
+        const filter = $(this).data('filter');
+        $('#statusFilters .btn').removeClass('active');
+        $(this).addClass('active');
+        currentStatusFilter = filter;
+        applyFilters();
+    });
+
+    // ============================================================
+    // 3. FILTRO DE FRECUENCIA (select)
+    // ============================================================
+    $('#frequencySelect').on('change', function() {
+        currentFrequencyFilter = $(this).val();
+        applyFilters();
+    });
+
+    // ============================================================
+    // 4. 🔥 BUSCADOR BONITO
+    // ============================================================
+    $('#taskSearch').on('keyup', function() {
+        searchTerm = $(this).val().trim();
+        applyFilters();
+    });
+
+    // ============================================================
+    // 5. INICIALIZAR DATATABLE (sin buscador visible)
     // ============================================================
     if ($('#tasks-table').length) {
-        $('#tasks-table').DataTable({
+        const table = $('#tasks-table').DataTable({
             language: {
                 url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json'
             },
@@ -181,30 +316,86 @@ $(document).ready(function() {
             columnDefs: [
                 { orderable: false, targets: 8 }
             ],
+            dom: 'lrtip',  // 🔥 Sin buscador (solo longitud, tabla, info, paginación)
             drawCallback: function() {
-                fixDates();
+                applyFilters();
             }
         });
 
-        // Ejecutar después de cargar
-        setTimeout(fixDates, 100);
-        setTimeout(fixDates, 500);
-        setTimeout(fixDates, 1000);
+        // 🔥 Ocultar el buscador de DataTable completamente
+        $('#tasks-table_filter').hide();
     }
 
     // ============================================================
-    // 3. Función manual
+    // 6. CONTADOR INICIAL
     // ============================================================
-    window.fixDatesManual = fixDates;
-    console.log('💡 Ejecuta fixDatesManual() para corregir fechas manualmente.');
+    setTimeout(function() {
+        const total = document.querySelectorAll('#tasks-table tbody tr.task-row:not([style*="display: none"])').length;
+        document.getElementById('countValue').textContent = total || 0;
+    }, 300);
+
+    // ============================================================
+    // 7. REINICIAR FILTROS
+    // ============================================================
+    window.resetFilters = function() {
+        currentStatusFilter = 'all';
+        currentFrequencyFilter = 'all';
+        searchTerm = '';
+        $('#statusFilters .btn').removeClass('active').first().addClass('active');
+        $('#frequencySelect').val('all');
+        $('#taskSearch').val('');
+        applyFilters();
+    };
+
+    console.log('💡 Filtros: Estado (botones), Frecuencia (select), Búsqueda libre.');
+    console.log('💡 Ejecuta resetFilters() para reiniciar todos los filtros.');
 });
 </script>
 
 <style>
-#tasks-table tbody td:nth-child(4) .date-display {
-    font-weight: 700;
-    color: #155724;
-}
+    #tasks-table tbody tr {
+        background-color: #ffffff;
+        transition: background-color 0.15s ease;
+    }
+    #tasks-table tbody tr:hover {
+        background-color: #f8f9fa;
+    }
+    #tasks-table tbody td {
+        vertical-align: middle;
+    }
+    .badge .fa-clock, .badge .fa-exclamation-circle, .badge .fa-check-circle {
+        font-size: 0.75rem;
+    }
+    .card .display-4 {
+        font-size: 2.5rem;
+        font-weight: 700;
+        line-height: 1.2;
+    }
+    .card .card-body p {
+        font-size: 0.9rem;
+        opacity: 0.9;
+    }
+    .btn-group .btn.active {
+        box-shadow: inset 0 0 0 2px rgba(0,0,0,0.25);
+        font-weight: 600;
+        z-index: 1;
+    }
+    #statusFilters .btn-outline-danger.active {
+        background-color: #dc3545;
+        color: white;
+    }
+    #statusFilters .btn-outline-warning.active {
+        background-color: #ffc107;
+        color: black;
+    }
+    #statusFilters .btn-outline-success.active {
+        background-color: #198754;
+        color: white;
+    }
+    /* 🔥 Ocultar el buscador feo de DataTable */
+    #tasks-table_filter {
+        display: none !important;
+    }
 </style>
 {% endblock %}
 {% endblock %}

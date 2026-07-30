@@ -3,7 +3,7 @@
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileAllowed
 from wtforms import StringField, TextAreaField, SelectField, DecimalField, IntegerField, URLField, FloatField, \
-    HiddenField
+    HiddenField, BooleanField  # 🔥 IMPORTAR BooleanField
 from wtforms.validators import DataRequired, Length, Optional, ValidationError
 from app.blueprints.spare_parts.models import SparePart
 from app.utils.currency_utils import get_currency_choices  # NUEVA IMPORTACIÓN
@@ -47,6 +47,11 @@ class SparePartForm(FlaskForm):
 
     # Código de barras (texto)
     barcode = StringField('Código de barras', validators=[Optional(), Length(max=100)])
+
+    # ============================================================
+    # 🔥 NUEVO: REFACCIÓN DE EMERGENCIA
+    # ============================================================
+    is_emergency = BooleanField('Refacción de emergencia', default=False)
 
     # Parámetros de inventario (se guardan en InventoryStock)
     minimum_stock = DecimalField('Stock mínimo', places=2, validators=[Optional()], default=0)

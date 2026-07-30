@@ -58,7 +58,16 @@
 
                     {% set row_status = 'danger' if is_critical else 'warning' if is_reorder else 'success' %}
                     <tr class="table-{{ row_status }}">
-                        <td><a href="{{ url_for('spare_parts.view', id=stock.spare_part.id) }}">{{ stock.spare_part.code }}</a></td>
+                        <td>
+                            <a href="{{ url_for('spare_parts.view', id=stock.spare_part.id) }}">
+                                {{ stock.spare_part.code }}
+                            </a>
+                            {% if stock.spare_part.is_emergency %}
+                                <span class="badge bg-warning text-dark ms-1">
+                                    <i class="fas fa-exclamation-triangle"></i> Emergencia
+                                </span>
+                            {% endif %}
+                        </td>
                         <td>{{ stock.spare_part.name }}</td>
                         <td>{{ 'Refacción' if stock.spare_part.item_type == 'spare' else 'Consumible' }}</td>
                         <td>{{ stock.warehouse }}</td>
@@ -89,7 +98,9 @@
                         </td>
                         <td>
                             {# 🔥 LÓGICA DE ESTADO CORREGIDA #}
-                            {% if min_stock <= 0 and reorder <= 0 %}
+                            {% if stock.spare_part.is_emergency %}
+                                <span class="badge bg-secondary">⚙️ Emergencia (sin control)</span>
+                            {% elif min_stock <= 0 and reorder <= 0 %}
                                 <span class="badge bg-secondary">⚙️ Sin límites</span>
                             {% elif is_critical %}
                                 <span class="badge bg-danger">⚠️ Stock crítico</span>

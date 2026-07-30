@@ -332,7 +332,14 @@ document.addEventListener('DOMContentLoaded', function() {
         <tbody>
             {% for p in parts %}
             <tr>
-                <td>{{ p.code | replace('\\', '') | replace(')', '') }}</td>
+                <td>
+                    {{ p.code | replace('\\', '') | replace(')', '') }}
+                    {% if p.is_emergency %}
+                        <span class="badge bg-warning text-dark ms-1">
+                            <i class="fas fa-exclamation-triangle"></i> Emergencia
+                        </span>
+                    {% endif %}
+                </td>
                 <td>{{ p.name | replace('\\', '') | replace(')', '') }}</td>
                 <td>{{ 'Refacción' if p.item_type == 'spare' else 'Consumible' }}</td>
                 <td>{{ p.brand | default('-') | replace('\\', '') | replace(')', '') }}</td>

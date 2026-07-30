@@ -131,12 +131,23 @@ def add_stock(spare_part_id, quantity, warehouse, reference, description, perfor
     )
 
 
+# ============================================================
+# 🔥 5.2. MODIFICAR check_stock_availability()
+# ============================================================
 def check_stock_availability(spare_part_id, quantity, warehouse=None):
     """
     Verifica si hay suficiente stock disponible.
+    Si la refacción es de emergencia, siempre retorna True (disponible).
     Si no se especifica warehouse, busca cualquier almacén.
     Retorna (disponible, stock_actual)
     """
+    # 🔥 Verificar si es refacción de emergencia
+    spare = SparePart.query.get(spare_part_id)
+    if spare and spare.is_emergency:
+        # Las emergencias siempre disponibles (no se controla stock)
+        print(f"🔧 Refacción {spare.code} es de emergencia - siempre disponible")
+        return True, 999  # Valor simbólico para indicar disponibilidad
+
     if warehouse:
         stock = InventoryStock.query.filter_by(spare_part_id=spare_part_id, warehouse=warehouse).first()
     else:
@@ -147,15 +158,22 @@ def check_stock_availability(spare_part_id, quantity, warehouse=None):
     return stock.current_stock >= quantity, stock.current_stock
 
 
+# ============================================================
+# 🔥 5.1. MODIFICAR check_stock_alerts()
+# ============================================================
 def check_stock_alerts():
     """
     Verifica todos los stocks y genera alertas no resueltas.
+    IGNORA refacciones marcadas como emergencia (is_emergency = True).
     También envía notificaciones internas y correos según las reglas configuradas.
     """
     from app.models.user import User
     from app.email_dispatcher import get_recipients_for_rule, send_email_with_attachment_to_multiple
 
-    stocks = InventoryStock.query.all()
+    # 🔥 FILTRAR: solo refacciones NO emergencia
+    stocks = InventoryStock.query.join(SparePart).filter(
+        SparePart.is_emergency == False
+    ).all()
 
     for stock in stocks:
         alert_type = None
@@ -259,6 +277,7 @@ def check_stock_alerts():
 
             if pending:
                 db.session.commit()
+
 
 def transfer_stock(spare_part_id, from_warehouse, to_warehouse, quantity, performed_by_id, comment=''):
     """

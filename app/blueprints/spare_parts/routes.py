@@ -1023,3 +1023,39 @@ def get_equipment_by_system_api(system_id):
     ).all()
 
     return jsonify({'equipment_ids': [eq.id for eq in equipments]}), 200
+
+
+# ============================================================
+# 🔥 PASO 8: RUTAS DE CONVERSIÓN (EMERGENCIA)
+# ============================================================
+
+@spare_parts_bp.route('/<int:id>/convert-to-emergency', methods=['POST'])
+@login_required
+@admin_required
+def convert_to_emergency(id):
+    """Convertir una refacción normal a emergencia."""
+    part = SparePart.query.get_or_404(id)
+    if part.is_emergency:
+        flash('Ya es una refacción de emergencia.', 'warning')
+        return redirect(url_for('spare_parts.view', id=id))
+
+    part.is_emergency = True
+    db.session.commit()
+    flash(f'Refacción {part.code} convertida a emergencia. Ya no afectará los indicadores de stock.', 'success')
+    return redirect(url_for('spare_parts.view', id=id))
+
+
+@spare_parts_bp.route('/<int:id>/unconvert-from-emergency', methods=['POST'])
+@login_required
+@admin_required
+def unconvert_from_emergency(id):
+    """Quitar la marca de emergencia (volver a normal)."""
+    part = SparePart.query.get_or_404(id)
+    if not part.is_emergency:
+        flash('No es una refacción de emergencia.', 'warning')
+        return redirect(url_for('spare_parts.view', id=id))
+
+    part.is_emergency = False
+    db.session.commit()
+    flash(f'Refacción {part.code} ya no es de emergencia. Volverá a considerarse en alertas de stock.', 'success')
+    return redirect(url_for('spare_parts.view', id=id))

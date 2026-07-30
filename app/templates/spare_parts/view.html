@@ -5,10 +5,17 @@
         <div class="card">
             <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
                 <h4 class="mb-0">{{ part.name }} ({{ part.code }})</h4>
-                <span class="badge {% if part.item_type == 'spare' %}bg-warning{% else %}bg-info{% endif %}">
-                    <i class="fas {% if part.item_type == 'spare' %}fa-microchip{% else %}fa-tint{% endif %}"></i>
-                    {{ 'Refacción' if part.item_type == 'spare' else 'Consumible' }}
-                </span>
+                <div>
+                    {% if part.is_emergency %}
+                        <span class="badge bg-warning text-dark ms-2">
+                            <i class="fas fa-exclamation-triangle"></i> Emergencia
+                        </span>
+                    {% endif %}
+                    <span class="badge {% if part.item_type == 'spare' %}bg-warning{% else %}bg-info{% endif %}">
+                        <i class="fas {% if part.item_type == 'spare' %}fa-microchip{% else %}fa-tint{% endif %}"></i>
+                        {{ 'Refacción' if part.item_type == 'spare' else 'Consumible' }}
+                    </span>
+                </div>
             </div>
             <div class="card-body">
                 <div class="row">
@@ -60,6 +67,15 @@
                                     <tr><th>Vida útil (años)</th><td>{{ part.estimated_life_years or '-' }}</td></tr>
                                     <tr><th>URL de compra</th><td>{% if part.purchase_url %}<a href="{{ part.purchase_url }}" target="_blank"><i class="fas fa-external-link-alt"></i> Ver</a>{% else %}-{% endif %}</td></tr>
                                     <tr><th>Código de barras</th><td>{{ part.barcode or '-' }}</td></tr>
+                                    <!-- 🔥 NUEVA FILA: Emergencia -->
+                                    <tr><th>Emergencia</th><td>
+                                        {% if part.is_emergency %}
+                                            <span class="badge bg-warning text-dark">Sí</span>
+                                            <small class="text-muted d-block">No genera alertas de stock</small>
+                                        {% else %}
+                                            <span class="badge bg-success">No</span>
+                                        {% endif %}
+                                    </td></tr>
                                 </table>
                             </div>
                         </div>
@@ -466,6 +482,27 @@
                     <a href="{{ url_for('spare_parts.index') }}" class="btn btn-secondary">
                         <i class="fas fa-arrow-left"></i> Volver al catálogo
                     </a>
+
+                    <!-- ============================================================
+                         🔥 BOTONES DE CONVERSIÓN (EMERGENCIA) - SOLO ADMIN
+                         ============================================================ -->
+                    {% if current_user.role == 'admin' %}
+                        {% if not part.is_emergency %}
+                            <!-- Botón convertir a emergencia -->
+                            <form method="POST" action="{{ url_for('spare_parts.convert_to_emergency', id=part.id) }}" style="display:inline;">
+                                <button class="btn btn-warning" onclick="return confirm('¿Convertir esta refacción a emergencia? Se mantendrán las relaciones con equipos y actividades, pero ya no afectará los indicadores de stock.')">
+                                    <i class="fas fa-exclamation-triangle"></i> Convertir a emergencia
+                                </button>
+                            </form>
+                        {% else %}
+                            <!-- Botón desconvertir (quitar emergencia) -->
+                            <form method="POST" action="{{ url_for('spare_parts.unconvert_from_emergency', id=part.id) }}" style="display:inline;">
+                                <button class="btn btn-secondary" onclick="return confirm('¿Quitar la marca de emergencia? Volverá a ser una refacción normal y volverá a generar alertas de stock.')">
+                                    <i class="fas fa-undo"></i> Quitar emergencia
+                                </button>
+                            </form>
+                        {% endif %}
+                    {% endif %}
                 </div>
             </div>
         </div>

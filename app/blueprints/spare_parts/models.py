@@ -1,3 +1,5 @@
+# app/blueprints/spare_parts/models.py
+
 from app import db
 from datetime import datetime
 from app.models.mixins import CurrencyMixin
@@ -58,7 +60,13 @@ class SparePart(db.Model, CurrencyMixin):
     estimated_life_years = db.Column(db.Numeric(5, 2))
     image_path = db.Column(db.String(255))
     barcode = db.Column(db.String(100))
+
+    # ============================================================
+    # 🔥 ESTADO Y EMERGENCIA
+    # ============================================================
     is_active = db.Column(db.Boolean, default=True)
+    is_emergency = db.Column(db.Boolean, default=False, comment='Refacción de emergencia (usada/dañada, solo para emergencias)')
+
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, onupdate=datetime.utcnow)
 
