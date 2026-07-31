@@ -94,45 +94,18 @@ var filasFiltradas = [];
 var paginaActual = 1;
 var filasPorPagina = 10;
 
-// Extraer datos de las filas del servidor (ocultas en un div o data attribute)
-function cargarDatosIniciales() {
-    var filasOriginales = document.querySelectorAll('#tablaBodyOriginal tr');
-    filasOriginales.forEach(function(fila) {
-        var codigo = fila.cells[0]?.innerText || '';
-        var nombre = fila.cells[1]?.innerText || '';
-        var tipo = fila.cells[2]?.innerText || '';
-        var marca = fila.cells[3]?.innerText || '';
-        var unidad = fila.cells[4]?.innerText || '';
-        var stock = fila.cells[5]?.innerHTML || '';
-        var acciones = fila.cells[6]?.innerHTML || '';
-
-        todasLasFilas.push({
-            codigo: codigo.toLowerCase(),
-            nombre: nombre.toLowerCase(),
-            tipo: tipo,
-            marca: marca.toLowerCase(),
-            unidad: unidad,
-            stock: stock,
-            acciones: acciones,
-            html: fila.innerHTML
-        });
-    });
-    filtrarTabla();
-}
-
 // Filtrar tabla (aplica filtros y actualiza)
 function filtrarTabla() {
-    var filtroCodigo = document.getElementById('filterCodigo').value.toLowerCase();
-    var filtroNombre = document.getElementById('filterNombre').value.toLowerCase();
+    var filtroCodigo = document.getElementById('filterCodigo').value.toLowerCase().trim();
+    var filtroNombre = document.getElementById('filterNombre').value.toLowerCase().trim();
     var filtroTipo = document.getElementById('filterTipo').value;
-    var filtroMarca = document.getElementById('filterMarca').value.toLowerCase();
+    var filtroMarca = document.getElementById('filterMarca').value.toLowerCase().trim();
 
     filasFiltradas = todasLasFilas.filter(function(fila) {
-        var coincideCodigo = filtroCodigo === '' || fila.codigo.includes(filtroCodigo);
-        var coincideNombre = filtroNombre === '' || fila.nombre.includes(filtroNombre);
+        var coincideCodigo = filtroCodigo === '' || fila.codigoLower.includes(filtroCodigo);
+        var coincideNombre = filtroNombre === '' || fila.nombreLower.includes(filtroNombre);
         var coincideTipo = filtroTipo === '' || fila.tipo === filtroTipo;
-        var coincideMarca = filtroMarca === '' || fila.marca.includes(filtroMarca);
-
+        var coincideMarca = filtroMarca === '' || fila.marcaLower.includes(filtroMarca);
         return coincideCodigo && coincideNombre && coincideTipo && coincideMarca;
     });
 
@@ -155,11 +128,12 @@ function renderizarPagina() {
     } else {
         paginaFilas.forEach(function(fila) {
             var tr = document.createElement('tr');
+            // Mostramos los valores ORIGINALES (no minúsculas)
             tr.innerHTML = `
                 <td>${fila.codigo}</td>
                 <td>${fila.nombre}</td>
                 <td>${fila.tipo}</td>
-                <td>${fila.marca || '-'}</td>
+                <td>${fila.marca}</td>
                 <td>${fila.unidad}</td>
                 <td>${fila.stock}</td>
                 <td>${fila.acciones}</td>
@@ -180,12 +154,11 @@ function renderizarPagina() {
     }
 }
 
-// Actualizar controles de paginación
+// Actualizar controles de paginación (superior e inferior)
 function actualizarPaginacion() {
     var totalPaginas = Math.ceil(filasFiltradas.length / filasPorPagina);
     var paginas = generarPaginacion(totalPaginas);
 
-    // Actualizar controles superiores e inferiores
     actualizarPaginacionUI('paginationControls', paginas, totalPaginas);
     actualizarPaginacionUI('paginationControlsBottom', paginas, totalPaginas);
 }
@@ -199,26 +172,32 @@ function actualizarPaginacionUI(elementId, paginas, totalPaginas) {
 
     // Botón Anterior
     var prevLi = document.createElement('li');
-    prevLi.className = `page-item ${paginaActual === 1 ? 'disabled' : ''}`;
+    prevLi.className = 'page-item' + (paginaActual === 1 ? ' disabled' : '');
     prevLi.innerHTML = `<a class="page-link" href="#" data-page="prev">« Anterior</a>`;
     container.appendChild(prevLi);
 
     // Páginas
     paginas.forEach(function(pag) {
         var li = document.createElement('li');
-        li.className = `page-item ${pag === paginaActual ? 'active' : ''}`;
-        li.innerHTML = `<a class="page-link" href="#" data-page="${pag}">${pag}</a>`;
+        if (pag === '...') {
+            // Los puntos suspensivos no son clickeables
+            li.className = 'page-item disabled';
+            li.innerHTML = `<span class="page-link">...</span>`;
+        } else {
+            li.className = 'page-item' + (pag === paginaActual ? ' active' : '');
+            li.innerHTML = `<a class="page-link" href="#" data-page="${pag}">${pag}</a>`;
+        }
         container.appendChild(li);
     });
 
     // Botón Siguiente
     var nextLi = document.createElement('li');
-    nextLi.className = `page-item ${paginaActual === totalPaginas ? 'disabled' : ''}`;
+    nextLi.className = 'page-item' + (paginaActual === totalPaginas ? ' disabled' : '');
     nextLi.innerHTML = `<a class="page-link" href="#" data-page="next">Siguiente »</a>`;
     container.appendChild(nextLi);
 
-    // Eventos
-    container.querySelectorAll('.page-link').forEach(function(link) {
+    // Eventos (solo para enlaces con data-page numérico, 'prev' o 'next')
+    container.querySelectorAll('.page-link[data-page]').forEach(function(link) {
         link.addEventListener('click', function(e) {
             e.preventDefault();
             var page = this.getAttribute('data-page');
@@ -274,49 +253,43 @@ function cambiarFilasPorPagina() {
     actualizarPaginacion();
 }
 
-// Inicializar eventos
+// --- Inicialización ---
 document.addEventListener('DOMContentLoaded', function() {
-    // Extraer datos de las filas originales (ocultas)
-    var tablaOriginal = document.querySelector('#tablaBodyOriginal');
-    if (!tablaOriginal) {
-        // Crear un contenedor oculto con las filas originales
-        var hiddenContainer = document.createElement('div');
-        hiddenContainer.style.display = 'none';
-        hiddenContainer.id = 'tablaBodyOriginal';
-        var originalRows = document.querySelectorAll('#tablaBody tr');
-        originalRows.forEach(function(row) {
-            var clone = row.cloneNode(true);
-            hiddenContainer.appendChild(clone);
-        });
-        document.body.appendChild(hiddenContainer);
-    }
-
+    // Leer los datos desde el contenedor oculto (generado por Jinja)
     var filasOriginales = document.querySelectorAll('#tablaBodyOriginal tr');
     filasOriginales.forEach(function(fila) {
         var celdas = fila.cells;
         if (celdas.length >= 7) {
+            var codigo = celdas[0]?.innerText || '';
+            var nombre = celdas[1]?.innerText || '';
+            var tipo = celdas[2]?.innerText || '';
+            var marca = celdas[3]?.innerText || '-';
+            var unidad = celdas[4]?.innerText || '';
+            var stock = celdas[5]?.innerHTML || '';
+            var acciones = celdas[6]?.innerHTML || '';
+
             todasLasFilas.push({
-                codigo: (celdas[0]?.innerText || '').toLowerCase(),
-                nombre: (celdas[1]?.innerText || '').toLowerCase(),
-                tipo: celdas[2]?.innerText || '',
-                marca: (celdas[3]?.innerText || '-').toLowerCase(),
-                unidad: celdas[4]?.innerText || '',
-                stock: celdas[5]?.innerHTML || '',
-                acciones: celdas[6]?.innerHTML || ''
+                // Versiones ORIGINALES (para mostrar)
+                codigo: codigo,
+                nombre: nombre,
+                marca: marca,
+                // Versiones en minúsculas (para filtrar)
+                codigoLower: codigo.toLowerCase(),
+                nombreLower: nombre.toLowerCase(),
+                marcaLower: marca.toLowerCase(),
+                // Otros campos
+                tipo: tipo,
+                unidad: unidad,
+                stock: stock,
+                acciones: acciones
             });
         }
     });
 
-    // Eliminar tabla original y usar la nueva dinámica
-    var tablaOriginalElement = document.querySelector('.table-responsive');
-    var tbodyOriginal = document.getElementById('tablaBody');
-    if (tbodyOriginal) {
-        tbodyOriginal.innerHTML = '';
-    }
-
+    // Si no hay datos, la tabla quedará vacía
     filtrarTabla();
 
-    // Eventos
+    // Eventos de filtros
     document.getElementById('filterCodigo').addEventListener('keyup', filtrarTabla);
     document.getElementById('filterNombre').addEventListener('keyup', filtrarTabla);
     document.getElementById('filterTipo').addEventListener('change', filtrarTabla);
