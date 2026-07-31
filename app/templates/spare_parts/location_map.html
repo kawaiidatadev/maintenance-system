@@ -1,0 +1,465 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap">
+            <h4 class="mb-0"><i class="fas fa-sitemap me-2"></i> Mapa de ubicaciones</h4>
+            <div class="d-flex flex-wrap gap-2">
+                <span class="badge bg-light text-dark">
+                    <i class="fas fa-warehouse me-1"></i> {{ total_locations }} ubicaciones
+                </span>
+                <span class="badge bg-light text-dark">
+                    <i class="fas fa-boxes me-1"></i> {{ total_stock }} unidades
+                </span>
+                <button class="btn btn-sm btn-outline-light" onclick="expandAll()" title="Expandir todo">
+                    <i class="fas fa-expand-alt"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-light" onclick="collapseAll()" title="Contraer todo">
+                    <i class="fas fa-compress-alt"></i>
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            <!-- Información y buscador -->
+            <div class="row mb-3">
+                <div class="col-md-8">
+                    <div class="alert alert-info mb-0">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Organización jerárquica:</strong>
+                        <span class="badge bg-secondary">Almacén</span>
+                        <i class="fas fa-arrow-right mx-1"></i>
+                        <span class="badge bg-secondary">Ubicación (estante)</span>
+                        <i class="fas fa-arrow-right mx-1"></i>
+                        <span class="badge bg-secondary">Refacciones</span>
+                        <span class="ms-3 text-muted">Haz clic en <i class="fas fa-chevron-right"></i> para expandir/contraer.</span>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="fas fa-search"></i></span>
+                        <input type="text" id="searchInput" class="form-control" placeholder="Buscar refacción por código o nombre...">
+                        <button class="btn btn-outline-secondary" type="button" onclick="clearSearch()">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Árbol de ubicaciones -->
+            <div class="table-responsive">
+                <table class="table table-sm table-borderless" id="location-tree">
+                    <tbody>
+                        {% for warehouse, data in tree.items() %}
+                        {% set outer_index = loop.index0 %}
+                        <tr class="tree-level-0">
+                            <td>
+                                <div class="d-flex align-items-center py-1">
+                                    <span class="tree-toggle me-2" data-target="warehouse-{{ outer_index }}" style="cursor: pointer; color: #0d6efd;">
+                                        <i class="fas fa-chevron-right"></i>
+                                    </span>
+                                    <i class="fas fa-warehouse text-primary me-2"></i>
+                                    <span class="fw-bold">{{ warehouse }}</span>
+                                    <span class="badge bg-secondary ms-2">{{ data.total_stock|round(2) if data.total_stock else 0 }} unidades</span>
+                                    <span class="badge bg-info ms-1">{{ data.locations|length }} ubicaciones</span>
+                                </div>
+                                <div id="warehouse-{{ outer_index }}" class="tree-children ps-4" style="display: none;">
+                                    <!-- Sububicaciones (estantes) -->
+                                    {% for shelf, stock_list in data.locations.items() %}
+                                    <div class="tree-level-1 mt-1">
+                                        <div class="d-flex align-items-center py-1">
+                                            <span class="tree-toggle me-2" data-target="shelf-{{ outer_index }}-{{ loop.index0 }}" style="cursor: pointer; color: #6c757d;">
+                                                <i class="fas fa-chevron-right"></i>
+                                            </span>
+                                            <i class="fas fa-map-marker-alt text-warning me-2"></i>
+                                            <span>{{ shelf if shelf != 'None' else 'Sin estante asignado' }}</span>
+                                            <span class="badge bg-secondary ms-2">{{ stock_list|sum(attribute='stock')|round(2) if stock_list|sum(attribute='stock') else 0 }} unidades</span>
+                                            <span class="badge bg-info ms-1">{{ stock_list|length }} refacciones</span>
+                                        </div>
+                                        <div id="shelf-{{ outer_index }}-{{ loop.index0 }}" class="tree-children ps-4" style="display: none;">
+                                            <!-- Refacciones -->
+                                            <div class="table-responsive">
+                                                <table class="table table-sm table-striped table-bordered mt-1">
+                                                    <thead class="table-light">
+                                                        <tr>
+                                                            <th>Código</th>
+                                                            <th>Nombre</th>
+                                                            <th>Stock</th>
+                                                            <th>Unidad</th>
+                                                            <th>Acciones</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody class="shelf-items">
+                                                        {% for item in stock_list %}
+                                                        <tr data-search="{{ item.code }} {{ item.name }}">
+                                                            <td>
+                                                                <a href="{{ url_for('spare_parts.view', id=item.id) }}">
+                                                                    {{ item.code }}
+                                                                </a>
+                                                                {% if item.is_emergency %}
+                                                                <span class="badge bg-warning text-dark ms-1" title="Refacción de emergencia">
+                                                                    <i class="fas fa-exclamation-triangle"></i>
+                                                                </span>
+                                                                {% endif %}
+                                                                {% if item.stock <= 0 %}
+                                                                <span class="badge bg-danger ms-1" title="Sin stock">Sin stock</span>
+                                                                {% endif %}
+                                                            </td>
+                                                            <td>{{ item.name }}</td>
+                                                            <td>
+                                                                {# 🔥 NÚMEROS EN NEGRITA Y NEGRO #}
+                                                                <span class="fw-bold text-dark">
+                                                                    {{ item.stock|round(2) if item.stock else 0 }}
+                                                                </span>
+                                                            </td>
+                                                            <td>{{ item.unit }}</td>
+                                                            <td>
+                                                                <div class="btn-group btn-group-sm">
+                                                                    <a href="{{ url_for('spare_parts.transfer', spare_part_id=item.id) }}" class="btn btn-primary" title="Transferir stock">
+                                                                        <i class="fas fa-exchange-alt"></i>
+                                                                    </a>
+                                                                    <a href="{{ url_for('spare_parts.movements', part_id=item.id) }}" class="btn btn-info" title="Historial de movimientos">
+                                                                        <i class="fas fa-history"></i>
+                                                                    </a>
+                                                                    <a href="{{ url_for('spare_parts.view', id=item.id) }}" class="btn btn-secondary" title="Ver detalle">
+                                                                        <i class="fas fa-eye"></i>
+                                                                    </a>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                        {% endfor %}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                            {% if not stock_list %}
+                                            <div class="text-muted small ps-2">No hay refacciones en esta ubicación</div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td class="text-center py-4 text-muted">
+                                <i class="fas fa-inbox fa-3x d-block mb-2"></i>
+                                No hay ubicaciones registradas o no hay stock en ninguna ubicación.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Leyenda de colores -->
+            <div class="mt-4 p-3 bg-light rounded border">
+                <h6><i class="fas fa-palette me-2"></i> Leyenda</h6>
+                <div class="d-flex flex-wrap gap-4">
+                    <span><i class="fas fa-warehouse text-primary"></i> <strong>Almacén</strong> (nivel 1)</span>
+                    <span><i class="fas fa-map-marker-alt text-warning"></i> <strong>Ubicación/Estante</strong> (nivel 2)</span>
+                    <span><i class="fas fa-cube text-success"></i> <strong>Refacción</strong> (nivel 3)</span>
+                    <span><span class="badge bg-warning text-dark"><i class="fas fa-exclamation-triangle"></i> Emergencia</span></span>
+                    <span><span class="badge bg-danger"><i class="fas fa-times-circle"></i> Sin stock</span></span>
+                    <span><span class="badge bg-secondary">N unidades</span> Stock disponible</span>
+                </div>
+            </div>
+
+            <!-- Pie de página con estadísticas -->
+            <div class="mt-3 text-muted small">
+                <i class="fas fa-info-circle me-1"></i>
+                Mostrando <span id="visibleCount">{{ total_stock|round(2) }}</span> unidades en
+                <span id="visibleLocations">{{ total_locations }}</span> ubicaciones.
+                <span id="filteredCount" class="d-none"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ============================================
+    // TOGGLE PARA EL ÁRBOL DE UBICACIONES
+    // ============================================
+    document.addEventListener('DOMContentLoaded', function() {
+        const toggles = document.querySelectorAll('.tree-toggle');
+
+        toggles.forEach(function(toggle) {
+            toggle.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const targetId = this.getAttribute('data-target');
+                const target = document.getElementById(targetId);
+                if (target) {
+                    const isHidden = target.style.display === 'none';
+                    target.style.display = isHidden ? 'block' : 'none';
+                    const icon = this.querySelector('i');
+                    if (icon) {
+                        icon.className = isHidden ? 'fas fa-chevron-down' : 'fas fa-chevron-right';
+                    }
+                }
+            });
+        });
+
+        // 🔥 ELIMINADO: Ya no se expande automáticamente ningún nivel.
+
+        // ============================================
+        // BUSCADOR EN TIEMPO REAL
+        // ============================================
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            searchInput.addEventListener('input', function() {
+                const searchTerm = this.value.toLowerCase().trim();
+                const rows = document.querySelectorAll('.shelf-items tr');
+                let visibleCount = 0;
+
+                rows.forEach(function(row) {
+                    const searchData = row.getAttribute('data-search') || '';
+                    const isVisible = searchTerm === '' || searchData.includes(searchTerm);
+                    row.style.display = isVisible ? '' : 'none';
+                    if (isVisible) visibleCount++;
+                });
+
+                // Actualizar contador
+                const filteredCount = document.getElementById('filteredCount');
+                if (filteredCount) {
+                    if (searchTerm !== '') {
+                        filteredCount.className = 'd-inline';
+                        filteredCount.textContent = ` (filtrados: ${visibleCount})`;
+                    } else {
+                        filteredCount.className = 'd-none';
+                    }
+                }
+
+                // Expandir todos los shelves si hay búsqueda
+                if (searchTerm !== '') {
+                    document.querySelectorAll('.tree-children').forEach(function(el) {
+                        el.style.display = 'block';
+                    });
+                    document.querySelectorAll('.tree-toggle i').forEach(function(icon) {
+                        icon.className = 'fas fa-chevron-down';
+                    });
+                }
+            });
+        }
+    });
+
+    // ============================================
+    // FUNCIONES GLOBALES
+    // ============================================
+    function expandAll() {
+        document.querySelectorAll('.tree-children').forEach(function(el) {
+            el.style.display = 'block';
+        });
+        document.querySelectorAll('.tree-toggle i').forEach(function(icon) {
+            icon.className = 'fas fa-chevron-down';
+        });
+    }
+
+    function collapseAll() {
+        document.querySelectorAll('.tree-children').forEach(function(el) {
+            el.style.display = 'none';
+        });
+        document.querySelectorAll('.tree-toggle i').forEach(function(icon) {
+            icon.className = 'fas fa-chevron-right';
+        });
+        // 🔥 Ya no se expande el primer nivel automáticamente.
+    }
+
+    function clearSearch() {
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            searchInput.value = '';
+            searchInput.dispatchEvent(new Event('input'));
+        }
+    }
+
+    // ============================================
+    // CONTADOR DE VISIBLES (para el pie de página)
+    // ============================================
+    function updateVisibleCount() {
+        const visibleRows = document.querySelectorAll('.shelf-items tr:not([style*="display: none"])');
+        const count = document.getElementById('visibleCount');
+        if (count) {
+            let totalStock = 0;
+            visibleRows.forEach(function(row) {
+                const stockCell = row.querySelector('td:nth-child(3) .fw-bold');
+                if (stockCell) {
+                    const stockValue = parseFloat(stockCell.textContent.trim()) || 0;
+                    totalStock += stockValue;
+                }
+            });
+            count.textContent = totalStock.toFixed(2);
+        }
+    }
+
+    // Ejecutar después de cada filtro
+    document.addEventListener('DOMContentLoaded', function() {
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput) {
+            searchInput.addEventListener('input', function() {
+                setTimeout(updateVisibleCount, 100);
+            });
+        }
+    });
+</script>
+
+<style>
+    /* Estilos del árbol */
+    .tree-children {
+        border-left: 2px dashed #dee2e6;
+        padding-left: 1.5rem !important;
+        margin-left: 0.5rem;
+        transition: all 0.2s ease;
+    }
+
+    .tree-level-0 .tree-toggle {
+        font-size: 1.1rem;
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+
+    .tree-level-0 .tree-toggle:hover {
+        background-color: rgba(13, 110, 253, 0.1);
+    }
+
+    .tree-level-1 .tree-toggle {
+        font-size: 0.9rem;
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+
+    .tree-level-1 .tree-toggle:hover {
+        background-color: rgba(108, 117, 125, 0.1);
+    }
+
+    .tree-level-0 .fw-bold {
+        font-size: 1.1rem;
+    }
+
+    .tree-level-1 .fw-bold {
+        font-size: 0.95rem;
+    }
+
+    .table-sm td {
+        padding: 0.4rem 0.5rem;
+        vertical-align: middle;
+    }
+
+    .table-sm thead th {
+        font-size: 0.85rem;
+        padding: 0.4rem 0.5rem;
+        vertical-align: middle;
+    }
+
+    .badge.bg-secondary {
+        font-weight: 500;
+    }
+
+    .tree-toggle {
+        cursor: pointer;
+        user-select: none;
+        padding: 0 4px;
+        border-radius: 4px;
+        transition: background-color 0.15s, transform 0.15s;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        background: transparent;
+        border: none;
+    }
+
+    .tree-toggle:hover {
+        background-color: rgba(0, 0, 0, 0.05);
+    }
+
+    .tree-toggle i {
+        font-size: 0.8rem;
+        transition: transform 0.2s ease;
+    }
+
+    .tree-toggle .fa-chevron-down {
+        transform: rotate(0deg);
+    }
+
+    .tree-toggle .fa-chevron-right {
+        transform: rotate(0deg);
+    }
+
+    /* Animación de entrada */
+    .tree-children {
+        animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(-5px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    /* Estilos para el buscador */
+    #searchInput:focus {
+        border-color: #0d6efd;
+        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+    }
+
+    /* Efecto hover en filas de refacciones */
+    .shelf-items tr:hover {
+        background-color: rgba(13, 110, 253, 0.05) !important;
+    }
+
+    /* Badge de estado en el árbol */
+    .badge.bg-warning.text-dark {
+        font-size: 0.7rem;
+        padding: 0.2rem 0.4rem;
+    }
+
+    .badge.bg-danger {
+        font-size: 0.7rem;
+        padding: 0.2rem 0.4rem;
+    }
+
+    /* 🔥 Números de stock en negrita y negro */
+    .fw-bold.text-dark {
+        font-weight: 700 !important;
+        color: #212529 !important;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+        .tree-children {
+            padding-left: 0.75rem !important;
+        }
+        .tree-level-0 .fw-bold {
+            font-size: 1rem;
+        }
+        .tree-level-1 .fw-bold {
+            font-size: 0.85rem;
+        }
+        .badge.bg-secondary {
+            font-size: 0.7rem;
+        }
+        .btn-group-sm .btn {
+            padding: 0.15rem 0.3rem;
+            font-size: 0.7rem;
+        }
+        .table-sm td {
+            padding: 0.3rem 0.3rem;
+        }
+        .table-sm thead th {
+            font-size: 0.75rem;
+            padding: 0.3rem 0.3rem;
+        }
+    }
+
+    /* Scroll suave para el árbol */
+    #location-tree {
+        scroll-behavior: smooth;
+    }
+</style>
+{% endblock %}

@@ -12,11 +12,11 @@
                         <th>Fecha</th>
                         <th>Tipo</th>
                         <th>Cantidad</th>
+                        <th>Origen / Destino</th>
                         <th>Referencia</th>
-                        <th>Descripción</th>
                         <th>Realizado por</th>
                         <th>Asociado a</th>
-                    <tr>
+                    </tr>
                 </thead>
                 <tbody>
                     {% for m in movements %}
@@ -24,8 +24,37 @@
                         <td>{{ format_datetime(m.created_at) }}</td>
                         <td>{{ '📥 Entrada' if m.movement_type == 'in' else '📤 Salida' }}</td>
                         <td><strong>{{ m.quantity }}</strong> {{ part.unit }}</td>
+                        <!-- 🔥 NUEVA COLUMNA: Origen / Destino -->
+                        <td>
+                            {% if m.movement_type == 'in' %}
+                                {% if 'Transferencia' in m.description %}
+                                    <span class="text-success">
+                                        <i class="fas fa-arrow-right me-1"></i>
+                                        {% set from = m.description.split('desde ')[1] if 'desde ' in m.description else 'N/A' %}
+                                        {% set from_clean = from.split(' Motivo')[0] if ' Motivo' in from else from %}
+                                        <strong>Desde: {{ from_clean }}</strong>
+                                    </span>
+                                {% else %}
+                                    <span class="text-muted">
+                                        <i class="fas fa-plus-circle me-1"></i> Entrada directa
+                                    </span>
+                                {% endif %}
+                            {% else %}
+                                {% if 'Transferencia' in m.description %}
+                                    <span class="text-danger">
+                                        <i class="fas fa-arrow-left me-1"></i>
+                                        {% set to = m.description.split(' a ')[1] if ' a ' in m.description else 'N/A' %}
+                                        {% set to_clean = to.split(' Motivo')[0] if ' Motivo' in to else to %}
+                                        <strong>Hacia: {{ to_clean }}</strong>
+                                    </span>
+                                {% else %}
+                                    <span class="text-muted">
+                                        <i class="fas fa-minus-circle me-1"></i> Salida directa
+                                    </span>
+                                {% endif %}
+                            {% endif %}
+                        </td>
                         <td>{{ m.reference_number or '-' }}</td>
-                        <td>{{ m.description or '-' }}</td>
                         <td>{{ m.performed_by.username if m.performed_by else 'Sistema' }}</td>
                         <td>
                             {% if m.work_order_id %}
@@ -57,4 +86,20 @@
         </div>
     </div>
 </div>
+
+<style>
+    /* 🔥 Estilos adicionales para mejorar visualización */
+    .text-success .fa-arrow-right {
+        color: #198754;
+    }
+    .text-danger .fa-arrow-left {
+        color: #dc3545;
+    }
+    .table td {
+        vertical-align: middle;
+    }
+    .badge.bg-info {
+        font-size: 0.75rem;
+    }
+</style>
 {% endblock %}

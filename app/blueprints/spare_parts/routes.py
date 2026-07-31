@@ -221,6 +221,7 @@ def create():
                            part=None,
                            existing_locations=existing_locations)
 
+
 @spare_parts_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
 @login_required
 @admin_required
@@ -394,6 +395,7 @@ def inventory():
             grouped_stocks[part] = data
 
     return render_template('spare_parts/inventory.html', grouped_stocks=grouped_stocks)
+
 
 @spare_parts_bp.route('/movements/<int:part_id>')
 @login_required
@@ -1112,3 +1114,59 @@ def unconvert_from_emergency(id):
     db.session.commit()
     flash(f'Refacción {part.code} ya no es de emergencia. Volverá a considerarse en alertas de stock.', 'success')
     return redirect(url_for('spare_parts.view', id=id))
+
+
+# ============================================================
+# 🔥 NUEVA RUTA: MAPA DE UBICACIONES
+# ============================================================
+
+@spare_parts_bp.route('/location-map')
+@login_required
+def location_map():
+    """
+    Vista jerárquica de todas las ubicaciones y su stock.
+    Muestra un árbol: Almacén → Estante → Refacciones con stock.
+    """
+    from collections import defaultdict
+
+    # Obtener todos los stocks con sus refacciones activas
+    stocks = InventoryStock.query.join(SparePart).filter(
+        SparePart.is_active == True
+    ).all()
+
+    # Construir árbol: warehouse → location_shelf → lista de refacciones
+    tree = defaultdict(lambda: defaultdict(list))
+    total_stock = 0
+
+    for stock in stocks:
+        warehouse = stock.warehouse or 'Sin almacén'
+        shelf = stock.location_shelf or 'Sin estante'
+        part = stock.spare_part
+
+        # Solo incluir si hay stock > 0 para limpiar la vista
+        if stock.current_stock and stock.current_stock > 0:
+            tree[warehouse][shelf].append({
+                'id': part.id,
+                'code': part.code,
+                'name': part.name,
+                'stock': float(stock.current_stock),
+                'unit': part.unit or 'pieza',
+                'is_emergency': part.is_emergency
+            })
+            total_stock += float(stock.current_stock)
+
+    # Convertir a diccionario normal para el template
+    tree_dict = {}
+    for wh, shelves in tree.items():
+        tree_dict[wh] = {
+            'total_stock': sum(sum(item['stock'] for item in items) for items in shelves.values()),
+            'locations': dict(shelves)
+        }
+
+    # Contar total de ubicaciones (warehouses + shelves con stock)
+    total_locations = sum(len(data['locations']) for data in tree_dict.values())
+
+    return render_template('spare_parts/location_map.html',
+                           tree=tree_dict,
+                           total_locations=total_locations,
+                           total_stock=total_stock)
