@@ -6,10 +6,13 @@
         <div class="card">
             <div class="card-header bg-primary text-white">
                 <h4><i class="fas fa-exchange-alt"></i> Transferencia de Stock</h4>
+                <small class="text-white-50">Almacén → Ubicación (estante) → Refacción</small>
             </div>
             <div class="card-body">
                 <form id="transferForm" method="POST">
-                    <!-- Búsqueda de refacción -->
+                    <!-- ============================================
+                         BÚSQUEDA SELECTIVA AUTOMÁTICA DE REFACCIONES
+                         ============================================ -->
                     <div class="mb-3">
                         <label class="form-label fw-bold">Refacción / Consumible *</label>
                         <div class="position-relative">
@@ -20,7 +23,9 @@
                         <div id="selectedInfo" class="mt-2 text-muted small"></div>
                     </div>
 
-                    <!-- Origen y destino -->
+                    <!-- ============================================
+                         ORIGEN (selección automática)
+                         ============================================ -->
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label fw-bold">Desde (origen) *</label>
@@ -29,6 +34,17 @@
                             </select>
                             <small id="stockInfo" class="text-muted d-block mt-1"></small>
                         </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Ubicación origen</label>
+                            <input type="text" id="fromLocation" class="form-control" disabled readonly style="background-color: #e9ecef;">
+                            <small class="text-muted">Ubicación actual de la refacción en el almacén origen.</small>
+                        </div>
+                    </div>
+
+                    <!-- ============================================
+                         DESTINO (JERARQUÍA COMPLETA: Almacén → Ubicación)
+                         ============================================ -->
+                    <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label fw-bold">Hacia (destino) *</label>
                             <select id="toWarehouseSelect" name="to_warehouse" class="form-select" required disabled>
@@ -39,22 +55,36 @@
                                 <small class="text-muted">Ej: Almacén Norte, Bodega B, etc.</small>
                             </div>
                         </div>
-                    </div>
 
-                    <!-- ============================================================
-                         🔥 NUEVO CAMPO: Ubicación en destino
-                         ============================================================ -->
-                    <div class="row">
-                        <div class="col-md-12 mb-3">
-                            <label class="form-label fw-bold">Ubicación en destino (opcional)</label>
-                            <input type="text" id="destinationLocation" name="destination_location" class="form-control" placeholder="Dejar en blanco para copiar la ubicación origen">
-                            <small class="text-muted">
-                                <i class="fas fa-info-circle me-1"></i>
-                                Si se deja vacío, se copiará la ubicación del almacén origen.
-                                <span id="originLocationInfo" class="d-block text-muted mt-1" style="display: none;">
-                                    <i class="fas fa-arrow-right me-1"></i> Ubicación origen: <span id="originLocationValue" class="fw-semibold">-</span>
-                                </span>
-                            </small>
+                        <!-- 🔥 UBICACIÓN DESTINO (AHORA OBLIGATORIA) -->
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label fw-bold">Ubicación en destino *</label>
+                            <div class="d-flex gap-3 mb-2">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="location_option" id="dest_loc_existing" value="existing" checked>
+                                    <label class="form-check-label" for="dest_loc_existing">Seleccionar existente</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="location_option" id="dest_loc_new" value="new">
+                                    <label class="form-check-label" for="dest_loc_new">Crear nueva</label>
+                                </div>
+                            </div>
+                            <div id="dest_loc_existing_div">
+                                <select id="destination_location_select" name="destination_location_select" class="form-select">
+                                    <option value="">-- Seleccionar ubicación --</option>
+                                </select>
+                                <small class="text-muted">Seleccione una ubicación existente en el almacén destino.</small>
+                            </div>
+                            <div id="dest_loc_new_div" style="display: none;">
+                                <input type="text" id="destination_location_new" name="destination_location_new" class="form-control" placeholder="Nombre de la nueva ubicación">
+                                <small class="text-muted">Escriba el nombre de la nueva ubicación.</small>
+                            </div>
+                            <div class="mt-2">
+                                <small class="text-muted">
+                                    <i class="fas fa-info-circle me-1"></i>
+                                    Si no se especifica ubicación, se copiará la ubicación origen.
+                                </small>
+                            </div>
                         </div>
                     </div>
 
@@ -85,13 +115,14 @@
 
 <script>
     // ============================================
-    // TRANSFERENCIA DE STOCK - VERSIÓN PROFESIONAL
+    // VARIABLES GLOBALES
     // ============================================
     let currentSpareId = null;
     let currentSpareUnit = '';
-    let originsData = {};      // { warehouse: stock }
-    let originLocationData = {}; // { warehouse: location_shelf }
+    let originsData = {};
+    let originLocationData = {};
     let allWarehouses = [];
+    let allLocations = [];
 
     // Elementos DOM
     const searchInput = document.getElementById('searchInput');
@@ -99,6 +130,7 @@
     const selectedSpareId = document.getElementById('selectedSpareId');
     const selectedInfo = document.getElementById('selectedInfo');
     const fromWarehouse = document.getElementById('fromWarehouse');
+    const fromLocation = document.getElementById('fromLocation');
     const toWarehouseSelect = document.getElementById('toWarehouseSelect');
     const newWarehouseGroup = document.getElementById('newWarehouseGroup');
     const newWarehouseInput = document.getElementById('newWarehouse');
@@ -106,12 +138,79 @@
     const submitBtn = document.getElementById('submitBtn');
     const stockInfo = document.getElementById('stockInfo');
     const commentInput = document.getElementById('comment');
-    // 🔥 Nuevos elementos
-    const destinationLocation = document.getElementById('destinationLocation');
-    const originLocationInfo = document.getElementById('originLocationInfo');
-    const originLocationValue = document.getElementById('originLocationValue');
 
-    // Debounce para búsqueda
+    // Elementos de ubicación destino
+    const destLocationSelect = document.getElementById('destination_location_select');
+    const destinationLocationNew = document.getElementById('destination_location_new');
+    const radioExisting = document.getElementById('dest_loc_existing');
+    const radioNew = document.getElementById('dest_loc_new');
+    const divExisting = document.getElementById('dest_loc_existing_div');
+    const divNew = document.getElementById('dest_loc_new_div');
+
+    // ============================================
+    // ALTERNAR ENTRE UBICACIÓN EXISTENTE Y NUEVA
+    // ============================================
+    function toggleDestLocation() {
+        if (radioExisting.checked) {
+            divExisting.style.display = 'block';
+            divNew.style.display = 'none';
+            destLocationSelect.required = true;
+            destinationLocationNew.required = false;
+        } else {
+            divExisting.style.display = 'none';
+            divNew.style.display = 'block';
+            destLocationSelect.required = false;
+            destinationLocationNew.required = true;
+        }
+        validateForm();
+    }
+
+    radioExisting.addEventListener('change', toggleDestLocation);
+    radioNew.addEventListener('change', toggleDestLocation);
+    toggleDestLocation();
+
+    // ============================================
+    // CARGAR UBICACIONES DEL ALMACÉN DESTINO
+    // ============================================
+    function loadLocationsForWarehouse(warehouse) {
+        destLocationSelect.innerHTML = '<option value="">-- Seleccionar ubicación --</option>';
+        if (!warehouse || warehouse === '__NEW__') return;
+
+        const locations = allLocations.filter(loc => loc.warehouse === warehouse);
+        if (locations.length === 0) {
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.textContent = '⚠️ No hay ubicaciones en este almacén';
+            opt.disabled = true;
+            destLocationSelect.appendChild(opt);
+        } else {
+            locations.forEach(loc => {
+                const option = document.createElement('option');
+                option.value = loc.location_shelf;
+                option.textContent = loc.location_shelf;
+                destLocationSelect.appendChild(option);
+            });
+        }
+        validateForm();
+    }
+
+    toWarehouseSelect.addEventListener('change', function() {
+        const warehouse = this.value;
+        if (warehouse === '__NEW__') {
+            newWarehouseGroup.style.display = 'block';
+            newWarehouseInput.required = true;
+        } else {
+            newWarehouseGroup.style.display = 'none';
+            newWarehouseInput.required = false;
+            newWarehouseInput.value = '';
+        }
+        loadLocationsForWarehouse(warehouse);
+        validateForm();
+    });
+
+    // ============================================
+    // BÚSQUEDA SELECTIVA AUTOMÁTICA
+    // ============================================
     let debounceTimer;
     function debounce(func, delay) {
         return function(...args) {
@@ -120,7 +219,6 @@
         };
     }
 
-    // Buscar refacciones en el servidor
     async function searchSpareParts(term) {
         if (term.length < 2) {
             searchResults.style.display = 'none';
@@ -165,24 +263,51 @@
         });
     }
 
+    // ============================================
+    // 🔥 SELECCIONAR REFACCIÓN (CON MANEJO DE ERRORES MEJORADO)
+    // ============================================
     async function selectSparePart(id, code, name, unit) {
         currentSpareId = id;
         selectedSpareId.value = id;
-        selectedInfo.innerHTML = `<i class="fas fa-check-circle text-success"></i> Seleccionado: ${code} - ${name} (${unit})`;
+        selectedInfo.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Cargando datos de stock...`;
 
         try {
             const response = await fetch(`/spare-parts/api/spare-part-stock/${id}`);
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error || `HTTP ${response.status}`);
+            }
             const data = await response.json();
+
             currentSpareUnit = data.unit;
             originsData = {};
             originLocationData = {};
+
+            // 🔥 ORIGEN: solo almacenes con stock > 0
             data.origins.forEach(origin => {
                 originsData[origin.warehouse] = origin.current_stock;
                 originLocationData[origin.warehouse] = origin.location_shelf || '';
             });
-            allWarehouses = data.all_warehouses;
 
-            // Llenar select de origen
+            // 🔥 DESTINO: TODOS los almacenes (incluso con stock 0)
+            allWarehouses = data.all_warehouses || [];
+
+            // Cargar todas las ubicaciones
+            try {
+                const locResponse = await fetch('/spare-parts/api/all-locations');
+                if (locResponse.ok) {
+                    const locData = await locResponse.json();
+                    allLocations = locData;
+                } else {
+                    console.warn('No se pudo cargar el catálogo de ubicaciones');
+                    allLocations = [];
+                }
+            } catch (locError) {
+                console.warn('Error cargando ubicaciones:', locError);
+                allLocations = [];
+            }
+
+            // Llenar select de origen (solo con stock)
             fromWarehouse.innerHTML = '<option value="">Seleccione...</option>';
             for (let [warehouse, stock] of Object.entries(originsData)) {
                 const option = document.createElement('option');
@@ -196,12 +321,23 @@
                 stockInfo.textContent = '⚠️ No hay stock disponible en ningún almacén.';
             }
 
-            // Llenar select de destino
+            // Mostrar ubicación origen
+            const selectedWh = fromWarehouse.value;
+            if (selectedWh && originLocationData[selectedWh]) {
+                fromLocation.value = originLocationData[selectedWh];
+            } else {
+                fromLocation.value = '';
+            }
+
+            // 🔥 Llenar select de destino (TODOS los almacenes)
             toWarehouseSelect.innerHTML = '<option value="">Seleccione...</option>';
             allWarehouses.forEach(wh => {
                 const option = document.createElement('option');
+                // Mostrar si tiene stock o no
+                const stock = originsData[wh] || 0;
+                const stockLabel = stock > 0 ? ` (${stock} disponibles)` : ' (sin stock)';
                 option.value = wh;
-                option.textContent = wh;
+                option.textContent = wh + stockLabel;
                 toWarehouseSelect.appendChild(option);
             });
             // Opción para nuevo almacén
@@ -217,16 +353,45 @@
             submitBtn.disabled = true;
             newWarehouseGroup.style.display = 'none';
             stockInfo.classList.remove('text-danger', 'text-warning');
-            destinationLocation.value = '';
-            originLocationInfo.style.display = 'none';
+            destLocationSelect.innerHTML = '<option value="">-- Seleccionar ubicación --</option>';
+
+            selectedInfo.innerHTML = `<i class="fas fa-check-circle text-success"></i> Seleccionado: ${code} - ${name} (${unit})`;
 
         } catch (error) {
             console.error('Error cargando stock:', error);
-            selectedInfo.innerHTML = '<span class="text-danger">Error al cargar datos de stock</span>';
+            selectedInfo.innerHTML = `<span class="text-danger">❌ Error al cargar datos de stock: ${error.message}</span>`;
+            // Deshabilitar controles
+            fromWarehouse.disabled = true;
+            toWarehouseSelect.disabled = true;
+            quantityInput.disabled = true;
+            submitBtn.disabled = true;
+            fromWarehouse.innerHTML = '<option value="">Seleccione primero una refacción</option>';
+            toWarehouseSelect.innerHTML = '<option value="">Seleccione primero una refacción</option>';
+            stockInfo.textContent = '';
         }
     }
 
-    // Cuando cambia el origen, actualizar el máximo de cantidad y mostrar la ubicación
+    // ============================================
+    // EVENTO: BÚSQUEDA EN TIEMPO REAL
+    // ============================================
+    searchInput.addEventListener('input', debounce((e) => {
+        const term = e.target.value.trim();
+        if (term === '') {
+            searchResults.style.display = 'none';
+            return;
+        }
+        searchSpareParts(term);
+    }, 300));
+
+    document.addEventListener('click', (e) => {
+        if (!searchResults.contains(e.target) && e.target !== searchInput) {
+            searchResults.style.display = 'none';
+        }
+    });
+
+    // ============================================
+    // CAMBIO DE ORIGEN
+    // ============================================
     fromWarehouse.addEventListener('change', () => {
         const selectedWh = fromWarehouse.value;
         if (selectedWh && originsData[selectedWh]) {
@@ -235,46 +400,19 @@
             quantityInput.disabled = false;
             quantityInput.placeholder = `Máximo ${maxStock}`;
             stockInfo.innerHTML = `<i class="fas fa-boxes"></i> Stock disponible: <strong>${maxStock}</strong> ${currentSpareUnit}`;
-
-            // 🔥 Mostrar ubicación origen
-            const loc = originLocationData[selectedWh] || 'No especificada';
-            originLocationValue.textContent = loc;
-            originLocationInfo.style.display = 'block';
+            fromLocation.value = originLocationData[selectedWh] || '';
         } else {
             quantityInput.disabled = true;
             quantityInput.value = '';
             stockInfo.textContent = '';
-            originLocationInfo.style.display = 'none';
+            fromLocation.value = '';
         }
         validateForm();
     });
 
-    // Detectar selección de nuevo almacén
-    toWarehouseSelect.addEventListener('change', () => {
-        if (toWarehouseSelect.value === '__NEW__') {
-            newWarehouseGroup.style.display = 'block';
-            newWarehouseInput.required = true;
-        } else {
-            newWarehouseGroup.style.display = 'none';
-            newWarehouseInput.required = false;
-            newWarehouseInput.value = '';
-        }
-        validateForm();
-    });
-
-    // 🔥 Prellenar ubicación destino con la ubicación origen (si está vacío)
-    fromWarehouse.addEventListener('change', () => {
-        const selectedWh = fromWarehouse.value;
-        if (selectedWh && originLocationData[selectedWh]) {
-            // Si el campo está vacío, prellenar con la ubicación origen
-            if (!destinationLocation.value) {
-                destinationLocation.value = originLocationData[selectedWh] || '';
-            }
-        }
-        validateForm();
-    });
-
-    // Validar el formulario en tiempo real
+    // ============================================
+    // VALIDAR FORMULARIO
+    // ============================================
     function validateForm() {
         const spareValid = currentSpareId !== null;
         const fromValid = fromWarehouse.value && fromWarehouse.value !== '';
@@ -286,19 +424,26 @@
             toValid = toWarehouseSelect.value && toWarehouseSelect.value !== '';
         }
 
+        // 🔥 Validar ubicación destino (obligatoria)
+        let locationValid = false;
+        if (radioExisting.checked) {
+            locationValid = destLocationSelect.value && destLocationSelect.value !== '';
+        } else {
+            locationValid = destinationLocationNew.value.trim() !== '';
+        }
+
         const qty = parseInt(quantityInput.value);
         const maxQty = originsData[fromWarehouse.value] || 0;
         const qtyValid = !isNaN(qty) && qty > 0 && qty <= maxQty;
 
-        // Verificar que no sea el mismo almacén origen/destino
+        // 🔥 Verificar que origen y destino no sean iguales
         let sameWarehouse = false;
-        if (toWarehouseSelect.value !== '__NEW__') {
+        if (toWarehouseSelect.value !== '__NEW__' && toWarehouseSelect.value) {
             sameWarehouse = fromWarehouse.value === toWarehouseSelect.value;
         }
 
-        submitBtn.disabled = !(spareValid && fromValid && toValid && qtyValid && !sameWarehouse);
+        submitBtn.disabled = !(spareValid && fromValid && toValid && qtyValid && !sameWarehouse && locationValid);
 
-        // Mostrar advertencia si origen = destino
         if (sameWarehouse && fromValid && toValid) {
             stockInfo.innerHTML = '<span class="text-danger"><i class="fas fa-exclamation-triangle"></i> Origen y destino no pueden ser iguales.</span>';
         } else if (fromValid && qtyValid) {
@@ -306,33 +451,58 @@
         }
     }
 
-    // Eventos
-    searchInput.addEventListener('input', debounce((e) => {
-        const term = e.target.value.trim();
-        if (term === '') {
-            searchResults.style.display = 'none';
-            return;
-        }
-        searchSpareParts(term);
-    }, 300));
-
-    // Cerrar resultados al hacer clic fuera
-    document.addEventListener('click', (e) => {
-        if (!searchResults.contains(e.target) && e.target !== searchInput) {
-            searchResults.style.display = 'none';
-        }
-    });
-
+    // ============================================
+    // EVENTOS DE VALIDACIÓN
+    // ============================================
     quantityInput.addEventListener('input', validateForm);
     toWarehouseSelect.addEventListener('change', validateForm);
-    if (newWarehouseInput) newWarehouseInput.addEventListener('input', validateForm);
+    newWarehouseInput.addEventListener('input', validateForm);
     fromWarehouse.addEventListener('change', validateForm);
     commentInput.addEventListener('input', validateForm);
-    destinationLocation.addEventListener('input', validateForm);
+    destLocationSelect.addEventListener('change', validateForm);
+    destinationLocationNew.addEventListener('input', validateForm);
+    radioExisting.addEventListener('change', validateForm);
+    radioNew.addEventListener('change', validateForm);
 
-    // Prevenir envío duplicado (opcional)
+    // ============================================
+    // 🔥 PREVENIR ENVÍO DUPLICADO Y ENVIAR UBICACIÓN CORRECTA
+    // ============================================
     const form = document.getElementById('transferForm');
-    form.addEventListener('submit', function() {
+    form.addEventListener('submit', function(e) {
+        // Determinar la ubicación destino
+        const locationOption = document.querySelector('input[name="location_option"]:checked').value;
+        let locationValue = '';
+
+        if (locationOption === 'existing') {
+            locationValue = destLocationSelect.value;
+        } else {
+            locationValue = destinationLocationNew.value.trim();
+        }
+
+        // Validar que la ubicación no esté vacía
+        if (!locationValue) {
+            e.preventDefault();
+            alert('⚠️ Debes especificar una ubicación destino.');
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-exchange-alt"></i> Transferir';
+            return false;
+        }
+
+        // Crear campo oculto para enviar la ubicación
+        const hiddenLoc = document.createElement('input');
+        hiddenLoc.type = 'hidden';
+        hiddenLoc.name = 'destination_location';
+        hiddenLoc.value = locationValue;
+        form.appendChild(hiddenLoc);
+
+        // También enviar la opción seleccionada
+        const hiddenOption = document.createElement('input');
+        hiddenOption.type = 'hidden';
+        hiddenOption.name = 'location_option';
+        hiddenOption.value = locationOption;
+        form.appendChild(hiddenOption);
+
+        // Deshabilitar el botón
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Procesando...';
     });

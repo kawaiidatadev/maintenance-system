@@ -300,29 +300,46 @@ def check_stock_alerts():
 def transfer_stock(spare_part_id, from_warehouse, to_warehouse, quantity, performed_by_id, comment='', destination_location=None):
     """
     Transfiere stock de un almacén a otro.
-    Copia la ubicación del origen al destino si no se especifica una nueva.
-    Retorna (success, message)
+    AHORA busca por la combinación EXACTA de warehouse + location_shelf.
     """
     try:
-        from_stock = InventoryStock.query.filter_by(spare_part_id=spare_part_id, warehouse=from_warehouse).first()
+        from_stock = InventoryStock.query.filter_by(
+            spare_part_id=spare_part_id,
+            warehouse=from_warehouse
+        ).first()
         if not from_stock or from_stock.current_stock < quantity:
             return False, f'Stock insuficiente en {from_warehouse}'
 
-        to_stock = InventoryStock.query.filter_by(spare_part_id=spare_part_id, warehouse=to_warehouse).first()
+        # Determinar la ubicación destino
+        if destination_location:
+            target_location = destination_location
+        else:
+            target_location = from_stock.location_shelf
+
+        print(f"🔍 Transferencia: destino_location='{destination_location}', target_location='{target_location}'")
+
+        # 🔥 BUSCAR POR COMBINACIÓN EXACTA (warehouse + location_shelf)
+        to_stock = InventoryStock.query.filter_by(
+            spare_part_id=spare_part_id,
+            warehouse=to_warehouse,
+            location_shelf=target_location
+        ).first()
+
         if not to_stock:
-            # 🔥 NUEVO: Copiar ubicación del origen o usar la proporcionada
-            new_location = destination_location if destination_location else from_stock.location_shelf
+            print(f"🔍 Creando nuevo stock en {to_warehouse} > {target_location}")
+            # Crear nuevo stock en la ubicación destino exacta
             to_stock = InventoryStock(
                 spare_part_id=spare_part_id,
                 warehouse=to_warehouse,
                 current_stock=0,
-                location_shelf=new_location
+                location_shelf=target_location,
+                minimum_stock=from_stock.minimum_stock or 0,
+                maximum_stock=from_stock.maximum_stock or 0,
+                reorder_point=from_stock.reorder_point or 0
             )
             db.session.add(to_stock)
         else:
-            # Si el stock destino ya existe, actualizar la ubicación si se proporcionó
-            if destination_location:
-                to_stock.location_shelf = destination_location
+            print(f"🔍 Stock existente en {to_warehouse} > {target_location}")
 
         # Transferir
         from_stock.current_stock -= quantity
@@ -358,7 +375,7 @@ def transfer_stock(spare_part_id, from_warehouse, to_warehouse, quantity, perfor
         db.session.add(movement_in)
         db.session.commit()
 
-        return True, f'Transferidos {quantity} unidades de {from_warehouse} a {to_warehouse}'
+        return True, f'Transferidos {quantity} unidades de {from_warehouse} a {to_warehouse} (ubicación: {target_location})'
     except Exception as e:
         db.session.rollback()
         print(f"Error en transfer_stock: {e}")

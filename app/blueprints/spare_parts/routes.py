@@ -21,7 +21,7 @@ from . import spare_parts_bp
 from .services import get_or_create_stock, register_movement, transfer_stock
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
-
+from flask import current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 # ============================================================
 # FUNCIONES AUXILIARES DE SEGURIDAD
@@ -125,6 +125,22 @@ def create():
     ).all()
     existing_locations = [loc[0] for loc in existing_locations if loc[0]]
 
+    # ============================================
+    # FUNCIÓN PARA VALIDAR DUPLICADOS DE UBICACIÓN
+    # ============================================
+    def validate_location_shelf(warehouse, location_shelf, exclude_stock_id=None):
+        """Verifica si ya existe una combinación warehouse + location_shelf (case-insensitive)."""
+        if not location_shelf:
+            return True  # No validar vacío
+
+        query = InventoryStock.query.filter(
+            db.func.lower(InventoryStock.warehouse) == warehouse.lower(),
+            db.func.lower(InventoryStock.location_shelf) == location_shelf.lower()
+        )
+        if exclude_stock_id:
+            query = query.filter(InventoryStock.id != exclude_stock_id)
+        return query.first() is None
+
     if form.validate_on_submit():
         import json
         tech_data = None
@@ -165,7 +181,7 @@ def create():
             estimated_life_years=estimated_life_years,
             image_path=None,
             barcode=form.barcode.data,
-            is_emergency=form.is_emergency.data  # 🔥 NUEVO: Guardar estado de emergencia
+            is_emergency=form.is_emergency.data
         )
         db.session.add(part)
         db.session.commit()
@@ -180,17 +196,48 @@ def create():
                   'info')
 
         # ============================================
-        # 1. PRIMERO: Crear el stock (para que la ubicación esté disponible)
+        # 1. PRIMERO: Determinar la ubicación (con soporte para selección/creación)
+        # ============================================
+        location_option = request.form.get('location_option', 'existing')
+        location_shelf = None
+
+        if location_option == 'existing':
+            location_shelf = form.location_shelf.data
+        else:
+            location_shelf = request.form.get('location_shelf_new', '').strip()
+
+        # Si no se especificó ninguna, usar el valor por defecto
+        if not location_shelf:
+            location_shelf = 'Consumibles MTTO'
+
+        # ============================================
+        # 2. VALIDAR DUPLICADOS DE UBICACIÓN
         # ============================================
         stock = get_or_create_stock(part.id)
+
+        # Verificar si la ubicación ya existe (case-insensitive)
+        if not validate_location_shelf(stock.warehouse, location_shelf):
+            flash(
+                f'⚠️ Ya existe una ubicación "{stock.warehouse} > {location_shelf}". Por favor, selecciona una existente o usa otro nombre.',
+                'warning')
+            db.session.rollback()
+            return render_template('spare_parts/form.html',
+                                   form=form,
+                                   title='Nueva Refacción',
+                                   part=None,
+                                   existing_locations=existing_locations)
+
+        # ============================================
+        # 3. CREAR EL STOCK CON LA UBICACIÓN VALIDADA
+        # ============================================
         stock.minimum_stock = minimum_stock
         stock.maximum_stock = maximum_stock
         stock.reorder_point = reorder_point
-        stock.location_shelf = form.location_shelf.data
+        stock.location_shelf = location_shelf
         db.session.commit()
 
         # ============================================
-        # 2. SEGUNDO: Generar códigos QR y barras (con stock ya creado)
+        # 4. GENERAR CÓDIGOS QR Y BARRAS
         # ============================================
         from app.blueprints.spare_parts.barcode_utils import generate_barcode_and_qr
         try:
@@ -204,7 +251,7 @@ def create():
             print(f"Error generando códigos: {e}")
 
         # ============================================
-        # 3. TERCERO: Subir imagen (si existe)
+        # 5. SUBIR IMAGEN (si existe)
         # ============================================
         if form.image.data:
             image_path = save_uploaded_file(form.image.data, part.id)
@@ -212,7 +259,8 @@ def create():
                 part.image_path = image_path
                 db.session.commit()
 
-        flash(f'Refacción {part.code} creada correctamente', 'success')
+        flash(f'Refacción {part.code} creada correctamente en ubicación "{stock.warehouse} > {location_shelf}"',
+              'success')
         return redirect(url_for('spare_parts.index'))
 
     return render_template('spare_parts/form.html',
@@ -828,6 +876,20 @@ def transfer_post():
     quantity = safe_int(request.form.get('quantity'))
     comment = request.form.get('comment', '').strip()
 
+    # Leer ubicación destino
+    location_option = request.form.get('location_option', 'existing')
+    destination_location = None
+
+    if location_option == 'existing':
+        destination_location = request.form.get('destination_location_select', '').strip()
+    else:
+        destination_location = request.form.get('destination_location_new', '').strip()
+
+    # Si no se especificó ubicación, usar la del origen
+    if not destination_location:
+        from_stock = InventoryStock.query.filter_by(spare_part_id=spare_part_id, warehouse=from_warehouse).first()
+        destination_location = from_stock.location_shelf if from_stock else 'Consumibles MTTO'
+
     # Manejar nuevo almacén
     if to_warehouse == '__NEW__':
         to_warehouse = request.form.get('new_warehouse', '').strip()
@@ -835,6 +897,7 @@ def transfer_post():
             flash('Debe especificar el nombre del nuevo almacén', 'danger')
             return redirect(url_for('spare_parts.transfer'))
 
+    # Validaciones
     if not spare_part_id or not from_warehouse or not to_warehouse or not quantity:
         flash('Todos los campos son obligatorios', 'danger')
         return redirect(url_for('spare_parts.transfer'))
@@ -852,14 +915,20 @@ def transfer_post():
         flash(f'Stock insuficiente en {from_warehouse}', 'danger')
         return redirect(url_for('spare_parts.transfer'))
 
+    # 🔥 LOG DE DEPURACIÓN
+    print(f"🔍 TRANSFER: from={from_warehouse}, to={to_warehouse}, loc={destination_location}")
+
+    # Ejecutar transferencia
     success, msg = transfer_stock(
         spare_part_id=spare_part_id,
         from_warehouse=from_warehouse,
         to_warehouse=to_warehouse,
         quantity=quantity,
         performed_by_id=current_user.id,
-        comment=comment
+        comment=comment,
+        destination_location=destination_location
     )
+
     if success:
         flash(msg, 'success')
         return redirect(url_for('spare_parts.inventory'))
@@ -887,31 +956,6 @@ def api_spare_parts_search():
     data = [{'id': p.id, 'code': p.code, 'name': p.name, 'unit': p.unit} for p in parts]
     return jsonify(data)
 
-
-@spare_parts_bp.route('/api/spare-part-stock/<int:id>')
-@login_required
-def api_spare_part_stock(id):
-    part = SparePart.query.get_or_404(id)
-    stocks = InventoryStock.query.filter_by(spare_part_id=id).all()
-    origins = []
-    for s in stocks:
-        if safe_float(s.current_stock) > 0:
-            origins.append({
-                'warehouse': s.warehouse,
-                'current_stock': safe_float(s.current_stock),
-                'location_shelf': s.location_shelf or ''
-            })
-    all_warehouses = list(set([s.warehouse for s in stocks]))
-    if not all_warehouses:
-        all_warehouses = ['General']
-    return jsonify({
-        'id': part.id,
-        'code': part.code,
-        'name': part.name,
-        'unit': part.unit,
-        'origins': origins,
-        'all_warehouses': all_warehouses
-    })
 
 
 # ============================================
@@ -1170,3 +1214,428 @@ def location_map():
                            tree=tree_dict,
                            total_locations=total_locations,
                            total_stock=total_stock)
+
+# ============================================================
+# ADMINISTRACIÓN DE UBICACIONES (sin cambiar modelo de datos)
+# ============================================================
+
+@spare_parts_bp.route('/locations-admin')
+@login_required
+@admin_required
+def locations_admin():
+    """Panel para gestionar ubicaciones (renombrar, eliminar, fusionar)"""
+    from collections import defaultdict
+    import json
+
+    stocks = InventoryStock.query.join(SparePart).filter(SparePart.is_active == True).all()
+
+    locations = defaultdict(lambda: {'total_stock': 0, 'count': 0})
+    for s in stocks:
+        warehouse = s.warehouse or 'Sin almacén'
+        shelf = s.location_shelf or 'Sin ubicación'
+        key = f"{warehouse}|{shelf}"
+        locations[key]['total_stock'] += float(s.current_stock or 0)
+        locations[key]['count'] += 1
+
+    active = {k: v for k, v in locations.items() if v['total_stock'] > 0}
+    empty = {k: v for k, v in locations.items() if v['total_stock'] == 0}
+
+    # Datos para autocompletado
+    warehouses = []
+    warehouse_counts = {}
+    for key, data in locations.items():
+        wh, shelf = key.split('|')
+        warehouse_counts[wh] = warehouse_counts.get(wh, 0) + data['count']
+
+    autocomplete = {
+        'warehouses': [{'name': wh, 'count': c} for wh, c in warehouse_counts.items()],
+        'locations': [{'warehouse': wh, 'shelf': shelf, 'count': data['count']}
+                      for key, data in locations.items()
+                      for wh, shelf in [key.split('|')]]
+    }
+
+    return render_template('spare_parts/locations_admin.html',
+                           all_locations=locations,
+                           active_locations=active,
+                           empty_locations=empty,
+                           total_locations=len(locations),
+                           active_count=len(active),
+                           empty_count=len(empty),
+                           total_stock=sum(v['total_stock'] for v in locations.values()),
+                           autocomplete=autocomplete,
+                           autocomplete_json=json.dumps(autocomplete))
+
+
+@spare_parts_bp.route('/locations-admin/rename', methods=['POST'])
+@login_required
+@admin_required
+def rename_location():
+    """Renombrar una ubicación (warehouse + location_shelf)"""
+    old_warehouse = request.form.get('old_warehouse', '').strip()
+    old_shelf = request.form.get('old_shelf', '').strip()
+    new_warehouse = request.form.get('new_warehouse', '').strip()
+    new_shelf = request.form.get('new_shelf', '').strip()
+
+    if not all([old_warehouse, old_shelf, new_warehouse, new_shelf]):
+        flash('Todos los campos son obligatorios.', 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
+
+    # Verificar que exista la ubicación antigua
+    stocks = InventoryStock.query.filter_by(warehouse=old_warehouse, location_shelf=old_shelf).all()
+    if not stocks:
+        flash('No se encontró la ubicación especificada.', 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
+
+    # Verificar que no exista ya la nueva combinación (para evitar duplicados)
+    existing = InventoryStock.query.filter_by(warehouse=new_warehouse, location_shelf=new_shelf).first()
+    if existing and (new_warehouse != old_warehouse or new_shelf != old_shelf):
+        flash(f'Ya existe una ubicación "{new_warehouse} > {new_shelf}". No se puede renombrar a un nombre existente.', 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
+
+    # Actualizar todos los registros
+    for stock in stocks:
+        stock.warehouse = new_warehouse
+        stock.location_shelf = new_shelf
+
+    db.session.commit()
+    flash(f'Ubicación "{old_warehouse} > {old_shelf}" renombrada a "{new_warehouse} > {new_shelf}".', 'success')
+    return redirect(url_for('spare_parts.locations_admin'))
+
+
+@spare_parts_bp.route('/locations-admin/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_location():
+    """Eliminar una ubicación vacía (solo si no tiene stock)"""
+    warehouse = request.form.get('warehouse', '').strip()
+    shelf = request.form.get('shelf', '').strip()
+
+    if not warehouse or not shelf:
+        flash('Datos incompletos.', 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
+
+    # Verificar si tiene stock
+    total_stock = db.session.query(db.func.sum(InventoryStock.current_stock)).filter_by(
+        warehouse=warehouse,
+        location_shelf=shelf
+    ).scalar() or 0
+
+    if total_stock > 0:
+        flash(f'No se puede eliminar "{warehouse} > {shelf}" porque tiene {total_stock} unidades en stock.', 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
+
+    # Eliminar registros con stock 0
+    InventoryStock.query.filter_by(
+        warehouse=warehouse,
+        location_shelf=shelf,
+        current_stock=0
+    ).delete()
+    db.session.commit()
+
+    flash(f'Ubicación "{warehouse} > {shelf}" eliminada correctamente.', 'success')
+    return redirect(url_for('spare_parts.locations_admin'))
+
+
+@spare_parts_bp.route('/locations-admin/merge', methods=['POST'])
+@login_required
+@admin_required
+def merge_locations():
+    """Fusionar dos ubicaciones (sumar stock en destino)"""
+    source_warehouse = request.form.get('source_warehouse', '').strip()
+    source_shelf = request.form.get('source_shelf', '').strip()
+    target_warehouse = request.form.get('target_warehouse', '').strip()
+    target_shelf = request.form.get('target_shelf', '').strip()
+
+    if not all([source_warehouse, source_shelf, target_warehouse, target_shelf]):
+        flash('Todos los campos son obligatorios.', 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
+
+    if source_warehouse == target_warehouse and source_shelf == target_shelf:
+        flash('Origen y destino no pueden ser iguales.', 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
+
+    # Obtener stocks de origen
+    source_stocks = InventoryStock.query.filter_by(warehouse=source_warehouse, location_shelf=source_shelf).all()
+    if not source_stocks:
+        flash('La ubicación origen no existe.', 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
+
+    # Fusionar: mover stock de origen a destino
+    for source in source_stocks:
+        target = InventoryStock.query.filter_by(
+            spare_part_id=source.spare_part_id,
+            warehouse=target_warehouse,
+            location_shelf=target_shelf
+        ).first()
+
+        if target:
+            target.current_stock += source.current_stock
+            db.session.delete(source)
+        else:
+            source.warehouse = target_warehouse
+            source.location_shelf = target_shelf
+
+    db.session.commit()
+    flash(f'Ubicaciones fusionadas: "{source_warehouse} > {source_shelf}" → "{target_warehouse} > {target_shelf}".', 'success')
+    return redirect(url_for('spare_parts.locations_admin'))
+
+
+@spare_parts_bp.route('/api/locations-data')
+@login_required
+@admin_required
+def api_locations_data():
+    """Devuelve datos de todas las ubicaciones para la previsualización"""
+    from collections import defaultdict
+
+    locations = defaultdict(lambda: {'total_stock': 0, 'count': 0})
+    stocks = InventoryStock.query.join(SparePart).filter(SparePart.is_active == True).all()
+
+    for s in stocks:
+        warehouse = s.warehouse or 'Sin almacén'
+        shelf = s.location_shelf or 'Sin ubicación'
+        key = f"{warehouse}|{shelf}"
+        locations[key]['total_stock'] += float(s.current_stock or 0)
+        locations[key]['count'] += 1
+
+    return jsonify(locations)
+
+@spare_parts_bp.route('/api/locations-autocomplete')
+@login_required
+@admin_required
+def api_locations_autocomplete():
+    """Devuelve lista de almacenes y ubicaciones para autocompletar"""
+    from sqlalchemy import func
+
+    # Obtener almacenes únicos
+    warehouses = db.session.query(
+        InventoryStock.warehouse,
+        func.count(InventoryStock.id).label('count')
+    ).filter(
+        InventoryStock.warehouse.isnot(None),
+        InventoryStock.warehouse != ''
+    ).group_by(InventoryStock.warehouse).all()
+
+    # Obtener ubicaciones únicas por almacén
+    locations = db.session.query(
+        InventoryStock.warehouse,
+        InventoryStock.location_shelf,
+        func.count(InventoryStock.id).label('count')
+    ).filter(
+        InventoryStock.location_shelf.isnot(None),
+        InventoryStock.location_shelf != ''
+    ).group_by(InventoryStock.warehouse, InventoryStock.location_shelf).all()
+
+    # Estructurar para el frontend
+    result = {
+        'warehouses': [{'name': w[0], 'count': w[1]} for w in warehouses],
+        'locations': [{'warehouse': l[0], 'shelf': l[1], 'count': l[2]} for l in locations]
+    }
+
+    return jsonify(result)
+
+
+
+# En app/blueprints/spare_parts/routes.py (o donde tengas las rutas)
+
+@spare_parts_bp.route('/api/inventory-stats')
+@login_required
+def api_inventory_stats():
+    """Devuelve estadísticas en vivo del inventario"""
+    from sqlalchemy import func
+    from datetime import datetime, timedelta
+
+    total_parts = SparePart.query.filter_by(is_active=True).count()
+    total_stock = db.session.query(func.sum(InventoryStock.current_stock)).scalar() or 0
+    active_alerts = StockAlert.query.filter_by(resolved_at=None).count()
+    today = datetime.utcnow().date()
+    movements_today = SparePartMovement.query.filter(
+        func.date(SparePartMovement.created_at) == today
+    ).count()
+    critical_stock = InventoryStock.query.filter(
+        InventoryStock.current_stock <= InventoryStock.minimum_stock
+    ).count()
+    total_locations = db.session.query(
+        func.count(func.distinct(InventoryStock.warehouse, InventoryStock.location_shelf))
+    ).scalar() or 0
+
+    return jsonify({
+        'total_parts': total_parts,
+        'total_stock': total_stock,
+        'active_alerts': active_alerts,
+        'movements_today': movements_today,
+        'critical_stock': critical_stock,
+        'total_locations': total_locations
+    })
+
+@spare_parts_bp.route('/api/last-movements')
+@login_required
+def api_last_movements():
+    """Devuelve los últimos 5 movimientos"""
+    movements = SparePartMovement.query.order_by(
+        SparePartMovement.created_at.desc()
+    ).limit(5).all()
+    from app.utils import format_datetime
+
+    result = []
+    for m in movements:
+        part = SparePart.query.get(m.spare_part_id)
+        result.append({
+            'date': format_datetime(m.created_at),
+            'part_code': part.code if part else 'N/A',
+            'movement_type': m.movement_type,
+            'quantity': m.quantity,
+            'warehouse': m.warehouse
+        })
+    return jsonify(result)
+
+
+# ============================================================
+# 🔥 ENDPOINTS PARA UBICACIONES (transfer.html)
+# ============================================================
+
+@spare_parts_bp.route('/api/all-locations')
+@login_required
+def api_all_locations():
+    """Devuelve todas las combinaciones únicas de warehouse + location_shelf"""
+    from app.blueprints.spare_parts.models import InventoryStock
+
+    locations = db.session.query(
+        InventoryStock.warehouse,
+        InventoryStock.location_shelf
+    ).filter(
+        InventoryStock.location_shelf.isnot(None),
+        InventoryStock.location_shelf != ''
+    ).distinct().all()
+
+    result = []
+    for wh, shelf in locations:
+        if wh and shelf:
+            result.append({
+                'warehouse': wh,
+                'location_shelf': shelf
+            })
+    return jsonify(result)
+
+
+@spare_parts_bp.route('/api/locations-by-warehouse/<warehouse>')
+@login_required
+def api_locations_by_warehouse(warehouse):
+    """Devuelve las ubicaciones disponibles en un almacén específico"""
+    from app.blueprints.spare_parts.models import InventoryStock
+
+    locations = db.session.query(InventoryStock.location_shelf).filter(
+        InventoryStock.warehouse == warehouse,
+        InventoryStock.location_shelf.isnot(None),
+        InventoryStock.location_shelf != ''
+    ).distinct().all()
+    return jsonify([loc[0] for loc in locations if loc[0]])
+
+
+@spare_parts_bp.route('/api/spare-part-stock/<int:id>')
+@login_required
+def api_spare_part_stock(id):
+    try:
+        part = SparePart.query.get_or_404(id)
+        stocks = InventoryStock.query.filter_by(spare_part_id=id).all()
+
+        origins = []
+        all_warehouses = []
+
+        for s in stocks:
+            # ORIGEN: mostrar solo con stock > 0
+            if safe_float(s.current_stock) > 0:
+                origins.append({
+                    'warehouse': s.warehouse,
+                    'current_stock': safe_float(s.current_stock),
+                    'location_shelf': s.location_shelf or ''
+                })
+            # DESTINO: incluir TODOS los almacenes (incluso con stock 0)
+            if s.warehouse and s.warehouse not in all_warehouses:
+                all_warehouses.append(s.warehouse)
+
+        # 🔥 FORZAR que "General" esté siempre en la lista de destinos
+        if 'General' not in all_warehouses:
+            all_warehouses.append('General')
+
+        # Si no hay almacenes, al menos mostrar el origen
+        if not all_warehouses and origins:
+            all_warehouses = [origins[0]['warehouse']]
+        elif not all_warehouses:
+            all_warehouses = ['General']
+
+        return jsonify({
+            'id': part.id,
+            'code': part.code,
+            'name': part.name,
+            'unit': part.unit or 'pieza',
+            'origins': origins,
+            'all_warehouses': all_warehouses
+        })
+    except Exception as e:
+        print(f"ERROR en api_spare_part_stock: {e}")
+        return jsonify({'error': str(e)}), 500
+
+
+@spare_parts_bp.route('/locations-admin/preview-merge', methods=['POST'])
+@login_required
+@admin_required
+def preview_merge_locations():
+    """Previsualiza la fusión de ubicaciones antes de ejecutarla"""
+    source_warehouse = request.form.get('source_warehouse', '').strip()
+    source_shelf = request.form.get('source_shelf', '').strip()
+    target_warehouse = request.form.get('target_warehouse', '').strip()
+    target_shelf = request.form.get('target_shelf', '').strip()
+
+    if not all([source_warehouse, source_shelf, target_warehouse, target_shelf]):
+        return jsonify({'error': 'Todos los campos son obligatorios.'}), 400
+
+    if source_warehouse == target_warehouse and source_shelf == target_shelf:
+        return jsonify({'error': 'Origen y destino no pueden ser iguales.'}), 400
+
+    # Obtener stocks de origen
+    source_stocks = InventoryStock.query.filter_by(
+        warehouse=source_warehouse,
+        location_shelf=source_shelf
+    ).all()
+
+    if not source_stocks:
+        return jsonify({'error': 'La ubicación origen no existe o está vacía.'}), 400
+
+    # Preparar datos para la previsualización
+    preview_data = {
+        'source': {
+            'warehouse': source_warehouse,
+            'shelf': source_shelf,
+            'total_items': len(source_stocks),
+            'total_stock': sum(float(s.current_stock or 0) for s in source_stocks)
+        },
+        'target': {
+            'warehouse': target_warehouse,
+            'shelf': target_shelf,
+        },
+        'items': []
+    }
+
+    # Detalle de cada refacción
+    for stock in source_stocks:
+        part = SparePart.query.get(stock.spare_part_id)
+        if part:
+            # Verificar si ya existe en destino
+            target_exists = InventoryStock.query.filter_by(
+                spare_part_id=stock.spare_part_id,
+                warehouse=target_warehouse,
+                location_shelf=target_shelf
+            ).first()
+
+            preview_data['items'].append({
+                'code': part.code,
+                'name': part.name,
+                'quantity': float(stock.current_stock or 0),
+                'unit': part.unit or 'pieza',
+                'target_exists': target_exists is not None,
+                'target_current_stock': float(target_exists.current_stock or 0) if target_exists else 0,
+                'new_stock': float(target_exists.current_stock or 0) + float(
+                    stock.current_stock or 0) if target_exists else float(stock.current_stock or 0)
+            })
+
+    return jsonify(preview_data)
