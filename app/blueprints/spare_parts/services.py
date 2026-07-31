@@ -159,47 +159,59 @@ def check_stock_availability(spare_part_id, quantity, warehouse=None):
 
 
 # ============================================================
-# 🔥 5.1. MODIFICAR check_stock_alerts()
+# 🔥 5.1. MODIFICAR check_stock_alerts() - VERSIÓN CORREGIDA
 # ============================================================
 def check_stock_alerts():
     """
     Verifica todos los stocks y genera alertas no resueltas.
     IGNORA refacciones marcadas como emergencia (is_emergency = True).
+    Ahora evalúa el stock TOTAL por refacción, no por almacén individual.
     También envía notificaciones internas y correos según las reglas configuradas.
     """
     from app.models.user import User
     from app.email_dispatcher import get_recipients_for_rule, send_email_with_attachment_to_multiple
+    from sqlalchemy import func
 
-    # 🔥 FILTRAR: solo refacciones NO emergencia
-    stocks = InventoryStock.query.join(SparePart).filter(
+    # 🔥 Agrupar por spare_part_id y sumar current_stock
+    stocks = db.session.query(
+        InventoryStock.spare_part_id,
+        func.sum(InventoryStock.current_stock).label('total_stock'),
+        func.min(InventoryStock.minimum_stock).label('min_stock'),
+        func.min(InventoryStock.reorder_point).label('reorder_point')
+    ).join(SparePart).filter(
         SparePart.is_emergency == False
-    ).all()
+    ).group_by(InventoryStock.spare_part_id).all()
 
-    for stock in stocks:
+    for row in stocks:
+        spare_part_id = row.spare_part_id
+        total_stock = float(row.total_stock) if row.total_stock else 0
+        min_stock = float(row.min_stock) if row.min_stock else 0
+        reorder_point = float(row.reorder_point) if row.reorder_point else 0
+
         alert_type = None
         event_type = None
 
-        if stock.current_stock <= stock.minimum_stock:
+        if total_stock <= min_stock:
             alert_type = 'low_stock'
             event_type = 'inventory_low_stock'
-        elif stock.current_stock <= stock.reorder_point:
+        elif total_stock <= reorder_point:
             alert_type = 'reorder'
             event_type = 'inventory_reorder_point'
 
         if alert_type and event_type:
-            # Verificar si ya hay alerta sin resolver para este stock y tipo
+            # Verificar si ya hay alerta sin resolver para esta refacción (sin almacén específico)
             existing = StockAlert.query.filter_by(
-                spare_part_id=stock.spare_part_id,
-                warehouse=stock.warehouse,
+                spare_part_id=spare_part_id,
+                warehouse=None,  # Alerta sin almacén específico
                 alert_type=alert_type,
                 resolved_at=None
             ).first()
 
             if not existing:
-                # Crear alerta en la tabla stock_alerts
+                # Crear alerta en la tabla stock_alerts (sin asociar a un almacén específico)
                 alert = StockAlert(
-                    spare_part_id=stock.spare_part_id,
-                    warehouse=stock.warehouse,
+                    spare_part_id=spare_part_id,
+                    warehouse=None,  # Alerta general por refacción
                     alert_type=alert_type
                 )
                 db.session.add(alert)
@@ -213,14 +225,17 @@ def check_stock_alerts():
                     recipients = get_recipients_for_rule(rule, include_central=True)
 
                     if recipients:
-                        spare_part = stock.spare_part
+                        spare_part = SparePart.query.get(spare_part_id)
+                        if not spare_part:
+                            continue
+
                         title = f"⚠️ {rule.name}: {spare_part.code}"
-                        message = f"Stock actual: {stock.current_stock} {spare_part.unit}. "
+                        message = f"Stock total: {total_stock} {spare_part.unit}. "
 
                         if alert_type == 'low_stock':
-                            message += f"Por debajo del mínimo ({stock.minimum_stock} {spare_part.unit})."
+                            message += f"Por debajo del mínimo ({min_stock} {spare_part.unit})."
                         else:
-                            message += f"Punto de pedido alcanzado ({stock.reorder_point} {spare_part.unit})."
+                            message += f"Punto de pedido alcanzado ({reorder_point} {spare_part.unit})."
 
                         # ============================================
                         # NOTIFICACIONES INTERNAS (campanario)
@@ -233,7 +248,7 @@ def check_stock_alerts():
                                     title=title,
                                     message=message,
                                     event_type=event_type,
-                                    related_id=stock.spare_part_id,
+                                    related_id=spare_part_id,
                                     link=url_for('spare_parts.inventory', _external=True)
                                 )
 
@@ -243,11 +258,11 @@ def check_stock_alerts():
                         context = {
                             'spare_part_code': spare_part.code,
                             'spare_part_name': spare_part.name,
-                            'current_stock': stock.current_stock,
-                            'minimum_stock': stock.minimum_stock,
-                            'reorder_point': stock.reorder_point,
+                            'current_stock': total_stock,
+                            'minimum_stock': min_stock,
+                            'reorder_point': reorder_point,
                             'unit': spare_part.unit,
-                            'warehouse': stock.warehouse,
+                            'warehouse': 'Todos los almacenes',
                             'link': url_for('spare_parts.inventory', _external=True)
                         }
 
@@ -262,13 +277,13 @@ def check_stock_alerts():
                             attachment_name=None
                         )
 
-                        print(f"📧 Notificaciones enviadas para {spare_part.code} - {rule.name}")
+                        print(f"📧 Notificaciones enviadas para {spare_part.code} - {rule.name} (stock total: {total_stock})")
 
         else:
-            # Si ya no hay condición de alerta, resolver alertas pendientes del mismo ítem
+            # Si ya no hay condición de alerta, resolver alertas pendientes de esta refacción
             pending = StockAlert.query.filter_by(
-                spare_part_id=stock.spare_part_id,
-                warehouse=stock.warehouse,
+                spare_part_id=spare_part_id,
+                warehouse=None,
                 resolved_at=None
             ).all()
 
@@ -279,9 +294,13 @@ def check_stock_alerts():
                 db.session.commit()
 
 
-def transfer_stock(spare_part_id, from_warehouse, to_warehouse, quantity, performed_by_id, comment=''):
+# ============================================================
+# 🔥 2. CORREGIR transfer_stock para copiar ubicación
+# ============================================================
+def transfer_stock(spare_part_id, from_warehouse, to_warehouse, quantity, performed_by_id, comment='', destination_location=None):
     """
     Transfiere stock de un almacén a otro.
+    Copia la ubicación del origen al destino si no se especifica una nueva.
     Retorna (success, message)
     """
     try:
@@ -291,8 +310,19 @@ def transfer_stock(spare_part_id, from_warehouse, to_warehouse, quantity, perfor
 
         to_stock = InventoryStock.query.filter_by(spare_part_id=spare_part_id, warehouse=to_warehouse).first()
         if not to_stock:
-            to_stock = InventoryStock(spare_part_id=spare_part_id, warehouse=to_warehouse, current_stock=0)
+            # 🔥 NUEVO: Copiar ubicación del origen o usar la proporcionada
+            new_location = destination_location if destination_location else from_stock.location_shelf
+            to_stock = InventoryStock(
+                spare_part_id=spare_part_id,
+                warehouse=to_warehouse,
+                current_stock=0,
+                location_shelf=new_location
+            )
             db.session.add(to_stock)
+        else:
+            # Si el stock destino ya existe, actualizar la ubicación si se proporcionó
+            if destination_location:
+                to_stock.location_shelf = destination_location
 
         # Transferir
         from_stock.current_stock -= quantity

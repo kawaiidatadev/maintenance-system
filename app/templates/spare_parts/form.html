@@ -228,12 +228,37 @@
                             </div>
                         </div>
 
+                        <!-- ============================================
+                             🔥 UBICACIÓN CON DATALIST (CREACIÓN) / SOLO LECTURA (EDICIÓN)
+                             ============================================ -->
                         <div class="col-md-12 mb-2 stock-field">
-                            {{ form.location_shelf.label }}
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="fas fa-map-marker-alt"></i></span>
-                                {{ form.location_shelf(class="form-control", placeholder="Ej: Estante A1, Pasillo 3") }}
-                            </div>
+                            {% if part %}
+                                {# Modo edición: mostrar como texto y campo oculto #}
+                                <label class="form-label fw-bold">
+                                    <i class="fas fa-map-marker-alt me-1"></i> Ubicación actual
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-map-marker-alt"></i></span>
+                                    <input type="text" class="form-control" value="{{ part.location_shelf or 'No especificada' }}" disabled readonly style="background-color: #e9ecef;">
+                                    <input type="hidden" name="location_shelf" value="{{ part.location_shelf or '' }}">
+                                </div>
+                                <small class="text-muted">La ubicación se gestiona mediante transferencias de stock.</small>
+                            {% else %}
+                                {# Modo creación: datalist con ubicaciones existentes #}
+                                <label class="form-label fw-bold">
+                                    <i class="fas fa-map-marker-alt me-1"></i> {{ form.location_shelf.label }}
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-map-marker-alt"></i></span>
+                                    <input type="text" id="location_shelf" name="location_shelf" class="form-control" list="locations-list" placeholder="Escriba o seleccione ubicación existente">
+                                    <datalist id="locations-list">
+                                        {% for loc in existing_locations %}
+                                            <option value="{{ loc }}">{{ loc }}</option>
+                                        {% endfor %}
+                                    </datalist>
+                                </div>
+                                <small class="text-muted">Seleccione una ubicación existente o escriba una nueva.</small>
+                            {% endif %}
                         </div>
                     </div>
 
@@ -265,6 +290,11 @@
 .currency-symbol {
     min-width: 45px;
     background-color: #f8f9fa;
+}
+/* 🔥 Estilo para campo deshabilitado en edición */
+input[readonly][disabled] {
+    background-color: #e9ecef !important;
+    cursor: not-allowed;
 }
 </style>
 

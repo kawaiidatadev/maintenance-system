@@ -326,7 +326,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- Contenedor oculto con datos originales -->
+<!-- 🔥 CONTENEDOR OCULTO CON DATOS ORIGINALES - VERSIÓN DEFINITIVA -->
 <div style="display: none;">
     <table id="tablaBodyOriginal">
         <tbody>
@@ -344,16 +344,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 <td>{{ 'Refacción' if p.item_type == 'spare' else 'Consumible' }}</td>
                 <td>{{ p.brand | default('-') | replace('\\', '') | replace(')', '') }}</td>
                 <td>{{ p.unit }}</td>
+                <!-- 🔥 STOCK TOTAL: solo negrita, sin colores, sin badge de ubicaciones -->
                 <td>
-                    {% set stock = p.stocks.first() %}
-                    {% if stock %}
-                        <span class="{% if stock.current_stock <= stock.minimum_stock %}text-danger fw-bold{% elif stock.current_stock <= stock.reorder_point %}text-warning fw-bold{% endif %}">
-                            {{ stock.current_stock }}
-                        </span>
-                        <small class="text-muted">(min: {{ stock.minimum_stock }})</small>
-                    {% else %}
-                        <span class="text-muted">0</span>
-                    {% endif %}
+                    {% set total_stock = p.stocks|sum(attribute='current_stock')|float %}
+                    <span class="fw-bold">{{ total_stock|round(2) if total_stock else 0 }}</span>
+                    <small class="text-muted">(total)</small>
                 </td>
                 <td>
                     <div class="btn-group btn-group-sm">

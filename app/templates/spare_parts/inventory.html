@@ -26,32 +26,34 @@
                         <th>Código</th>
                         <th>Nombre</th>
                         <th>Tipo</th>
-                        <th>Almacén</th>
-                        <th>Stock actual</th>
+                        <th>Stock total</th>
+                        <th>Ubicaciones con stock</th>
                         <th>Mínimo</th>
                         <th>Máximo</th>
                         <th>Punto pedido</th>
                         <th>Estado</th>
-                        <th>Ubicación</th>
                         <th>Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for stock in stocks %}
-                    {% set min_stock = stock.minimum_stock|float if stock.minimum_stock is not none else 0 %}
-                    {% set max_stock = stock.maximum_stock|float if stock.maximum_stock is not none else 0 %}
-                    {% set reorder = stock.reorder_point|float if stock.reorder_point is not none else 0 %}
-                    {% set current = stock.current_stock|float if stock.current_stock is not none else 0 %}
+                    {% for part, data in grouped_stocks.items() %}
+                    {% set total_stock = data.total_stock %}
+                    {% set min_stock = data.min_stock %}
+                    {% set reorder = data.reorder %}
+                    {% set locations = data.locations %}
+                    {% set first_stock = data.first_stock %}
+                    {# 🔥 Filtrar solo ubicaciones con stock > 0 #}
+                    {% set active_locations = locations|selectattr('stock', 'gt', 0)|list %}
 
-                    {# 🔥 LÓGICA CORREGIDA: Solo mostrar alertas si los límites están configurados #}
+                    {# 🔥 LÓGICA DE ESTADO CON STOCK TOTAL #}
                     {% set is_critical = false %}
                     {% set is_reorder = false %}
                     {% set is_normal = true %}
 
-                    {% if min_stock > 0 and current <= min_stock %}
+                    {% if min_stock > 0 and total_stock <= min_stock %}
                         {% set is_critical = true %}
                         {% set is_normal = false %}
-                    {% elif reorder > 0 and current <= reorder %}
+                    {% elif reorder > 0 and total_stock <= reorder %}
                         {% set is_reorder = true %}
                         {% set is_normal = false %}
                     {% endif %}
@@ -59,20 +61,43 @@
                     {% set row_status = 'danger' if is_critical else 'warning' if is_reorder else 'success' %}
                     <tr class="table-{{ row_status }}">
                         <td>
-                            <a href="{{ url_for('spare_parts.view', id=stock.spare_part.id) }}">
-                                {{ stock.spare_part.code }}
+                            <a href="{{ url_for('spare_parts.view', id=part.id) }}">
+                                {{ part.code }}
                             </a>
-                            {% if stock.spare_part.is_emergency %}
+                            {% if part.is_emergency %}
                                 <span class="badge bg-warning text-dark ms-1">
                                     <i class="fas fa-exclamation-triangle"></i> Emergencia
                                 </span>
                             {% endif %}
                         </td>
-                        <td>{{ stock.spare_part.name }}</td>
-                        <td>{{ 'Refacción' if stock.spare_part.item_type == 'spare' else 'Consumible' }}</td>
-                        <td>{{ stock.warehouse }}</td>
-                        <td><strong>{{ current|round(2) if current else 0 }}</strong> {{ stock.spare_part.unit }}</td>
-                        <!-- 🔥 Muestra '-' si mínimo es 0 -->
+                        <td>{{ part.name }}</td>
+                        <td>{{ 'Refacción' if part.item_type == 'spare' else 'Consumible' }}</td>
+                        <!-- 🔥 SIN COLORES: SOLO NEGRITA Y COLOR NEGRO -->
+                        <td>
+                            <strong class="fw-bold text-dark">{{ total_stock|round(2) if total_stock else 0 }}</strong>
+                            <small class="text-muted">{{ part.unit }}</small>
+                        </td>
+                        <td>
+                            {% if active_locations|length > 1 %}
+                                <span class="badge bg-info text-dark" title="Múltiples ubicaciones con stock">
+                                    <i class="fas fa-warehouse"></i> {{ active_locations|length }}
+                                </span>
+                            {% endif %}
+                            <div class="small">
+                                {% for loc in active_locations %}
+                                    <span class="badge bg-light text-dark border d-block d-md-inline-block mb-1 me-1">
+                                        <i class="fas fa-map-marker-alt text-muted me-1"></i>
+                                        {{ loc.warehouse }}
+                                        {% if loc.location_shelf %}
+                                            <span class="text-muted">({{ loc.location_shelf }})</span>
+                                        {% endif %}
+                                        <span class="fw-bold">{{ loc.stock|round(2) }}</span>
+                                    </span>
+                                {% else %}
+                                    <span class="text-muted">Sin stock</span>
+                                {% endfor %}
+                            </div>
+                        </td>
                         <td>
                             {% if min_stock > 0 %}
                                 {{ min_stock|round(2) }}
@@ -80,15 +105,13 @@
                                 <span class="text-muted">—</span>
                             {% endif %}
                         </td>
-                        <!-- 🔥 Muestra '-' si máximo es 0 -->
                         <td>
-                            {% if max_stock > 0 %}
-                                {{ max_stock|round(2) }}
+                            {% if first_stock.maximum_stock and first_stock.maximum_stock > 0 %}
+                                {{ first_stock.maximum_stock|round(2) }}
                             {% else %}
                                 <span class="text-muted">—</span>
                             {% endif %}
                         </td>
-                        <!-- 🔥 Muestra '-' si reorder_point es 0 -->
                         <td>
                             {% if reorder > 0 %}
                                 {{ reorder|round(2) }}
@@ -97,29 +120,33 @@
                             {% endif %}
                         </td>
                         <td>
-                            {# 🔥 LÓGICA DE ESTADO CORREGIDA #}
-                            {% if stock.spare_part.is_emergency %}
+                            {% if part.is_emergency %}
                                 <span class="badge bg-secondary">⚙️ Emergencia (sin control)</span>
                             {% elif min_stock <= 0 and reorder <= 0 %}
                                 <span class="badge bg-secondary">⚙️ Sin límites</span>
                             {% elif is_critical %}
-                                <span class="badge bg-danger">⚠️ Stock crítico</span>
+                                <span class="badge bg-danger">
+                                    <i class="fas fa-exclamation-triangle me-1"></i> Stock crítico
+                                </span>
                             {% elif is_reorder %}
-                                <span class="badge bg-warning text-dark">🔔 Punto de pedido</span>
+                                <span class="badge bg-warning text-dark">
+                                    <i class="fas fa-bell me-1"></i> Punto de pedido
+                                </span>
                             {% else %}
-                                <span class="badge bg-success">✔️ Normal</span>
+                                <span class="badge bg-success">
+                                    <i class="fas fa-check-circle me-1"></i> Normal
+                                </span>
                             {% endif %}
                         </td>
-                        <td>{{ stock.location_shelf or '-' }}</td>
                         <td>
                             <div class="btn-group btn-group-sm">
-                                <a href="{{ url_for('spare_parts.transfer', spare_part_id=stock.spare_part.id) }}" class="btn btn-primary" title="Transferir stock">
+                                <a href="{{ url_for('spare_parts.transfer', spare_part_id=part.id) }}" class="btn btn-primary" title="Transferir stock">
                                     <i class="fas fa-exchange-alt"></i>
                                 </a>
-                                <a href="{{ url_for('spare_parts.movements', part_id=stock.spare_part.id) }}" class="btn btn-info" title="Historial">
+                                <a href="{{ url_for('spare_parts.movements', part_id=part.id) }}" class="btn btn-info" title="Historial">
                                     <i class="fas fa-history"></i>
                                 </a>
-                                <a href="{{ url_for('spare_parts.view', id=stock.spare_part.id) }}" class="btn btn-secondary" title="Ver detalle">
+                                <a href="{{ url_for('spare_parts.view', id=part.id) }}" class="btn btn-secondary" title="Ver detalle">
                                     <i class="fas fa-eye"></i>
                                 </a>
                             </div>
@@ -127,7 +154,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="11" class="text-center py-4">
+                        <td colspan="10" class="text-center py-4">
                             <i class="fas fa-box-open fa-3x text-muted d-block mb-2"></i>
                             No hay refacciones con inventario registrado.
                         </td>
@@ -138,4 +165,62 @@
         </div>
     </div>
 </div>
+
+<script>
+    // ============================================
+    // FUNCIONALIDAD EXTRA: Expandir/Colapsar ubicaciones
+    // ============================================
+    document.addEventListener('DOMContentLoaded', function() {
+        const locationCells = document.querySelectorAll('td:nth-child(5)');
+        locationCells.forEach(function(cell) {
+            const badges = cell.querySelectorAll('.badge.bg-light');
+            // Solo mostrar más de 3 si hay más de 3 badges
+            if (badges.length > 3) {
+                for (let i = 3; i < badges.length; i++) {
+                    badges[i].style.display = 'none';
+                }
+                const moreBtn = document.createElement('span');
+                moreBtn.className = 'badge bg-secondary text-white ms-1';
+                moreBtn.style.cursor = 'pointer';
+                moreBtn.textContent = `+${badges.length - 3} más`;
+                moreBtn.addEventListener('click', function() {
+                    const isHidden = badges[3].style.display === 'none';
+                    for (let i = 3; i < badges.length; i++) {
+                        badges[i].style.display = isHidden ? 'inline-block' : 'none';
+                    }
+                    moreBtn.textContent = isHidden ? 'Ver menos' : `+${badges.length - 3} más`;
+                });
+                cell.appendChild(moreBtn);
+            }
+        });
+    });
+</script>
+
+<style>
+    td:nth-child(5) .badge.bg-light {
+        font-weight: 500;
+        padding: 0.35rem 0.65rem;
+        border: 1px solid #dee2e6;
+        transition: all 0.15s ease;
+    }
+    td:nth-child(5) .badge.bg-light:hover {
+        background-color: #e9ecef !important;
+        border-color: #adb5bd;
+    }
+    td:nth-child(5) .badge.bg-light .fa-map-marker-alt {
+        font-size: 0.65rem;
+    }
+    .badge.bg-secondary {
+        cursor: pointer;
+        user-select: none;
+    }
+    .badge.bg-secondary:hover {
+        background-color: #5a6268 !important;
+    }
+    /* 🔥 Aseguramos que la columna de stock total sea solo negrita y negra */
+    td:nth-child(4) strong {
+        font-weight: 700 !important;
+        color: #212529 !important;
+    }
+</style>
 {% endblock %}

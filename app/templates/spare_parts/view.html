@@ -83,35 +83,75 @@
 
                     <!-- Columna derecha: Inventario e IMAGEN -->
                     <div class="col-md-6">
-                        <!-- Inventario actual -->
+                        <!-- 🔥 INVENTARIO ACTUAL MEJORADO -->
                         <div class="card">
                             <div class="card-header bg-info text-white">
                                 <h5><i class="fas fa-boxes"></i> Inventario actual</h5>
                             </div>
                             <div class="card-body">
-                                {% if stock %}
+                                {% set stocks_list = part.stocks.all() %}
+                                {% set total_stock = stocks_list|sum(attribute='current_stock')|float %}
+                                {% set active_stocks = stocks_list|selectattr('current_stock', 'gt', 0)|list %}
+                                {# 🔥 Tomar el primer stock para mínimo/máximo/reorder #}
+                                {% set first_stock = stocks_list|first %}
+
                                 <table class="table table-sm">
-                                    <tr><th style="width: 40%">Almacén:</th><td><strong>{{ stock.warehouse }}</strong></td></tr>
-                                    <tr><th>Stock actual:</th>
-                                        <td class="{% if stock.current_stock <= stock.minimum_stock and stock.current_stock > 0 %}text-danger fw-bold{% elif stock.current_stock == 0 %}text-danger fw-bold{% endif %}">
-                                            <span class="badge {% if stock.current_stock <= stock.minimum_stock %}bg-danger{% elif stock.current_stock <= stock.reorder_point %}bg-warning text-dark{% else %}bg-success{% endif %} fs-6">
-                                                {{ stock.current_stock }}
+                                    <tr>
+                                        <th style="width: 40%">Stock total:</th>
+                                        <td>
+                                            <span class="badge {% if total_stock <= 0 %}bg-danger{% elif total_stock <= first_stock.minimum_stock|default(0) %}bg-warning text-dark{% else %}bg-success{% endif %} fs-6">
+                                                {{ total_stock|round(2) if total_stock else 0 }}
                                             </span>
                                             <small class="text-muted"> {{ part.unit }}</small>
-                                         </td>
-                                     </tr>
-                                    <tr><th>Stock mínimo:</th><td>{{ stock.minimum_stock }} {{ part.unit }}</td></tr>
-                                    <tr><th>Stock máximo:</th><td>{{ stock.maximum_stock }} {{ part.unit }}</td></tr>
-                                    <tr><th>Punto de reorden:</th><td>{{ stock.reorder_point }} {{ part.unit }}</td></tr>
-                                    <tr><th>Ubicación:</th><td><i class="fas fa-map-marker-alt text-muted"></i> {{ stock.location_shelf or 'No especificada' }}</td></tr>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Ubicaciones con stock:</th>
+                                        <td>
+                                            {% if active_stocks %}
+                                                {% set max_display = 5 %}
+                                                {% set show_more = active_stocks|length > max_display %}
+                                                <div id="locations-container">
+                                                    {% for s in active_stocks %}
+                                                        <span class="badge bg-light text-dark border me-1 mb-1 location-badge {% if loop.index > max_display %}location-hidden{% endif %}" style="display: {% if loop.index > max_display %}none{% else %}inline-block{% endif %};">
+                                                            <i class="fas fa-map-marker-alt text-muted me-1"></i>
+                                                            {{ s.warehouse }}
+                                                            {% if s.location_shelf %}
+                                                                <span class="text-muted">({{ s.location_shelf }})</span>
+                                                            {% endif %}
+                                                            <span class="fw-bold">{{ s.current_stock|round(2) }}</span>
+                                                        </span>
+                                                    {% endfor %}
+                                                </div>
+                                                {% if show_more %}
+                                                    <button class="btn btn-sm btn-outline-secondary mt-1" id="toggle-locations-btn">
+                                                        <i class="fas fa-chevron-down"></i> Ver más ({{ active_stocks|length - max_display }})
+                                                    </button>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="text-muted">Sin stock en ningún almacén</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Stock mínimo:</th>
+                                        <td>{{ first_stock.minimum_stock|default(0)|round(2) if first_stock else 0 }} {{ part.unit }}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>Stock máximo:</th>
+                                        <td>{{ first_stock.maximum_stock|default(0)|round(2) if first_stock else 0 }} {{ part.unit }}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>Punto de reorden:</th>
+                                        <td>{{ first_stock.reorder_point|default(0)|round(2) if first_stock else 0 }} {{ part.unit }}</td>
+                                    </tr>
+                                    {% if active_stocks %}
                                     <tr>
                                         <th>Último conteo:</th>
-                                        <td>{{ format_date(stock.last_count_date) if stock.last_count_date else 'No registrado' }}</td>
+                                        <td>{{ format_date(active_stocks[0].last_count_date) if active_stocks[0].last_count_date else 'No registrado' }}</td>
                                     </tr>
+                                    {% endif %}
                                 </table>
-                                {% else %}
-                                <p class="text-muted text-center py-3">Sin inventario registrado.</p>
-                                {% endif %}
                             </div>
                         </div>
 
@@ -532,6 +572,21 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('equipment-search').addEventListener('input', function() {
         filterAvailableList(this.value);
     });
+
+    // 🔥 Toggle para mostrar más ubicaciones
+    const toggleBtn = document.getElementById('toggle-locations-btn');
+    if (toggleBtn) {
+        toggleBtn.addEventListener('click', function() {
+            const hidden = document.querySelectorAll('.location-hidden');
+            const isHidden = hidden.length > 0 && hidden[0].style.display === 'none';
+            hidden.forEach(el => {
+                el.style.display = isHidden ? 'inline-block' : 'none';
+            });
+            this.innerHTML = isHidden ?
+                '<i class="fas fa-chevron-up"></i> Ver menos' :
+                `<i class="fas fa-chevron-down"></i> Ver más (${hidden.length})`;
+        });
+    }
 });
 
 // ============================================================

@@ -5,7 +5,7 @@
     <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
         <h4><i class="fas fa-chart-simple"></i> Inventario por stock</h4>
         <a href="{{ url_for('spare_parts.inventory') }}" class="btn btn-light btn-sm">
-            <i class="fas fa-arrow-left"></i> Volver
+            <i class="fas fa-arrow-left"></i> Volver al inventario agrupado
         </a>
     </div>
     <div class="card-body">
@@ -57,25 +57,49 @@
                 </thead>
                 <tbody>
                     {% for stock in stocks %}
-                    {% set status_class = 'danger' if stock.current_stock <= stock.minimum_stock else 'warning' if stock.current_stock <= stock.reorder_point else 'success' %}
+                    {# 🔥 Calcular estado #}
+                    {% set is_critical = stock.current_stock <= stock.minimum_stock %}
+                    {% set is_reorder = not is_critical and stock.current_stock <= stock.reorder_point %}
+                    {% set status_class = 'danger' if is_critical else 'warning' if is_reorder else 'success' %}
                     <tr class="table-{{ status_class }}">
-                        <td><a href="{{ url_for('spare_parts.view', id=stock.spare_part.id) }}">{{ stock.spare_part.code }}</a></td>
+                        <td>
+                            <a href="{{ url_for('spare_parts.view', id=stock.spare_part.id) }}">
+                                {{ stock.spare_part.code }}
+                            </a>
+                            {% if stock.spare_part.is_emergency %}
+                                <span class="badge bg-warning text-dark ms-1">
+                                    <i class="fas fa-exclamation-triangle"></i> Emergencia
+                                </span>
+                            {% endif %}
+                        </td>
                         <td>{{ stock.spare_part.name }}</td>
                         <td>{{ stock.warehouse }}</td>
                         <td>{{ stock.location_shelf or '-' }}</td>
-                        <td><strong>{{ stock.current_stock }}</strong> {{ stock.spare_part.unit }}</td>
-                        <td>{{ stock.minimum_stock }}</td>
-                        <td>{{ stock.maximum_stock or '-' }}</td>
-                        <td>{{ stock.reorder_point or '-' }}</td>
+                        <!-- 🔥 Stock actual en negrita negra (sin colores) -->
                         <td>
-                            {% if stock.current_stock <= stock.minimum_stock %}
-                                <span class="badge bg-danger">⚠️ Crítico</span>
-                            {% elif stock.current_stock <= stock.reorder_point %}
-                                <span class="badge bg-warning text-dark">🔔 Pedir</span>
+                            <strong class="fw-bold text-dark">{{ stock.current_stock|round(2) if stock.current_stock else 0 }}</strong>
+                            <small class="text-muted">{{ stock.spare_part.unit }}</small>
+                        </td>
+                        <td>{{ stock.minimum_stock|round(2) if stock.minimum_stock else 0 }}</td>
+                        <td>{{ stock.maximum_stock|round(2) if stock.maximum_stock else '-' }}</td>
+                        <td>{{ stock.reorder_point|round(2) if stock.reorder_point else '-' }}</td>
+                        <td>
+                            {% if stock.spare_part.is_emergency %}
+                                <span class="badge bg-secondary">⚙️ Emergencia</span>
+                            {% elif is_critical %}
+                                <span class="badge bg-danger">
+                                    <i class="fas fa-exclamation-triangle me-1"></i> Crítico
+                                </span>
+                            {% elif is_reorder %}
+                                <span class="badge bg-warning text-dark">
+                                    <i class="fas fa-bell me-1"></i> Punto de pedido
+                                </span>
                             {% else %}
-                                <span class="badge bg-success">✔️ Normal</span>
+                                <span class="badge bg-success">
+                                    <i class="fas fa-check-circle me-1"></i> Normal
+                                </span>
                             {% endif %}
-                         </td>
+                        </td>
                         <td>
                             <div class="btn-group btn-group-sm">
                                 <a href="{{ url_for('spare_parts.transfer', spare_part_id=stock.spare_part.id) }}" class="btn btn-primary" title="Transferir stock">
@@ -85,7 +109,7 @@
                                     <i class="fas fa-history"></i>
                                 </a>
                             </div>
-                         </td>
+                        </td>
                     </tr>
                     {% else %}
                     <tr><td colspan="10" class="text-center">No hay registros de inventario</td></tr>
@@ -132,4 +156,12 @@
         {% endif %}
     </div>
 </div>
+
+<style>
+    /* 🔥 Aseguramos que la columna de stock actual sea negrita y negra */
+    td:nth-child(5) strong {
+        font-weight: 700 !important;
+        color: #212529 !important;
+    }
+</style>
 {% endblock %}

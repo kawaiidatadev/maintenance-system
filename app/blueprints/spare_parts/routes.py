@@ -114,6 +114,17 @@ def view(id):
 @check_limit('spare_parts', redirect_url='spare_parts.index')
 def create():
     form = SparePartForm()
+
+    # ============================================
+    # OBTENER UBICACIONES EXISTENTES PARA EL DATALIST
+    # ============================================
+    from app.blueprints.spare_parts.models import InventoryStock
+    existing_locations = db.session.query(InventoryStock.location_shelf).distinct().filter(
+        InventoryStock.location_shelf.isnot(None),
+        InventoryStock.location_shelf != ''
+    ).all()
+    existing_locations = [loc[0] for loc in existing_locations if loc[0]]
+
     if form.validate_on_submit():
         import json
         tech_data = None
@@ -153,7 +164,8 @@ def create():
             estimated_life_hours=estimated_life_hours,
             estimated_life_years=estimated_life_years,
             image_path=None,
-            barcode=form.barcode.data
+            barcode=form.barcode.data,
+            is_emergency=form.is_emergency.data  # 🔥 NUEVO: Guardar estado de emergencia
         )
         db.session.add(part)
         db.session.commit()
@@ -203,8 +215,11 @@ def create():
         flash(f'Refacción {part.code} creada correctamente', 'success')
         return redirect(url_for('spare_parts.index'))
 
-    return render_template('spare_parts/form.html', form=form, title='Nueva Refacción')
-
+    return render_template('spare_parts/form.html',
+                           form=form,
+                           title='Nueva Refacción',
+                           part=None,
+                           existing_locations=existing_locations)
 
 @spare_parts_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
 @login_required
@@ -338,9 +353,47 @@ def delete(id):
 @spare_parts_bp.route('/inventory')
 @login_required
 def inventory():
-    stocks = InventoryStock.query.join(SparePart).filter(SparePart.is_active == True).all()
-    return render_template('spare_parts/inventory.html', stocks=stocks)
+    """Inventario agrupado por refacción con stock total"""
+    from collections import defaultdict
+    from sqlalchemy import func
 
+    # Obtener todos los stocks con sus refacciones
+    stocks = InventoryStock.query.join(SparePart).filter(
+        SparePart.is_active == True
+    ).all()
+
+    # Agrupar por spare_part_id
+    grouped = defaultdict(lambda: {
+        'total_stock': 0,
+        'min_stock': 0,
+        'reorder': 0,
+        'locations': [],
+        'first_stock': None
+    })
+
+    for stock in stocks:
+        part_id = stock.spare_part_id
+        grouped[part_id]['total_stock'] += float(stock.current_stock or 0)
+        grouped[part_id]['locations'].append({
+            'warehouse': stock.warehouse,
+            'location_shelf': stock.location_shelf,
+            'stock': float(stock.current_stock or 0)
+        })
+
+        # Guardar el primer stock como referencia para min/max/reorder
+        if grouped[part_id]['first_stock'] is None:
+            grouped[part_id]['first_stock'] = stock
+            grouped[part_id]['min_stock'] = float(stock.minimum_stock or 0)
+            grouped[part_id]['reorder'] = float(stock.reorder_point or 0)
+
+    # Convertir a diccionario con objetos SparePart como claves
+    grouped_stocks = {}
+    for part_id, data in grouped.items():
+        part = SparePart.query.get(part_id)
+        if part:
+            grouped_stocks[part] = data
+
+    return render_template('spare_parts/inventory.html', grouped_stocks=grouped_stocks)
 
 @spare_parts_bp.route('/movements/<int:part_id>')
 @login_required
