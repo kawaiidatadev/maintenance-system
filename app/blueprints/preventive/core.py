@@ -276,6 +276,7 @@ def execute_group_for_equipment(group_id, equipment_id):
         db.session.add(schedule)
         db.session.commit()
 
+
     # =========================
     # Metadata del measurements
     # =========================
@@ -284,7 +285,9 @@ def execute_group_for_equipment(group_id, equipment_id):
         'freq_value': group.freq_value,
         'freq_type': group.freq_type,
         'freq_display': group.frequency_suggested,
-        'scheduled_date': format_date(schedule.next_due_date) if schedule and schedule.next_due_date else 'N/A'
+        'scheduled_date': format_date(schedule.next_due_date) if schedule and schedule.next_due_date else 'N/A',
+        'total_duration_seconds': total_duration_seconds,
+        'total_duration_minutes': round(total_duration_seconds / 60, 2) if total_duration_seconds > 0 else 0
     }
 
     # =========================
