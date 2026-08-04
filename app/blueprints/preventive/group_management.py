@@ -10,6 +10,7 @@ from app.models.preventive_activity import PreventiveActivity
 from app.models.preventive_schedule import PreventiveSchedule
 from app.models.group_document import GroupDocument
 from app.models.standard_activity import StandardActivity
+from app.models.activity_responsible import ActivityResponsible  # 🔥 IMPORTAR
 from werkzeug.utils import secure_filename
 from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
@@ -59,14 +60,33 @@ def groups_list():
         )
 
     groups = query.all()
+
+    # 🔥 Obtener todas las actividades con responsables
+    from app.models.activity_responsible import ActivityResponsible
+    activity_ids_with_responsibles = set(
+        row[0] for row in db.session.query(ActivityResponsible.activity_id).distinct().all()
+    )
+
     for g in groups:
-        g.activities_count = len([act for act in g.activities if act.is_active])
+        # Actividades activas
+        active_activities = [act for act in g.activities if act.is_active]
+        total = len(active_activities)
+        with_resp = sum(1 for act in active_activities if act.id in activity_ids_with_responsibles)
+        without_resp = total - with_resp
+
+        # Asignar atributos al grupo
+        g.total_activities = total
+        g.activities_with_responsible = with_resp
+        g.activities_without_responsible = without_resp
+        g.all_have_responsibles = (total > 0 and without_resp == 0)
+
+        # Mantener campos existentes
+        g.activities_count = total
         g.documents_count = g.documents.count()
 
     # Listas para los filtros
     equipments = Equipment.query.order_by(Equipment.name).all()
     freq_types = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
-    # SOLO especializado y externo (sin autónomo)
     responsible_roles = [('specialized', 'Especializado'), ('external', 'Externo')]
 
     return render_template('preventive/groups_list.html',
@@ -77,17 +97,15 @@ def groups_list():
                            filtros={'equipo_id': equipo_id, 'frecuencia': frecuencia,
                                     'responsable': responsable, 'search': search})
 
-
 @preventive_bp.route('/groups/create', methods=['GET', 'POST'])
 @login_required
 @admin_required
 @check_limit('preventive_groups', redirect_url='preventive.groups_list')
 def group_create():
-    # Filtrar solo técnicos y especializados ACTIVOS
-    technicians = User.query.filter(
-        User.role.in_(['tecnico', 'specialized']),
+    # Todos los usuarios activos
+    all_users = User.query.filter(
         User.is_active == True
-    ).all()
+    ).order_by(User.username).all()
     equipments = Equipment.query.order_by(Equipment.name).all()
 
     if request.method == 'POST':
@@ -140,12 +158,8 @@ def group_create():
         db.session.add(schedule)
         db.session.commit()
 
-        # ============================================================
-        # INCREMENTAR CONTADOR DE LICENCIA
-        # ============================================================
         LicenseService.increment_count('preventive_groups')
 
-        # Mostrar advertencia si quedan pocos registros
         remaining = LicenseService.get_remaining('preventive_groups')
         if remaining <= 2 and remaining > 0 and not LicenseService.is_unlimited():
             flash(
@@ -156,14 +170,22 @@ def group_create():
         return redirect(url_for('preventive.groups_list'))
 
     freq_types = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
-    # SOLO especializado y externo
     responsible_roles = [('specialized', 'Especializado'), ('external', 'Externo')]
-    return render_template('preventive/group_form.html',
-                           equipments=equipments,
-                           freq_types=freq_types,
-                           responsible_roles=responsible_roles,
-                           technicians=technicians,
-                           group=None)
+
+    # Preparar datos para la vista
+    view_data = {
+        'equipments': equipments,
+        'freq_types': freq_types,
+        'responsible_roles': responsible_roles,
+        'all_users': all_users,
+        'group': None,
+        'show_legal_ref': False,
+        'show_assigned_to': False,
+        'selected_equipment_ids': [],
+        'assigned_to_id': ''
+    }
+
+    return render_template('preventive/group_form.html', **view_data)
 
 
 @preventive_bp.route('/groups/edit/<int:group_id>', methods=['GET', 'POST'])
@@ -171,11 +193,10 @@ def group_create():
 @admin_required
 def group_edit(group_id):
     group = FrequencyGroup.query.get_or_404(group_id)
-    # Filtrar solo técnicos y especializados ACTIVOS
-    technicians = User.query.filter(
-        User.role.in_(['tecnico', 'specialized']),
+    # Todos los usuarios activos
+    all_users = User.query.filter(
         User.is_active == True
-    ).all()
+    ).order_by(User.username).all()
     equipments = Equipment.query.order_by(Equipment.name).all()
 
     if request.method == 'POST':
@@ -207,26 +228,48 @@ def group_edit(group_id):
         return redirect(url_for('preventive.groups_list'))
 
     freq_types = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
-    # SOLO especializado y externo
     responsible_roles = [('specialized', 'Especializado'), ('external', 'Externo')]
-    return render_template('preventive/group_form.html',
-                           group=group,
-                           equipments=equipments,
-                           freq_types=freq_types,
-                           responsible_roles=responsible_roles,
-                           technicians=technicians)
+
+    # Preparar datos para la vista
+    selected_equipment_ids = [eq.id for eq in group.equipments]
+    view_data = {
+        'group': group,
+        'equipments': equipments,
+        'freq_types': freq_types,
+        'responsible_roles': responsible_roles,
+        'all_users': all_users,
+        'show_legal_ref': group.is_legal_requirement if group else False,
+        'show_assigned_to': group.responsible_role == 'specialized' if group else False,
+        'selected_equipment_ids': selected_equipment_ids,
+        'assigned_to_id': str(group.assigned_to_id) if group and group.assigned_to_id else ''
+    }
+
+    return render_template('preventive/group_form.html', **view_data)
 
 
+# ============================================================
+# 🔥 CORREGIDO: group_activities ahora pasa all_users
+# ============================================================
 @preventive_bp.route('/groups/activities/<int:group_id>')
 @login_required
 def group_activities(group_id):
     group = FrequencyGroup.query.get_or_404(group_id)
     activities = [act for act in group.activities if act.is_active]
     standard_activities = StandardActivity.query.filter_by(is_active=True).all()
+
+    # 🔥 OBTENER TODOS LOS USUARIOS ACTIVOS PARA EL MODAL
+    all_users = User.query.filter_by(is_active=True).order_by(User.username).all()
+
+    # 🔥 LOG PARA DEPURACIÓN
+    print(f"[DEBUG] group_activities - Usuarios activos encontrados: {len(all_users)}")
+    for u in all_users:
+        print(f"   - {u.username} ({u.email})")
+
     return render_template('preventive/group_activities.html',
                            group=group,
                            activities=activities,
-                           standard_activities=standard_activities)
+                           standard_activities=standard_activities,
+                           all_users=all_users)  # 🔥 PASAR LA VARIABLE
 
 
 @preventive_bp.route('/groups/activity/add/<int:group_id>', methods=['POST'])
@@ -360,9 +403,6 @@ def group_delete(group_id):
     group.is_active = False
     db.session.commit()
 
-    # ============================================================
-    # DECREMENTAR CONTADOR DE LICENCIA (soft delete)
-    # ============================================================
     LicenseService.decrement_count('preventive_groups')
 
     flash(f'Grupo "{group.name}" eliminado correctamente.', 'success')
@@ -383,10 +423,6 @@ def group_details(group_id):
                            equipments=equipments)
 
 
-# ============================================================
-# 🆕 NUEVA RUTA: ASIGNAR REFACCIONES DESDE ACTIVIDAD (SOLO UNA VEZ)
-# ============================================================
-
 @preventive_bp.route('/groups/activity/<int:activity_id>/assign-spare-parts')
 @login_required
 def group_activity_assign_spare_parts(activity_id):
@@ -405,20 +441,17 @@ def group_activity_assign_spare_parts(activity_id):
         flash('La actividad no pertenece a un grupo.', 'danger')
         return redirect(url_for('preventive.groups_list'))
 
-    # 🔥 CORREGIDO: group.equipments ya es una lista, no usar .all()
-    equipments = group.equipments  # Esto ya es una lista de equipos
+    equipments = group.equipments
     if not equipments:
         flash('El grupo no tiene equipos asignados.', 'danger')
         return redirect(url_for('preventive.group_activities', group_id=group.id))
 
-    # Si hay más de un equipo, mostrar selector para elegir
     if len(equipments) > 1:
         return render_template('preventive/select_equipment_for_assign.html',
                                group=group,
                                activity=activity,
                                equipments=equipments)
     else:
-        # Un solo equipo, redirigir directamente
         equipment = equipments[0]
         return redirect(url_for('spare_parts.assign_activity',
                                 equipment_id=equipment.id,

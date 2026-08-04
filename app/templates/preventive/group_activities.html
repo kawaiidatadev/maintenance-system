@@ -1,9 +1,41 @@
 {% extends "base.html" %}
 
+{% block head %}
+{{ super() }}
+<!-- Select2 CSS -->
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<style>
+    .badge-responsible {
+        font-size: 0.8rem;
+        background-color: #e9ecef;
+        color: #212529;
+        border-radius: 20px;
+        padding: 0.3rem 0.8rem;
+        margin: 0.1rem 0.2rem;
+        display: inline-block;
+    }
+    .badge-responsible .remove-link {
+        color: #dc3545;
+        margin-left: 0.3rem;
+        cursor: pointer;
+        text-decoration: none;
+        font-weight: bold;
+    }
+    .badge-responsible .remove-link:hover {
+        color: #a71d2a;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="card">
-    <div class="card-header bg-info text-white">
+    <div class="card-header bg-info text-white d-flex justify-content-between align-items-center">
         <h4>Actividades del grupo: {{ group.name }}</h4>
+        <div>
+            <button type="button" class="btn btn-success btn-lg" data-bs-toggle="modal" data-bs-target="#assignAllModal">
+                <i class="fas fa-users-cog"></i> Asignar responsables a todas
+            </button>
+        </div>
     </div>
     <div class="card-body">
         <div class="row">
@@ -72,27 +104,54 @@
         <h5>Actividades existentes</h5>
         <ul class="list-group">
             {% for act in activities %}
-            <li class="list-group-item d-flex justify-content-between align-items-center">
-                <div>
-                    <strong>{{ act.name }}</strong><br>
-                    <small>{{ act.description }}</small>
-                    {% if act.instructions %}
-                    <br><span class="text-muted">Instrucciones: {{ act.instructions }}</span>
-                    {% endif %}
+            <li class="list-group-item d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <strong>{{ act.name }}</strong><br>
+                        <small>{{ act.description }}</small>
+                        {% if act.instructions %}
+                        <br><span class="text-muted">Instrucciones: {{ act.instructions }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <!-- 🔥 BOTÓN RESPONSABLES -->
+                        <a href="{{ url_for('preventive.activity_responsibles', activity_id=act.id) }}"
+                           class="btn btn-outline-success"
+                           title="Gestionar responsables de esta actividad">
+                            <i class="fas fa-user-tie"></i> Responsables
+                        </a>
+                        <!-- BOTÓN REFACCIONES -->
+                        <a href="{{ url_for('preventive.group_activity_assign_spare_parts', activity_id=act.id) }}"
+                           class="btn btn-outline-primary"
+                           title="Asignar refacciones a esta actividad">
+                            <i class="fas fa-cogs"></i> Refacciones
+                        </a>
+                        <!-- ELIMINAR -->
+                        <form method="POST" action="{{ url_for('preventive.group_activity_delete', activity_id=act.id) }}" style="display:inline;">
+                            <button class="btn btn-outline-danger" onclick="return confirm('¿Eliminar esta actividad?')" title="Eliminar actividad">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
+                    </div>
                 </div>
-                <div class="btn-group btn-group-sm" role="group">
-                    <!-- 🔥 NUEVO BOTÓN: Asignar refacciones -->
-                    <a href="{{ url_for('preventive.group_activity_assign_spare_parts', activity_id=act.id) }}"
-                       class="btn btn-primary"
-                       title="Asignar refacciones a esta actividad">
-                        <i class="fas fa-cogs"></i> Refacciones
-                    </a>
-                    <!-- Botón Eliminar existente -->
-                    <form method="POST" action="{{ url_for('preventive.group_activity_delete', activity_id=act.id) }}" style="display:inline;">
-                        <button class="btn btn-danger" onclick="return confirm('¿Eliminar esta actividad?')" title="Eliminar actividad">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    </form>
+                <!-- Lista de responsables actuales (mini vista) -->
+                <div class="mt-1">
+                    <small class="text-muted">Responsables:</small>
+                    {% if act.responsibles %}
+                        {% for r in act.responsibles %}
+                            <span class="badge-responsible">
+                                {{ r.user.username }}
+                                <a href="{{ url_for('preventive.activity_remove_responsible', activity_id=act.id, user_id=r.user.id) }}"
+                                   class="remove-link"
+                                   onclick="return confirm('¿Eliminar a {{ r.user.username }}?')"
+                                   title="Eliminar responsable">
+                                    ✕
+                                </a>
+                            </span>
+                        {% endfor %}
+                    {% else %}
+                        <span class="text-muted fst-italic">Sin responsables asignados</span>
+                    {% endif %}
                 </div>
             </li>
             {% else %}
@@ -125,15 +184,65 @@
     </div>
 </div>
 
+<!-- Modal: Asignar responsables a todas las actividades -->
+<div class="modal fade" id="assignAllModal" tabindex="-1" aria-labelledby="assignAllModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('preventive.group_assign_responsibles_all', group_id=group.id) }}">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title" id="assignAllModalLabel">
+                        <i class="fas fa-users-cog"></i> Asignar responsables a TODAS las actividades
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">Selecciona uno o varios usuarios para asignarlos como responsables de <strong>todas</strong> las actividades del grupo <strong>{{ group.name }}</strong>.</p>
+
+                    <!-- 🔥 LOG: Mostrar cantidad de usuarios disponibles -->
+                    <div class="alert alert-secondary" id="userCountAlert">
+                        <i class="fas fa-users"></i> Usuarios disponibles en el sistema: <strong>{{ all_users|length }}</strong>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Usuarios responsables *</label>
+                        <select name="user_ids" id="assignAllUsersSelect" class="form-control" multiple="multiple" style="width: 100%;">
+                            {% for user in all_users %}
+                            <option value="{{ user.id }}">{{ user.username }} ({{ user.email }})</option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">Puedes seleccionar varios usuarios (Ctrl+clic).</small>
+                    </div>
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i> Se enviará una notificación interna y por correo (si está configurado) a cada usuario seleccionado.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Asignar a todas las actividades</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
+    // ============================================
+    // LOG DE INICIALIZACIÓN
+    // ============================================
+    console.log('[INIT] ========================================');
+    console.log('[INIT] Página group_activities.html cargada');
+    console.log('[INIT] ========================================');
+
     // ============================================
     // RUTA CORREGIDA: usa el blueprint preventive
     // ============================================
     async function loadStandardActivity(stdId) {
-        // CAMBIADO: de '/standard-activities/api/' a '/preventive/catalog/api/'
+        console.log(`[API] Cargando actividad estándar ID: ${stdId}`);
         const response = await fetch(`/preventive/catalog/api/${stdId}`);
         if (!response.ok) throw new Error('Error al cargar actividad');
-        return await response.json();
+        const data = await response.json();
+        console.log(`[API] Actividad cargada:`, data);
+        return data;
     }
 
     function setManualFormEnabled(enabled) {
@@ -144,22 +253,26 @@
         });
         const submitBtn = document.getElementById('manualSubmitBtn');
         if (submitBtn) submitBtn.disabled = !enabled;
+        console.log(`[FORM] Formulario manual ${enabled ? 'habilitado' : 'deshabilitado'}`);
     }
 
     function clearManualForm() {
         document.getElementById('manualName').value = '';
         document.getElementById('manualDescription').value = '';
         document.getElementById('manualInstructions').value = '';
+        console.log('[FORM] Formulario manual limpiado');
     }
 
     function fillManualForm(data) {
         document.getElementById('manualName').value = data.name || '';
         document.getElementById('manualDescription').value = data.description || '';
         document.getElementById('manualInstructions').value = data.instructions || '';
+        console.log('[FORM] Formulario manual llenado con datos de catálogo');
     }
 
     document.getElementById('catalogSelect').addEventListener('change', async function() {
         const stdId = this.value;
+        console.log(`[EVENT] Catálogo seleccionado: ${stdId}`);
         if (stdId) {
             try {
                 const data = await loadStandardActivity(stdId);
@@ -167,7 +280,7 @@
                 setManualFormEnabled(false);
                 window.selectedStdId = stdId;
             } catch (error) {
-                console.error('Error:', error);
+                console.error('[ERROR] Error al cargar actividad estándar:', error);
                 alert('Error al cargar la actividad estándar');
             }
         } else {
@@ -179,9 +292,12 @@
 
     document.getElementById('addFromCatalogBtn').addEventListener('click', function() {
         const stdId = window.selectedStdId;
+        console.log(`[EVENT] Botón "Agregar desde catálogo" clickeado. stdId: ${stdId}`);
         if (stdId) {
             const url = "{{ url_for('preventive.group_activity_add_from_catalog', group_id=group.id, std_id=0) }}";
-            window.location.href = url.replace('0', stdId);
+            const finalUrl = url.replace('0', stdId);
+            console.log(`[NAV] Redirigiendo a: ${finalUrl}`);
+            window.location.href = finalUrl;
         } else {
             alert('Seleccione una actividad del catálogo primero');
         }
@@ -189,5 +305,134 @@
 
     setManualFormEnabled(true);
     clearManualForm();
+
+    // ============================================
+    // INICIALIZAR SELECT2 EN EL MODAL CON LOGS
+    // ============================================
+    console.log('[SELECT2] Verificando disponibilidad de jQuery y Select2...');
+
+    // Verificar si jQuery está disponible
+    if (typeof jQuery === 'undefined') {
+        console.error('[ERROR] jQuery NO está cargado. Select2 no funcionará.');
+    } else {
+        console.log('[SELECT2] ✅ jQuery está cargado (versión:', jQuery.fn.jquery, ')');
+    }
+
+    // Verificar si Select2 está disponible
+    if (typeof $.fn.select2 === 'undefined') {
+        console.error('[ERROR] Select2 NO está cargado. Verifica que el script se haya cargado correctamente.');
+    } else {
+        console.log('[SELECT2] ✅ Select2 está disponible');
+    }
+
+    // Esperar a que el DOM esté listo
+    document.addEventListener('DOMContentLoaded', function() {
+        console.log('[DOM] DOM completamente cargado');
+
+        // Verificar el select
+        const selectElement = document.getElementById('assignAllUsersSelect');
+        if (!selectElement) {
+            console.error('[ERROR] No se encontró el elemento #assignAllUsersSelect');
+            return;
+        }
+
+        const optionsCount = selectElement.querySelectorAll('option').length;
+        console.log(`[SELECT2] Select encontrado. Opciones disponibles: ${optionsCount}`);
+
+        // Log de las opciones
+        const options = selectElement.querySelectorAll('option');
+        options.forEach((opt, index) => {
+            console.log(`[SELECT2] Opción ${index}: value="${opt.value}", text="${opt.textContent}"`);
+        });
+
+        // Verificar si hay usuarios (all_users)
+        const userCountAlert = document.getElementById('userCountAlert');
+        if (userCountAlert) {
+            const countText = userCountAlert.textContent;
+            console.log(`[SELECT2] ${countText.trim()}`);
+        }
+
+        // Inicializar Select2
+        console.log('[SELECT2] Intentando inicializar Select2...');
+        try {
+            $('#assignAllUsersSelect').select2({
+                placeholder: 'Buscar usuarios...',
+                allowClear: true,
+                width: '100%',
+                language: {
+                    noResults: function() {
+                        console.warn('[SELECT2] No se encontraron usuarios');
+                        return 'No se encontraron usuarios';
+                    }
+                }
+            });
+            console.log('[SELECT2] ✅ Select2 inicializado correctamente');
+        } catch (error) {
+            console.error('[ERROR] Error al inicializar Select2:', error);
+
+            // Fallback: mostrar el select normal si Select2 falla
+            if (selectElement) {
+                console.log('[SELECT2] Usando fallback: select nativo');
+                selectElement.style.display = 'block';
+                selectElement.multiple = true;
+                selectElement.size = 8;
+            }
+        }
+
+        // Agregar evento al abrir el modal para debug
+        const modal = document.getElementById('assignAllModal');
+        if (modal) {
+            modal.addEventListener('show.bs.modal', function() {
+                console.log('[MODAL] Modal "Asignar responsables a todas" abierto');
+                // Verificar el estado de Select2
+                const selectInstance = $('#assignAllUsersSelect');
+                if (selectInstance && selectInstance.data('select2')) {
+                    console.log('[MODAL] ✅ Select2 está activo');
+                } else {
+                    console.warn('[MODAL] ⚠️ Select2 NO está inicializado');
+                }
+            });
+        }
+    });
+
+    // También verificar después de un tiempo (por si el script carga tarde)
+    setTimeout(function() {
+        console.log('[TIMEOUT] Verificando estado de Select2 después de 3 segundos...');
+        const selectElement = document.getElementById('assignAllUsersSelect');
+        if (selectElement) {
+            const optionsCount = selectElement.querySelectorAll('option').length;
+            console.log(`[TIMEOUT] Select tiene ${optionsCount} opciones`);
+
+            // Verificar si Select2 está inicializado
+            const $select = $('#assignAllUsersSelect');
+            if ($select.data('select2')) {
+                console.log('[TIMEOUT] ✅ Select2 está inicializado');
+            } else {
+                console.warn('[TIMEOUT] ⚠️ Select2 NO está inicializado, intentando nuevamente...');
+                try {
+                    $('#assignAllUsersSelect').select2({
+                        placeholder: 'Buscar usuarios...',
+                        allowClear: true,
+                        width: '100%'
+                    });
+                    console.log('[TIMEOUT] ✅ Select2 inicializado en el reintento');
+                } catch (e) {
+                    console.error('[TIMEOUT] Error en reintento:', e);
+                }
+            }
+        }
+    }, 3000);
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+    $(document).ready(function() {
+        $('#assignAllUsersSelect').select2({
+            placeholder: 'Buscar usuarios...',
+            allowClear: true,
+            width: '100%',
+            language: { noResults: function() { return 'No se encontraron usuarios'; } }
+        });
+    });
 </script>
 {% endblock %}

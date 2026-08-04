@@ -16,6 +16,9 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
     """
     Crea una notificación usando el event_type (debe existir en notification_rules).
     Solo se envía correo para eventos NO preventivos.
+
+    🔥 IMPORTANTE: Para event_type='activity_responsible_assigned', la notificación
+    se envía SIEMPRE al usuario asignado, sin importar su rol.
     """
     print(f"\n🔔 CREATE_NOTIFICATION llamado:")
     print(f"   user_id: {user_id}")
@@ -29,6 +32,77 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         return
 
     print(f"   ✅ Regla encontrada: {rule.name} (ID: {rule.id})")
+
+    # ============================================
+    # 🔥 EXCEPCIÓN: activity_responsible_assigned
+    # Siempre se envía al usuario asignado, sin importar su rol
+    # ============================================
+    if event_type == 'activity_responsible_assigned':
+        print(f"   🔥 Notificación directa a usuario asignado (sin filtro de roles)")
+        # Saltamos la verificación de preferencias y throttling
+        # porque es una notificación directa
+
+        # Crear notificación in-app directamente
+        notif = Notification(
+            user_id=user_id,
+            rule_id=rule.id,
+            title=title,
+            message=message,
+            link=link,
+            related_id=related_id,
+            last_sent_at=datetime.utcnow()
+        )
+
+        db.session.add(notif)
+        db.session.commit()
+
+        print(f"   ✅ Notificación creada en BD (ID: {notif.id})")
+
+        # Enviar correo si el usuario tiene email y lo permite
+        user = User.query.get(user_id)
+        if user and user.email:
+            # Verificar si el usuario tiene preferencias de correo
+            pref = UserNotificationPreference.query.filter_by(
+                user_id=user_id,
+                rule_id=rule.id
+            ).first()
+
+            # Si no hay preferencias, crear por defecto (con email habilitado)
+            if not pref:
+                pref = UserNotificationPreference(
+                    user_id=user_id,
+                    rule_id=rule.id,
+                    is_enabled=True,
+                    channel_in_app=True,
+                    channel_email=True
+                )
+                db.session.add(pref)
+                db.session.commit()
+
+            # Enviar correo si está habilitado
+            if pref.channel_email:
+                print(f"   📧 Enviando correo a {user.email}")
+                try:
+                    # Usar plantilla genérica para esta notificación
+                    send_email(
+                        user.email,
+                        title,
+                        message,
+                        None,  # Sin plantilla específica (usa genérica)
+                        {
+                            'user_name': user.username,
+                            'link': link or url_for('preventive.tasks', _external=True)
+                        },
+                        user_id=user.id
+                    )
+                except Exception as e:
+                    print(f"   ⚠️ Error enviando correo: {str(e)}")
+
+        return notif
+
+    # ============================================
+    # FLUJO NORMAL PARA LAS DEMÁS NOTIFICACIONES
+    # ============================================
 
     # Verificar preferencias del usuario
     pref = UserNotificationPreference.query.filter_by(
@@ -70,7 +144,7 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         ).order_by(Notification.created_at.desc()).first()
 
         if (last_notif and
-            last_notif.created_at > datetime.utcnow() - timedelta(hours=rule.throttling_hours)):
+                last_notif.created_at > datetime.utcnow() - timedelta(hours=rule.throttling_hours)):
             print(f"   ⏱️ Throttling activo: última notificación fue a las {last_notif.created_at}")
             return
 
@@ -147,7 +221,8 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
     # EVITAR CORREO INDIVIDUAL PARA TODOS LOS EVENTOS DE PAROS DE LÍNEA
     # ============================================
     if event_type.startswith('line_stop_'):
-        print(f"   📧 Evento de paro '{event_type}' - No se envía correo individual (se envía agrupado desde services.py)")
+        print(
+            f"   📧 Evento de paro '{event_type}' - No se envía correo individual (se envía agrupado desde services.py)")
         return notif
 
     # ============================================
@@ -200,7 +275,8 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         if order:
             from datetime import date
 
-            overdue_days = (date.today() - order.assigned_at.date()).days if order.assigned_at else rule.threshold_value or 7
+            overdue_days = (
+                        date.today() - order.assigned_at.date()).days if order.assigned_at else rule.threshold_value or 7
 
             template_data.update({
                 'order_number': order.number,

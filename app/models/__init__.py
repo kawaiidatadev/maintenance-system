@@ -15,3 +15,4 @@ from app.blueprints.minutes.models import Minute, MinuteParticipant, MinuteTask,
 from .license_limit import LicenseLimit
 from .activation_code import ActivationCode
 from .currency import Currency, UserCurrencyPreference
+from .activity_responsible import ActivityResponsible

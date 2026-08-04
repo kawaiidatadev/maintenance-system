@@ -63,6 +63,7 @@
                         <th>Responsable</th>
                         <th>Actividades</th>
                         <th>Documentos</th>
+                        <th>Responsables asignados</th>
                         <th>Acciones</th>
                     </tr>
                 </thead>
@@ -87,6 +88,24 @@
                     <td>{{ g.activities_count }}</td>
                     <td>{{ g.documents_count }}</td>
                     <td>
+                        {% set total = g.total_activities %}
+                        {% set with_resp = g.activities_with_responsible %}
+                        {% set without_resp = g.activities_without_responsible %}
+                        {% if total == 0 %}
+                            <span class="badge bg-secondary">
+                                <i class="fas fa-minus-circle"></i> Sin actividades
+                            </span>
+                        {% elif without_resp == 0 %}
+                            <span class="badge bg-success">
+                                <i class="fas fa-check-circle"></i> Completas ({{ total }}/{{ total }})
+                            </span>
+                        {% else %}
+                            <span class="badge bg-warning text-dark">
+                                {{ with_resp }}/{{ total }} con responsable, faltan {{ without_resp }}
+                            </span>
+                        {% endif %}
+                    </td>
+                    <td>
                         <div class="btn-group btn-group-sm">
                             <a href="{{ url_for('preventive.group_activities', group_id=g.id) }}" class="btn btn-info" title="Actividades">
                                 <i class="fas fa-list"></i>
@@ -102,7 +121,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="7" class="text-center">No hay grupos registrados.</td>
+                    <td colspan="8" class="text-center">No hay grupos registrados.</td>
                 </tr>
                 {% endfor %}
                 </tbody>

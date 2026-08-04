@@ -1,4 +1,3 @@
-# C:\Users\lmacias\PycharmProjects\pythonProject\app\blueprints\settings.py
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app
 from flask_login import login_required, current_user
 from app import db
@@ -55,7 +54,7 @@ def index():
     for rule in all_rules:
         if rule.event_type.startswith('work_order_') or rule.event_type == 'equipment_life_critical':
             corrective_rules.append(rule)
-        elif rule.event_type.startswith('preventive_'):
+        elif rule.event_type.startswith('preventive_') or rule.event_type == 'activity_responsible_assigned':
             preventive_rules.append(rule)
         elif rule.event_type.startswith('inventory_'):
             inventory_rules.append(rule)

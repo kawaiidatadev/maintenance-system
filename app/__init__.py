@@ -13,7 +13,7 @@ login_manager = LoginManager()
 
 def create_app(config_class=None):
     app = Flask(__name__)
-    print("Sistema de Asistencia al Mantenimiento (SAM)")
+    print("Sistema de Asistencia al Mantenimiento Industrial (SAMI)")
     # Configurar la aplicación usando la clase pasada o por defecto
     if config_class:
         app.config.from_object(config_class)

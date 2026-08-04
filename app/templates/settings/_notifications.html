@@ -1,4 +1,3 @@
-<!--C:\Users\lmacias\PycharmProjects\pythonProject\app\templates\settings\_notifications.html-->
 <!-- PESTAÑA NOTIFICACIONES CON ACCORDION -->
 <!-- ============================================ -->
 <div class="tab-pane fade" id="notifications" role="tabpanel">
@@ -122,6 +121,11 @@
                                                     Mantenimiento preventivo próximo (<span id="name_threshold_{{ rule.id }}" class="name-threshold-value">{{ rule.threshold_value|default(5)|round(0)|int }}</span> días)
                                                 {% elif rule.event_type == 'preventive_overdue' %}
                                                     Mantenimiento preventivo vencido
+                                                {% elif rule.event_type == 'activity_responsible_assigned' %}
+                                                    <i class="fas fa-user-tie text-success me-1"></i>
+                                                    Asignación de responsable a actividad
+                                                    <br>
+                                                    <small class="text-muted">Actividad preventiva</small>
                                                 {% else %}
                                                     {{ rule.name }}
                                                 {% endif %}
@@ -132,15 +136,24 @@
                                                 Faltan <span class="threshold-value">{{ rule.threshold_value|default(5)|round(0)|int }}</span> {{ rule.threshold_unit or 'días' }} para el mantenimiento preventivo programado
                                             {% elif rule.event_type == 'preventive_overdue' %}
                                                 El mantenimiento preventivo ya ha superado su fecha programada
+                                            {% elif rule.event_type == 'activity_responsible_assigned' %}
+                                                <span class="badge bg-success me-1">NUEVO</span>
+                                                {{ rule.description }}
+                                                <br>
+                                                <small class="text-muted fst-italic">⚠️ Esta notificación se envía automáticamente al usuario asignado. No se puede desactivar.</small>
                                             {% else %}
                                                 {{ rule.description }}
                                             {% endif %}
                                         </td>
                                         <td class="text-center">
-                                            <input type="checkbox" name="rule_{{ rule.id }}_enabled" {% if pref.is_enabled %}checked{% endif %} class="form-check-input">
+                                            {% if rule.event_type == 'activity_responsible_assigned' %}
+                                                <span class="badge bg-success">Siempre activa</span>
+                                            {% else %}
+                                                <input type="checkbox" name="rule_{{ rule.id }}_enabled" {% if pref.is_enabled %}checked{% endif %} class="form-check-input">
+                                            {% endif %}
                                         </td>
                                         <td class="text-center">
-                                            {% if rule.is_customizable and rule.threshold_value is not none %}
+                                            {% if rule.is_customizable and rule.threshold_value is not none and rule.event_type != 'activity_responsible_assigned' %}
                                             <div class="d-flex justify-content-center align-items-center">
                                                 <input type="number" step="1" name="rule_{{ rule.id }}_threshold" value="{{ rule.threshold_value|round(0)|int }}" class="form-control form-control-sm threshold-input" style="width: 80px;" data-rule-id="{{ rule.id }}" data-event-type="{{ rule.event_type }}" data-unit="{{ rule.threshold_unit }}">
                                                 <span class="text-muted ms-1">{{ rule.threshold_unit }}</span>
@@ -150,13 +163,23 @@
                                             {% endif %}
                                         </td>
                                         <td class="text-center">
-                                            <input type="checkbox" name="rule_{{ rule.id }}_email" {% if pref.channel_email %}checked{% endif %} class="form-check-input">
+                                            {% if rule.event_type == 'activity_responsible_assigned' %}
+                                                <span class="badge bg-success">Automático</span>
+                                            {% else %}
+                                                <input type="checkbox" name="rule_{{ rule.id }}_email" {% if pref.channel_email %}checked{% endif %} class="form-check-input">
+                                            {% endif %}
                                         </td>
                                         <td class="text-center">
-                                            <button type="button" class="btn btn-sm btn-outline-info configure-recipients"
-                                                    data-rule-id="{{ rule.id }}" data-rule-name="{{ rule.name }}">
-                                                <i class="fas fa-users"></i> Configurar
-                                            </button>
+                                            {% if rule.event_type == 'activity_responsible_assigned' %}
+                                                <span class="badge bg-info" title="Se notifica directamente al usuario asignado como responsable.">
+                                                    <i class="fas fa-user-check me-1"></i> Asignado directo
+                                                </span>
+                                            {% else %}
+                                                <button type="button" class="btn btn-sm btn-outline-info configure-recipients"
+                                                        data-rule-id="{{ rule.id }}" data-rule-name="{{ rule.name }}">
+                                                    <i class="fas fa-users"></i> Configurar
+                                                </button>
+                                            {% endif %}
                                         </td>
                                     </tr>
                                     {% endfor %}
