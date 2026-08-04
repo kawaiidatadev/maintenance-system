@@ -44,10 +44,26 @@ def dashboard():
 
     logger.info(f"🔍 Grupos encontrados: {len(groups)}")
 
+    # 🔥 Importar modelos necesarios para responsables individuales
+    from app.models.activity_responsible import ActivityResponsible
+    from app.models.preventive_activity import PreventiveActivity
+
     for group in groups:
-        # Verificar permisos
-        if group.assigned_to_id and group.assigned_to_id != current_user.id and current_user.role not in ['admin',
-                                                                                                          'supervisor']:
+        # 🔥 Verificar permisos incluyendo responsables individuales
+        is_responsible_for_activity = db.session.query(
+            ActivityResponsible.id
+        ).join(
+            PreventiveActivity, ActivityResponsible.activity_id == PreventiveActivity.id
+        ).filter(
+            ActivityResponsible.user_id == current_user.id,
+            PreventiveActivity.group_id == group.id,
+            PreventiveActivity.is_active == True
+        ).first() is not None
+
+        is_admin_or_supervisor = current_user.role in ['admin', 'supervisor']
+        is_assigned_to_group = (group.assigned_to_id == current_user.id)
+
+        if not (is_admin_or_supervisor or is_assigned_to_group or is_responsible_for_activity):
             continue
 
         # 🔥 TÉCNICA 3: OBTENER Y REFRESCAR EL SCHEDULE
@@ -124,25 +140,115 @@ def dashboard():
 def tasks():
     """Lista todas las tareas preventivas programadas con información completa"""
     from app.models.preventive_schedule import PreventiveSchedule
+    from app.models.activity_responsible import ActivityResponsible
+    from app.models.preventive_activity import PreventiveActivity
 
-    # 🔥 FORZAR EXPIRACIÓN DE CACHÉ
+    logger.info("=" * 60)
+    logger.info("🔍 TASKS - INICIANDO CARGA DE DATOS")
+    logger.info(f"🔍 Usuario actual: {current_user.username} (ID: {current_user.id}, Rol: {current_user.role})")
+
     db.session.expire_all()
 
-    tasks = PreventiveSchedule.query.filter(
+    # 🔥 Obtener el filtro de días desde la URL
+    filter_days = request.args.get('filter_days', default=2, type=int)
+    if filter_days < 1:
+        filter_days = 2
+
+    # 🔥 Obtener TODOS los schedules (sin filtrar por equipment_id)
+    all_schedules = PreventiveSchedule.query.filter(
         PreventiveSchedule.next_due_date.isnot(None)
     ).order_by(PreventiveSchedule.next_due_date.asc()).all()
 
-    filtered_tasks = []
-    for task in tasks:
-        if task.group and task.equipment:
-            if task.group.assigned_to_id and task.group.assigned_to_id != current_user.id and current_user.role not in [
-                'admin', 'supervisor']:
-                continue
-            # 🔥 FORZAR REFRESH
-            db.session.refresh(task)
-            filtered_tasks.append(task)
+    logger.info(f"🔍 Total de schedules en BD: {len(all_schedules)}")
 
-    return render_template('preventive/tasks.html', tasks=filtered_tasks)
+    # 🔥 Obtener group_ids donde el usuario es responsable de alguna actividad
+    responsible_groups = db.session.query(
+        PreventiveActivity.group_id
+    ).join(
+        ActivityResponsible, ActivityResponsible.activity_id == PreventiveActivity.id
+    ).filter(
+        ActivityResponsible.user_id == current_user.id,
+        PreventiveActivity.is_active == True
+    ).distinct().all()
+
+    group_ids_responsible = set([g[0] for g in responsible_groups])
+    logger.info(f"🔍 Grupos donde el usuario es responsable individual: {group_ids_responsible}")
+
+    filtered_tasks = []
+    for schedule in all_schedules:
+        # 🔥 Obtener el grupo del schedule
+        group = FrequencyGroup.query.get(schedule.group_id) if schedule.group_id else None
+
+        if not group or not group.is_active:
+            logger.warning(f"⚠️ Schedule {schedule.id} sin grupo válido (group_id={schedule.group_id})")
+            continue
+
+        # 🔥 Verificar permisos
+        is_admin_or_supervisor = current_user.role in ['admin', 'supervisor']
+        is_assigned_to_group = (group.assigned_to_id == current_user.id)
+        is_responsible_for_activity = (group.id in group_ids_responsible)
+
+        if not (is_admin_or_supervisor or is_assigned_to_group or is_responsible_for_activity):
+            logger.info(f"⛔ Grupo no visible para el usuario: {group.name}")
+            continue
+
+        # 🔥 OBTENER EQUIPOS DEL GRUPO
+        equipments = group.equipments
+        if not equipments:
+            logger.info(f"⚠️ Grupo {group.name} sin equipos asignados")
+            continue
+
+        for equipment in equipments:
+            # Calcular días restantes
+            days_left = (schedule.next_due_date.date() - datetime.utcnow().date()).days
+
+            # 🔥 FILTRO: Solo tareas con días <= filter_days
+            if days_left > filter_days:
+                logger.info(
+                    f"⏭️ Tarea omitida (días > {filter_days}): {group.name} - {equipment.name} ({days_left} días)")
+                continue
+
+            # Crear objeto tarea
+            task = type('Task', (), {})()
+            task.schedule = schedule
+            task.group = group
+            task.equipment = equipment
+            task.id = schedule.id
+            task.next_due_date = schedule.next_due_date
+            task.last_execution_date = schedule.last_execution_date
+            task.is_responsible_by_activity = is_responsible_for_activity
+            task.days_left = days_left
+
+            # 🔥 Asignar estado según los días
+            if days_left < 0:
+                task.is_overdue = True
+                task.status_class = 'danger'
+                task.status_text = 'Vencida'
+                task.priority = 0
+            elif days_left == 0:
+                task.is_overdue = False
+                task.status_class = 'danger'
+                task.status_text = '¡Hoy!'
+                task.priority = 1
+            else:
+                task.is_overdue = False
+                task.status_class = 'warning'
+                task.status_text = f'Próxima ({days_left} días)'
+                task.priority = 2
+
+            filtered_tasks.append(task)
+            logger.info(f"✅ Tarea agregada: {group.name} - {equipment.name} ({days_left} días)")
+
+    # 🔥 ORDENAR: vencidas → hoy → próximas
+    filtered_tasks.sort(key=lambda x: (x.priority, x.days_left))
+
+    logger.info(f"📊 Total de tareas visibles: {len(filtered_tasks)}")
+    logger.info("=" * 60)
+
+    return render_template('preventive/tasks.html',
+                           tasks=filtered_tasks,
+                           now=datetime.utcnow(),
+                           filter_days=filter_days)
 
 
 @preventive_bp.route('/execute-group/<int:group_id>/<int:equipment_id>', methods=['GET', 'POST'])
@@ -155,8 +261,24 @@ def execute_group_for_equipment(group_id, equipment_id):
         flash('Este equipo no está asociado a este grupo.', 'danger')
         return redirect(url_for('preventive.tasks'))
 
-    if group.assigned_to_id and group.assigned_to_id != current_user.id and current_user.role not in ['admin',
-                                                                                                      'supervisor']:
+    # 🔥 Verificar permisos incluyendo responsables individuales
+    from app.models.activity_responsible import ActivityResponsible
+    from app.models.preventive_activity import PreventiveActivity
+
+    is_responsible_for_activity = db.session.query(
+        ActivityResponsible.id
+    ).join(
+        PreventiveActivity, ActivityResponsible.activity_id == PreventiveActivity.id
+    ).filter(
+        ActivityResponsible.user_id == current_user.id,
+        PreventiveActivity.group_id == group.id,
+        PreventiveActivity.is_active == True
+    ).first() is not None
+
+    is_admin_or_supervisor = current_user.role in ['admin', 'supervisor']
+    is_assigned_to_group = (group.assigned_to_id == current_user.id)
+
+    if not (is_admin_or_supervisor or is_assigned_to_group or is_responsible_for_activity):
         flash('No tienes permiso para ejecutar este grupo.', 'danger')
         return redirect(url_for('preventive.tasks'))
 
@@ -275,7 +397,6 @@ def execute_group_for_equipment(group_id, equipment_id):
         )
         db.session.add(schedule)
         db.session.commit()
-
 
     # =========================
     # Metadata del measurements

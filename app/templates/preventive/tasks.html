@@ -2,106 +2,237 @@
 
 {% block content %}
 <div class="container-fluid">
-    <div class="card">
-        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-            <h4 class="mb-0"><i class="fas fa-tasks me-2"></i> Tareas de mantenimiento preventivo</h4>
-            <div>
-                <span class="badge bg-warning text-dark me-2">⚠️ Próximos 7 días</span>
-                <span class="badge bg-danger">🔴 Vencidos</span>
+    <div class="card shadow-sm">
+        <!-- ============================================================ -->
+        <!-- HEADER MODERNO CON GRADIENTE -->
+        <!-- ============================================================ -->
+        <div class="card-header" style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); border-bottom: 3px solid #e94560;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center">
+                <div class="d-flex align-items-center">
+                    <div class="me-3" style="width: 48px; height: 48px; background: rgba(233, 69, 96, 0.2); border-radius: 12px; display: flex; align-items: center; justify-content: center;">
+                        <i class="fas fa-tasks fa-2x" style="color: #e94560;"></i>
+                    </div>
+                    <div>
+                        <h4 class="mb-0 text-white fw-bold">Tareas de mantenimiento preventivo</h4>
+                        <span class="text-white-50 small">
+                            <i class="fas fa-calendar-alt me-1"></i>
+                            {% if tasks %}
+                                {{ tasks|length }} tareas pendientes
+                            {% else %}
+                                Sin tareas pendientes
+                            {% endif %}
+                        </span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
+                    <span class="badge" style="background: rgba(255, 193, 7, 0.25); color: #ffc107; padding: 8px 14px; border-radius: 20px; font-size: 0.85rem;">
+                        <i class="fas fa-clock me-1"></i> Próximos {{ filter_days }} días
+                    </span>
+                    <span class="badge" style="background: rgba(233, 69, 96, 0.25); color: #e94560; padding: 8px 14px; border-radius: 20px; font-size: 0.85rem;">
+                        <i class="fas fa-exclamation-triangle me-1"></i> Vencidos / Hoy
+                    </span>
+                </div>
             </div>
         </div>
+
         <div class="card-body">
+            <!-- ============================================================ -->
+            <!-- TARJETAS KPI -->
+            <!-- ============================================================ -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-3 col-6">
+                    <div class="card border-0 shadow-sm h-100" style="background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);">
+                        <div class="card-body text-center py-3">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <small class="text-muted text-uppercase fw-bold" style="font-size: 0.7rem; letter-spacing: 0.5px;">Total</small>
+                                    <h2 class="mb-0 fw-bold" style="color: #1a1a2e;">{{ tasks|length }}</h2>
+                                </div>
+                                <div style="width: 45px; height: 45px; background: rgba(26, 26, 46, 0.1); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                                    <i class="fas fa-clipboard-list fa-lg" style="color: #1a1a2e;"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="card border-0 shadow-sm h-100" style="background: linear-gradient(135deg, #fff5f5 0%, #ffe3e3 100%);">
+                        <div class="card-body text-center py-3">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <small class="text-danger text-uppercase fw-bold" style="font-size: 0.7rem; letter-spacing: 0.5px;">Vencidas</small>
+                                    <h2 class="mb-0 fw-bold" style="color: #e94560;">{{ tasks|selectattr('priority', 'eq', 0)|list|length }}</h2>
+                                </div>
+                                <div style="width: 45px; height: 45px; background: rgba(233, 69, 96, 0.15); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                                    <i class="fas fa-exclamation-circle fa-lg" style="color: #e94560;"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="card border-0 shadow-sm h-100" style="background: linear-gradient(135deg, #fff8e6 0%, #ffeed6 100%);">
+                        <div class="card-body text-center py-3">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <small class="text-warning text-uppercase fw-bold" style="font-size: 0.7rem; letter-spacing: 0.5px;">Hoy</small>
+                                    <h2 class="mb-0 fw-bold" style="color: #f59f00;">{{ tasks|selectattr('priority', 'eq', 1)|list|length }}</h2>
+                                </div>
+                                <div style="width: 45px; height: 45px; background: rgba(245, 159, 0, 0.15); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                                    <i class="fas fa-sun fa-lg" style="color: #f59f00;"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="card border-0 shadow-sm h-100" style="background: linear-gradient(135deg, #e6f7ff 0%, #ccefff 100%);">
+                        <div class="card-body text-center py-3">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <small class="text-info text-uppercase fw-bold" style="font-size: 0.7rem; letter-spacing: 0.5px;">Próximas</small>
+                                    <h2 class="mb-0 fw-bold" style="color: #0d6efd;">{{ tasks|selectattr('priority', 'eq', 2)|list|length }}</h2>
+                                </div>
+                                <div style="width: 45px; height: 45px; background: rgba(13, 110, 253, 0.15); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                                    <i class="fas fa-clock fa-lg" style="color: #0d6efd;"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- FILTRO Y BADGE DE TOTAL -->
+            <!-- ============================================================ -->
+            <div class="row mb-3 align-items-center">
+                <div class="col-md-6">
+                    <div class="input-group" style="max-width: 400px;">
+                        <span class="input-group-text bg-light border-0"><i class="fas fa-filter text-muted"></i></span>
+                        <select id="filterDaysSelect" class="form-select border-0 shadow-sm" onchange="window.location.href='?filter_days='+this.value" style="background: #f8f9fa;">
+                            <option value="1" {% if filter_days == 1 %}selected{% endif %}>1 día</option>
+                            <option value="2" {% if filter_days == 2 %}selected{% endif %}>2 días</option>
+                            <option value="3" {% if filter_days == 3 %}selected{% endif %}>3 días</option>
+                            <option value="5" {% if filter_days == 5 %}selected{% endif %}>5 días</option>
+                            <option value="7" {% if filter_days == 7 %}selected{% endif %}>7 días</option>
+                            <option value="14" {% if filter_days == 14 %}selected{% endif %}>14 días</option>
+                            <option value="30" {% if filter_days == 30 %}selected{% endif %}>30 días</option>
+                        </select>
+                        <span class="input-group-text bg-light border-0 text-muted">o menos</span>
+                    </div>
+                </div>
+                <div class="col-md-6 text-end">
+                    <span class="badge" style="background: #1a1a2e; color: white; padding: 8px 16px; font-size: 0.85rem; border-radius: 20px;">
+                        <i class="fas fa-info-circle me-1"></i> Mostrando tareas vencidas, hoy o próximas {{ filter_days }} días
+                    </span>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- TABLA DE TAREAS -->
+            <!-- ============================================================ -->
             {% if tasks %}
             <div class="table-responsive">
                 <table class="table table-hover table-bordered" id="tasks-table">
                     <thead class="table-dark">
                         <tr>
-                            <th style="width: 40px;"><input type="checkbox" id="select-all"></th>
-                            <th>Grupo</th>
-                            <th>Equipo</th>
-                            <th>Frecuencia</th>
-                            <th>Última ejecución</th>
-                            <th>Próxima fecha</th>
-                            <th>Días</th>
-                            <th>Responsable</th>
-                            <th>Estado</th>
-                            <th>Acciones</th>
+                            <th style="min-width: 180px;">Grupo</th>
+                            <th style="min-width: 150px;">Equipo</th>
+                            <th style="min-width: 100px;">Frecuencia</th>
+                            <th style="min-width: 120px;">Última ejecución</th>
+                            <th style="min-width: 120px;">Próxima fecha</th>
+                            <th style="min-width: 80px;">Días</th>
+                            <th style="min-width: 130px;">Asignación</th>
+                            <th style="min-width: 100px;">Estado</th>
+                            <th style="min-width: 140px;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for task in tasks %}
-                        <tr class="{% if task.is_overdue %}table-danger{% elif task.days_left <= 3 %}table-warning{% elif task.days_left <= 7 %}table-info{% endif %}">
+                        <tr style="border-left: 4px solid
+                            {% if task.priority == 0 %}#e94560{% elif task.priority == 1 %}#f59f00{% else %}#0d6efd{% endif %};">
                             <td>
-                                <input type="checkbox" class="task-select" value="{{ task.id }}">
+                                <div class="d-flex flex-column">
+                                    <span class="fw-bold">{{ task.group.name }}</span>
+                                    <small class="text-muted">{{ task.group.description|truncate(40) }}</small>
+                                    {% if task.is_responsible_by_activity %}
+                                        <span class="badge bg-success mt-1" style="font-size: 0.65rem; width: fit-content;" title="Asignado como responsable de una actividad específica">
+                                            <i class="fas fa-user-check me-1"></i> Responsable
+                                        </span>
+                                    {% elif task.group.assigned_to_id == current_user.id %}
+                                        <span class="badge bg-primary mt-1" style="font-size: 0.65rem; width: fit-content;" title="Asignado como responsable del grupo">
+                                            <i class="fas fa-users me-1"></i> Grupo
+                                        </span>
+                                    {% endif %}
+                                </div>
                             </td>
                             <td>
-                                <strong>{{ task.group.name }}</strong><br>
-                                <small class="text-muted">{{ task.group.description|truncate(40) }}</small>
+                                <div class="d-flex flex-column">
+                                    <span class="fw-bold">{{ task.equipment.name }}</span>
+                                    <small class="text-muted">{{ task.equipment.code }}</small>
+                                </div>
                             </td>
                             <td>
-                                <strong>{{ task.equipment.name }}</strong><br>
-                                <small class="text-muted">{{ task.equipment.code }}</small>
-                            </td>
-                            <td>
-                                Cada {{ task.group.freq_value }}
-                                {% if task.group.freq_type == 'days' %}días
-                                {% elif task.group.freq_type == 'weeks' %}semanas
-                                {% elif task.group.freq_type == 'months' %}meses
-                                {% else %}años{% endif %}
+                                <span class="badge bg-light text-dark border">
+                                    Cada {{ task.group.freq_value }}
+                                    {% if task.group.freq_type == 'days' %}días
+                                    {% elif task.group.freq_type == 'weeks' %}semanas
+                                    {% elif task.group.freq_type == 'months' %}meses
+                                    {% else %}años{% endif %}
+                                </span>
                             </td>
                             <td>
                                 {% if task.last_execution_date %}
-                                    <span class="text-success">{{ format_date(task.last_execution_date) }}</span>
+                                    <span class="text-success"><i class="fas fa-check-circle me-1"></i>{{ format_date(task.last_execution_date) }}</span>
                                 {% else %}
-                                    <span class="text-muted"><i class="fas fa-minus-circle"></i> No registrada</span>
+                                    <span class="text-muted"><i class="fas fa-minus-circle me-1"></i>No registrada</span>
                                 {% endif %}
                             </td>
                             <td>
                                 <strong class="text-primary">{{ format_date(task.next_due_date) }}</strong>
                             </td>
                             <td>
-                                {% if task.days_left is not none %}
-                                    <span class="badge bg-{{ task.status_class }} fs-6">
-                                        {{ task.days_left }} días
-                                    </span>
-                                {% else %}
-                                    <span class="text-muted">N/A</span>
-                                {% endif %}
+                                <span class="badge fs-6 px-3 py-2
+                                    {% if task.days_left < 0 %}bg-danger
+                                    {% elif task.days_left == 0 %}bg-warning text-dark
+                                    {% elif task.days_left <= 2 %}bg-info
+                                    {% else %}bg-secondary{% endif %}"
+                                    style="min-width: 55px; font-weight: 600;">
+                                    {{ task.days_left }} días
+                                </span>
                             </td>
                             <td>
                                 {% if task.group.responsible_role == 'specialized' %}
-                                    <span class="badge bg-primary">Especializado</span>
+                                    <span class="badge bg-primary" style="font-size: 0.7rem;">Especializado</span>
                                 {% else %}
-                                    <span class="badge bg-dark">Externo</span>
+                                    <span class="badge bg-dark" style="font-size: 0.7rem;">Externo</span>
                                 {% endif %}
                             </td>
                             <td>
-                                <span class="badge bg-{{ task.status_class }} fs-6">{{ task.status_text }}</span>
+                                <span class="badge fs-6 px-3 py-2
+                                    {% if task.priority == 0 %}bg-danger
+                                    {% elif task.priority == 1 %}bg-warning text-dark
+                                    {% else %}bg-info{% endif %}"
+                                    style="font-weight: 600; min-width: 70px;">
+                                    {{ task.status_text }}
+                                </span>
                             </td>
                             <td>
                                 <div class="btn-group btn-group-sm" role="group">
-                                    <!-- Botón Ejecutar -->
                                     <a href="{{ url_for('preventive.execute_group_for_equipment', group_id=task.group.id, equipment_id=task.equipment.id) }}"
-                                       class="btn btn-success"
-                                       title="Ejecutar mantenimiento">
+                                       class="btn btn-outline-success" title="Ejecutar mantenimiento">
                                         <i class="fas fa-play"></i>
                                     </a>
-                                    <!-- Botón Editar fecha -->
-                                    <a href="{{ url_for('preventive.edit_schedule_date', schedule_id=task.id) }}"
-                                       class="btn btn-warning"
-                                       title="Editar fecha de ejecución">
+                                    <a href="{{ url_for('preventive.edit_schedule_date', schedule_id=task.schedule.id) }}"
+                                       class="btn btn-outline-warning" title="Editar fecha de ejecución">
                                         <i class="fas fa-calendar-edit"></i>
                                     </a>
-                                    <!-- Botón Histórico -->
-                                    <a href="{{ url_for('preventive.schedule_history', schedule_id=task.id) }}"
-                                       class="btn btn-info"
-                                       title="Ver histórico de cambios">
+                                    <a href="{{ url_for('preventive.schedule_history', schedule_id=task.schedule.id) }}"
+                                       class="btn btn-outline-info" title="Ver histórico de cambios">
                                         <i class="fas fa-history"></i>
                                     </a>
-                                    <!-- Botón Detalles del grupo -->
                                     <a href="{{ url_for('preventive.group_details', group_id=task.group.id) }}"
-                                       class="btn btn-secondary"
-                                       title="Ver detalles del grupo">
+                                       class="btn btn-outline-secondary" title="Ver detalles del grupo">
                                         <i class="fas fa-eye"></i>
                                     </a>
                                 </div>
@@ -111,53 +242,13 @@
                     </tbody>
                 </table>
             </div>
-
-            <!-- ACCIONES MASIVAS -->
-            <div class="row mt-4">
-                <div class="col-md-12">
-                    <div class="card">
-                        <div class="card-header bg-light">
-                            <strong><i class="fas fa-tasks me-2"></i> Acciones masivas</strong>
-                        </div>
-                        <div class="card-body">
-                            <form method="POST" action="{{ url_for('preventive.bulk_update_schedule') }}" class="row g-3 align-items-end" id="bulk-form">
-                                <div class="col-md-3">
-                                    <label class="form-label">Seleccionados: <span id="selected-count">0</span></label>
-                                    <input type="hidden" name="schedule_ids" id="selected-ids">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="selectAllVisible()">
-                                        <i class="fas fa-check-double"></i> Seleccionar todos
-                                    </button>
-                                </div>
-                                <div class="col-md-3">
-                                    <label class="form-label">Acción</label>
-                                    <select name="action" class="form-select">
-                                        <option value="postpone">⏰ Reprogramar (+días)</option>
-                                        <option value="complete">✅ Marcar como completado</option>
-                                    </select>
-                                </div>
-                                <div class="col-md-2">
-                                    <label class="form-label">Días</label>
-                                    <input type="number" name="days" class="form-control" value="7" min="1" max="365">
-                                </div>
-                                <div class="col-md-3">
-                                    <label class="form-label">Notas</label>
-                                    <input type="text" name="notes" class="form-control" placeholder="Motivo...">
-                                </div>
-                                <div class="col-md-1">
-                                    <button type="submit" class="btn btn-primary w-100">
-                                        <i class="fas fa-play"></i>
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             {% else %}
-            <div class="alert alert-success">
-                <i class="fas fa-check-circle me-2"></i>
-                No hay tareas pendientes.
+            <div class="text-center py-5">
+                <div style="width: 80px; height: 80px; background: rgba(40, 167, 69, 0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px;">
+                    <i class="fas fa-check-circle fa-3x text-success"></i>
+                </div>
+                <h5 class="text-muted">No hay tareas pendientes en los próximos {{ filter_days }} días</h5>
+                <p class="text-muted small">Todas las tareas están al día o programadas más allá del filtro seleccionado.</p>
             </div>
             {% endif %}
         </div>
@@ -187,74 +278,89 @@ $(document).ready(function() {
             pageLength: 25,
             responsive: true,
             columnDefs: [
-                { orderable: false, targets: [0, 9] }
-            ],
-            drawCallback: function() {
-                updateSelectedCount();
-            }
+                { orderable: false, targets: [8] }
+            ]
         });
     }
-
-    // ============================================================
-    // SELECCIÓN DE TAREAS
-    // ============================================================
-    // Select all checkbox
-    $('#select-all').on('change', function() {
-        const isChecked = $(this).prop('checked');
-        $('.task-select').prop('checked', isChecked);
-        updateSelectedCount();
-    });
-
-    // Update count when checkbox changes
-    $(document).on('change', '.task-select', function() {
-        updateSelectedCount();
-    });
-
-    function updateSelectedCount() {
-        const count = $('.task-select:checked').length;
-        $('#selected-count').text(count);
-
-        const ids = [];
-        $('.task-select:checked').each(function() {
-            ids.push($(this).val());
-        });
-        $('#selected-ids').val(ids.join(','));
-    }
-
-    function selectAllVisible() {
-        $('.task-select').prop('checked', true);
-        updateSelectedCount();
-    }
-
-    window.selectAllVisible = selectAllVisible;
-
-    // ============================================================
-    // INICIALIZAR CONTADOR
-    // ============================================================
-    updateSelectedCount();
-
-    // ============================================================
-    // VALIDACIÓN DEL FORMULARIO MASIVO
-    // ============================================================
-    $('#bulk-form').on('submit', function(e) {
-        const ids = $('#selected-ids').val();
-        if (!ids || ids.trim() === '') {
-            e.preventDefault();
-            alert('⚠️ Debes seleccionar al menos una tarea.');
-            return false;
-        }
-        return true;
-    });
 });
 </script>
 
 <style>
-#tasks-table thead th:first-child {
-    width: 40px;
+/* ============================================================
+   ESTILOS MODERNOS
+   ============================================================ */
+#tasks-table thead th {
+    font-weight: 600;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 12px 10px;
+    white-space: nowrap;
 }
-#tasks-table tbody td:first-child {
-    text-align: center;
+
+#tasks-table tbody td {
     vertical-align: middle;
+    padding: 12px 10px;
+}
+
+#tasks-table tbody tr {
+    transition: all 0.2s ease;
+}
+
+#tasks-table tbody tr:hover {
+    background-color: rgba(13, 110, 253, 0.04) !important;
+}
+
+.btn-group .btn {
+    border: none;
+    padding: 4px 8px;
+    font-size: 0.8rem;
+    transition: all 0.2s ease;
+}
+
+.btn-group .btn:hover {
+    transform: scale(1.15);
+}
+
+.btn-outline-success {
+    color: #198754;
+}
+.btn-outline-success:hover {
+    background: #198754;
+    color: white;
+}
+.btn-outline-warning {
+    color: #ffc107;
+}
+.btn-outline-warning:hover {
+    background: #ffc107;
+    color: #212529;
+}
+.btn-outline-info {
+    color: #0dcaf0;
+}
+.btn-outline-info:hover {
+    background: #0dcaf0;
+    color: #212529;
+}
+.btn-outline-secondary {
+    color: #6c757d;
+}
+.btn-outline-secondary:hover {
+    background: #6c757d;
+    color: white;
+}
+
+@media (max-width: 768px) {
+    #tasks-table thead th,
+    #tasks-table tbody td {
+        font-size: 0.75rem;
+        padding: 8px 6px;
+    }
+    .btn-group .btn {
+        padding: 2px 5px;
+        font-size: 0.7rem;
+    }
 }
 </style>
 {% endblock %}
