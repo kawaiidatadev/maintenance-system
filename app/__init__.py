@@ -109,6 +109,7 @@ def create_app(config_class=None):
     from app.blueprints.line_stops import line_stops_bp
     from app.blueprints.ram_dashboard import ram_dashboard_bp
     from app.blueprints.external_services import external_services_bp
+    from app.roadmap import bp as roadmap_bp
 
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -128,6 +129,7 @@ def create_app(config_class=None):
     app.register_blueprint(line_stops_bp)
     app.register_blueprint(ram_dashboard_bp)
     app.register_blueprint(external_services_bp)
+    app.register_blueprint(roadmap_bp)
 
     # ============================================
     # REGISTRAR COMANDOS CLI

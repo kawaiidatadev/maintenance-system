@@ -1,0 +1,671 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap">
+        <h1><i class="fas fa-road me-2"></i> Plan de Desarrollo SAMI</h1>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('roadmap.create') }}" class="btn btn-primary">
+                <i class="fas fa-plus me-1"></i> Nueva tarea
+            </a>
+            <button class="btn btn-outline-secondary" onclick="toggleAllSubTasks()" id="toggleAllBtn">
+                <i class="fas fa-chevron-down me-1"></i> <span id="toggleAllText">Expandir todo</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Filtros rápidos -->
+    <div class="row mb-3">
+        <div class="col-md-12">
+            <div class="btn-group flex-wrap" role="group" aria-label="Filtros">
+                <button class="btn btn-outline-secondary btn-sm active" onclick="filterTasks('all')" id="filter-all">
+                    <i class="fas fa-list me-1"></i> Todas
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="filterTasks('Alta')" id="filter-alta">
+                    <i class="fas fa-arrow-up me-1 text-danger"></i> Alta
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="filterTasks('Media')" id="filter-media">
+                    <i class="fas fa-minus me-1 text-warning"></i> Media
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="filterTasks('Baja')" id="filter-baja">
+                    <i class="fas fa-arrow-down me-1 text-success"></i> Baja
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="filterTasks('Completado')" id="filter-completado">
+                    <i class="fas fa-check-circle me-1 text-success"></i> Completado
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="filterTasks('En progreso')" id="filter-progreso">
+                    <i class="fas fa-spinner me-1 text-primary"></i> En progreso
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" onclick="filterTasks('Pendiente')" id="filter-pendiente">
+                    <i class="fas fa-clock me-1 text-warning"></i> Pendiente
+                </button>
+                <button class="btn btn-outline-secondary btn-sm ms-2" onclick="resetFilters()">
+                    <i class="fas fa-undo me-1"></i> Reset
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <p class="text-muted">
+                Este tablero muestra el plan de implementación de mejoras y nuevas funcionalidades del sistema.
+                <strong id="taskCount">Estado: {{ tasks|length }} tareas planificadas</strong>
+            </p>
+            {% if tasks %}
+                <div class="table-responsive">
+                    <table class="table table-hover table-bordered" id="roadmapTable">
+                        <thead class="table-dark">
+                            <tr>
+                                <th onclick="sortTable(0)" style="cursor: pointer; min-width: 250px;">
+                                    Título <i class="fas fa-sort ms-1"></i>
+                                </th>
+                                <th onclick="sortTable(1)" style="cursor: pointer;">
+                                    Categoría <i class="fas fa-sort ms-1"></i>
+                                </th>
+                                <th onclick="sortTable(2)" style="cursor: pointer;">
+                                    Prioridad <i class="fas fa-sort ms-1"></i>
+                                </th>
+                                <th onclick="sortTable(3)" style="cursor: pointer;">
+                                    Estado <i class="fas fa-sort ms-1"></i>
+                                </th>
+                                <th onclick="sortTable(4)" style="cursor: pointer;">
+                                    Avance <i class="fas fa-sort ms-1"></i>
+                                </th>
+                                <th onclick="sortTable(5)" style="cursor: pointer;">
+                                    Responsable <i class="fas fa-sort ms-1"></i>
+                                </th>
+                                <th onclick="sortTable(6)" style="cursor: pointer;">
+                                    Fecha límite <i class="fas fa-sort ms-1"></i>
+                                </th>
+                                <th style="min-width: 180px;">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableBody">
+                            {% for task in tasks %}
+                                <tr class="task-row {% if task.status == 'Completado' %}table-success{% elif task.status == 'Cancelado' %}table-secondary{% elif task.priority == 'Alta' %}table-danger{% endif %}"
+                                    data-priority="{{ task.priority }}"
+                                    data-status="{{ task.status }}"
+                                    data-category="{{ task.category }}"
+                                    data-task-id="{{ task.id }}">
+                                    <td>
+                                        <div class="d-flex align-items-start">
+                                            {% if task.children|length > 0 %}
+                                                <button class="btn btn-sm btn-link p-0 me-2 toggle-subtasks"
+                                                        data-task-id="{{ task.id }}"
+                                                        style="text-decoration: none; color: #6c757d;"
+                                                        title="Expandir/Contraer sub-tareas">
+                                                    <i class="fas fa-chevron-right" id="chevron-{{ task.id }}"></i>
+                                                </button>
+                                            {% else %}
+                                                <span class="me-2" style="width: 20px; display: inline-block;"></span>
+                                            {% endif %}
+                                            <div>
+                                                <strong>{{ task.title }}</strong>
+                                                {% if task.description %}
+                                                    <br><small class="text-muted">{{ task.description[:100] }}{% if task.description|length > 100 %}...{% endif %}</small>
+                                                {% endif %}
+                                                {% if task.children|length > 0 %}
+                                                    <br><span class="badge bg-info sub-task-badge">{{ task.children|length }} sub-tareas</span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>{{ task.category }}</td>
+                                    <td><span class="badge bg-{% if task.priority == 'Alta' %}danger{% elif task.priority == 'Media' %}warning{% else %}secondary{% endif %}">{{ task.priority }}</span></td>
+                                    <td><span class="badge bg-{% if task.status == 'Completado' %}success{% elif task.status == 'En progreso' %}primary{% elif task.status == 'Cancelado' %}secondary{% else %}warning{% endif %}">{{ task.status }}</span></td>
+                                    <td>
+                                        <div class="progress" style="height: 20px; min-width: 60px;">
+                                            <div class="progress-bar bg-{% if task.progress == 100 %}success{% elif task.progress > 50 %}info{% else %}warning{% endif %}"
+                                                 role="progressbar" style="width: {{ task.progress }}%;"
+                                                 aria-valuenow="{{ task.progress }}" aria-valuemin="0" aria-valuemax="100">
+                                                {{ task.progress }}%
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>{{ task.responsible or 'Sin asignar' }}</td>
+                                    <td>{% if task.due_date %}{{ task.due_date.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
+                                    <td>
+                                        <div class="btn-group btn-group-sm">
+                                            <a href="{{ url_for('roadmap.edit', id=task.id) }}" class="btn btn-warning" title="Editar">
+                                                <i class="fas fa-edit"></i>
+                                            </a>
+                                            <a href="{{ url_for('roadmap.share', id=task.id) }}" class="btn btn-info" title="Compartir">
+                                                <i class="fas fa-share-alt"></i>
+                                            </a>
+                                            <a href="{{ url_for('roadmap.history', id=task.id) }}" class="btn btn-secondary" title="Histórico">
+                                                <i class="fas fa-history"></i>
+                                            </a>
+                                            <form method="POST" action="{{ url_for('roadmap.delete', id=task.id) }}"
+                                                  onsubmit="return confirm('¿Eliminar esta tarea y sus sub-tareas?')" style="display:inline;">
+                                                <button type="submit" class="btn btn-danger" title="Eliminar">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <!-- Sub-tareas -->
+                                {% for child in task.children %}
+                                    <tr class="sub-task-row sub-task-{{ task.id }} {% if child.status == 'Completado' %}table-success{% elif child.status == 'Cancelado' %}table-secondary{% endif %}"
+                                        data-parent="{{ task.id }}"
+                                        data-priority="{{ child.priority }}"
+                                        data-status="{{ child.status }}"
+                                        data-category="{{ child.category }}"
+                                        style="display: none;">
+                                        <td style="padding-left: 50px;">
+                                            <i class="fas fa-arrow-right me-2 text-muted"></i>
+                                            {{ child.title }}
+                                            {% if child.description %}
+                                                <br><small class="text-muted" style="padding-left: 22px;">{{ child.description[:80] }}{% if child.description|length > 80 %}...{% endif %}</small>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ child.category }}</td>
+                                        <td><span class="badge bg-{% if child.priority == 'Alta' %}danger{% elif child.priority == 'Media' %}warning{% else %}secondary{% endif %}">{{ child.priority }}</span></td>
+                                        <td><span class="badge bg-{% if child.status == 'Completado' %}success{% elif child.status == 'En progreso' %}primary{% elif child.status == 'Cancelado' %}secondary{% else %}warning{% endif %}">{{ child.status }}</span></td>
+                                        <td>
+                                            <div class="progress" style="height: 20px; min-width: 60px;">
+                                                <div class="progress-bar bg-{% if child.progress == 100 %}success{% elif child.progress > 50 %}info{% else %}warning{% endif %}"
+                                                     role="progressbar" style="width: {{ child.progress }}%;">
+                                                    {{ child.progress }}%
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>{{ child.responsible or 'Sin asignar' }}</td>
+                                        <td>{% if child.due_date %}{{ child.due_date.strftime('%d/%m/%Y') }}{% else %}—{% endif %}</td>
+                                        <td>
+                                            <div class="btn-group btn-group-sm">
+                                                <a href="{{ url_for('roadmap.edit', id=child.id) }}" class="btn btn-warning" title="Editar">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                                <a href="{{ url_for('roadmap.share', id=child.id) }}" class="btn btn-info" title="Compartir">
+                                                    <i class="fas fa-share-alt"></i>
+                                                </a>
+                                                <a href="{{ url_for('roadmap.history', id=child.id) }}" class="btn btn-secondary" title="Histórico">
+                                                    <i class="fas fa-history"></i>
+                                                </a>
+                                                <form method="POST" action="{{ url_for('roadmap.delete', id=child.id) }}"
+                                                      onsubmit="return confirm('¿Eliminar esta sub-tarea?')" style="display:inline;">
+                                                    <button type="submit" class="btn btn-danger" title="Eliminar">
+                                                        <i class="fas fa-trash"></i>
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i> No hay tareas planificadas. Crea la primera.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+    // ============================================================
+    // VARIABLES GLOBALES
+    // ============================================================
+    let sortDirection = {};
+    let currentFilter = 'all';
+    let subTaskStates = {};  // Almacena estado de expansión por tarea padre
+
+    // ============================================================
+    // INICIALIZACIÓN - TODAS LAS SUB-TAREAS CONTRAÍDAS POR DEFECTO
+    // ============================================================
+    document.addEventListener('DOMContentLoaded', function() {
+        // Inicializar estados de sub-tareas (todas contraídas)
+        document.querySelectorAll('.task-row').forEach(row => {
+            const taskId = row.dataset.taskId;
+            if (taskId) {
+                subTaskStates[taskId] = false;  // false = contraído
+            }
+        });
+
+        // Agregar buscador
+        const header = document.querySelector('.d-flex.justify-content-between');
+        if (header) {
+            const searchDiv = document.createElement('div');
+            searchDiv.className = 'ms-3';
+            searchDiv.innerHTML = `
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text"><i class="fas fa-search"></i></span>
+                    <input type="text" class="form-control" id="searchInput" placeholder="Buscar tarea..." style="width: 200px;">
+                </div>
+            `;
+            header.appendChild(searchDiv);
+
+            document.getElementById('searchInput').addEventListener('keyup', function() {
+                searchTasks(this.value);
+            });
+        }
+
+        // Eventos para botones de toggle individual
+        document.querySelectorAll('.toggle-subtasks').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const taskId = this.dataset.taskId;
+                toggleSubTasks(taskId);
+            });
+        });
+
+        // Actualizar contador
+        updateTaskCount();
+
+        // Aplicar filtro inicial
+        filterTasks('all');
+    });
+
+    // ============================================================
+    // TOGGLE DE SUB-TAREAS (INDIVIDUAL)
+    // ============================================================
+    function toggleSubTasks(taskId) {
+        const subRows = document.querySelectorAll(`.sub-task-${taskId}`);
+        const isExpanded = subTaskStates[taskId] || false;
+        const newState = !isExpanded;
+
+        subRows.forEach(row => {
+            // Verificar si la tarea padre está visible (por filtros)
+            const parentRow = document.querySelector(`.task-row[data-task-id="${taskId}"]`);
+            if (parentRow && parentRow.style.display !== 'none') {
+                row.style.display = newState ? '' : 'none';
+            }
+        });
+
+        subTaskStates[taskId] = newState;
+
+        // Actualizar icono de la flecha
+        const chevron = document.getElementById(`chevron-${taskId}`);
+        if (chevron) {
+            chevron.className = `fas fa-chevron-${newState ? 'down' : 'right'}`;
+        }
+
+        // Actualizar texto del botón "Expandir todo"
+        updateToggleAllButton();
+    }
+
+    // ============================================================
+    // TOGGLE TODAS LAS SUB-TAREAS (EXPANDIR/CONTRAER TODO)
+    // ============================================================
+    function toggleAllSubTasks() {
+        const allExpanded = Object.values(subTaskStates).every(state => state === true);
+        const newState = !allExpanded;
+
+        Object.keys(subTaskStates).forEach(taskId => {
+            subTaskStates[taskId] = newState;
+            const subRows = document.querySelectorAll(`.sub-task-${taskId}`);
+            const parentRow = document.querySelector(`.task-row[data-task-id="${taskId}"]`);
+
+            subRows.forEach(row => {
+                if (parentRow && parentRow.style.display !== 'none') {
+                    row.style.display = newState ? '' : 'none';
+                }
+            });
+
+            const chevron = document.getElementById(`chevron-${taskId}`);
+            if (chevron) {
+                chevron.className = `fas fa-chevron-${newState ? 'down' : 'right'}`;
+            }
+        });
+
+        updateToggleAllButton();
+    }
+
+    function updateToggleAllButton() {
+        const allExpanded = Object.values(subTaskStates).every(state => state === true);
+        const anyExpanded = Object.values(subTaskStates).some(state => state === true);
+        const toggleText = document.getElementById('toggleAllText');
+        const toggleIcon = document.querySelector('#toggleAllBtn i');
+
+        if (allExpanded && Object.keys(subTaskStates).length > 0) {
+            toggleText.textContent = 'Contraer todo';
+            toggleIcon.className = 'fas fa-chevron-up me-1';
+        } else if (anyExpanded) {
+            toggleText.textContent = 'Contraer todo';
+            toggleIcon.className = 'fas fa-chevron-up me-1';
+        } else {
+            toggleText.textContent = 'Expandir todo';
+            toggleIcon.className = 'fas fa-chevron-down me-1';
+        }
+    }
+
+    // ============================================================
+    // ORDENAMIENTO DE TABLA
+    // ============================================================
+    function sortTable(columnIndex) {
+        const table = document.getElementById('roadmapTable');
+        const tbody = document.getElementById('tableBody');
+        const rows = Array.from(tbody.querySelectorAll('tr.task-row'));
+
+        if (sortDirection[columnIndex] === 'asc') {
+            sortDirection[columnIndex] = 'desc';
+        } else {
+            sortDirection[columnIndex] = 'asc';
+        }
+
+        const headers = table.querySelectorAll('thead th');
+        headers.forEach((th, index) => {
+            const icon = th.querySelector('.fa-sort');
+            if (icon) {
+                icon.className = 'fas fa-sort ms-1';
+            }
+        });
+
+        const currentHeader = headers[columnIndex];
+        const currentIcon = currentHeader.querySelector('.fa-sort');
+        if (currentIcon) {
+            currentIcon.className = `fas fa-sort-${sortDirection[columnIndex] === 'asc' ? 'up' : 'down'} ms-1 text-warning`;
+        }
+
+        rows.sort((a, b) => {
+            let aValue, bValue;
+            const cells = a.querySelectorAll('td');
+            const bCells = b.querySelectorAll('td');
+
+            switch(columnIndex) {
+                case 0:
+                    aValue = cells[0].textContent.trim();
+                    bValue = bCells[0].textContent.trim();
+                    break;
+                case 1:
+                    aValue = cells[1].textContent.trim();
+                    bValue = bCells[1].textContent.trim();
+                    break;
+                case 2:
+                    const priorityOrder = {'Alta': 1, 'Media': 2, 'Baja': 3};
+                    aValue = priorityOrder[cells[2].textContent.trim()] || 4;
+                    bValue = priorityOrder[bCells[2].textContent.trim()] || 4;
+                    break;
+                case 3:
+                    const statusOrder = {'Completado': 1, 'En progreso': 2, 'Pendiente': 3, 'Cancelado': 4};
+                    aValue = statusOrder[cells[3].textContent.trim()] || 5;
+                    bValue = statusOrder[bCells[3].textContent.trim()] || 5;
+                    break;
+                case 4:
+                    aValue = parseInt(cells[4].querySelector('.progress-bar')?.getAttribute('aria-valuenow') || 0);
+                    bValue = parseInt(bCells[4].querySelector('.progress-bar')?.getAttribute('aria-valuenow') || 0);
+                    break;
+                case 5:
+                    aValue = cells[5].textContent.trim();
+                    bValue = bCells[5].textContent.trim();
+                    break;
+                case 6:
+                    aValue = cells[6].textContent.trim() || '9999-99-99';
+                    bValue = bCells[6].textContent.trim() || '9999-99-99';
+                    if (aValue !== '—' && aValue !== '9999-99-99') {
+                        const parts = aValue.split('/');
+                        aValue = `${parts[2]}-${parts[1]}-${parts[0]}`;
+                    }
+                    if (bValue !== '—' && bValue !== '9999-99-99') {
+                        const parts = bValue.split('/');
+                        bValue = `${parts[2]}-${parts[1]}-${parts[0]}`;
+                    }
+                    break;
+                default:
+                    aValue = cells[columnIndex]?.textContent.trim() || '';
+                    bValue = bCells[columnIndex]?.textContent.trim() || '';
+            }
+
+            if (typeof aValue === 'string') {
+                aValue = aValue.toLowerCase();
+                bValue = bValue.toLowerCase();
+            }
+
+            if (aValue < bValue) return sortDirection[columnIndex] === 'asc' ? -1 : 1;
+            if (aValue > bValue) return sortDirection[columnIndex] === 'asc' ? 1 : -1;
+            return 0;
+        });
+
+        rows.forEach(row => {
+            const taskId = row.dataset.taskId;
+            const subRows = document.querySelectorAll(`.sub-task-${taskId}`);
+            tbody.appendChild(row);
+            subRows.forEach(sub => tbody.appendChild(sub));
+        });
+    }
+
+    // ============================================================
+    // FILTRADO
+    // ============================================================
+    function filterTasks(filter) {
+        currentFilter = filter;
+
+        document.querySelectorAll('.btn-group .btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        if (filter === 'all') {
+            document.getElementById('filter-all').classList.add('active');
+        } else {
+            const btnMap = {
+                'Alta': 'filter-alta',
+                'Media': 'filter-media',
+                'Baja': 'filter-baja',
+                'Completado': 'filter-completado',
+                'En progreso': 'filter-progreso',
+                'Pendiente': 'filter-pendiente'
+            };
+            const btnId = btnMap[filter];
+            if (btnId) {
+                document.getElementById(btnId).classList.add('active');
+            }
+        }
+
+        const rows = document.querySelectorAll('tr.task-row');
+
+        rows.forEach(row => {
+            const priority = row.dataset.priority;
+            const status = row.dataset.status;
+            const taskId = row.dataset.taskId;
+            let show = false;
+
+            if (filter === 'all') {
+                show = true;
+            } else if (['Completado', 'En progreso', 'Pendiente', 'Cancelado'].includes(filter)) {
+                show = (status === filter);
+            } else {
+                show = (priority === filter);
+            }
+
+            if (show) {
+                row.style.display = '';
+                // Mostrar/ocultar sub-tareas según su estado individual
+                const isExpanded = subTaskStates[taskId] || false;
+                const subRows = document.querySelectorAll(`.sub-task-${taskId}`);
+                subRows.forEach(sub => {
+                    sub.style.display = isExpanded ? '' : 'none';
+                });
+            } else {
+                row.style.display = 'none';
+                const subRows = document.querySelectorAll(`.sub-task-${taskId}`);
+                subRows.forEach(sub => {
+                    sub.style.display = 'none';
+                });
+            }
+        });
+
+        updateTaskCount();
+    }
+
+    // ============================================================
+    // BÚSQUEDA
+    // ============================================================
+    function searchTasks(term) {
+        const searchTerm = term.toLowerCase();
+        const rows = document.querySelectorAll('tr.task-row, tr.sub-task-row');
+
+        rows.forEach(row => {
+            const text = row.textContent.toLowerCase();
+            const isTaskRow = row.classList.contains('task-row');
+            const taskId = row.dataset.taskId || row.dataset.parent;
+
+            if (searchTerm === '') {
+                // Restaurar visibilidad según filtros y estados
+                if (isTaskRow) {
+                    const priority = row.dataset.priority;
+                    const status = row.dataset.status;
+                    let show = false;
+                    if (currentFilter === 'all') {
+                        show = true;
+                    } else if (['Completado', 'En progreso', 'Pendiente', 'Cancelado'].includes(currentFilter)) {
+                        show = (status === currentFilter);
+                    } else {
+                        show = (priority === currentFilter);
+                    }
+                    row.style.display = show ? '' : 'none';
+
+                    if (show && taskId) {
+                        const isExpanded = subTaskStates[taskId] || false;
+                        const subRows = document.querySelectorAll(`.sub-task-${taskId}`);
+                        subRows.forEach(sub => {
+                            sub.style.display = isExpanded ? '' : 'none';
+                        });
+                    }
+                } else {
+                    // Sub-tarea: verificar si su padre está visible y expandido
+                    const parentId = row.dataset.parent;
+                    const parentRow = document.querySelector(`.task-row[data-task-id="${parentId}"]`);
+                    if (parentRow && parentRow.style.display !== 'none') {
+                        const isExpanded = subTaskStates[parentId] || false;
+                        row.style.display = isExpanded ? '' : 'none';
+                    } else {
+                        row.style.display = 'none';
+                    }
+                }
+            } else if (text.includes(searchTerm)) {
+                row.style.display = '';
+                // Si es sub-tarea, asegurar que el padre también es visible
+                if (!isTaskRow) {
+                    const parentId = row.dataset.parent;
+                    const parentRow = document.querySelector(`.task-row[data-task-id="${parentId}"]`);
+                    if (parentRow) {
+                        parentRow.style.display = '';
+                        // Expandir automáticamente si se encontró sub-tarea
+                        if (parentId && !subTaskStates[parentId]) {
+                            subTaskStates[parentId] = true;
+                            const subRows = document.querySelectorAll(`.sub-task-${parentId}`);
+                            subRows.forEach(sub => {
+                                sub.style.display = '';
+                            });
+                            const chevron = document.getElementById(`chevron-${parentId}`);
+                            if (chevron) {
+                                chevron.className = 'fas fa-chevron-down';
+                            }
+                        }
+                    }
+                }
+            } else {
+                row.style.display = 'none';
+            }
+        });
+
+        updateTaskCount();
+    }
+
+    // ============================================================
+    // RESET DE FILTROS
+    // ============================================================
+    function resetFilters() {
+        filterTasks('all');
+        document.getElementById('searchInput').value = '';
+        document.querySelectorAll('tr.task-row, tr.sub-task-row').forEach(row => {
+            const isTaskRow = row.classList.contains('task-row');
+            if (isTaskRow) {
+                const taskId = row.dataset.taskId;
+                const isExpanded = subTaskStates[taskId] || false;
+                row.style.display = '';
+                if (taskId) {
+                    const subRows = document.querySelectorAll(`.sub-task-${taskId}`);
+                    subRows.forEach(sub => {
+                        sub.style.display = isExpanded ? '' : 'none';
+                    });
+                }
+            }
+        });
+        updateTaskCount();
+    }
+
+    // ============================================================
+    // ACTUALIZAR CONTADOR
+    // ============================================================
+    function updateTaskCount() {
+        const visibleTasks = document.querySelectorAll('tr.task-row[style*="display: "]').length;
+        const totalTasks = document.querySelectorAll('tr.task-row').length;
+        document.getElementById('taskCount').textContent = `Estado: ${visibleTasks} de ${totalTasks} tareas visibles`;
+    }
+
+    // ============================================================
+    // FUNCIONES GLOBALES (accesibles desde HTML)
+    // ============================================================
+    window.sortTable = sortTable;
+    window.filterTasks = filterTasks;
+    window.resetFilters = resetFilters;
+    window.toggleSubTasks = toggleSubTasks;
+    window.toggleAllSubTasks = toggleAllSubTasks;
+    window.searchTasks = searchTasks;
+</script>
+
+<style>
+    .task-row:hover, .sub-task-row:hover {
+        cursor: default;
+    }
+    .table th {
+        position: sticky;
+        top: 0;
+        background: #212529;
+        z-index: 10;
+    }
+    .table-responsive {
+        max-height: 800px;
+        overflow-y: auto;
+    }
+    .sub-task-row td:first-child {
+        padding-left: 40px !important;
+    }
+    .btn-group .btn.active {
+        background-color: #0d6efd;
+        color: white;
+        border-color: #0d6efd;
+    }
+    .btn-group .btn.active:hover {
+        background-color: #0b5ed7;
+        color: white;
+    }
+    .table th i.fa-sort {
+        opacity: 0.5;
+    }
+    .table th i.fa-sort-up,
+    .table th i.fa-sort-down {
+        opacity: 1;
+    }
+    #searchInput {
+        min-width: 200px;
+    }
+    .toggle-subtasks:hover {
+        background-color: #e9ecef !important;
+        border-radius: 4px;
+    }
+    .toggle-subtasks:focus {
+        box-shadow: none;
+    }
+    @media (max-width: 768px) {
+        #searchInput {
+            min-width: 120px;
+            width: 120px;
+        }
+        .btn-group .btn {
+            font-size: 0.7rem;
+            padding: 0.2rem 0.4rem;
+        }
+        .d-flex.justify-content-between {
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+    }
+</style>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header bg-warning text-dark">
+            <h4 class="mb-0"><i class="fas fa-edit me-2"></i> Editar tarea del roadmap</h4>
+        </div>
+        <div class="card-body">
+            <form method="POST">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="title" class="form-label">Título *</label>
+                            <input type="text" class="form-control" id="title" name="title" value="{{ task.title }}" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="description" class="form-label">Descripción</label>
+                            <textarea class="form-control" id="description" name="description" rows="3">{{ task.description or '' }}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="category" class="form-label">Categoría</label>
+                            <select class="form-select" id="category" name="category">
+                                <option value="General" {% if task.category == 'General' %}selected{% endif %}>General</option>
+                                <option value="Documentación" {% if task.category == 'Documentación' %}selected{% endif %}>Documentación</option>
+                                <option value="Seguridad" {% if task.category == 'Seguridad' %}selected{% endif %}>Seguridad (OSHA)</option>
+                                <option value="Inventario" {% if task.category == 'Inventario' %}selected{% endif %}>Inventario</option>
+                                <option value="QR" {% if task.category == 'QR' %}selected{% endif %}>QR / Móvil</option>
+                                <option value="Incidencias" {% if task.category == 'Incidencias' %}selected{% endif %}>Incidencias</option>
+                                <option value="Herramientas" {% if task.category == 'Herramientas' %}selected{% endif %}>Herramientas</option>
+                                <option value="Otros" {% if task.category == 'Otros' %}selected{% endif %}>Otros</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="priority" class="form-label">Prioridad</label>
+                            <select class="form-select" id="priority" name="priority">
+                                <option value="Alta" {% if task.priority == 'Alta' %}selected{% endif %}>Alta</option>
+                                <option value="Media" {% if task.priority == 'Media' %}selected{% endif %}>Media</option>
+                                <option value="Baja" {% if task.priority == 'Baja' %}selected{% endif %}>Baja</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="status" class="form-label">Estado</label>
+                            <select class="form-select" id="status" name="status">
+                                <option value="Pendiente" {% if task.status == 'Pendiente' %}selected{% endif %}>Pendiente</option>
+                                <option value="En progreso" {% if task.status == 'En progreso' %}selected{% endif %}>En progreso</option>
+                                <option value="Completado" {% if task.status == 'Completado' %}selected{% endif %}>Completado</option>
+                                <option value="Cancelado" {% if task.status == 'Cancelado' %}selected{% endif %}>Cancelado</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="progress" class="form-label">Avance (%)</label>
+                            <input type="number" class="form-control" id="progress" name="progress" min="0" max="100" value="{{ task.progress or 0 }}">
+                        </div>
+                        <div class="mb-3">
+                            <label for="responsible" class="form-label">Responsable</label>
+                            <input type="text" class="form-control" id="responsible" name="responsible" value="{{ task.responsible or '' }}">
+                        </div>
+                        <div class="mb-3">
+                            <label for="start_date" class="form-label">Fecha inicio</label>
+                            <input type="date" class="form-control" id="start_date" name="start_date" value="{{ task.start_date.strftime('%Y-%m-%d') if task.start_date else '' }}">
+                        </div>
+                        <div class="mb-3">
+                            <label for="due_date" class="form-label">Fecha límite</label>
+                            <input type="date" class="form-control" id="due_date" name="due_date" value="{{ task.due_date.strftime('%Y-%m-%d') if task.due_date else '' }}">
+                        </div>
+                        <div class="mb-3">
+                            <label for="parent_id" class="form-label">Tarea padre (opcional)</label>
+                            <select class="form-select" id="parent_id" name="parent_id">
+                                <option value="">Ninguna</option>
+                                {% for parent in parents %}
+                                    {% if parent.id != task.id %}
+                                        <option value="{{ parent.id }}" {% if task.parent_id == parent.id %}selected{% endif %}>{{ parent.title }}</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="notes" class="form-label">Notas adicionales</label>
+                            <textarea class="form-control" id="notes" name="notes" rows="2">{{ task.notes or '' }}</textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Guardar cambios</button>
+                    <a href="{{ url_for('roadmap.index') }}" class="btn btn-secondary">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

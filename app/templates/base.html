@@ -364,7 +364,7 @@
                             </li>
                             <li class="w-100">
                                 <div class="collapse submenu-collapse" id="preventiveSubmenu">
-                                    <a class="dropdown-item" href="{{ url_for('preventive.tasks') }}">Mis tareas</a>
+
                                     <a class="dropdown-item" href="{{ url_for('preventive.dashboard') }}">Actividades por equipo</a>
                                     <a class="dropdown-item" href="{{ url_for('preventive.groups_list') }}">Administrar actividades</a>
                                     <a class="dropdown-item" href="{{ url_for('preventive.catalog') }}">Actividades estándar</a>
@@ -401,6 +401,14 @@
                         </ul>
                     </li>
 
+                      <!-- ==================== ROADMAP (SOLO ADMIN) ==================== -->
+                    {% if current_user.role == 'admin' %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('roadmap.index') }}">
+                            <i class="fas fa-road me-1"></i> Roadmap
+                        </a>
+                    </li>
+                    {% endif %}
                     <!-- ==================== 4. EQUIPOS ==================== -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" id="equipmentDropdown" role="button"
