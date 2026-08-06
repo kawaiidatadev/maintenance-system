@@ -10,7 +10,7 @@ from app.models.preventive_activity import PreventiveActivity
 from app.models.preventive_schedule import PreventiveSchedule
 from app.models.group_document import GroupDocument
 from app.models.standard_activity import StandardActivity
-from app.models.activity_responsible import ActivityResponsible  # 🔥 IMPORTAR
+from app.models.activity_responsible import ActivityResponsible
 from werkzeug.utils import secure_filename
 from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
@@ -23,7 +23,7 @@ from flask import current_app
 # ============================================================
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
-
+from flask import render_template, flash, redirect, url_for, request, jsonify
 
 # ============================================================
 # ADMINISTRACIÓN DE GRUPOS
@@ -32,7 +32,6 @@ from app.services.license_service import LicenseService
 @preventive_bp.route('/groups')
 @login_required
 def groups_list():
-    # Obtener parámetros de filtro
     equipo_id = request.args.get('equipo_id', type=int)
     frecuencia = request.args.get('frecuencia')
     responsable = request.args.get('responsable')
@@ -40,7 +39,6 @@ def groups_list():
 
     query = FrequencyGroup.query.filter_by(is_active=True)
 
-    # Filtros básicos
     if equipo_id:
         query = query.filter(FrequencyGroup.equipments.any(id=equipo_id))
     if frecuencia:
@@ -48,7 +46,6 @@ def groups_list():
     if responsable:
         query = query.filter_by(responsible_role=responsable)
 
-    # Búsqueda en múltiples campos
     if search:
         query = query.filter(
             db.or_(
@@ -61,30 +58,23 @@ def groups_list():
 
     groups = query.all()
 
-    # 🔥 Obtener todas las actividades con responsables
     from app.models.activity_responsible import ActivityResponsible
     activity_ids_with_responsibles = set(
         row[0] for row in db.session.query(ActivityResponsible.activity_id).distinct().all()
     )
 
     for g in groups:
-        # Actividades activas
         active_activities = [act for act in g.activities if act.is_active]
         total = len(active_activities)
         with_resp = sum(1 for act in active_activities if act.id in activity_ids_with_responsibles)
         without_resp = total - with_resp
 
-        # Asignar atributos al grupo
         g.total_activities = total
         g.activities_with_responsible = with_resp
         g.activities_without_responsible = without_resp
         g.all_have_responsibles = (total > 0 and without_resp == 0)
+        # NO asignar activities_count ni documents_count (son propiedades)
 
-        # Mantener campos existentes
-        g.activities_count = total
-        g.documents_count = g.documents.count()
-
-    # Listas para los filtros
     equipments = Equipment.query.order_by(Equipment.name).all()
     freq_types = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
     responsible_roles = [('specialized', 'Especializado'), ('external', 'Externo')]
@@ -97,48 +87,158 @@ def groups_list():
                            filtros={'equipo_id': equipo_id, 'frecuencia': frecuencia,
                                     'responsable': responsable, 'search': search})
 
+
+
 @preventive_bp.route('/groups/create', methods=['GET', 'POST'])
 @login_required
 @admin_required
 @check_limit('preventive_groups', redirect_url='preventive.groups_list')
 def group_create():
-    # Todos los usuarios activos
-    all_users = User.query.filter(
-        User.is_active == True
-    ).order_by(User.username).all()
+    all_users = User.query.filter(User.is_active == True).order_by(User.username).all()
     equipments = Equipment.query.order_by(Equipment.name).all()
 
+    existing_groups = FrequencyGroup.query.filter_by(is_active=True).all()
+
+    # Datos para JavaScript
+    groups_data = {
+        str(g.id): {
+            'name': g.name,
+            'freq_value': g.freq_value,
+            'freq_type': g.freq_type,
+            'tolerance_days': g.tolerance_days,
+            'responsible_role': g.responsible_role,
+            'equipments': ', '.join([eq.name for eq in g.equipments]),
+            'activities_count': len([act for act in g.activities if act.is_active])
+        }
+        for g in existing_groups
+    }
+
+    # Previsualización de actividades (SOLO lo que existe)
+    activities_data = {}
+    for g in existing_groups:
+        activities_list = []
+        for act in g.activities:
+            if act.is_active:
+                responsables = []
+                if hasattr(act, 'responsibles'):
+                    responsables = [r.user.username for r in act.responsibles if r.user]
+
+                activities_list.append({
+                    'id': act.id,
+                    'name': act.name,
+                    'description': act.description or '',
+                    'instructions': act.instructions or '',
+                    'freq_type': act.freq_type,
+                    'freq_value': act.freq_value,
+                    'tolerance_days': act.tolerance_days,
+                    'responsible_role': act.responsible_role,
+                    'tools_required': act.tools_required or '',
+                    'spare_parts_required': act.spare_parts_required or '',
+                    'is_legal_requirement': act.is_legal_requirement,
+                    'legal_reference': act.legal_reference or '',
+                    'responsibles': responsables
+                })
+        activities_data[str(g.id)] = activities_list
+
     if request.method == 'POST':
-        equipment_ids = request.form.getlist('equipment_ids')
-        if not equipment_ids:
-            flash('Debe seleccionar al menos un equipo.', 'danger')
+        name = request.form.get('name')
+        freq_value = request.form.get('freq_value', type=int)
+        freq_type = request.form.get('freq_type')
+        tolerance_days = request.form.get('tolerance_days', type=int)
+        responsible_role = request.form.get('responsible_role')
+        equipment_id = request.form.get('equipment_id', type=int)
+        source_group_id = request.form.get('source_group_id', type=int)
+
+        if not name:
+            flash('El nombre del grupo es obligatorio', 'danger')
             return redirect(request.url)
 
+        if not equipment_id:
+            flash('Debes seleccionar un equipo', 'danger')
+            return redirect(request.url)
+
+        # Verificar que el equipo no esté ya en otro grupo
+        existing = db.session.query(FrequencyGroup).join(
+            FrequencyGroup.equipments
+        ).filter(
+            FrequencyGroup.is_active == True,
+            Equipment.id == equipment_id
+        ).first()
+
+        if existing:
+            flash(f'El equipo ya está asignado al grupo "{existing.name}"', 'danger')
+            return redirect(request.url)
+
+        # Crear grupo
         group = FrequencyGroup(
-            name=request.form.get('name'),
+            name=name,
             description=request.form.get('description', ''),
-            freq_type=request.form.get('freq_type'),
-            freq_value=int(request.form.get('freq_value')),
-            tolerance_days=int(request.form.get('tolerance_days', 2)),
-            responsible_role=request.form.get('responsible_role'),
+            freq_type=freq_type,
+            freq_value=freq_value,
+            tolerance_days=tolerance_days,
+            responsible_role=responsible_role,
             requires_shutdown='requires_shutdown' in request.form,
             is_legal_requirement='is_legal_requirement' in request.form,
-            legal_reference=request.form.get('legal_reference', '')
+            legal_reference=request.form.get('legal_reference', ''),
+            is_active=True
         )
 
         assigned_to_id = request.form.get('assigned_to_id')
         if assigned_to_id and assigned_to_id != '':
             group.assigned_to_id = int(assigned_to_id)
-        else:
-            group.assigned_to_id = None
 
         db.session.add(group)
-        db.session.commit()
+        db.session.flush()
 
-        selected_equipments = Equipment.query.filter(Equipment.id.in_(equipment_ids)).all()
-        group.equipments = selected_equipments
-        db.session.commit()
+        # Asignar equipo
+        equipment = Equipment.query.get(equipment_id)
+        if equipment:
+            group.equipments.append(equipment)
 
+        # Copiar actividades del grupo origen
+        if source_group_id:
+            source_group = FrequencyGroup.query.get(source_group_id)
+            if source_group:
+                activities_copied = 0
+                for act in source_group.activities:
+                    if act.is_active:
+                        new_act = PreventiveActivity(
+                            name=act.name,
+                            description=act.description,
+                            group_id=group.id,
+                            instructions=act.instructions,
+                            freq_type=act.freq_type,
+                            freq_value=act.freq_value,
+                            tolerance_days=act.tolerance_days,
+                            responsible_role=act.responsible_role,
+                            requires_shutdown=act.requires_shutdown,
+                            tools_required=act.tools_required,
+                            spare_parts_required=act.spare_parts_required,
+                            is_legal_requirement=act.is_legal_requirement,
+                            legal_reference=act.legal_reference,
+                            is_active=True
+                        )
+                        db.session.add(new_act)
+                        db.session.flush()
+                        activities_copied += 1
+
+                        # Copiar responsables
+                        if hasattr(act, 'responsibles'):
+                            for resp in act.responsibles:
+                                new_resp = ActivityResponsible(
+                                    activity_id=new_act.id,
+                                    user_id=resp.user_id,
+                                    assigned_by_id=current_user.id
+                                )
+                                db.session.add(new_resp)
+
+                flash(f'✅ Grupo creado copiando "{source_group.name}" con {activities_copied} actividades', 'success')
+            else:
+                flash('⚠️ Grupo creado, pero no se encontró el grupo origen', 'warning')
+        else:
+            flash('✅ Grupo creado exitosamente (sin copia)', 'success')
+
+        # Crear schedule
         today = datetime.utcnow()
         if group.freq_type == 'days':
             next_date = today + timedelta(days=group.freq_value)
@@ -166,13 +266,11 @@ def group_create():
                 f'⚠️ Te quedan {remaining} grupos preventivos disponibles en el plan gratuito. Considera actualizar a ilimitado.',
                 'info')
 
-        flash(f'Grupo "{group.name}" creado correctamente con {len(selected_equipments)} equipo(s).', 'success')
         return redirect(url_for('preventive.groups_list'))
 
     freq_types = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
     responsible_roles = [('specialized', 'Especializado'), ('external', 'Externo')]
 
-    # Preparar datos para la vista
     view_data = {
         'equipments': equipments,
         'freq_types': freq_types,
@@ -182,7 +280,10 @@ def group_create():
         'show_legal_ref': False,
         'show_assigned_to': False,
         'selected_equipment_ids': [],
-        'assigned_to_id': ''
+        'assigned_to_id': '',
+        'groups': existing_groups,
+        'groups_data': groups_data,
+        'activities_data': activities_data
     }
 
     return render_template('preventive/group_form.html', **view_data)
@@ -193,10 +294,7 @@ def group_create():
 @admin_required
 def group_edit(group_id):
     group = FrequencyGroup.query.get_or_404(group_id)
-    # Todos los usuarios activos
-    all_users = User.query.filter(
-        User.is_active == True
-    ).order_by(User.username).all()
+    all_users = User.query.filter(User.is_active == True).order_by(User.username).all()
     equipments = Equipment.query.order_by(Equipment.name).all()
 
     if request.method == 'POST':
@@ -230,7 +328,6 @@ def group_edit(group_id):
     freq_types = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
     responsible_roles = [('specialized', 'Especializado'), ('external', 'Externo')]
 
-    # Preparar datos para la vista
     selected_equipment_ids = [eq.id for eq in group.equipments]
     view_data = {
         'group': group,
@@ -247,29 +344,19 @@ def group_edit(group_id):
     return render_template('preventive/group_form.html', **view_data)
 
 
-# ============================================================
-# 🔥 CORREGIDO: group_activities ahora pasa all_users
-# ============================================================
 @preventive_bp.route('/groups/activities/<int:group_id>')
 @login_required
 def group_activities(group_id):
     group = FrequencyGroup.query.get_or_404(group_id)
     activities = [act for act in group.activities if act.is_active]
     standard_activities = StandardActivity.query.filter_by(is_active=True).all()
-
-    # 🔥 OBTENER TODOS LOS USUARIOS ACTIVOS PARA EL MODAL
     all_users = User.query.filter_by(is_active=True).order_by(User.username).all()
-
-    # 🔥 LOG PARA DEPURACIÓN
-    print(f"[DEBUG] group_activities - Usuarios activos encontrados: {len(all_users)}")
-    for u in all_users:
-        print(f"   - {u.username} ({u.email})")
 
     return render_template('preventive/group_activities.html',
                            group=group,
                            activities=activities,
                            standard_activities=standard_activities,
-                           all_users=all_users)  # 🔥 PASAR LA VARIABLE
+                           all_users=all_users)
 
 
 @preventive_bp.route('/groups/activity/add/<int:group_id>', methods=['POST'])
@@ -285,10 +372,12 @@ def group_activity_add(group_id):
         instructions=request.form.get('instructions', ''),
         freq_type=group.freq_type,
         freq_value=group.freq_value,
+        tolerance_days=group.tolerance_days,
         responsible_role=group.responsible_role,
         requires_shutdown=group.requires_shutdown,
         is_legal_requirement=group.is_legal_requirement,
-        legal_reference=group.legal_reference
+        legal_reference=group.legal_reference,
+        is_active=True
     )
     db.session.add(activity)
     db.session.commit()
@@ -384,10 +473,12 @@ def group_activity_add_from_catalog(group_id, std_id):
         instructions=std.instructions,
         freq_type=group.freq_type,
         freq_value=group.freq_value,
+        tolerance_days=group.tolerance_days,
         responsible_role=group.responsible_role,
         requires_shutdown=std.requires_shutdown,
         is_legal_requirement=False,
-        legal_reference=''
+        legal_reference='',
+        is_active=True
     )
     db.session.add(activity)
     db.session.commit()
@@ -426,16 +517,11 @@ def group_details(group_id):
 @preventive_bp.route('/groups/activity/<int:activity_id>/assign-spare-parts')
 @login_required
 def group_activity_assign_spare_parts(activity_id):
-    """
-    Redirige a la asignación de refacciones para una actividad específica.
-    Muestra un selector de equipos para elegir a cuál(es) equipos se asignarán las refacciones.
-    """
     from app.models.preventive_activity import PreventiveActivity
     from app.models.frequency_group import FrequencyGroup
 
     activity = PreventiveActivity.query.get_or_404(activity_id)
 
-    # Obtener el grupo al que pertenece la actividad
     group = FrequencyGroup.query.filter_by(id=activity.group_id).first()
     if not group:
         flash('La actividad no pertenece a un grupo.', 'danger')
@@ -457,3 +543,162 @@ def group_activity_assign_spare_parts(activity_id):
                                 equipment_id=equipment.id,
                                 group_id=group.id,
                                 activity_id=activity.id))
+
+
+@preventive_bp.route('/groups/copy', methods=['GET'])
+@login_required
+@admin_required
+def group_copy():
+    """
+    Pantalla para copiar un grupo existente.
+    Permite buscar, previsualizar y copiar un grupo.
+    """
+    # Obtener equipos activos (usando el campo correcto)
+    # Si no hay campo de activo, traer todos
+    try:
+        equipments = Equipment.query.filter_by(is_active=True).order_by(Equipment.name).all()
+    except:
+        # Fallback: si is_active no existe, traer todos
+        equipments = Equipment.query.order_by(Equipment.name).all()
+
+    source_id = request.args.get('source_id', type=int)
+
+    return render_template('preventive/group_copy.html',
+                           equipments=equipments,
+                           source_id=source_id)
+
+
+# ============================================================
+# API PARA COPIA DE GRUPOS
+# ============================================================
+
+# ============================================================
+# API PARA COPIA DE GRUPOS
+# ============================================================
+
+@preventive_bp.route('/api/groups/search', methods=['GET'])
+@login_required
+def api_groups_search():
+    """
+    API para buscar grupos con filtros y paginación.
+    """
+    query = request.args.get('q', '').strip()
+    freq_type = request.args.get('freq_type', '')
+    responsible_role = request.args.get('responsible_role', '')
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 10, type=int)
+
+    # Construir consulta base
+    base_query = FrequencyGroup.query.filter_by(is_active=True)
+
+    # Filtros
+    if query:
+        base_query = base_query.filter(
+            db.or_(
+                FrequencyGroup.name.ilike(f'%{query}%'),
+                FrequencyGroup.description.ilike(f'%{query}%'),
+                FrequencyGroup.equipments.any(Equipment.name.ilike(f'%{query}%')),
+                FrequencyGroup.equipments.any(Equipment.code.ilike(f'%{query}%'))
+            )
+        )
+
+    if freq_type:
+        base_query = base_query.filter_by(freq_type=freq_type)
+
+    if responsible_role:
+        base_query = base_query.filter_by(responsible_role=responsible_role)
+
+    # Paginación
+    paginated = base_query.paginate(page=page, per_page=per_page, error_out=False)
+
+    # Construir respuesta
+    items = []
+    for g in paginated.items:
+        items.append({
+            'id': g.id,
+            'name': g.name,
+            'freq_value': g.freq_value,
+            'freq_type': g.freq_type,
+            'tolerance_days': g.tolerance_days,
+            'responsible_role': g.responsible_role,
+            'equipments': ', '.join([f'{eq.code} - {eq.name}' for eq in g.equipments]),
+            'equipments_count': len(g.equipments),
+            'activities_count': len([act for act in g.activities if act.is_active]),
+            'frequency_suggested': g.frequency_suggested
+        })
+
+    return jsonify({
+        'items': items,
+        'total': paginated.total,
+        'page': paginated.page,
+        'per_page': paginated.per_page,
+        'total_pages': paginated.pages
+    })
+
+
+@preventive_bp.route('/api/groups/<int:group_id>/preview', methods=['GET'])
+@login_required
+def api_group_preview(group_id):
+    """
+    API para obtener la previsualización completa de un grupo.
+    """
+    group = FrequencyGroup.query.get_or_404(group_id)
+
+    # Actividades
+    activities = []
+    for act in group.activities:
+        if act.is_active:
+            responsables = []
+            if hasattr(act, 'responsibles'):
+                for resp in act.responsibles:
+                    if resp.user:
+                        responsables.append({
+                            'id': resp.user.id,
+                            'username': resp.user.username,
+                            'email': resp.user.email
+                        })
+
+            activities.append({
+                'id': act.id,
+                'name': act.name,
+                'description': act.description or '',
+                'instructions': act.instructions or '',
+                'freq_type': act.freq_type,
+                'freq_value': act.freq_value,
+                'tolerance_days': act.tolerance_days,
+                'responsible_role': act.responsible_role,
+                'tools_required': act.tools_required or '',
+                'spare_parts_required': act.spare_parts_required or '',
+                'requires_shutdown': act.requires_shutdown,
+                'is_legal_requirement': act.is_legal_requirement,
+                'legal_reference': act.legal_reference or '',
+                'responsibles': responsables
+            })
+
+    # Equipos
+    equipments = []
+    for eq in group.equipments:
+        equipments.append({
+            'id': eq.id,
+            'name': eq.name,
+            'code': eq.code
+        })
+
+    return jsonify({
+        'id': group.id,
+        'name': group.name,
+        'description': group.description or '',
+        'freq_value': group.freq_value,
+        'freq_type': group.freq_type,
+        'tolerance_days': group.tolerance_days,
+        'responsible_role': group.responsible_role,
+        'requires_shutdown': group.requires_shutdown,
+        'is_legal_requirement': group.is_legal_requirement,
+        'legal_reference': group.legal_reference or '',
+        'equipments': equipments,
+        'equipments_count': len(equipments),
+        'activities': activities,
+        'activities_count': len(activities),
+        'frequency_suggested': group.frequency_suggested,
+        'responsible_role_es': group.responsible_role_es
+    })
