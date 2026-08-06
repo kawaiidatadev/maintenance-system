@@ -113,7 +113,7 @@ def group_create():
         for g in existing_groups
     }
 
-    # Previsualización de actividades (SOLO lo que existe)
+    # Previsualización de actividades
     activities_data = {}
     for g in existing_groups:
         activities_list = []
@@ -157,17 +157,43 @@ def group_create():
             flash('Debes seleccionar un equipo', 'danger')
             return redirect(request.url)
 
-        # Verificar que el equipo no esté ya en otro grupo
-        existing = db.session.query(FrequencyGroup).join(
+        # ============================================================
+        # 🔥 VALIDACIÓN CORRECTA: No duplicar el mismo grupo en el mismo equipo
+        # ============================================================
+
+        # Buscar si ya existe un grupo con el mismo nombre para este equipo
+        duplicate = db.session.query(FrequencyGroup).join(
             FrequencyGroup.equipments
         ).filter(
             FrequencyGroup.is_active == True,
+            FrequencyGroup.name == name,
             Equipment.id == equipment_id
         ).first()
 
-        if existing:
-            flash(f'El equipo ya está asignado al grupo "{existing.name}"', 'danger')
-            return redirect(request.url)
+        if duplicate:
+            # Si estamos copiando y el duplicado es el grupo origen, permitir
+            if source_group_id and duplicate.id == source_group_id:
+                # Es el mismo grupo, verificar que el equipo destino sea diferente
+                source_group = FrequencyGroup.query.get(source_group_id)
+                if source_group:
+                    source_equipment_ids = [eq.id for eq in source_group.equipments]
+                    if equipment_id in source_equipment_ids:
+                        flash('No puedes copiar un grupo al mismo equipo. Selecciona un equipo diferente.', 'danger')
+                        return redirect(request.url)
+                    # Si el equipo es diferente, permitir
+                    pass
+            else:
+                flash(f'Ya existe un grupo "{name}" para este equipo.', 'danger')
+                return redirect(request.url)
+
+        # Si es copia y no hay duplicado, verificar que el equipo destino no sea el mismo que el origen
+        if source_group_id:
+            source_group = FrequencyGroup.query.get(source_group_id)
+            if source_group:
+                source_equipment_ids = [eq.id for eq in source_group.equipments]
+                if equipment_id in source_equipment_ids:
+                    flash('No puedes copiar un grupo al mismo equipo. Selecciona un equipo diferente.', 'danger')
+                    return redirect(request.url)
 
         # Crear grupo
         group = FrequencyGroup(
@@ -287,6 +313,7 @@ def group_create():
     }
 
     return render_template('preventive/group_form.html', **view_data)
+
 
 
 @preventive_bp.route('/groups/edit/<int:group_id>', methods=['GET', 'POST'])

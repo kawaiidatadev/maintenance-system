@@ -1,244 +1,84 @@
 {% extends "base.html" %}
 
-{% block head %}
-{{ super() }}
-<style>
-    .copy-layout {
-        display: flex;
-        gap: 20px;
-        min-height: 500px;
-    }
-    .copy-layout .results-panel {
-        flex: 1;
-        min-width: 0;
-        max-width: 45%;
-    }
-    .copy-layout .preview-panel {
-        flex: 1;
-        min-width: 0;
-    }
-
-    .search-results {
-        max-height: 500px;
-        overflow-y: auto;
-        border: 1px solid #dee2e6;
-        border-radius: 6px;
-    }
-    .search-results .list-group-item {
-        cursor: pointer;
-        border-left: none;
-        border-right: none;
-        transition: all 0.15s;
-    }
-    .search-results .list-group-item:first-child {
-        border-top: none;
-    }
-    .search-results .list-group-item:last-child {
-        border-bottom: none;
-    }
-    .search-results .list-group-item:hover {
-        background-color: #e9ecef;
-    }
-    .search-results .list-group-item.active {
-        background-color: #0d6efd;
-        color: white;
-    }
-    .search-results .list-group-item.active .result-meta {
-        color: rgba(255,255,255,0.8);
-    }
-
-    .result-item .result-name {
-        font-weight: 600;
-    }
-    .result-item .result-meta {
-        font-size: 0.85rem;
-        color: #6c757d;
-    }
-    .result-item .result-meta .badge {
-        font-size: 0.7rem;
-    }
-
-    .preview-section {
-        background-color: #f8f9fa;
-        border: 1px solid #dee2e6;
-        border-radius: 6px;
-        padding: 15px;
-        min-height: 400px;
-    }
-    .preview-section .preview-empty {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        height: 350px;
-        color: #6c757d;
-        flex-direction: column;
-    }
-
-    .preview-section .preview-header {
-        border-bottom: 2px solid #dee2e6;
-        padding-bottom: 10px;
-        margin-bottom: 15px;
-    }
-
-    .preview-section .preview-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px 20px;
-        margin-bottom: 15px;
-    }
-    .preview-section .preview-grid .label {
-        font-weight: 600;
-        color: #495057;
-    }
-
-    .preview-section .preview-activities {
-        max-height: 200px;
-        overflow-y: auto;
-        font-size: 0.9rem;
-    }
-    .preview-section .preview-activities table th {
-        position: sticky;
-        top: 0;
-        background: #f8f9fa;
-        z-index: 5;
-    }
-
-    .loading-spinner {
-        display: none;
-        text-align: center;
-        padding: 40px;
-    }
-
-    .no-results {
-        padding: 40px;
-        text-align: center;
-        color: #6c757d;
-    }
-
-    @media (max-width: 992px) {
-        .copy-layout {
-            flex-direction: column;
-        }
-        .copy-layout .results-panel {
-            max-width: 100%;
-        }
-    }
-
-    .step-indicator {
-        display: flex;
-        justify-content: center;
-        gap: 20px;
-        margin-bottom: 20px;
-        padding: 15px 0;
-        border-bottom: 1px solid #dee2e6;
-    }
-    .step-indicator .step {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: #6c757d;
-        font-size: 0.9rem;
-    }
-    .step-indicator .step.active {
-        color: #0d6efd;
-        font-weight: 600;
-    }
-    .step-indicator .step .number {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        background: #e9ecef;
-        color: #6c757d;
-        font-weight: 700;
-        font-size: 0.8rem;
-    }
-    .step-indicator .step.active .number {
-        background: #0d6efd;
-        color: white;
-    }
-    .step-indicator .step.done .number {
-        background: #28a745;
-        color: white;
-    }
-</style>
-{% endblock %}
-
 {% block content %}
-<div class="row">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                <h4 class="mb-0"><i class="fas fa-copy me-2"></i> Copiar Grupo de Mantenimiento</h4>
-                <a href="{{ url_for('preventive.groups_list') }}" class="btn btn-light btn-sm">
-                    <i class="fas fa-arrow-left"></i> Volver
-                </a>
-            </div>
-            <div class="card-body">
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <h4 class="mb-0"><i class="fas fa-copy me-2"></i> Copiar Grupo de Mantenimiento</h4>
+            <a href="{{ url_for('preventive.groups_list') }}" class="btn btn-light btn-sm">
+                <i class="fas fa-arrow-left me-1"></i> Volver
+            </a>
+        </div>
+        <div class="card-body">
 
-                <!-- INDICADOR DE PASOS -->
-                <div class="step-indicator">
-                    <div class="step active" id="step1">
-                        <span class="number">1</span>
-                        <span>Buscar grupo</span>
-                    </div>
-                    <div class="step" id="step2">
-                        <span class="number">2</span>
-                        <span>Revisar contenido</span>
-                    </div>
-                    <div class="step" id="step3">
-                        <span class="number">3</span>
-                        <span>Seleccionar equipo</span>
-                    </div>
-                    <div class="step" id="step4">
-                        <span class="number">4</span>
-                        <span>Confirmar</span>
-                    </div>
+            <!-- ============================================================
+            INDICADOR DE PASOS
+            ============================================================ -->
+            <div class="step-indicator">
+                <div class="step active" id="step1">
+                    <span class="number">1</span>
+                    <span>Buscar grupo</span>
                 </div>
+                <div class="step" id="step2">
+                    <span class="number">2</span>
+                    <span>Seleccionar equipo</span>
+                </div>
+                <div class="step" id="step3">
+                    <span class="number">3</span>
+                    <span>Confirmar</span>
+                </div>
+            </div>
 
-                <!-- LAYOUT MASTER-DETAIL -->
-                <div class="copy-layout">
+            <!-- ============================================================
+            LAYOUT MASTER-DETAIL
+            ============================================================ -->
+            <div class="row g-3">
 
-                    <!-- PANEL IZQUIERDO: RESULTADOS -->
-                    <div class="results-panel">
-                        <div class="mb-3">
-                            <div class="input-group">
-                                <input type="text" id="groupSearchInput" class="form-control"
-                                       placeholder="Buscar por nombre, equipo o código..."
-                                       autocomplete="off">
-                                <button type="button" id="searchBtn" class="btn btn-primary">
-                                    <i class="fas fa-search"></i>
-                                </button>
+                <!-- PANEL IZQUIERDO: RESULTADOS -->
+                <div class="col-md-5">
+                    <div class="card">
+                        <div class="card-header bg-light">
+                            <strong><i class="fas fa-list me-2"></i> Resultados</strong>
+                        </div>
+                        <div class="card-body p-0">
+                            <!-- Buscador dentro del panel -->
+                            <div class="p-3 border-bottom">
+                                <div class="input-group">
+                                    <input type="text" id="searchInput" class="form-control form-control-sm"
+                                           placeholder="Buscar por nombre, equipo o código..."
+                                           autocomplete="off">
+                                    <button type="button" id="searchBtn" class="btn btn-primary btn-sm">
+                                        <i class="fas fa-search"></i>
+                                    </button>
+                                </div>
+                                <div class="d-flex gap-2 mt-2">
+                                    <select id="filterFreq" class="form-select form-select-sm">
+                                        <option value="">Frecuencia</option>
+                                        <option value="days">Días</option>
+                                        <option value="weeks">Semanas</option>
+                                        <option value="months">Meses</option>
+                                        <option value="years">Años</option>
+                                    </select>
+                                    <select id="filterResponsible" class="form-select form-select-sm">
+                                        <option value="">Responsable</option>
+                                        <option value="specialized">Especializado</option>
+                                        <option value="external">Externo</option>
+                                    </select>
+                                </div>
                             </div>
-                        </div>
 
-                        <div class="d-flex gap-2 mb-3">
-                            <select id="filterFreqType" class="form-select form-select-sm" style="flex:1;">
-                                <option value="">Frecuencia</option>
-                                <option value="days">Días</option>
-                                <option value="weeks">Semanas</option>
-                                <option value="months">Meses</option>
-                                <option value="years">Años</option>
-                            </select>
-                            <select id="filterResponsible" class="form-select form-select-sm" style="flex:1;">
-                                <option value="">Responsable</option>
-                                <option value="specialized">Especializado</option>
-                                <option value="external">Externo</option>
-                            </select>
-                        </div>
-
-                        <div id="loadingSpinner" class="loading-spinner">
-                            <div class="spinner-border text-primary" role="status">
-                                <span class="visually-hidden">Cargando...</span>
+                            <!-- Lista de resultados -->
+                            <div id="resultsContainer" style="max-height: 350px; overflow-y: auto;">
+                                <div id="resultsList">
+                                    <div class="text-center text-muted py-4" id="emptyState">
+                                        <i class="fas fa-search fa-2x d-block mb-2 opacity-50"></i>
+                                        Escribe algo para buscar
+                                    </div>
+                                </div>
                             </div>
-                            <p class="mt-2 text-muted">Buscando grupos...</p>
-                        </div>
 
-                        <div id="searchResults" class="search-results" style="display: none;">
-                            <div class="list-group list-group-flush" id="resultsList"></div>
-                            <div class="d-flex justify-content-between align-items-center p-2 border-top">
+                            <!-- Paginación -->
+                            <div class="d-flex justify-content-between align-items-center p-2 border-top" id="paginationControls" style="display: none;">
                                 <button id="prevPageBtn" class="btn btn-sm btn-outline-secondary" disabled>
                                     <i class="fas fa-chevron-left"></i>
                                 </button>
@@ -247,79 +87,84 @@
                                     <i class="fas fa-chevron-right"></i>
                                 </button>
                             </div>
-                        </div>
 
-                        <div id="noResults" class="no-results" style="display: none;">
-                            <i class="fas fa-search fa-2x text-muted"></i>
-                            <p class="mt-2">No se encontraron grupos.</p>
-                        </div>
-                    </div>
-
-                    <!-- PANEL DERECHO: PREVISUALIZACIÓN -->
-                    <div class="preview-panel">
-                        <div class="preview-section" id="previewSection">
-                            <div class="preview-empty" id="previewEmpty">
-                                <i class="fas fa-arrow-left fa-3x text-muted mb-3"></i>
-                                <h5>Selecciona un grupo</h5>
-                                <p class="text-muted">Haz clic en un grupo de la lista para ver su configuración completa.</p>
-                            </div>
-
-                            <div id="previewContent" style="display: none;">
-                                <div class="preview-header">
-                                    <h5 id="previewTitle" class="mb-1">-</h5>
-                                    <small class="text-muted" id="previewSubtitle">-</small>
-                                </div>
-
-                                <div class="preview-grid">
-                                    <div><span class="label">Frecuencia:</span> <span id="pvFreq">-</span></div>
-                                    <div><span class="label">Tolerancia:</span> <span id="pvTolerance">-</span></div>
-                                    <div><span class="label">Responsable:</span> <span id="pvResponsible">-</span></div>
-                                    <div><span class="label">Equipos actuales:</span> <span id="pvEquipments">-</span></div>
-                                </div>
-
-                                <h6 class="fw-bold mt-3">Actividades a copiar <span class="badge bg-info" id="pvCount">0</span></h6>
-                                <div class="preview-activities">
-                                    <table class="table table-sm table-bordered">
-                                        <thead>
-                                            <tr>
-                                                <th style="width:30px;">#</th>
-                                                <th>Nombre</th>
-                                                <th>Responsables</th>
-                                                <th>Refacciones</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="pvBody">
-                                            <tr><td colspan="4" class="text-center text-muted">Selecciona un grupo</td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-
-                                <!-- Equipo destino -->
-                                <div class="mt-3">
-                                    <label class="fw-bold"><i class="fas fa-microchip"></i> Equipo destino *</label>
-                                    <select id="targetEquipmentSelect" class="form-select mt-1">
-                                        <option value="">-- Seleccionar equipo --</option>
-                                        {% for eq in equipments %}
-                                        <option value="{{ eq.id }}">{{ eq.code }} - {{ eq.name }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-
-                                <div class="mt-3 d-flex gap-2">
-                                    <button id="confirmCopyBtn" class="btn btn-success">
-                                        <i class="fas fa-check"></i> Confirmar copia
-                                    </button>
-                                    <button id="clearSelectionBtn" class="btn btn-outline-secondary">
-                                        <i class="fas fa-times"></i> Deseleccionar
-                                    </button>
-                                </div>
+                            <div id="noResults" class="text-center text-muted py-4" style="display: none;">
+                                <i class="fas fa-search fa-2x d-block mb-2 opacity-50"></i>
+                                No se encontraron grupos
                             </div>
                         </div>
                     </div>
-
                 </div>
 
+                <!-- PANEL DERECHO: PREVISUALIZACIÓN -->
+                <div class="col-md-7">
+                    <!-- Grupo seleccionado -->
+                    <div class="card" id="selectedGroupCard" style="display: none;">
+                        <div class="card-header bg-success text-white">
+                            <strong><i class="fas fa-check-circle me-2"></i> Grupo seleccionado</strong>
+                        </div>
+                        <div class="card-body" id="selectedGroup">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <small class="text-muted d-block">Nombre</small>
+                                    <strong id="groupName" class="fs-5">-</strong>
+                                </div>
+                                <div class="col-md-3">
+                                    <small class="text-muted d-block">Frecuencia</small>
+                                    <strong id="groupFreq">-</strong>
+                                </div>
+                                <div class="col-md-3">
+                                    <small class="text-muted d-block">Actividades</small>
+                                    <strong id="groupActivities">-</strong>
+                                </div>
+                                <div class="col-md-6">
+                                    <small class="text-muted d-block">Responsable</small>
+                                    <strong id="groupResponsible">-</strong>
+                                </div>
+                                <div class="col-md-6">
+                                    <small class="text-muted d-block">Equipos actuales</small>
+                                    <strong id="groupEquipments">-</strong>
+                                </div>
+                            </div>
+
+                            <!-- Actividades resumidas -->
+                            <div class="mt-3">
+                                <small class="text-muted d-block mb-1">Actividades a copiar</small>
+                                <div id="activitiesPreview" style="max-height: 120px; overflow-y: auto; font-size: 0.85rem;">
+                                    <div class="text-muted">Selecciona un grupo para ver sus actividades</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Equipo destino -->
+                    <div class="card mt-3">
+                        <div class="card-header bg-secondary text-white">
+                            <strong><i class="fas fa-microchip me-2"></i> Equipo destino</strong>
+                        </div>
+                        <div class="card-body">
+                            <div class="position-relative">
+                                <input type="text" id="targetInput" class="form-control"
+                                       placeholder="Buscar equipo por código o nombre..."
+                                       autocomplete="off">
+                                <input type="hidden" id="targetId" value="">
+                                <div class="suggestions" id="suggestions" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 100; background: white; border: 1px solid #ced4da; border-radius: 6px; max-height: 200px; overflow-y: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.1);"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Botones -->
+                    <div class="mt-3 d-flex gap-2 flex-wrap">
+                        <button id="copyBtn" class="btn btn-success" disabled>
+                            <i class="fas fa-check me-1"></i> Copiar Grupo
+                        </button>
+                        <button id="clearBtn" class="btn btn-outline-secondary">
+                            <i class="fas fa-times me-1"></i> Cancelar
+                        </button>
+                    </div>
+                </div>
             </div>
+
         </div>
     </div>
 </div>
@@ -332,6 +177,15 @@ JAVASCRIPT
         console.log('[INIT] Copiar grupo');
 
         // ============================================================
+        // DATOS DE EQUIPOS (desde backend)
+        // ============================================================
+        const equipments = [
+            {% for eq in equipments %}
+            { id: {{ eq.id }}, code: '{{ eq.code }}', name: '{{ eq.name }}' },
+            {% endfor %}
+        ];
+
+        // ============================================================
         // ESTADO
         // ============================================================
         let currentPage = 1;
@@ -339,60 +193,56 @@ JAVASCRIPT
         let perPage = 10;
         let selectedGroupId = null;
         let selectedGroupData = null;
+        let selectedEquipmentId = null;
 
         // ============================================================
         // ELEMENTOS
         // ============================================================
-        const searchInput = document.getElementById('groupSearchInput');
+        const searchInput = document.getElementById('searchInput');
         const searchBtn = document.getElementById('searchBtn');
-        const filterFreqType = document.getElementById('filterFreqType');
+        const filterFreq = document.getElementById('filterFreq');
         const filterResponsible = document.getElementById('filterResponsible');
         const resultsList = document.getElementById('resultsList');
-        const searchResults = document.getElementById('searchResults');
-        const loadingSpinner = document.getElementById('loadingSpinner');
+        const emptyState = document.getElementById('emptyState');
         const noResults = document.getElementById('noResults');
+        const paginationControls = document.getElementById('paginationControls');
         const prevPageBtn = document.getElementById('prevPageBtn');
         const nextPageBtn = document.getElementById('nextPageBtn');
         const pageInfo = document.getElementById('pageInfo');
 
-        const previewSection = document.getElementById('previewSection');
-        const previewEmpty = document.getElementById('previewEmpty');
-        const previewContent = document.getElementById('previewContent');
-        const previewTitle = document.getElementById('previewTitle');
-        const previewSubtitle = document.getElementById('previewSubtitle');
-        const pvFreq = document.getElementById('pvFreq');
-        const pvTolerance = document.getElementById('pvTolerance');
-        const pvResponsible = document.getElementById('pvResponsible');
-        const pvEquipments = document.getElementById('pvEquipments');
-        const pvBody = document.getElementById('pvBody');
-        const pvCount = document.getElementById('pvCount');
+        const selectedGroupCard = document.getElementById('selectedGroupCard');
+        const groupName = document.getElementById('groupName');
+        const groupFreq = document.getElementById('groupFreq');
+        const groupActivities = document.getElementById('groupActivities');
+        const groupResponsible = document.getElementById('groupResponsible');
+        const groupEquipments = document.getElementById('groupEquipments');
+        const activitiesPreview = document.getElementById('activitiesPreview');
 
-        const targetEquipment = document.getElementById('targetEquipmentSelect');
-        const confirmCopyBtn = document.getElementById('confirmCopyBtn');
-        const clearSelectionBtn = document.getElementById('clearSelectionBtn');
+        const targetInput = document.getElementById('targetInput');
+        const targetId = document.getElementById('targetId');
+        const suggestionsDiv = document.getElementById('suggestions');
 
-        const step1 = document.getElementById('step1');
-        const step2 = document.getElementById('step2');
-        const step3 = document.getElementById('step3');
-        const step4 = document.getElementById('step4');
+        const copyBtn = document.getElementById('copyBtn');
+        const clearBtn = document.getElementById('clearBtn');
 
         // ============================================================
         // BUSCAR GRUPOS
         // ============================================================
         async function searchGroups(page = 1) {
             const query = searchInput.value.trim();
-            const freqType = filterFreqType.value;
+            const freqType = filterFreq.value;
             const responsible = filterResponsible.value;
 
             if (!query && !freqType && !responsible) {
-                searchResults.style.display = 'none';
-                noResults.style.display = 'none';
+                resultsList.innerHTML = `
+                    <div class="text-center text-muted py-4">
+                        <i class="fas fa-search fa-2x d-block mb-2 opacity-50"></i>
+                        Escribe algo para buscar
+                    </div>
+                `;
+                paginationControls.style.display = 'none';
                 return;
             }
-
-            loadingSpinner.style.display = 'block';
-            searchResults.style.display = 'none';
-            noResults.style.display = 'none';
 
             try {
                 const params = new URLSearchParams({
@@ -406,24 +256,27 @@ JAVASCRIPT
                 const response = await fetch(`/preventive/api/groups/search?${params}`);
                 const data = await response.json();
 
-                loadingSpinner.style.display = 'none';
-
                 if (data.items && data.items.length > 0) {
                     renderResults(data.items);
                     totalPages = data.total_pages || 1;
                     currentPage = data.current_page || 1;
                     updatePagination();
-                    searchResults.style.display = 'block';
+                    paginationControls.style.display = 'flex';
                     noResults.style.display = 'none';
                 } else {
-                    searchResults.style.display = 'none';
+                    resultsList.innerHTML = '';
                     noResults.style.display = 'block';
+                    paginationControls.style.display = 'none';
                 }
             } catch (error) {
                 console.error('[SEARCH] Error:', error);
-                loadingSpinner.style.display = 'none';
-                searchResults.style.display = 'none';
-                noResults.style.display = 'block';
+                resultsList.innerHTML = `
+                    <div class="text-center text-danger py-4">
+                        <i class="fas fa-exclamation-triangle fa-2x d-block mb-2"></i>
+                        Error al buscar
+                    </div>
+                `;
+                paginationControls.style.display = 'none';
             }
         }
 
@@ -435,40 +288,61 @@ JAVASCRIPT
             items.forEach(function(item) {
                 const isSelected = selectedGroupId === item.id;
                 html += `
-                    <div class="list-group-item result-item ${isSelected ? 'active' : ''}" data-group-id="${item.id}">
-                        <div class="result-name">${item.name}</div>
-                        <div class="result-meta">
-                            <span><i class="fas fa-server"></i> ${item.equipments || 'Sin equipos'}</span>
-                            <span class="ms-2"><i class="fas fa-tasks"></i> ${item.activities_count || 0} actividades</span>
-                            <span class="badge bg-secondary ms-1">${item.freq_value} ${item.freq_type}</span>
-                            <span class="badge bg-info ms-1">${item.responsible_role}</span>
+                    <div class="result-item d-flex justify-content-between align-items-start p-3 border-bottom ${isSelected ? 'bg-primary bg-opacity-10' : ''}"
+                         data-id="${item.id}" style="cursor: pointer; transition: background 0.15s;">
+                        <div>
+                            <div class="fw-bold">${item.name}</div>
+                            <div class="text-muted small">
+                                <span class="badge bg-secondary me-1">${item.activities_count || 0} actividades</span>
+                                <span class="badge bg-secondary me-1">${item.freq_value} ${item.freq_type}</span>
+                                <span class="badge bg-secondary">${item.responsible_role}</span>
+                                <div class="mt-1"><i class="fas fa-server me-1"></i> ${item.equipments || 'Sin equipos'}</div>
+                            </div>
                         </div>
+                        ${isSelected ? '<span class="badge bg-success"><i class="fas fa-check me-1"></i> Seleccionado</span>' : ''}
                     </div>
                 `;
             });
             resultsList.innerHTML = html;
 
-            document.querySelectorAll('.list-group-item').forEach(function(item) {
-                item.addEventListener('click', function() {
-                    const groupId = parseInt(this.dataset.groupId);
-                    selectGroup(groupId);
+            document.querySelectorAll('.result-item').forEach(function(el) {
+                el.addEventListener('click', function() {
+                    const id = parseInt(this.dataset.id);
+                    selectGroup(id);
                 });
             });
         }
 
         // ============================================================
-        // SELECCIONAR GRUPO
+        // SELECCIONAR GRUPO (CORREGIDO - sin error de appendChild)
         // ============================================================
-        async function selectGroup(groupId) {
-            console.log('[SELECT] Grupo:', groupId);
-            selectedGroupId = groupId;
+        async function selectGroup(id) {
+            console.log('[SELECT] Grupo:', id);
+            selectedGroupId = id;
 
-            document.querySelectorAll('.list-group-item').forEach(function(item) {
-                const id = parseInt(item.dataset.groupId);
-                item.classList.toggle('active', id === groupId);
+            document.querySelectorAll('.result-item').forEach(function(el) {
+                const isActive = parseInt(el.dataset.id) === id;
+                el.classList.toggle('bg-primary', isActive);
+                el.classList.toggle('bg-opacity-10', isActive);
+
+                // Buscar o crear el badge "Seleccionado"
+                let badge = el.querySelector('.badge.bg-success');
+                if (isActive) {
+                    if (!badge) {
+                        const dFlex = el.querySelector('.d-flex');
+                        if (dFlex) {
+                            const newBadge = document.createElement('span');
+                            newBadge.className = 'badge bg-success';
+                            newBadge.innerHTML = '<i class="fas fa-check me-1"></i> Seleccionado';
+                            dFlex.appendChild(newBadge);
+                        }
+                    }
+                } else {
+                    if (badge) badge.remove();
+                }
             });
 
-            await loadPreview(groupId);
+            await loadPreview(id);
         }
 
         // ============================================================
@@ -476,66 +350,62 @@ JAVASCRIPT
         // ============================================================
         async function loadPreview(groupId) {
             console.log('[PREVIEW] Cargando...');
-            previewEmpty.style.display = 'none';
-            previewContent.style.display = 'block';
-            pvBody.innerHTML = `
-                <tr><td colspan="4" class="text-center text-muted">
-                    <div class="spinner-border spinner-border-sm text-primary me-2"></div> Cargando...
-                </td></tr>
-            `;
+            activitiesPreview.innerHTML = '<div class="text-muted">Cargando actividades...</div>';
+            selectedGroupCard.style.display = 'block';
 
             try {
                 const response = await fetch(`/preventive/api/groups/${groupId}/preview`);
                 const data = await response.json();
 
-                // Datos generales
-                previewTitle.textContent = data.name;
-                previewSubtitle.textContent = `Grupo creado para ${data.equipments_count || 0} equipos`;
+                // 🔥 ASIGNAR selectedGroupData AQUÍ
+                selectedGroupData = data;
+                console.log('[PREVIEW] selectedGroupData asignado:', selectedGroupData);
 
-                pvFreq.textContent = `${data.freq_value} ${data.freq_type}`;
-                pvTolerance.textContent = `${data.tolerance_days} días`;
-                pvResponsible.textContent = data.responsible_role === 'specialized' ? 'Especializado (Técnico)' : 'Externo';
-                pvEquipments.textContent = data.equipments && data.equipments.length > 0
+                groupName.textContent = data.name;
+                groupFreq.textContent = `${data.freq_value} ${data.freq_type}`;
+                groupActivities.textContent = `${data.activities_count || 0}`;
+                groupResponsible.textContent = data.responsible_role === 'specialized' ? 'Especializado' : 'Externo';
+                groupEquipments.textContent = data.equipments && data.equipments.length > 0
                     ? data.equipments.map(e => `${e.code} - ${e.name}`).join(', ')
-                    : 'No tiene equipos asignados';
+                    : 'Sin equipos asignados';
 
                 // Actividades
                 const activities = data.activities || [];
-                pvCount.textContent = activities.length;
-
                 if (activities.length === 0) {
-                    pvBody.innerHTML = `<tr><td colspan="4" class="text-center text-muted">Sin actividades activas</td></tr>`;
+                    activitiesPreview.innerHTML = '<div class="text-muted">Sin actividades activas</div>';
                 } else {
                     let html = '';
-                    activities.forEach(function(act, index) {
+                    const show = activities.slice(0, 5);
+                    show.forEach(function(act) {
                         const responsables = act.responsibles && act.responsibles.length > 0
                             ? act.responsibles.map(r => r.username).join(', ')
                             : 'Sin responsables';
-                        const refacciones = act.spare_parts_required || '-';
                         html += `
-                            <tr>
-                                <td>${index + 1}</td>
-                                <td><strong>${act.name}</strong></td>
-                                <td>${responsables}</td>
-                                <td>${refacciones}</td>
-                            </tr>
+                            <div class="d-flex justify-content-between align-items-center py-1 border-bottom" style="font-size: 0.85rem;">
+                                <span><i class="fas fa-check-circle text-success me-1" style="font-size: 0.7rem;"></i> ${act.name}</span>
+                                <span class="text-muted small">${responsables}</span>
+                            </div>
                         `;
                     });
-                    pvBody.innerHTML = html;
+                    if (activities.length > 5) {
+                        html += `<div class="text-muted small text-center py-1">+ ${activities.length - 5} actividades más</div>`;
+                    }
+                    activitiesPreview.innerHTML = html;
                 }
 
-                selectedGroupData = data;
+                updateCopyButton();
 
                 // Actualizar pasos
-                step1.classList.remove('active');
-                step1.classList.add('done');
-                step2.classList.add('active');
+                document.getElementById('step1').classList.remove('active');
+                document.getElementById('step1').classList.add('done');
+                document.getElementById('step2').classList.add('active');
 
                 console.log('[PREVIEW] Cargado con', activities.length, 'actividades');
 
             } catch (error) {
                 console.error('[PREVIEW] Error:', error);
-                pvBody.innerHTML = `<tr><td colspan="4" class="text-center text-danger">Error al cargar: ${error.message}</td></tr>`;
+                activitiesPreview.innerHTML = `<div class="text-danger">Error al cargar: ${error.message}</div>`;
+                selectedGroupData = null;
             }
         }
 
@@ -549,30 +419,109 @@ JAVASCRIPT
         }
 
         // ============================================================
-        // CONFIRMAR COPIA (CORREGIDO)
+        // EQUIPO DESTINO - AUTOCOMPLETE
         // ============================================================
-        function confirmCopy() {
-            const equipmentId = targetEquipment.value;
-            if (!equipmentId) {
-                alert('Debes seleccionar un equipo destino.');
+        targetInput.addEventListener('input', function() {
+            const query = this.value.toLowerCase().trim();
+
+            if (!query) {
+                suggestionsDiv.style.display = 'none';
+                targetId.value = '';
+                selectedEquipmentId = null;
+                updateCopyButton();
                 return;
             }
+
+            const matches = equipments.filter(function(eq) {
+                return eq.code.toLowerCase().includes(query) ||
+                       eq.name.toLowerCase().includes(query);
+            });
+
+            if (matches.length === 0) {
+                suggestionsDiv.innerHTML = `
+                    <div class="p-2 text-muted text-center">
+                        <i class="fas fa-search me-1"></i> No se encontraron equipos
+                    </div>
+                `;
+                suggestionsDiv.style.display = 'block';
+                return;
+            }
+
+            let html = '';
+            matches.forEach(function(eq) {
+                html += `
+                    <div class="p-2 border-bottom" data-id="${eq.id}" style="cursor: pointer; transition: background 0.1s;">
+                        <strong>${eq.code}</strong> - ${eq.name}
+                    </div>
+                `;
+            });
+            suggestionsDiv.innerHTML = html;
+            suggestionsDiv.style.display = 'block';
+
+            suggestionsDiv.querySelectorAll('[data-id]').forEach(function(el) {
+                el.addEventListener('click', function() {
+                    const id = parseInt(this.dataset.id);
+                    const eq = equipments.find(function(e) { return e.id === id; });
+                    if (eq) {
+                        targetInput.value = `${eq.code} - ${eq.name}`;
+                        targetId.value = id;
+                        selectedEquipmentId = id;
+                        suggestionsDiv.style.display = 'none';
+                        updateCopyButton();
+                    }
+                });
+                el.addEventListener('mouseenter', function() {
+                    this.style.backgroundColor = '#f1f3f5';
+                });
+                el.addEventListener('mouseleave', function() {
+                    this.style.backgroundColor = 'transparent';
+                });
+            });
+        });
+
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.position-relative')) {
+                suggestionsDiv.style.display = 'none';
+            }
+        });
+
+        // ============================================================
+        // ACTUALIZAR BOTÓN
+        // ============================================================
+        function updateCopyButton() {
+            const hasGroup = selectedGroupId !== null && selectedGroupData !== null;
+            const hasEquipment = selectedEquipmentId !== null;
+            copyBtn.disabled = !(hasGroup && hasEquipment);
+            console.log('[UPDATE] hasGroup:', hasGroup, 'hasEquipment:', hasEquipment, 'disabled:', copyBtn.disabled);
+        }
+
+        // ============================================================
+        // COPIAR
+        // ============================================================
+        function copyGroup() {
+            console.log('[COPY] selectedGroupData:', selectedGroupData);
+            console.log('[COPY] selectedEquipmentId:', selectedEquipmentId);
 
             if (!selectedGroupData) {
-                alert('No hay un grupo seleccionado.');
+                alert('Primero selecciona un grupo de la lista.');
                 return;
             }
 
-            if (!confirm(`¿Copiar "${selectedGroupData.name}" al equipo seleccionado?`)) {
+            if (!selectedEquipmentId) {
+                alert('Selecciona un equipo destino.');
                 return;
             }
 
-            // Crear formulario oculto y enviar
+            const equipName = equipments.find(function(e) { return e.id === selectedEquipmentId; });
+            const confirmMsg = `¿Copiar "${selectedGroupData.name}" a "${equipName ? equipName.code + ' - ' + equipName.name : 'equipo seleccionado'}"?`;
+            if (!confirm(confirmMsg)) {
+                return;
+            }
+
             const form = document.createElement('form');
             form.method = 'POST';
             form.action = '{{ url_for("preventive.group_create") }}';
 
-            // 🔥 Datos del grupo origen (todos los campos necesarios)
             const fields = {
                 'name': selectedGroupData.name,
                 'description': selectedGroupData.description || '',
@@ -581,13 +530,13 @@ JAVASCRIPT
                 'tolerance_days': selectedGroupData.tolerance_days || 2,
                 'responsible_role': selectedGroupData.responsible_role,
                 'source_group_id': selectedGroupId,
-                'equipment_id': equipmentId,
+                'equipment_id': selectedEquipmentId,
                 'requires_shutdown': selectedGroupData.requires_shutdown ? 'on' : '',
                 'is_legal_requirement': selectedGroupData.is_legal_requirement ? 'on' : '',
                 'legal_reference': selectedGroupData.legal_reference || ''
             };
 
-            console.log('[COPY] Enviando formulario con datos:', fields);
+            console.log('[COPY] Campos a enviar:', fields);
 
             for (const [key, value] of Object.entries(fields)) {
                 const input = document.createElement('input');
@@ -602,86 +551,147 @@ JAVASCRIPT
         }
 
         // ============================================================
-        // LIMPIAR SELECCIÓN
+        // LIMPIAR
         // ============================================================
-        function clearSelection() {
+        function clearAll() {
             selectedGroupId = null;
             selectedGroupData = null;
-            document.querySelectorAll('.list-group-item').forEach(function(item) {
-                item.classList.remove('active');
+            selectedEquipmentId = null;
+            targetInput.value = '';
+            targetId.value = '';
+            suggestionsDiv.style.display = 'none';
+            selectedGroupCard.style.display = 'none';
+            document.querySelectorAll('.result-item').forEach(function(el) {
+                el.classList.remove('bg-primary', 'bg-opacity-10');
+                const badge = el.querySelector('.badge.bg-success');
+                if (badge) badge.remove();
             });
-            previewEmpty.style.display = 'flex';
-            previewContent.style.display = 'none';
-            step1.classList.add('active');
-            step2.classList.remove('active', 'done');
-            step3.classList.remove('active');
-            step4.classList.remove('active');
+            copyBtn.disabled = true;
+            document.getElementById('step1').classList.add('active');
+            document.getElementById('step1').classList.remove('done');
+            document.getElementById('step2').classList.remove('active');
+            document.getElementById('step3').classList.remove('active');
         }
 
         // ============================================================
         // EVENTOS
         // ============================================================
-        if (searchBtn) {
-            searchBtn.addEventListener('click', function() {
+        searchBtn.addEventListener('click', function() {
+            currentPage = 1;
+            searchGroups(currentPage);
+        });
+
+        searchInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
                 currentPage = 1;
                 searchGroups(currentPage);
-            });
-        }
+            }
+        });
 
-        if (searchInput) {
-            searchInput.addEventListener('keypress', function(e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    currentPage = 1;
-                    searchGroups(currentPage);
-                }
-            });
-        }
+        filterFreq.addEventListener('change', function() {
+            currentPage = 1;
+            searchGroups(currentPage);
+        });
 
-        if (filterFreqType) {
-            filterFreqType.addEventListener('change', function() {
-                currentPage = 1;
-                searchGroups(currentPage);
-            });
-        }
+        filterResponsible.addEventListener('change', function() {
+            currentPage = 1;
+            searchGroups(currentPage);
+        });
 
-        if (filterResponsible) {
-            filterResponsible.addEventListener('change', function() {
-                currentPage = 1;
-                searchGroups(currentPage);
-            });
-        }
+        prevPageBtn.addEventListener('click', function() {
+            if (currentPage > 1) searchGroups(currentPage - 1);
+        });
 
-        if (prevPageBtn) {
-            prevPageBtn.addEventListener('click', function() {
-                if (currentPage > 1) searchGroups(currentPage - 1);
-            });
-        }
+        nextPageBtn.addEventListener('click', function() {
+            if (currentPage < totalPages) searchGroups(currentPage + 1);
+        });
 
-        if (nextPageBtn) {
-            nextPageBtn.addEventListener('click', function() {
-                if (currentPage < totalPages) searchGroups(currentPage + 1);
-            });
-        }
+        copyBtn.addEventListener('click', copyGroup);
+        clearBtn.addEventListener('click', clearAll);
 
-        if (confirmCopyBtn) {
-            confirmCopyBtn.addEventListener('click', confirmCopy);
-        }
-
-        if (clearSelectionBtn) {
-            clearSelectionBtn.addEventListener('click', clearSelection);
-        }
-
-        // Carga inicial si viene source_id
+        // ============================================================
+        // CARGA INICIAL
+        // ============================================================
         const sourceId = {{ source_id|tojson|default('null') }};
         if (sourceId) {
-            searchInput.value = 'Buscando...';
             setTimeout(function() {
-                selectGroup(sourceId);
-            }, 500);
+                fetch(`/preventive/api/groups/${sourceId}/preview`)
+                    .then(res => res.json())
+                    .then(data => {
+                        searchInput.value = data.name;
+                        searchGroups();
+                        setTimeout(function() {
+                            selectGroup(sourceId);
+                            document.querySelectorAll('.result-item').forEach(function(el) {
+                                if (parseInt(el.dataset.id) === sourceId) {
+                                    el.classList.add('bg-primary', 'bg-opacity-10');
+                                    const badge = document.createElement('span');
+                                    badge.className = 'badge bg-success';
+                                    badge.innerHTML = '<i class="fas fa-check me-1"></i> Seleccionado';
+                                    const dFlex = el.querySelector('.d-flex');
+                                    if (dFlex) dFlex.appendChild(badge);
+                                    el.scrollIntoView({ block: 'center' });
+                                }
+                            });
+                        }, 400);
+                    })
+                    .catch(err => console.error('[source_id] Error:', err));
+            }, 300);
         }
 
         console.log('[INIT] Completado');
     })();
 </script>
+
+<style>
+    .result-item:hover {
+        background-color: #f8f9fa;
+    }
+    .suggestions [data-id]:hover {
+        background-color: #f1f3f5;
+    }
+    .step-indicator {
+        display: flex;
+        justify-content: center;
+        gap: 30px;
+        margin-bottom: 20px;
+        padding: 10px 0;
+        border-bottom: 1px solid #e9ecef;
+    }
+    .step-indicator .step {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #6c757d;
+        font-size: 0.85rem;
+    }
+    .step-indicator .step.active {
+        color: #0d6efd;
+        font-weight: 600;
+    }
+    .step-indicator .step.done {
+        color: #28a745;
+    }
+    .step-indicator .step .number {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #e9ecef;
+        color: #6c757d;
+        font-weight: 700;
+        font-size: 0.75rem;
+    }
+    .step-indicator .step.active .number {
+        background: #0d6efd;
+        color: white;
+    }
+    .step-indicator .step.done .number {
+        background: #28a745;
+        color: white;
+    }
+</style>
 {% endblock %}
