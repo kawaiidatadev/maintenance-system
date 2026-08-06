@@ -133,6 +133,7 @@
             </div>
 
             <input type="hidden" name="total_duration" id="total_duration" value="0">
+            <input type="hidden" name="start_time" id="start_time" value="">
             <button type="submit" class="btn btn-success">Confirmar y finalizar mantenimiento</button>
             <a href="{{ url_for('preventive.dashboard') }}" class="btn btn-secondary">Cancelar</a>
         </form>
@@ -257,7 +258,8 @@
 
         if (checkbox.checked) {
             console.log(`⛔ [VALIDATION] Actividad ${actId} ya completada`);
-            alert('Esta actividad ya está completada.');
+            // 🔥 ELIMINAR alert - solo log en consola
+            // alert('Esta actividad ya está completada.');
             return;
         }
 
@@ -280,14 +282,13 @@
             hidden.value = seconds;
             btn.innerHTML = '<i class="fas fa-play"></i> Iniciar';
             btn.className = 'btn btn-sm btn-outline-primary timer-toggle-btn';
-            // El checkbox ya está habilitado (lo dejamos como está)
             console.log(`✅ [TIMER] Actividad ${actId} DETENIDA - ${seconds}s`);
             updateTotalDuration();
         } else {
             // ---------- INICIAR ----------
             console.log(`▶️ [TIMER] Iniciando actividad ${actId}`);
 
-            // 🔥 CORRECCIÓN: Habilitar checkbox al iniciar (no deshabilitar)
+            // Habilitar checkbox al iniciar
             checkbox.disabled = false;
 
             timer.running = true;
@@ -295,9 +296,6 @@
             console.log(`   ⏱️ [TIMER] startTime: ${timer.startTime}`);
 
             timer.interval = setInterval(() => {
-                // Log para verificar que el intervalo se ejecuta
-                console.log(`   🔄 [TIMER] Intervalo ejecutándose para actividad ${actId}`);
-
                 if (!timer.running) {
                     if (timer.interval) {
                         clearInterval(timer.interval);
@@ -340,6 +338,11 @@
     // ============================================
     document.addEventListener('DOMContentLoaded', function() {
         console.log('🚀 [INIT] DOMContentLoaded - Iniciando checklist...');
+
+        // Guardar la hora de inicio
+        const startTime = new Date().toISOString();
+        document.getElementById('start_time').value = startTime;
+        console.log(`⏱️ [INIT] Hora de inicio guardada: ${startTime}`);
 
         const processedActivityIds = new Set();
 
@@ -387,14 +390,31 @@
                 toggleTimer(actId);
             });
 
-            // Evento change del checkbox
+            // 🔥 Evento change del checkbox - CORREGIDO
             checkbox.addEventListener('change', function() {
                 if (this.checked) {
                     console.log(`✅ [CHECKBOX] Actividad ${actId} marcada como COMPLETADA`);
-                    // Si está corriendo, detener automáticamente
+
+                    // 🔥 DETENER EL TIMER DE LA ACTIVIDAD (si está corriendo)
                     if (timers[actId].running) {
-                        toggleTimer(actId);
+                        const timer = timers[actId];
+                        timer.running = false;
+                        if (timer.interval) {
+                            clearInterval(timer.interval);
+                            timer.interval = null;
+                        }
+                        if (timer.startTime) {
+                            timer.elapsed += (Date.now() - timer.startTime) / 1000;
+                            timer.startTime = null;
+                        }
+                        const seconds = Math.floor(timer.elapsed);
+                        timer.display.value = formatTime(seconds);
+                        timer.hidden.value = seconds;
+                        timer.btn.innerHTML = '<i class="fas fa-check"></i> Completada';
+                        timer.btn.className = 'btn btn-sm btn-success timer-toggle-btn';
+                        timer.btn.disabled = true;
                     }
+
                     // Bloquear botón y checkbox permanentemente
                     const btnEl = timers[actId].btn;
                     if (btnEl) {
@@ -404,12 +424,35 @@
                     }
                     this.disabled = true;
                     updateTotalDuration();
+
                     // Verificar si todas están completas
                     const totalCheckboxes = document.querySelectorAll('.activity-checkbox').length;
                     const checkedCheckboxes = document.querySelectorAll('.activity-checkbox:checked').length;
                     if (totalCheckboxes > 0 && totalCheckboxes === checkedCheckboxes) {
                         stopGlobalTimer();
-                        console.log('🎉 [TIMER] TODAS LAS ACTIVIDADES COMPLETADAS');
+
+                        // 🔥 DETENER TODOS LOS CRONÓMETROS INDIVIDUALES
+                        for (const id in timers) {
+                            if (timers[id].running) {
+                                const t = timers[id];
+                                t.running = false;
+                                if (t.interval) {
+                                    clearInterval(t.interval);
+                                    t.interval = null;
+                                }
+                                if (t.startTime) {
+                                    t.elapsed += (Date.now() - t.startTime) / 1000;
+                                    t.startTime = null;
+                                }
+                                const seconds = Math.floor(t.elapsed);
+                                t.display.value = formatTime(seconds);
+                                t.hidden.value = seconds;
+                                t.btn.innerHTML = '<i class="fas fa-check"></i> Completada';
+                                t.btn.className = 'btn btn-sm btn-success timer-toggle-btn';
+                                t.btn.disabled = true;
+                            }
+                        }
+                        console.log('🎉 [TIMER] TODAS LAS ACTIVIDADES COMPLETADAS - Todos los cronómetros detenidos');
                     }
                 }
             });
@@ -467,12 +510,25 @@
             for (const id in timers) {
                 if (timers[id].running) {
                     console.log(`⏹️ [FORM] Deteniendo actividad ${id} antes de enviar`);
-                    toggleTimer(id);
+                    const timer = timers[id];
+                    timer.running = false;
+                    if (timer.interval) {
+                        clearInterval(timer.interval);
+                        timer.interval = null;
+                    }
+                    if (timer.startTime) {
+                        timer.elapsed += (Date.now() - timer.startTime) / 1000;
+                        timer.startTime = null;
+                    }
+                    const seconds = Math.floor(timer.elapsed);
+                    timer.display.value = formatTime(seconds);
+                    timer.hidden.value = seconds;
                 }
             }
             updateTotalDuration();
             if (globalRunning) stopGlobalTimer();
             console.log('📤 [FORM] total_duration:', document.getElementById('total_duration').value);
+            console.log('📤 [FORM] start_time:', document.getElementById('start_time').value);
         });
 
         console.log('✅ [INIT] Inicialización completada');
