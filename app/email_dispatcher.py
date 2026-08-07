@@ -15,6 +15,7 @@ BREVO_DAILY_LIMIT = 300
 
 
 
+
 def init_counter():
     """Inicializa el contador en la BD si no existe"""
     today = date.today().isoformat()
