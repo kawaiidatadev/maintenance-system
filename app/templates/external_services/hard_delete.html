@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm border-danger">
+            <div class="card-header bg-danger text-white">
+                <h4><i class="fas fa-skull"></i> Borrado Definitivo: {{ service.code }}</h4>
+            </div>
+            <div class="card-body">
+                <!-- Advertencia principal -->
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle fa-2x float-start me-3"></i>
+                    <strong>¡ADVERTENCIA!</strong>
+                    <p class="mb-0">
+                        Esta acción <strong>NO PUEDE SER DESHECHA</strong>.
+                        Eliminarás permanentemente este servicio externo, junto con todos sus documentos,
+                        historial y archivos adjuntos.
+                    </p>
+                </div>
+
+                <!-- Resumen del servicio -->
+                <div class="alert alert-warning">
+                    <strong>Resumen del servicio:</strong>
+                    <ul class="mb-0 mt-2">
+                        <li><strong>Código:</strong> {{ service.code }}</li>
+                        <li><strong>Título:</strong> {{ service.title }}</li>
+                        <li><strong>Proveedor:</strong> {{ service.provider_name or '-' }}</li>
+                        <li><strong>Costo:</strong> {{ format_amount_for_user(service.cost, service.currency_code) if service.cost else '-' }}</li>
+                        <li><strong>Estado:</strong> <span class="badge bg-danger">ELIMINADO</span></li>
+                        <li><strong>Eliminado el:</strong> {{ format_datetime(service.deleted_at) if service.deleted_at else 'N/A' }}</li>
+                        {% if work_order %}
+                            <li><strong>OT asociada:</strong>
+                                <a href="{{ url_for('work_orders.view_order', id=work_order.id) }}" target="_blank">
+                                    {{ work_order.number }}
+                                </a>
+                                <span class="badge {% if work_order.status == 'cancelled' %}bg-danger{% else %}bg-secondary{% endif %}">
+                                    {{ work_order.status }}
+                                </span>
+                            </li>
+                        {% endif %}
+                        <li><strong>Documentos adjuntos:</strong> {{ service.documents|length }}</li>
+                    </ul>
+                </div>
+
+                <!-- Formulario de confirmación -->
+                <form method="POST" id="hardDeleteForm" onsubmit="return confirmHardDelete();">
+                    <!-- Sección de OT: opciones si existe -->
+                    {% if work_order %}
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">El servicio tiene una OT asociada. ¿Cómo deseas manejarla?</label>
+                        <div class="form-check mb-2">
+                            <input type="radio" name="ot_action" id="keep_ot" value="keep_ot" class="form-check-input" checked>
+                            <label class="form-check-label" for="keep_ot">
+                                <strong>Mantener OT</strong>
+                                <br>
+                                <small class="text-muted">La OT permanece en el sistema, solo se desvincula del servicio.</small>
+                            </label>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input type="radio" name="ot_action" id="delete_ot" value="delete_ot" class="form-check-input">
+                            <label class="form-check-label" for="delete_ot">
+                                <strong>Eliminar también la OT</strong>
+                                <br>
+                                <small class="text-muted">La OT se eliminará permanentemente (solo si está cancelada).</small>
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input type="radio" name="ot_action" id="cancel_ot" value="cancel_ot" class="form-check-input">
+                            <label class="form-check-label" for="cancel_ot">
+                                <strong>Cancelar OT antes de eliminar</strong>
+                                <br>
+                                <small class="text-muted">La OT cambia a estado "cancelada" y luego se elimina el servicio.</small>
+                            </label>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Checkbox de confirmación obligatorio -->
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input type="checkbox" name="confirm_delete" id="confirm_delete" value="yes" class="form-check-input" required>
+                            <label class="form-check-label" for="confirm_delete">
+                                <strong>Confirmo que quiero ELIMINAR DEFINITIVAMENTE este servicio</strong>
+                                <br>
+                                <small class="text-danger">
+                                    Esta acción no se puede deshacer. Los documentos se eliminarán del servidor.
+                                </small>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Botones de acción -->
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-danger" id="btnHardDelete">
+                            <i class="fas fa-skull"></i> Eliminar definitivamente
+                        </button>
+                        <a href="{{ url_for('external_services.view_service', id=service.id) }}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Cancelar
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * Función de confirmación para el borrado definitivo.
+ * Se ejecuta al enviar el formulario.
+ */
+function confirmHardDelete() {
+    // Verificar que el checkbox esté marcado
+    var checkbox = document.getElementById('confirm_delete');
+    if (!checkbox.checked) {
+        alert('⚠️ Debes confirmar la eliminación marcando la casilla de verificación.');
+        checkbox.focus();
+        return false;
+    }
+
+    // Confirmación final con el usuario
+    var serviceCode = '{{ service.code }}';
+    var confirmMessage = '⚠️ ¿ESTÁS SEGURO? Esta acción es IRREVERSIBLE.\n\n' +
+                         'Se eliminarán permanentemente:\n' +
+                         '• El servicio ' + serviceCode + '\n' +
+                         '• Todos sus documentos adjuntos\n' +
+                         '• Todo el historial de cambios\n' +
+                         '• La OT asociada (según tu selección)\n\n' +
+                         '¿Confirmas la eliminación definitiva?';
+
+    return confirm(confirmMessage);
+}
+
+// 🔥 Eliminar el event listener anterior que bloqueaba el envío
+// Ahora la validación se hace en la función confirmHardDelete()
+</script>
+{% endblock %}

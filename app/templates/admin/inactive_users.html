@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1><i class="fas fa-users-slash"></i> Usuarios Desactivados</h1>
+        <hr>
+        <div class="mb-3">
+            <a href="{{ url_for('admin.users') }}" class="btn btn-primary">
+                <i class="fas fa-arrow-left"></i> Volver a Usuarios Activos
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header bg-secondary text-white">
+                <h5><i class="fas fa-user-slash"></i> Usuarios Inactivos</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Usuario</th>
+                                <th>Email</th>
+                                <th>Área</th>
+                                <th>Rol</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for user in users %}
+                            <tr>
+                                <td>{{ user.id }}</td>
+                                <td>{{ user.username }}</td>
+                                <td>{{ user.email }}</td>
+                                <td>{{ user.area or '-' }}</td>
+                                <td>
+                                    {% if user.role == 'admin' %}
+                                        <span class="badge bg-danger">Administrador</span>
+                                    {% elif user.role == 'supervisor' %}
+                                        <span class="badge bg-primary">Supervisor</span>
+                                    {% elif user.role == 'manager' %}
+                                        <span class="badge bg-info">Gerente</span>
+                                    {% elif user.role == 'line_leader' %}
+                                        <span class="badge bg-warning text-dark">Líder de Línea</span>
+                                    {% elif user.role == 'tecnico' %}
+                                        <span class="badge bg-secondary">Técnico</span>
+                                    {% elif user.role == 'viewer' %}
+                                        <span class="badge bg-light text-dark">Visualizador</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">{{ user.role }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <form method="POST" action="{{ url_for('admin.restore_user', id=user.id) }}" style="display: inline;" onsubmit="return confirm('¿Reactivar usuario {{ user.username }}?')">
+                                        <button type="submit" class="btn btn-sm btn-success">
+                                            <i class="fas fa-user-plus"></i> Reactivar
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="6" class="text-center">No hay usuarios desactivados</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+
+{% block head %}
+{{ super() }}
+<!-- Select2 CSS -->
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<style>
+    .select2-container .select2-selection--single {
+        height: 38px;
+        padding: 6px 12px;
+        border-radius: 6px;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 36px;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__rendered {
+        line-height: 24px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-6 mx-auto">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h4>{{ 'Editar' if group else 'Nuevo' }} Grupo de Mantenimiento</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST" id="groupForm">
+                    <!-- SELECTOR DE EQUIPOS (SIEMPRE visible) -->
+                    <div class="mb-3">
+                        <label class="form-label">Equipos asignados *</label>
+                        <select name="equipment_ids" multiple class="form-control" id="equipmentSelect" size="5" required>
+                            {% for eq in equipments %}
+                            <option value="{{ eq.id }}"
+                                {% if eq.id in selected_equipment_ids %}selected{% endif %}>
+                                {{ eq.name }} ({{ eq.code }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">Puede seleccionar varios equipos (Ctrl+clic).</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Nombre del grupo *</label>
+                        <input type="text" name="name" class="form-control" value="{{ group.name if group else '' }}" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Descripción</label>
+                        <textarea name="description" rows="3" class="form-control">{{ group.description if group else '' }}</textarea>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label class="form-label">Tipo de frecuencia</label>
+                            <select name="freq_type" class="form-control">
+                                {% for val, label in freq_types %}
+                                <option value="{{ val }}" {% if group and group.freq_type == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Cada</label>
+                            <input type="number" name="freq_value" class="form-control" value="{{ group.freq_value if group else 1 }}" min="1">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Días tolerancia</label>
+                            <input type="number" name="tolerance_days" class="form-control" value="{{ group.tolerance_days if group else 2 }}" min="0">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Responsable *</label>
+                        <select name="responsible_role" id="responsible_role" class="form-control">
+                            <option value="specialized" {% if group and group.responsible_role == 'specialized' %}selected{% endif %}>Especializado (Técnico)</option>
+                            <option value="external" {% if group and group.responsible_role == 'external' %}selected{% endif %}>Externo</option>
+                        </select>
+                    </div>
+
+                    <!-- Selector de técnico asignado con Select2 -->
+                    <div class="mb-3" id="assigned_to_div" {% if not show_assigned_to %}style="display: none;"{% endif %}>
+                        <label class="form-label">Técnico asignado</label>
+                        <select name="assigned_to_id" id="assigned_to_select" class="form-control" style="width: 100%;">
+                            <option value="">-- Sin asignar (cualquier técnico) --</option>
+                            {% for user in all_users %}
+                            <option value="{{ user.id }}" {% if user.id|string == assigned_to_id %}selected{% endif %}>
+                                {{ user.username }} ({{ user.email }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">Selecciona un usuario de la lista. Si no se asigna, cualquier técnico puede ejecutar.</small>
+                    </div>
+
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" name="requires_shutdown" class="form-check-input" id="shutdown" {% if group and group.requires_shutdown %}checked{% endif %}>
+                        <label class="form-check-label" for="shutdown">Requiere parada de equipo</label>
+                    </div>
+
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" name="is_legal_requirement" class="form-check-input" id="legal" {% if group and group.is_legal_requirement %}checked{% endif %}>
+                        <label class="form-check-label" for="legal">Requerimiento legal</label>
+                    </div>
+
+                    <div id="legalRefDiv" {% if not show_legal_ref %}style="display: none;"{% endif %}>
+                        <div class="mb-3">
+                            <label class="form-label">Referencia legal</label>
+                            <input type="text" name="legal_reference" class="form-control" value="{{ group.legal_reference if group else '' }}">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">Guardar</button>
+                    <a href="{{ url_for('preventive.groups_list') }}" class="btn btn-secondary">Cancelar</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block scripts %}
+<!-- Select2 JS -->
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+    (function() {
+        console.log('[INIT] Inicializando formulario de grupos...');
+
+        // ============================================
+        // INIT SELECT2 PARA TÉCNICO ASIGNADO
+        // ============================================
+        const assignedSelect = document.getElementById('assigned_to_select');
+        if (assignedSelect) {
+            console.log('[SELECT2] Inicializando Select2 para técnico asignado');
+            $(assignedSelect).select2({
+                placeholder: 'Buscar técnico...',
+                allowClear: true,
+                width: '100%',
+                language: {
+                    noResults: function() {
+                        return 'No se encontraron usuarios';
+                    }
+                }
+            });
+
+            // Establecer valor si existe
+            const assignedToId = '{{ assigned_to_id }}';
+            if (assignedToId) {
+                $(assignedSelect).val(assignedToId).trigger('change');
+                console.log('[SELECT2] Valor inicial establecido:', assignedToId);
+            }
+        }
+
+        // ============================================
+        // MOSTRAR/OCULTAR REFERENCIA LEGAL
+        // ============================================
+        const legalCheck = document.getElementById('legal');
+        const legalDiv = document.getElementById('legalRefDiv');
+        if (legalCheck && legalDiv) {
+            legalCheck.addEventListener('change', function() {
+                const visible = this.checked ? 'block' : 'none';
+                legalDiv.style.display = visible;
+                console.log('[EVENT] Referencia legal:', this.checked ? 'mostrar' : 'ocultar');
+            });
+        }
+
+        // ============================================
+        // MOSTRAR/OCULTAR SELECTOR DE TÉCNICO
+        // ============================================
+        const responsibleSelect = document.getElementById('responsible_role');
+        const assignedDiv = document.getElementById('assigned_to_div');
+
+        function toggleAssignedTo() {
+            if (responsibleSelect && assignedDiv) {
+                const show = responsibleSelect.value === 'specialized';
+                assignedDiv.style.display = show ? 'block' : 'none';
+                console.log('[EVENT] Selector técnico:', show ? 'mostrar' : 'ocultar');
+                // Si se oculta, limpiar el valor seleccionado
+                if (!show && assignedSelect) {
+                    $(assignedSelect).val('').trigger('change');
+                }
+            }
+        }
+
+        if (responsibleSelect) {
+            responsibleSelect.addEventListener('change', toggleAssignedTo);
+            // Ejecutar al cargar
+            setTimeout(toggleAssignedTo, 100);
+        }
+
+        // ============================================
+        // VALIDACIÓN ANTES DE ENVIAR
+        // ============================================
+        const form = document.getElementById('groupForm');
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                console.log('[FORM] Validando formulario...');
+                const equipmentSelect = document.getElementById('equipmentSelect');
+                if (equipmentSelect) {
+                    const selected = equipmentSelect.selectedOptions;
+                    if (selected.length === 0) {
+                        alert('Debe seleccionar al menos un equipo.');
+                        e.preventDefault();
+                        return;
+                    }
+                    console.log('[FORM] Equipos seleccionados:', selected.length);
+                }
+
+                // Verificar técnico asignado si está visible
+                if (assignedDiv && assignedDiv.style.display !== 'none' && assignedSelect) {
+                    const value = $(assignedSelect).val();
+                    console.log('[FORM] Técnico asignado ID:', value);
+                }
+            });
+        }
+
+        console.log('[INIT] Inicialización completada');
+    })();
+</script>
+{% endblock %}
+{% endblock %}

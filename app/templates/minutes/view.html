@@ -1,0 +1,465 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <!-- Detalle de la minuta -->
+        <div class="card shadow-sm mb-3">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <h4 class="mb-0"><i class="fas fa-file-alt"></i> {{ minute.title }}</h4>
+                <div>
+                    {% if minute.status == 'open' %}
+                        <span class="badge bg-success">Abierta</span>
+                    {% else %}
+                        <span class="badge bg-secondary">Cerrada</span>
+                    {% endif %}
+                    <!-- Botón para reporte completo de la minuta -->
+                    <a href="{{ url_for('minutes.minute_pdf', id=minute.id) }}" class="btn btn-sm btn-light ms-2" target="_blank">
+                        <i class="fas fa-file-pdf"></i> PDF minuta
+                    </a>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="row mb-2">
+                    <div class="col-md-6">
+                        <strong><i class="fas fa-tag"></i> Tema:</strong> {{ minute.topic or 'Sin tema' }}
+                    </div>
+                    <div class="col-md-6">
+                        <strong><i class="fas fa-calendar"></i> Fecha reunión:</strong>
+                        {{ format_datetime(minute.meeting_date) if minute.meeting_date else 'No definida' }}
+                    </div>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong><i class="fas fa-user"></i> Creada por:</strong> {{ minute.created_by.username }}
+                    </div>
+                    <div class="col-md-6">
+                        <strong><i class="fas fa-clock"></i> Creada:</strong> {{ format_datetime(minute.created_at) }}
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <strong><i class="fas fa-align-left"></i> Descripción:</strong>
+                    <p class="text-muted">{{ minute.description or 'Sin descripción' }}</p>
+                </div>
+                <div class="mb-3">
+                    <strong><i class="fas fa-users"></i> Participantes:</strong>
+                    <ul class="list-inline mt-1">
+                        {% for p in minute.participants %}
+                            <li class="list-inline-item"><span class="badge bg-secondary">{{ p.user.username }}</span></li>
+                        {% endfor %}
+                        <li class="list-inline-item"><span class="badge bg-primary">👤 {{ minute.created_by.username }} (creador)</span></li>
+                    </ul>
+                </div>
+                <div class="mt-3">
+                    {% if current_user.role == 'admin' or minute.created_by_id == current_user.id %}
+                    <a href="{{ url_for('minutes.edit_minute', minute_id=minute.id) }}" class="btn btn-warning">
+                        <i class="fas fa-edit"></i> Editar minuta
+                    </a>
+                    {% endif %}
+
+                    {% if current_user.role == 'admin' or minute.created_by_id == current_user.id %}
+                    <button type="button" class="btn btn-danger" onclick="confirmDeleteMinute({{ minute.id }}, '{{ minute.title|replace("'", "\\'") }}')">
+                        <i class="fas fa-trash"></i> Eliminar minuta
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Archivos adjuntos de la minuta -->
+        <div class="card shadow-sm mb-3">
+            <div class="card-header bg-light">
+                <h5><i class="fas fa-paperclip"></i> Archivos adjuntos (minuta)</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('minutes.upload_minute_attachment', minute_id=minute.id) }}" enctype="multipart/form-data" class="mb-3">
+                    <div class="input-group">
+                        <input type="file" name="file" class="form-control" required>
+                        <input type="text" name="description" class="form-control" placeholder="Descripción">
+                        <button type="submit" class="btn btn-primary">Subir</button>
+                    </div>
+                </form>
+                <div class="list-group">
+                    {% for att in minute_attachments %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <a href="{{ url_for('minutes.download_attachment', attachment_id=att.id) }}" target="_blank">{{ att.filename }}</a>
+                            {% if att.description %}<br><small>{{ att.description }}</small>{% endif %}
+                            <br><small class="text-muted">Subido por {{ att.uploaded_by.username }} el {{ format_datetime(att.uploaded_at) }}</small>
+                        </div>
+                        <form method="POST" action="{{ url_for('minutes.delete_attachment_view', attachment_id=att.id) }}" onsubmit="return confirm('¿Eliminar este archivo?')">
+                            <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i></button>
+                        </form>
+                    </div>
+                    {% else %}
+                    <p class="text-muted">No hay archivos adjuntos.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Comentarios generales de la minuta -->
+        <div class="card shadow-sm mb-3">
+            <div class="card-header bg-light">
+                <h5><i class="fas fa-comments"></i> Comentarios</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('minutes.add_comment_view', minute_id=minute.id) }}" class="mb-3">
+                    <div class="input-group">
+                        <input type="text" name="comment" class="form-control" placeholder="Agregar un comentario..." required>
+                        <button type="submit" class="btn btn-primary">Comentar</button>
+                    </div>
+                </form>
+                <div class="list-group">
+                    {% for comment in minute.comments|sort(attribute='created_at', reverse=true) %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between">
+                            <strong>{{ comment.user.username }}</strong>
+                            <small class="text-muted">{{ format_datetime(comment.created_at) }}</small>
+                        </div>
+                        <p class="mb-0 mt-1">{{ comment.comment }}</p>
+                    </div>
+                    {% else %}
+                    <p class="text-muted">No hay comentarios. Sé el primero en comentar.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <!-- Tareas / Acuerdos -->
+        <div class="card shadow-sm">
+            <div class="card-header bg-warning text-dark">
+                <h5><i class="fas fa-tasks"></i> Tareas / Acuerdos</h5>
+            </div>
+            <div class="card-body">
+                <!-- Formulario para nueva tarea raíz -->
+                {% if minute.status == 'open' and (current_user.role == 'admin' or minute.created_by_id == current_user.id) %}
+                <div class="mb-4 p-3 border rounded bg-light">
+                    <h6>Agregar nueva tarea</h6>
+                    <form method="POST" action="{{ url_for('minutes.add_task_view', minute_id=minute.id) }}" id="addTaskForm">
+                        {{ task_form.hidden_tag() }}
+                        <div class="mb-2">
+                            {{ task_form.description.label(class="form-label") }}
+                            {{ task_form.description(class="form-control", rows=2, placeholder="Descripción de la tarea") }}
+                        </div>
+                        <div class="mb-2">
+                            {{ task_form.responsible_ids.label(class="form-label") }}
+                            {{ task_form.responsible_ids(class="form-select", size=5, multiple=True) }}
+                            <small class="text-muted">Ctrl+clic para seleccionar múltiples responsables</small>
+                        </div>
+                        <div class="mb-2">
+                            {{ task_form.due_date.label(class="form-label") }}
+                            {{ task_form.due_date(class="form-control", type="datetime-local") }}
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-success mt-2">Agregar tarea</button>
+                    </form>
+                </div>
+                {% endif %}
+
+                <!-- Filtros para tareas -->
+                <div class="card mb-3 bg-light">
+                    <div class="card-body py-2">
+                        <form method="GET" action="{{ url_for('minutes.view_minute', minute_id=minute.id) }}" class="row g-2">
+                            <div class="col-md-12 mb-2">
+                                <input type="text" name="search" class="form-control form-control-sm" placeholder="Buscar por descripción..." value="{{ search_text }}">
+                            </div>
+                            <div class="col-md-6">
+                                <select name="responsible" class="form-select form-select-sm">
+                                    <option value="">Todos los responsables</option>
+                                    {% set participants_list = minute.participants|map(attribute='user')|list %}
+                                    {% for user in participants_list %}
+                                        <option value="{{ user.id }}" {% if responsible_filter == user.id %}selected{% endif %}>{{ user.username }}</option>
+                                    {% endfor %}
+                                    {% if minute.created_by not in participants_list %}
+                                        <option value="{{ minute.created_by.id }}" {% if responsible_filter == minute.created_by.id %}selected{% endif %}>{{ minute.created_by.username }} (creador)</option>
+                                    {% endif %}
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <select name="status" class="form-select form-select-sm">
+                                    <option value="">Todos los estados</option>
+                                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pendiente</option>
+                                    <option value="in_progress" {% if status_filter == 'in_progress' %}selected{% endif %}>En progreso</option>
+                                    <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Completada</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <button type="submit" class="btn btn-sm btn-primary w-100">Filtrar</button>
+                            </div>
+                            {% if search_text or responsible_filter or status_filter %}
+                            <div class="col-md-6">
+                                <a href="{{ url_for('minutes.view_minute', minute_id=minute.id) }}" class="btn btn-sm btn-secondary w-100">Limpiar</a>
+                            </div>
+                            {% endif %}
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Lista de tareas jerárquica con subtareas -->
+                <div class="list-group" id="taskList">
+                    {% macro render_task(task, level=0) %}
+                    <div class="list-group-item {% if task.status == 'completed' %}list-group-item-success{% endif %}" style="margin-left: {{ level * 20 }}px;">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap">
+                            <div class="flex-grow-1">
+                                <p class="mb-1 {% if task.status == 'completed' %}text-decoration-line-through{% endif %}">
+                                    <strong>{{ task.description }}</strong>
+                                </p>
+                                <small>
+                                    <strong>Responsables:</strong>
+                                    {% if task.responsibles %}
+                                        {% for r in task.responsibles %}
+                                            <span class="badge bg-secondary">{{ r.user.username }}</span>
+                                        {% endfor %}
+                                    {% else %}
+                                        <span class="text-muted">Sin asignar</span>
+                                    {% endif %}
+                                    {% if task.due_date %}
+                                        · ⏰ {{ format_datetime(task.due_date) }}
+                                    {% endif %}
+                                </small>
+
+                                <!-- Barra de progreso de la tarea -->
+                                <div class="progress mt-1" style="height: 6px;">
+                                    <div class="progress-bar {% if task.progress == 100 %}bg-success{% else %}bg-info{% endif %}"
+                                         role="progressbar" style="width: {{ task.progress }}%;"></div>
+                                </div>
+                                <small>Progreso global: {{ task.progress }}%</small>
+
+                                <!-- Progreso individual por responsable -->
+                                <div class="mt-1 small">
+                                    <strong>Avance por responsable:</strong>
+                                    {% for r in task.responsibles %}
+                                        {% set user_progress = task.user_progress|selectattr('user_id', 'equalto', r.user_id)|first %}
+                                        <div class="d-inline-block me-2">
+                                            <span class="badge bg-secondary">{{ r.user.username }}</span>
+                                            <span class="{% if user_progress and user_progress.completed %}text-success{% else %}text-muted{% endif %}">
+                                                {% if user_progress %}{{ user_progress.progress_percent }}%{% else %}0%{% endif %}
+                                            </span>
+                                        </div>
+                                    {% endfor %}
+                                </div>
+
+                                <!-- Botón "Completar mi parte" solo si la tarea no está completada y el usuario es responsable -->
+                                {% if task.status != 'completed' and current_user.id in task.responsibles|map(attribute='user_id') %}
+                                    {% set user_progress = task.user_progress|selectattr('user_id', 'equalto', current_user.id)|first %}
+                                    <div class="mt-2">
+                                        <form method="POST" action="{{ url_for('minutes.set_task_progress', task_id=task.id) }}" class="d-inline">
+                                            <input type="hidden" name="completed" value="true">
+                                            <button type="submit" class="btn btn-sm btn-outline-success"
+                                                    title="Marcar mi parte como completada"
+                                                    {% if user_progress and user_progress.completed %}disabled{% endif %}>
+                                                <i class="fas fa-check"></i> Completar mi parte
+                                            </button>
+                                        </form>
+                                        <span class="ms-2 text-muted small">
+                                            {% if user_progress and user_progress.completed %}
+                                                ✅ Ya completaste tu parte
+                                            {% elif user_progress and user_progress.progress_percent > 0 %}
+                                                ⏳ {{ user_progress.progress_percent }}% completado
+                                            {% else %}
+                                                ⏳ Pendiente de tu parte
+                                            {% endif %}
+                                        </span>
+                                    </div>
+                                {% endif %}
+
+                                <!-- Comentarios de la tarea -->
+                                <div class="mt-2 small">
+                                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#taskComments{{ task.id }}">
+                                        <i class="fas fa-comment"></i> Comentarios ({{ task.comments|length }})
+                                    </button>
+                                    <div class="collapse mt-2" id="taskComments{{ task.id }}">
+                                        <form method="POST" action="{{ url_for('minutes.add_task_comment_view', task_id=task.id) }}" class="d-flex mb-2">
+                                            <input type="text" name="comment" class="form-control form-control-sm me-1" placeholder="Agregar comentario...">
+                                            <button type="submit" class="btn btn-sm btn-primary">Agregar</button>
+                                        </form>
+                                        {% for comment in task.comments|sort(attribute='created_at', reverse=true) %}
+                                            <div class="border-top pt-1 mt-1">
+                                                <strong>{{ comment.user.username }}</strong>
+                                                <small class="text-muted">{{ format_datetime(comment.created_at) }}</small>
+                                                <p class="mb-0 small">{{ comment.comment }}</p>
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+
+                                <!-- Adjuntos de la tarea (usando attachments_list) -->
+                                <div class="mt-2">
+                                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#taskAttachments{{ task.id }}">
+                                        <i class="fas fa-paperclip"></i> Adjuntos ({{ task.attachments_list|length }})
+                                    </button>
+                                    <div class="collapse mt-2" id="taskAttachments{{ task.id }}">
+                                        <form method="POST" action="{{ url_for('minutes.upload_task_attachment', task_id=task.id) }}" enctype="multipart/form-data" class="mb-2">
+                                            <div class="input-group input-group-sm">
+                                                <input type="file" name="file" class="form-control form-control-sm" required>
+                                                <input type="text" name="description" class="form-control form-control-sm" placeholder="Descripción">
+                                                <button type="submit" class="btn btn-sm btn-primary">Subir</button>
+                                            </div>
+                                        </form>
+                                        {% for att in task.attachments_list %}
+                                        <div class="border rounded p-1 mb-1 d-flex justify-content-between align-items-center">
+                                            <div>
+                                                <a href="{{ url_for('minutes.download_attachment', attachment_id=att.id) }}" target="_blank">{{ att.filename }}</a>
+                                                {% if att.description %}<br><small>{{ att.description }}</small>{% endif %}
+                                            </div>
+                                            <form method="POST" action="{{ url_for('minutes.delete_attachment_view', attachment_id=att.id) }}" style="display:inline;">
+                                                <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i></button>
+                                            </form>
+                                        </div>
+                                        {% else %}
+                                        <p class="small text-muted">Sin archivos adjuntos.</p>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+
+                                <!-- Botones Editar tarea, Historial y GENERAR PDF (tarea específica) -->
+                                <div class="mt-2">
+                                    <a href="{{ url_for('minutes.edit_task_view', task_id=task.id) }}" class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-edit"></i> Editar tarea
+                                    </a>
+                                    <a href="{{ url_for('minutes.task_history', task_id=task.id) }}" class="btn btn-sm btn-outline-info">
+                                        <i class="fas fa-history"></i> Historial
+                                    </a>
+                                    <a href="{{ url_for('minutes.task_pdf', task_id=task.id) }}" class="btn btn-sm btn-secondary" target="_blank">
+                                        <i class="fas fa-file-pdf"></i> PDF tarea
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="ms-2">
+                                {% if task.status == 'pending' or task.status == 'in_progress' %}
+                                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#addSubtask{{ task.id }}">
+                                        <i class="fas fa-plus"></i> Subtarea
+                                    </button>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- Formulario para agregar subtarea (colapsable) -->
+                        <div class="collapse mt-2" id="addSubtask{{ task.id }}">
+                            <div class="border rounded p-2 bg-light">
+                                <form method="POST" action="{{ url_for('minutes.add_task_view', minute_id=minute.id) }}">
+                                    <input type="hidden" name="parent_task_id" value="{{ task.id }}">
+                                    {{ task_form.hidden_tag() }}
+                                    <div class="mb-2">
+                                        {{ task_form.description(class="form-control", rows=2, placeholder="Descripción de la subtarea") }}
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-7">
+                                            {{ task_form.responsible_ids(class="form-select", size=3, multiple=True) }}
+                                        </div>
+                                        <div class="col-5">
+                                            {{ task_form.due_date(class="form-control", type="datetime-local") }}
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn btn-sm btn-success mt-2">Agregar subtarea</button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- Subtareas (recursión) -->
+                        {% set subtasks_list = task.subtasks_list if task.subtasks_list is defined else task.subtasks %}
+                        {% if subtasks_list %}
+                            <div class="mt-2">
+                                {% for subtask in subtasks_list|sort(attribute='order') %}
+                                    {{ render_task(subtask, level + 1) }}
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                    {% endmacro %}
+
+                    <!-- Renderizar todas las tareas raíz -->
+                    {% if root_tasks %}
+                        {% for task in root_tasks %}
+                            {{ render_task(task, 0) }}
+                        {% endfor %}
+
+                        <!-- Paginación de tareas raíz (con mantenimiento de filtros) -->
+                        {% if pagination and pagination.pages > 1 %}
+                        <nav aria-label="Paginación de tareas" class="mt-3">
+                            <ul class="pagination justify-content-center pagination-sm">
+                                <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                                    <a class="page-link" href="{{ url_for('minutes.view_minute', minute_id=minute.id, page=pagination.prev_num, search=search_text, responsible=responsible_filter, status=status_filter) if pagination.has_prev else '#' }}">
+                                        <i class="fas fa-chevron-left"></i>
+                                    </a>
+                                </li>
+                                {% for p in pagination.iter_pages(left_edge=1, left_current=1, right_current=1, right_edge=1) %}
+                                    {% if p %}
+                                        <li class="page-item {% if p == pagination.page %}active{% endif %}">
+                                            <a class="page-link" href="{{ url_for('minutes.view_minute', minute_id=minute.id, page=p, search=search_text, responsible=responsible_filter, status=status_filter) }}">{{ p }}</a>
+                                        </li>
+                                    {% else %}
+                                        <li class="page-item disabled"><span class="page-link">…</span></li>
+                                    {% endif %}
+                                {% endfor %}
+                                <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                                    <a class="page-link" href="{{ url_for('minutes.view_minute', minute_id=minute.id, page=pagination.next_num, search=search_text, responsible=responsible_filter, status=status_filter) if pagination.has_next else '#' }}">
+                                        <i class="fas fa-chevron-right"></i>
+                                    </a>
+                                </li>
+                            </ul>
+                        </nav>
+                        {% endif %}
+                    {% else %}
+                        <p class="text-muted text-center">No hay tareas registradas</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+<!-- Modal de confirmación de eliminación -->
+<div class="modal fade" id="deleteMinuteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="fas fa-trash-alt"></i> Eliminar minuta</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Está seguro de que desea eliminar la minuta <strong id="deleteMinuteTitle"></strong>?</p>
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle"></i> <strong>Advertencia:</strong><br>
+                    Esta acción eliminará lógicamente la minuta y <strong>todas sus tareas</strong> dejarán de ser visibles para los responsables asignados.
+                    <br><br>
+                    <span id="taskCountInfo">Cargando información...</span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <form id="deleteMinuteForm" method="POST" action="">
+                    <button type="submit" class="btn btn-danger">Eliminar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function confirmDeleteMinute(minuteId, minuteTitle) {
+    fetch(`/minutes/api/minute/${minuteId}/delete-info`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+            document.getElementById('deleteMinuteTitle').innerText = minuteTitle;
+            document.getElementById('taskCountInfo').innerHTML = `
+                📋 Tareas afectadas: <strong>${data.task_count}</strong><br>
+                👥 Responsables involucrados: <strong>${data.responsible_count}</strong>
+            `;
+            document.getElementById('deleteMinuteForm').action = `/minutes/${minuteId}/delete`;
+            // Mostrar modal manualmente
+            new bootstrap.Modal(document.getElementById('deleteMinuteModal')).show();
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('No se pudo obtener la información de la minuta');
+        });
+}
+</script>
+{% endblock %}

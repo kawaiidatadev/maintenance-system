@@ -1,12 +1,39 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
+import os
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app
 from flask_login import login_required, current_user
 from app import db
 from app.models.work_order import WorkOrder
 from app.models.equipment import Equipment
 from app.models.user import User
-from datetime import datetime
-from app.notifications_helper import create_notification  # 🔔 Importar helper de notificaciones
-from flask import url_for  # ya lo tienes
+from datetime import datetime, timedelta
+from app.notifications_helper import create_notification
+from flask import url_for
+from app.models.work_order_report import WorkOrderReport
+from app.models.setting import Setting
+from app.email_dispatcher import send_work_order_closed_email, send_preventive_completed_email
+from app.models.preventive_schedule import PreventiveSchedule
+from app.models.preventive_execution_log import PreventiveExecutionLog
+from sqlalchemy import asc, desc, or_
+from app.blueprints.spare_parts.models import SparePartMovement
+from app.decorators import check_limit
+from app.services.license_service import LicenseService
+from app.utils.work_order_utils import generate_work_order_number
+from app.services.pdf_generator import generate_work_order_pdf
+
+
+# ============================================================
+# FUNCIÓN AUXILIAR DE SEGURIDAD
+# ============================================================
+
+def safe_float(value, default=0.0):
+    """Convierte a float de forma segura, manejando None, Decimal, str."""
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
+
 
 work_orders_bp = Blueprint('work_orders', __name__, url_prefix='/work-orders')
 
@@ -26,218 +53,866 @@ def admin_or_supervisor_required(func):
 @work_orders_bp.route('/')
 @login_required
 def list_orders():
-    if current_user.role in ['admin', 'supervisor']:
-        orders = WorkOrder.query.order_by(WorkOrder.created_at.desc()).all()
-    else:
-        orders = WorkOrder.query.filter_by(assigned_to_id=current_user.id).order_by(WorkOrder.created_at.desc()).all()
-    return render_template('work_orders/list.html', orders=orders)
+    try:
+        tipo = request.args.get('tipo', 'todos')
+        status = request.args.get('status', '')
+        page = request.args.get('page', 1, type=int)
+        per_page = 15
+        sort_by = request.args.get('sort', 'created_at')
+        sort_order = request.args.get('order', 'desc')
+
+        if current_user.role in ['admin', 'supervisor']:
+            query = WorkOrder.query
+        else:
+            query = WorkOrder.query.filter_by(assigned_to_id=current_user.id)
+
+        if tipo == 'corrective':
+            query = query.filter(WorkOrder.work_type == 'corrective')
+        elif tipo == 'preventive':
+            query = query.filter(WorkOrder.work_type == 'preventive')
+
+        if status:
+            query = query.filter(WorkOrder.status == status)
+
+        sort_columns = {
+            'number': WorkOrder.number,
+            'equipment': WorkOrder.equipment_id,
+            'type': WorkOrder.work_type,
+            'problem': WorkOrder.problem_description,
+            'assigned_to': WorkOrder.assigned_to_id,
+            'status': WorkOrder.status,
+            'created_at': WorkOrder.created_at
+        }
+
+        if sort_by == 'equipment':
+            query = query.outerjoin(Equipment).order_by(
+                asc(Equipment.name) if sort_order == 'asc' else desc(Equipment.name)
+            )
+        else:
+            column = sort_columns.get(sort_by, WorkOrder.created_at)
+            if sort_order == 'asc':
+                query = query.order_by(asc(column))
+            else:
+                query = query.order_by(desc(column))
+
+        pagination = query.paginate(page=page, per_page=per_page, error_out=False)
+        orders = pagination.items
+
+        return render_template('work_orders/list.html',
+                               orders=orders,
+                               pagination=pagination,
+                               tipo_actual=tipo,
+                               status_actual=status,
+                               sort_by=sort_by,
+                               sort_order=sort_order)
+    except Exception as e:
+        current_app.logger.error(f"Error en list_orders: {str(e)}")
+        flash('Ocurrió un error al cargar la lista de órdenes. Por favor, intente nuevamente.', 'danger')
+        return render_template('work_orders/list.html', orders=[], pagination=None)
 
 
 @work_orders_bp.route('/create', methods=['GET', 'POST'])
 @login_required
+@check_limit('work_orders', redirect_url='work_orders.list_orders')
 def create_order():
-    if request.method == 'POST':
-        number = WorkOrder.generate_number()
-        equipment_option = request.form.get('equipment_option')
+    try:
+        if request.method == 'POST':
+            work_type = request.form.get('work_type', 'corrective')
+            if work_type != 'corrective':
+                flash('No se permiten órdenes preventivas manuales. Use el módulo de mantenimiento preventivo.',
+                      'warning')
+                return redirect(url_for('work_orders.create_order'))
 
-        equipment_id = request.form.get('equipment_id')
-        if equipment_id == '' or equipment_id == 'None':
-            equipment_id = None
-        else:
-            equipment_id = int(equipment_id) if equipment_id else None
+            number = generate_work_order_number()
 
-        if equipment_option == 'existing' and equipment_id:
-            work_order = WorkOrder(
-                number=number,
-                equipment_id=equipment_id,
-                problem_description=request.form.get('problem_description'),
-                created_by_id=current_user.id,
-                status='open',
-                needs_equipment_registration=False
-            )
-        else:
-            work_order = WorkOrder(
-                number=number,
-                equipment_id=None,
-                problem_description=request.form.get('problem_description'),
-                temporary_location=request.form.get('temporary_location'),
-                temporary_description=request.form.get('temporary_description'),
-                created_by_id=current_user.id,
-                status='open',
-                needs_equipment_registration=True
-            )
+            equipment_option = request.form.get('equipment_option')
+            equipment_id = request.form.get('equipment_id')
+            if equipment_id == '' or equipment_id == 'None':
+                equipment_id = None
+            else:
+                equipment_id = int(equipment_id) if equipment_id else None
 
-        db.session.add(work_order)
-        db.session.commit()
+            if equipment_option == 'existing' and equipment_id:
+                work_order = WorkOrder(
+                    number=number,
+                    equipment_id=equipment_id,
+                    problem_description=request.form.get('problem_description'),
+                    created_by_id=current_user.id,
+                    status='open',
+                    needs_equipment_registration=False,
+                    work_type='corrective'
+                )
+            else:
+                work_order = WorkOrder(
+                    number=number,
+                    equipment_id=None,
+                    problem_description=request.form.get('problem_description'),
+                    temporary_location=request.form.get('temporary_location'),
+                    temporary_description=request.form.get('temporary_description'),
+                    created_by_id=current_user.id,
+                    status='open',
+                    needs_equipment_registration=True,
+                    work_type='corrective'
+                )
 
-        if work_order.needs_equipment_registration:
-            flash(f'OT {number} reportada. Se ha notificado al departamento de mantenimiento para registrar el equipo.',
-                  'info')
-        else:
-            flash(f'OT {number} reportada exitosamente. Un técnico la atenderá pronto.', 'success')
+            work_order.failure_type = request.form.get('failure_type') or None
+            work_order.root_cause = request.form.get('root_cause') or None
+            work_order.work_performed = request.form.get('work_performed') or None
+            work_order.parts_used = request.form.get('parts_used') or None
+            work_order.downtime_hours = safe_float(request.form.get('downtime_hours'))
 
+            db.session.add(work_order)
+            db.session.commit()
+
+            LicenseService.increment_count('work_orders')
+
+            remaining = LicenseService.get_remaining('work_orders')
+            if remaining <= 5 and remaining > 0 and not LicenseService.is_unlimited():
+                flash(
+                    f'⚠️ Te quedan {remaining} órdenes disponibles en el plan gratuito. Considera actualizar a ilimitado.',
+                    'info')
+
+            flash(f'OT {number} creada exitosamente', 'success')
+            return redirect(url_for('work_orders.list_orders'))
+
+        equipments = Equipment.query.order_by(Equipment.code).all()
+        return render_template('work_orders/create.html', equipments=equipments)
+    except Exception as e:
+        current_app.logger.error(f"Error en create_order: {str(e)}")
+        flash('Ocurrió un error al crear la orden. Por favor, intente nuevamente.', 'danger')
         return redirect(url_for('work_orders.list_orders'))
-
-    equipments = Equipment.query.order_by(Equipment.code).all()
-    return render_template('work_orders/create.html', equipments=equipments)
 
 
 @work_orders_bp.route('/<int:id>')
 @login_required
 def view_order(id):
-    order = WorkOrder.query.get_or_404(id)
-    if current_user.role not in ['admin', 'supervisor'] and order.assigned_to_id != current_user.id:
-        flash('No tienes permiso para ver esta OT', 'danger')
+    try:
+        order = WorkOrder.query.get_or_404(id)
+        if current_user.role not in ['admin', 'supervisor'] and order.assigned_to_id != current_user.id:
+            flash('No tienes permiso para ver esta OT', 'danger')
+            return redirect(url_for('work_orders.list_orders'))
+
+        from app.blueprints.spare_parts.models import SparePartMovement, EquipmentSparePart, SparePart, InventoryStock
+
+        spare_part_movements = SparePartMovement.query.filter_by(work_order_id=id, movement_type='out').all()
+
+        equipment_spare_parts = []
+        if order.equipment_id and order.work_type == 'corrective':
+            equipment_spare_parts = EquipmentSparePart.query.filter_by(equipment_id=order.equipment_id).all()
+            for esp in equipment_spare_parts:
+                esp.spare_part = SparePart.query.get(esp.spare_part_id)
+                if esp.spare_part:
+                    stocks = InventoryStock.query.filter_by(spare_part_id=esp.spare_part_id).all()
+                    esp.stock_locations = stocks
+                    esp.total_stock = sum(safe_float(s.current_stock) for s in stocks)
+
+        return render_template('work_orders/view.html',
+                               order=order,
+                               equipment_spare_parts=equipment_spare_parts,
+                               spare_part_movements=spare_part_movements)
+    except Exception as e:
+        current_app.logger.error(f"Error en view_order para ID {id}: {str(e)}")
+        flash('Ocurrió un error al cargar la orden. Por favor, intente nuevamente.', 'danger')
         return redirect(url_for('work_orders.list_orders'))
-    return render_template('work_orders/view.html', order=order)
 
 
 @work_orders_bp.route('/<int:id>/edit', methods=['GET', 'POST'])
 @login_required
 def edit_order(id):
-    order = WorkOrder.query.get_or_404(id)
+    try:
+        order = WorkOrder.query.get_or_404(id)
 
-    # Verificar permisos
-    if not (current_user.role in ['admin', 'supervisor'] or
-            (order.assigned_to_id == current_user.id and order.status not in ['completed', 'closed', 'cancelled'])):
-        flash('No tienes permiso para editar esta orden', 'danger')
-        return redirect(url_for('work_orders.list_orders'))
+        if not (current_user.role in ['admin', 'supervisor'] or
+                (order.assigned_to_id == current_user.id and order.status not in ['completed', 'closed', 'cancelled'])):
+            flash('No tienes permiso para editar esta orden', 'danger')
+            return redirect(url_for('work_orders.list_orders'))
 
-    if request.method == 'POST':
-        order.problem_description = request.form.get('problem_description')
+        if request.method == 'POST':
+            order.problem_description = request.form.get('problem_description')
 
-        if request.form.get('assign_equipment') == 'yes':
-            equipment_id = request.form.get('equipment_id')
-            if equipment_id and equipment_id != '':
-                order.equipment_id = int(equipment_id)
-                order.needs_equipment_registration = False
-                order.temporary_location = None
-                order.temporary_description = None
+            if request.form.get('assign_equipment') == 'yes':
+                equipment_id = request.form.get('equipment_id')
+                if equipment_id and equipment_id != '':
+                    order.equipment_id = int(equipment_id)
+                    order.needs_equipment_registration = False
+                    order.temporary_location = None
+                    order.temporary_description = None
 
-        # Asignación de técnico (sin cambio automático de estado)
-        assigned_to = request.form.get('assigned_to_id')
-        new_assigned_id = int(assigned_to) if assigned_to and assigned_to != '' else None
+            assigned_to = request.form.get('assigned_to_id')
+            new_assigned_id = int(assigned_to) if assigned_to and assigned_to != '' else None
+            old_assigned_id = order.assigned_to_id
+            order.assigned_to_id = new_assigned_id
 
-        # 🔔 NOTIFICACIÓN: Si cambia el técnico asignado y no es None
-        old_assigned_id = order.assigned_to_id
-        order.assigned_to_id = new_assigned_id
+            if new_assigned_id and new_assigned_id != old_assigned_id:
+                if order.work_type == 'corrective':
+                    create_notification(
+                        user_id=new_assigned_id,
+                        title=f"Nueva OT asignada: {order.number}",
+                        message=f"Se te ha asignado la orden {order.number}.",
+                        event_type='work_order_assigned',
+                        related_id=order.id,
+                        link=url_for('work_orders.view_order', id=order.id, _external=True)
+                    )
 
-        # Si se asignó un nuevo técnico (diferente al anterior) y no es None
-        # Dentro de edit_order, cuando se asigna un técnico:
-        if new_assigned_id and new_assigned_id != old_assigned_id:
-            create_notification(
-                user_id=new_assigned_id,
-                title=f"Nueva OT asignada: {order.number}",
-                message=f"Se te ha asignado la orden {order.number} para el equipo {order.equipment.name if order.equipment else 'sin equipo'}.",
-                event_type='work_order_assigned',
-                related_id=order.id,
-                link=url_for('work_orders.view_order', id=order.id, _external=True)
-            )
+            new_status = request.form.get('status')
+            if new_status and new_status != order.status:
+                order.status = new_status
+                if new_status == 'in_progress' and not order.start_date:
+                    order.start_date = datetime.utcnow()
+                elif new_status == 'completed' and not order.completion_date:
+                    order.completion_date = datetime.utcnow()
+                elif new_status == 'assigned' and not order.assigned_at:
+                    order.assigned_at = datetime.utcnow()
 
-        # El estado se guarda tal cual lo seleccionó el usuario
-        new_status = request.form.get('status')
-        if new_status and new_status != order.status:
-            order.status = new_status
-            if new_status == 'in_progress' and not order.start_date:
-                order.start_date = datetime.utcnow()
-            elif new_status == 'completed' and not order.completion_date:
-                order.completion_date = datetime.utcnow()
-            elif new_status == 'assigned' and not order.assigned_at:
-                order.assigned_at = datetime.utcnow()
+                # ============================================================
+                # 🔥 VALIDACIÓN: Asegurar que start_date >= created_at
+                # ============================================================
+                if order.start_date and order.created_at and order.start_date < order.created_at:
+                    flash('La fecha de inicio no puede ser anterior a la fecha de creación.', 'danger')
+                    db.session.rollback()
+                    return redirect(request.url)
 
-        order.failure_type = request.form.get('failure_type') or None
-        order.root_cause = request.form.get('root_cause') or None
-        order.work_performed = request.form.get('work_performed') or None
-        order.parts_used = request.form.get('parts_used') or None
-        order.resolution_summary = request.form.get('resolution_summary') or None
+                # ============================================================
+                # 🔥 VALIDACIÓN: Asegurar que completion_date >= start_date
+                # ============================================================
+                if order.completion_date and order.start_date and order.completion_date < order.start_date:
+                    flash('La fecha de completado no puede ser anterior a la fecha de inicio.', 'danger')
+                    db.session.rollback()
+                    return redirect(request.url)
 
-        downtime = request.form.get('downtime_hours')
-        order.downtime_hours = float(downtime) if downtime and downtime != '' else 0
+            if order.work_type == 'corrective':
+                order.failure_type = request.form.get('failure_type') or None
+                order.root_cause = request.form.get('root_cause') or None
+                order.work_performed = request.form.get('work_performed') or None
+                order.parts_used = request.form.get('parts_used') or None
+                order.downtime_hours = safe_float(request.form.get('downtime_hours'))
 
-        order.updated_at = datetime.utcnow()
-        db.session.commit()
-        flash(f'OT {order.number} actualizada', 'success')
+            order.resolution_summary = request.form.get('resolution_summary') or None
+            order.updated_at = datetime.utcnow()
+
+            # ============================================================
+            # 🔥 VALIDACIÓN FINAL ANTES DE GUARDAR (usando el modelo)
+            # ============================================================
+            try:
+                order.validate_dates()
+            except ValueError as ve:
+                flash(f'⚠️ Error de validación: {str(ve)}', 'danger')
+                db.session.rollback()
+                return redirect(request.url)
+
+            db.session.commit()
+
+            flash(f'OT {order.number} actualizada', 'success')
+            return redirect(url_for('work_orders.view_order', id=id))
+
+        equipments = Equipment.query.order_by(Equipment.code).all()
+        technicians = User.query.filter(
+            User.role.in_(['tecnico', 'supervisor', 'admin']),
+            User.is_active == True
+        ).all()
+        status_choices = [
+            ('open', 'Abierta'),
+            ('assigned', 'Asignada'),
+            ('in_progress', 'En Progreso'),
+            ('completed', 'Completada'),
+            ('closed', 'Cerrada'),
+            ('cancelled', 'Cancelada')
+        ]
+
+        return render_template('work_orders/edit.html',
+                               order=order,
+                               equipments=equipments,
+                               technicians=technicians,
+                               status_choices=status_choices)
+    except Exception as e:
+        current_app.logger.error(f"Error en edit_order para ID {id}: {str(e)}")
+        flash('Ocurrió un error al cargar el formulario de edición.', 'danger')
         return redirect(url_for('work_orders.view_order', id=id))
-
-    equipments = Equipment.query.order_by(Equipment.code).all()
-    technicians = User.query.filter(User.role.in_(['tecnico', 'supervisor', 'admin'])).all()
-    status_choices = [
-        ('open', 'Abierta'),
-        ('assigned', 'Asignada'),
-        ('in_progress', 'En Progreso'),
-        ('completed', 'Completada'),
-        ('closed', 'Cerrada'),
-        ('cancelled', 'Cancelada')
-    ]
-    return render_template('work_orders/edit.html', order=order, equipments=equipments, technicians=technicians,
-                           status_choices=status_choices)
 
 
 @work_orders_bp.route('/<int:id>/start', methods=['POST'])
 @login_required
 def start_order(id):
-    order = WorkOrder.query.get_or_404(id)
-    if not order.can_start(current_user):
-        flash('No puedes iniciar esta OT', 'danger')
-        return redirect(url_for('work_orders.list_orders'))
+    try:
+        order = WorkOrder.query.get_or_404(id)
+        if not order.can_start(current_user):
+            flash('No puedes iniciar esta OT', 'danger')
+            return redirect(url_for('work_orders.list_orders'))
 
-    order.status = 'in_progress'
-    order.start_date = datetime.utcnow()
-    db.session.commit()
-    flash(f'OT {order.number} iniciada', 'success')
-    return redirect(url_for('work_orders.view_order', id=id))
+        order.status = 'in_progress'
+        order.start_date = datetime.utcnow()
+
+        # ============================================================
+        # 🔥 VALIDACIÓN: Asegurar que start_date >= created_at
+        # ============================================================
+        if order.start_date and order.created_at and order.start_date < order.created_at:
+            flash('La fecha de inicio no puede ser anterior a la fecha de creación.', 'danger')
+            db.session.rollback()
+            return redirect(url_for('work_orders.view_order', id=id))
+
+        db.session.commit()
+        flash(f'OT {order.number} iniciada', 'success')
+        return redirect(url_for('work_orders.view_order', id=id))
+    except Exception as e:
+        current_app.logger.error(f"Error en start_order para ID {id}: {str(e)}")
+        flash('Ocurrió un error al iniciar la orden. Por favor, intente nuevamente.', 'danger')
+        return redirect(url_for('work_orders.view_order', id=id))
 
 
 @work_orders_bp.route('/<int:id>/complete', methods=['GET', 'POST'])
 @login_required
 def complete_order(id):
-    order = WorkOrder.query.get_or_404(id)
-    if not order.can_complete(current_user):
-        flash('No puedes completar esta OT', 'danger')
-        return redirect(url_for('work_orders.list_orders'))
+    try:
+        order = WorkOrder.query.get_or_404(id)
+        if not order.can_complete(current_user):
+            flash('No puedes completar esta OT', 'danger')
+            return redirect(url_for('work_orders.list_orders'))
 
-    if request.method == 'POST':
-        order.status = 'completed'
-        order.completion_date = datetime.utcnow()
-        order.resolution = request.form.get('resolution')
-        order.downtime_hours = float(request.form.get('downtime_hours') or 0)
-        order.failure_type = request.form.get('failure_type') or None
-        order.root_cause = request.form.get('root_cause') or None
-        order.work_performed = request.form.get('work_performed') or None
-        order.parts_used = request.form.get('parts_used') or None
-        order.closed_by_id = current_user.id
+        equipment_spare_parts = []
+        if order.equipment_id and order.work_type == 'corrective':
+            from app.blueprints.spare_parts.models import EquipmentSparePart, SparePart, InventoryStock
+            equipment_spare_parts = EquipmentSparePart.query.filter_by(equipment_id=order.equipment_id).all()
+            for esp in equipment_spare_parts:
+                esp.spare_part = SparePart.query.get(esp.spare_part_id)
+                stocks = InventoryStock.query.filter_by(spare_part_id=esp.spare_part_id).all()
+                esp.stock_locations = stocks
+                esp.total_stock = sum(safe_float(s.current_stock) for s in stocks)
 
-        db.session.commit()
+        if request.method == 'POST':
+            order.status = 'completed'
+            order.completion_date = datetime.utcnow()
+            order.resolution = request.form.get('resolution')
+            order.downtime_hours = safe_float(request.form.get('downtime_hours'))
+            order.failure_type = request.form.get('failure_type') or None
+            order.root_cause = request.form.get('root_cause') or None
+            order.work_performed = request.form.get('work_performed') or None
+            order.parts_used = request.form.get('parts_used') or None
+            order.closed_by_id = current_user.id
 
-        # 🔔 NOTIFICACIÓN: Notificar al creador de la OT que fue completada
-        # Dentro de complete_order, después de guardar:
-        if order.created_by_id and order.created_by_id != current_user.id:
-            create_notification(
-                user_id=order.created_by_id,
-                title=f"OT completada: {order.number}",
-                message=f"La orden {order.number} ha sido completada por {current_user.username}.",
-                event_type='work_order_completed',
-                related_id=order.id,
-                link=url_for('work_orders.view_order', id=order.id, _external=True)
-            )
+            # ============================================================
+            # 🔥 VALIDACIÓN: Asegurar que completion_date >= created_at
+            # ============================================================
+            if order.completion_date and order.created_at and order.completion_date < order.created_at:
+                flash('La fecha de completado no puede ser anterior a la fecha de creación.', 'danger')
+                db.session.rollback()
+                return redirect(request.url)
 
-        flash(f'OT {order.number} completada', 'success')
+            # ============================================================
+            # 🔥 VALIDACIÓN: Asegurar que completion_date >= start_date
+            # ============================================================
+            if order.completion_date and order.start_date and order.completion_date < order.start_date:
+                flash('La fecha de completado no puede ser anterior a la fecha de inicio.', 'danger')
+                db.session.rollback()
+                return redirect(request.url)
+
+            # ============================================================
+            # 🔥 VALIDACIÓN FINAL (usando el modelo)
+            # ============================================================
+            try:
+                order.validate_dates()
+            except ValueError as ve:
+                flash(f'⚠️ Error de validación: {str(ve)}', 'danger')
+                db.session.rollback()
+                return redirect(request.url)
+
+            db.session.commit()
+
+            if order.work_type == 'corrective' and order.equipment_id:
+                import json
+                from app.blueprints.spare_parts.services import consume_spare_part
+                from app.blueprints.spare_parts.models import SparePart
+                consumptions_json = request.form.get('consumptions', '[]')
+                try:
+                    consumptions = json.loads(consumptions_json)
+                except:
+                    consumptions = []
+
+                for item in consumptions:
+                    spare_part_id = item['spare_part_id']
+                    stock_id = item['stock_id']
+                    quantity = safe_float(item.get('quantity', 0))
+                    if quantity <= 0:
+                        continue
+
+                    stock_record = InventoryStock.query.get(stock_id)
+                    if not stock_record:
+                        flash(f'Ubicación de stock no encontrada para refacción ID {spare_part_id}', 'warning')
+                        continue
+
+                    current_stock = safe_float(stock_record.current_stock)
+                    if current_stock < quantity:
+                        part = SparePart.query.get(spare_part_id)
+                        flash(
+                            f'⚠️ Stock insuficiente de {part.name} en {stock_record.warehouse}. Disponible: {current_stock}',
+                            'warning')
+                        continue
+
+                    success = consume_spare_part(
+                        spare_part_id=spare_part_id,
+                        quantity=quantity,
+                        warehouse=stock_record.warehouse,
+                        reference=f'Correctivo OT {order.number}',
+                        performed_by_id=current_user.id,
+                        work_order_id=order.id,
+                        preventive_execution_log_id=None
+                    )
+                    if success:
+                        part = SparePart.query.get(spare_part_id)
+                        flash(f'✅ Consumido {quantity} de {part.name} desde {stock_record.warehouse}', 'info')
+                    else:
+                        part = SparePart.query.get(spare_part_id)
+                        flash(f'❌ No se pudo registrar consumo de {part.name} desde {stock_record.warehouse}', 'danger')
+
+            if order.created_by_id and order.created_by_id != current_user.id:
+                if order.work_type == 'corrective':
+                    create_notification(
+                        user_id=order.created_by_id,
+                        title=f"OT completada: {order.number}",
+                        message=f"La orden {order.number} ha sido completada por {current_user.username}.",
+                        event_type='work_order_completed',
+                        related_id=order.id,
+                        link=url_for('work_orders.view_order', id=order.id, _external=True)
+                    )
+
+            flash(f'OT {order.number} completada', 'success')
+            return redirect(url_for('work_orders.view_order', id=order.id))
+
+        return render_template('work_orders/complete.html',
+                               order=order,
+                               equipment_spare_parts=equipment_spare_parts)
+    except Exception as e:
+        current_app.logger.error(f"Error en complete_order para ID {id}: {str(e)}")
+        flash('Ocurrió un error al completar la orden. Por favor, intente nuevamente.', 'danger')
         return redirect(url_for('work_orders.view_order', id=id))
-
-    return render_template('work_orders/complete.html', order=order)
 
 
 @work_orders_bp.route('/<int:id>/close', methods=['POST'])
 @login_required
 def close_order(id):
-    order = WorkOrder.query.get_or_404(id)
-    if not order.can_close(current_user):
-        flash('No tienes permiso para cerrar esta OT', 'danger')
+    try:
+        from app.services.pdf_generator import generate_work_order_pdf
+
+        order = WorkOrder.query.get_or_404(id)
+        if not order.can_close(current_user):
+            flash('No tienes permiso para cerrar esta OT', 'danger')
+            return redirect(url_for('work_orders.list_orders'))
+
+        closure_notes = request.form.get('closure_notes', '')
+        if closure_notes:
+            order.resolution_summary = closure_notes
+
+        duration_minutes = None
+        if order.start_date and order.completion_date:
+            duration_minutes = int((order.completion_date - order.start_date).total_seconds() / 60)
+
+        order.status = 'closed'
+        order.closed_by_id = current_user.id
+        order.closed_at = datetime.utcnow()
+
+        # ============================================================
+        # 🔥 VALIDACIÓN: Asegurar que closed_at >= completion_date
+        # ============================================================
+        if order.closed_at and order.completion_date and order.closed_at < order.completion_date:
+            flash('La fecha de cierre no puede ser anterior a la fecha de completado.', 'danger')
+            db.session.rollback()
+            return redirect(request.url)
+
+        # ============================================================
+        # 🔥 VALIDACIÓN: Asegurar que closed_at >= created_at
+        # ============================================================
+        if order.closed_at and order.created_at and order.closed_at < order.created_at:
+            flash('La fecha de cierre no puede ser anterior a la fecha de creación.', 'danger')
+            db.session.rollback()
+            return redirect(request.url)
+
+        # ============================================================
+        # 🔥 VALIDACIÓN FINAL (usando el modelo)
+        # ============================================================
+        try:
+            order.validate_dates()
+        except ValueError as ve:
+            flash(f'⚠️ Error de validación: {str(ve)}', 'danger')
+            db.session.rollback()
+            return redirect(request.url)
+
+        db.session.commit()
+
+        if order.work_type == 'preventive' and order.preventive_schedule_id:
+            schedule = PreventiveSchedule.query.get(order.preventive_schedule_id)
+            if schedule:
+                log = PreventiveExecutionLog(
+                    group_id=schedule.group_id,
+                    equipment_id=order.equipment_id,
+                    executed_at=datetime.utcnow(),
+                    executed_by_id=current_user.id,
+                    work_order_id=order.id,
+                    notes=order.resolution_summary,
+                    duration_minutes=duration_minutes,
+                    total_activities=None
+                )
+                db.session.add(log)
+
+                schedule.last_completion_date = datetime.utcnow()
+                schedule.next_due_date = schedule.compute_next_due(schedule.last_completion_date)
+                schedule.status = 'done'
+                db.session.add(schedule)
+                db.session.commit()
+                flash('Calendario preventivo actualizado y ejecución registrada', 'info')
+
+        pdf_generated = False
+        try:
+            existing_report = WorkOrderReport.query.filter_by(work_order_id=order.id).first()
+            if existing_report:
+                pdf_info = {
+                    'file_path': existing_report.file_path,
+                    'filename': existing_report.filename,
+                    'file_size': existing_report.file_size,
+                    'absolute_path': os.path.join(current_app.root_path, 'static', existing_report.file_path)
+                }
+                flash(f'OT {order.number} cerrada. Reporte PDF ya existente.', 'info')
+                pdf_generated = True
+            else:
+                pdf_info = generate_work_order_pdf(order)
+                report = WorkOrderReport(
+                    work_order_id=order.id,
+                    file_path=pdf_info['file_path'],
+                    filename=pdf_info['filename'],
+                    file_size=pdf_info['file_size']
+                )
+                db.session.add(report)
+                db.session.commit()
+                flash(f'OT {order.number} cerrada. Reporte PDF generado.', 'success')
+                pdf_generated = True
+        except Exception as pdf_error:
+            current_app.logger.error(f"Error generando PDF para OT {order.id}: {str(pdf_error)}")
+            flash('No se pudo generar el reporte PDF. Por favor, contacte al administrador.', 'danger')
+            return redirect(url_for('work_orders.view_order', id=order.id))
+
+        if Setting.get('brevo_enabled') == 'true' and order.work_type == 'corrective' and pdf_generated:
+            try:
+                success = send_work_order_closed_email(order, pdf_info['absolute_path'])
+                if success:
+                    flash('Correo con reporte enviado al técnico/supervisor', 'info')
+                    order.email_sent = True
+                    order.email_failed_at = None
+                else:
+                    flash('OT cerrada, pero no se pudo enviar el correo (error de conexión o límite diario).',
+                          'warning')
+                    order.email_sent = False
+                    order.email_failed_at = datetime.utcnow()
+                db.session.commit()
+            except Exception as email_error:
+                current_app.logger.error(f"Error enviando correo para OT {order.id}: {str(email_error)}")
+                flash(f'OT cerrada pero no se pudo enviar el correo: {str(email_error)}', 'warning')
+                order.email_sent = False
+                order.email_failed_at = datetime.utcnow()
+                db.session.commit()
+
+        elif Setting.get('brevo_enabled') == 'true' and order.work_type == 'preventive' and pdf_generated:
+            try:
+                success = send_preventive_completed_email(order, pdf_info['absolute_path'])
+                if success:
+                    flash('Correo preventivo enviado', 'info')
+                    order.email_sent = True
+                    order.email_failed_at = None
+                else:
+                    flash(
+                        'Mantenimiento completado, pero no se pudo enviar el correo (error de conexión o límite diario).',
+                        'warning')
+                    order.email_sent = False
+                    order.email_failed_at = datetime.utcnow()
+                db.session.commit()
+            except Exception as email_error:
+                current_app.logger.error(f"Error enviando correo preventivo para OT {order.id}: {str(email_error)}")
+                flash(f'Mantenimiento completado pero no se pudo enviar el correo: {str(email_error)}', 'warning')
+                order.email_sent = False
+                order.email_failed_at = datetime.utcnow()
+                db.session.commit()
+
+        return redirect(url_for('work_orders.view_order', id=order.id))
+    except Exception as e:
+        current_app.logger.error(f"Error en close_order para ID {id}: {str(e)}")
+        flash('Ocurrió un error al cerrar la orden. Por favor, intente nuevamente.', 'danger')
         return redirect(url_for('work_orders.view_order', id=id))
 
-    order.status = 'closed'
-    order.closed_by_id = current_user.id
-    order.closed_at = datetime.utcnow()
-    db.session.commit()
-    flash(f'OT {order.number} cerrada', 'success')
-    return redirect(url_for('work_orders.view_order', id=id))
+
+@work_orders_bp.route('/<int:id>/delete', methods=['POST'])
+@login_required
+def delete_order(id):
+    try:
+        order = WorkOrder.query.get_or_404(id)
+        if current_user.role not in ['admin', 'supervisor']:
+            flash('No tienes permiso para eliminar órdenes de trabajo', 'danger')
+            return redirect(url_for('work_orders.view_order', id=id))
+
+        order_number = order.number
+        db.session.delete(order)
+        db.session.commit()
+
+        LicenseService.decrement_count('work_orders')
+        flash(f'OT {order_number} eliminada correctamente', 'success')
+        return redirect(url_for('work_orders.list_orders'))
+    except Exception as e:
+        current_app.logger.error(f"Error en delete_order para ID {id}: {str(e)}")
+        flash('Ocurrió un error al eliminar la orden. Por favor, intente nuevamente.', 'danger')
+        return redirect(url_for('work_orders.view_order', id=id))
+
+
+@work_orders_bp.route('/<int:id>/resend-email', methods=['POST'])
+@login_required
+def resend_email(id):
+    try:
+        order = WorkOrder.query.get_or_404(id)
+
+        if order.status != 'closed':
+            flash('Esta orden no está cerrada, no se puede reenviar el correo.', 'danger')
+            return redirect(url_for('work_orders.view_order', id=order.id))
+
+        report = WorkOrderReport.query.filter_by(work_order_id=order.id).first()
+        if not report:
+            flash('No se encontró el reporte PDF asociado a esta orden.', 'danger')
+            return redirect(url_for('work_orders.view_order', id=order.id))
+
+        pdf_path = os.path.join(current_app.root_path, 'static', report.file_path)
+        if not os.path.exists(pdf_path):
+            flash('El archivo PDF no existe en el servidor.', 'danger')
+            return redirect(url_for('work_orders.view_order', id=order.id))
+
+        if order.work_type == 'corrective':
+            success = send_work_order_closed_email(order, pdf_path)
+        else:
+            success = send_preventive_completed_email(order, pdf_path)
+
+        if success:
+            order.email_sent = True
+            order.email_failed_at = None
+            db.session.commit()
+            flash('✅ Correo reenviado exitosamente', 'success')
+        else:
+            order.email_failed_at = datetime.utcnow()
+            db.session.commit()
+            flash('❌ No se pudo enviar el correo (error de conexión o límite diario). Intente más tarde.', 'warning')
+        return redirect(url_for('work_orders.view_order', id=order.id))
+    except Exception as e:
+        current_app.logger.error(f"Error en resend_email para ID {id}: {str(e)}")
+        flash('Ocurrió un error al reenviar el correo. Por favor, intente más tarde.', 'danger')
+        return redirect(url_for('work_orders.view_order', id=id))
+
+
+# ============================================================
+# RUTA: EDITAR FECHAS DE UNA ORDEN DE TRABAJO (SIMPLIFICADA)
+# ============================================================
+
+@work_orders_bp.route('/<int:id>/edit-dates', methods=['GET', 'POST'])
+@login_required
+@admin_or_supervisor_required
+def edit_dates(id):
+    """
+    Editar las fechas de una orden de trabajo (solo admin/supervisor).
+    Al guardar, se regenera el PDF automáticamente.
+    """
+    from app.utils import parse_local_datetime, localize_datetime
+
+    # ============================================================
+    # 🔥 CRÍTICO: Limpiar la sesión antes de cualquier operación
+    # ============================================================
+    try:
+        db.session.rollback()
+    except:
+        pass
+
+    order = WorkOrder.query.get_or_404(id)
+
+    # Solo permitir editar órdenes completadas o cerradas
+    if order.status not in ['completed', 'closed']:
+        flash('Solo se pueden editar fechas de órdenes completadas o cerradas.', 'warning')
+        return redirect(url_for('work_orders.view_order', id=order.id))
+
+    def format_for_input(dt):
+        if dt:
+            local_dt = localize_datetime(dt)
+            return local_dt.strftime('%Y-%m-%dT%H:%M')
+        return ''
+
+    if request.method == 'POST':
+        # ============================================================
+        # 🔥 Usar begin_nested() para tener un savepoint
+        # ============================================================
+        try:
+            with db.session.begin_nested():
+                # 1. Leer y parsear fechas
+                if request.form.get('created_at'):
+                    order.created_at = parse_local_datetime(request.form.get('created_at'))
+                if request.form.get('start_date'):
+                    order.start_date = parse_local_datetime(request.form.get('start_date'))
+                if request.form.get('completion_date'):
+                    order.completion_date = parse_local_datetime(request.form.get('completion_date'))
+                if request.form.get('closed_at'):
+                    order.closed_at = parse_local_datetime(request.form.get('closed_at'))
+
+                downtime_hours_str = request.form.get('downtime_hours')
+                if downtime_hours_str and downtime_hours_str.strip():
+                    order.downtime_hours = safe_float(downtime_hours_str)
+                else:
+                    if order.start_date and order.completion_date:
+                        delta = order.completion_date - order.start_date
+                        order.downtime_hours = delta.total_seconds() / 3600.0
+                    else:
+                        order.downtime_hours = 0.0
+
+        except ValueError as ve:
+            flash(f'Error en el formato de fecha: {str(ve)}', 'danger')
+            db.session.rollback()
+            return render_template('work_orders/edit_dates.html',
+                                   order=order,
+                                   created_at=format_for_input(order.created_at),
+                                   start_date=format_for_input(order.start_date),
+                                   completion_date=format_for_input(order.completion_date),
+                                   closed_at=format_for_input(order.closed_at))
+
+        # 2. Validación antes del commit
+        errors = order.validate_dates()
+        if errors:
+            db.session.rollback()
+            for err in errors:
+                flash(f'⚠️ {err}', 'danger')
+            return render_template('work_orders/edit_dates.html',
+                                   order=order,
+                                   created_at=format_for_input(order.created_at),
+                                   start_date=format_for_input(order.start_date),
+                                   completion_date=format_for_input(order.completion_date),
+                                   closed_at=format_for_input(order.closed_at))
+
+        # 3. Guardar (el evento before_update hará la validación final)
+        try:
+            db.session.commit()
+            flash('✅ Fechas actualizadas correctamente.', 'success')
+        except ValueError as ve:
+            db.session.rollback()
+            flash(f'⚠️ {str(ve)}', 'danger')
+            return render_template('work_orders/edit_dates.html',
+                                   order=order,
+                                   created_at=format_for_input(order.created_at),
+                                   start_date=format_for_input(order.start_date),
+                                   completion_date=format_for_input(order.completion_date),
+                                   closed_at=format_for_input(order.closed_at))
+        except Exception as e:
+            db.session.rollback()
+            flash(f'Error al guardar: {str(e)}', 'danger')
+            return render_template('work_orders/edit_dates.html',
+                                   order=order,
+                                   created_at=format_for_input(order.created_at),
+                                   start_date=format_for_input(order.start_date),
+                                   completion_date=format_for_input(order.completion_date),
+                                   closed_at=format_for_input(order.closed_at))
+
+        # 4. Regenerar PDF (solo si se guardó correctamente)
+        try:
+            pdf_info = generate_work_order_pdf(order)
+            report = WorkOrderReport.query.filter_by(work_order_id=order.id).first()
+
+            if report:
+                report.file_path = pdf_info['file_path']
+                report.filename = pdf_info['filename']
+                report.file_size = pdf_info['file_size']
+            else:
+                report = WorkOrderReport(
+                    work_order_id=order.id,
+                    file_path=pdf_info['file_path'],
+                    filename=pdf_info['filename'],
+                    file_size=pdf_info['file_size']
+                )
+                db.session.add(report)
+
+            db.session.commit()
+            flash('✅ PDF regenerado correctamente.', 'success')
+
+        except Exception as pdf_error:
+            current_app.logger.error(f"Error regenerando PDF: {str(pdf_error)}")
+            flash('⚠️ Fechas actualizadas pero hubo un error al regenerar el PDF.', 'warning')
+
+        return redirect(url_for('work_orders.view_order', id=order.id))
+
+    # GET: mostrar formulario con valores actuales
+    return render_template('work_orders/edit_dates.html',
+                           order=order,
+                           created_at=format_for_input(order.created_at),
+                           start_date=format_for_input(order.start_date),
+                           completion_date=format_for_input(order.completion_date),
+                           closed_at=format_for_input(order.closed_at))
+
+
+# ============================================================
+# 🔥 NUEVA RUTA: API DE BÚSQUEDA DE OTs (para servicios externos)
+# ============================================================
+
+@work_orders_bp.route('/api/search', methods=['GET'])
+@login_required
+def api_search_orders():
+    """API para buscar OTs con filtros (usado en servicios externos)"""
+
+    # Obtener parámetros de búsqueda
+    search = request.args.get('search', '').strip()
+    equipment_id = request.args.get('equipment_id', type=int)
+    status_filter = request.args.get('status', '')
+    date_from = request.args.get('date_from', '')
+    date_to = request.args.get('date_to', '')
+
+    query = WorkOrder.query
+
+    # Filtro por búsqueda (número o equipo)
+    if search:
+        query = query.join(Equipment).filter(
+            or_(
+                WorkOrder.number.ilike(f'%{search}%'),
+                Equipment.name.ilike(f'%{search}%'),
+                Equipment.code.ilike(f'%{search}%')
+            )
+        )
+
+    if equipment_id:
+        query = query.filter(WorkOrder.equipment_id == equipment_id)
+
+    if status_filter:
+        query = query.filter(WorkOrder.status == status_filter)
+
+    if date_from:
+        try:
+            from_dt = datetime.strptime(date_from, '%Y-%m-%d')
+            query = query.filter(WorkOrder.created_at >= from_dt)
+        except:
+            pass
+
+    if date_to:
+        try:
+            to_dt = datetime.strptime(date_to, '%Y-%m-%d') + timedelta(days=1)
+            query = query.filter(WorkOrder.created_at < to_dt)
+        except:
+            pass
+
+    # Ordenar por fecha de creación descendente
+    query = query.order_by(WorkOrder.created_at.desc()).limit(50)
+
+    # Preparar respuesta JSON
+    results = []
+    for wo in query.all():
+        results.append({
+            'id': wo.id,
+            'number': wo.number,
+            'equipment_name': wo.equipment.name if wo.equipment else 'Sin equipo',
+            'equipment_code': wo.equipment.code if wo.equipment else '',
+            'status': wo.status,
+            'status_label': {
+                'open': 'Abierta',
+                'assigned': 'Asignada',
+                'in_progress': 'En Progreso',
+                'completed': 'Completada',
+                'closed': 'Cerrada',
+                'cancelled': 'Cancelada'
+            }.get(wo.status, wo.status),
+            'created_at': wo.created_at.isoformat(),
+            'closed_at': wo.closed_at.isoformat() if wo.closed_at else None,
+            'downtime_hours': float(wo.downtime_hours) if wo.downtime_hours else 0
+        })
+
+    return jsonify({'orders': results})

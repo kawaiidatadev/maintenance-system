@@ -1,0 +1,17 @@
+{% extends "email/base_email.html" %}
+
+{% block content %}
+<p>Hola,</p>
+
+<p>El supervisor <strong>{{ created_by }}</strong> ha iniciado un <strong>paro de línea</strong> en el área <strong>{{ area }}</strong> y lo ha <strong>confirmado automáticamente</strong>.</p>
+
+{% if comment %}
+<p><strong>Comentario inicial:</strong> {{ comment }}</p>
+{% endif %}
+
+<p>Revise los detalles y actúe si es necesario:</p>
+<p><a href="{{ link }}">Ver detalle del paro #{{ stop_id }}</a></p>
+
+<hr>
+<p style="color: #666; font-size: 12px;">Sistema de Gestión de Mantenimiento</p>
+{% endblock %}

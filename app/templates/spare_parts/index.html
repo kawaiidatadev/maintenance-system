@@ -1,0 +1,350 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h4><i class="fas fa-boxes"></i> Catálogo de Refacciones / Consumibles</h4>
+        <div>
+            <a href="{{ url_for('spare_parts.assign_activity') }}" class="btn btn-info me-2">
+                <i class="fas fa-link"></i> Asignar refacciones a actividades
+            </a>
+            <a href="{{ url_for('spare_parts.create') }}" class="btn btn-light">
+                <i class="fas fa-plus"></i> Nueva refacción
+            </a>
+        </div>
+    </div>
+    <div class="card-body">
+        <!-- Filtros en línea -->
+        <div class="row mb-3">
+            <div class="col-md-3">
+                <input type="text" id="filterCodigo" class="form-control" placeholder="🔍 Código">
+            </div>
+            <div class="col-md-3">
+                <input type="text" id="filterNombre" class="form-control" placeholder="🔍 Nombre">
+            </div>
+            <div class="col-md-2">
+                <select id="filterTipo" class="form-select">
+                    <option value="">Todos</option>
+                    <option value="Refacción">Refacción</option>
+                    <option value="Consumible">Consumible</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <input type="text" id="filterMarca" class="form-control" placeholder="🔍 Marca">
+            </div>
+            <div class="col-md-2">
+                <button id="btnLimpiarFiltros" class="btn btn-secondary w-100">Limpiar</button>
+            </div>
+        </div>
+
+        <!-- Controles de paginación superior -->
+        <div class="row mb-3 align-items-center">
+            <div class="col-md-4">
+                <select id="rowsPerPage" class="form-select w-auto d-inline-block">
+                    <option value="10">10 por página</option>
+                    <option value="25">25 por página</option>
+                    <option value="50">50 por página</option>
+                    <option value="100">100 por página</option>
+                </select>
+            </div>
+            <div class="col-md-8">
+                <nav aria-label="Paginación">
+                    <ul class="pagination justify-content-end" id="paginationControls"></ul>
+                </nav>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-striped table-bordered">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Código</th>
+                        <th>Nombre</th>
+                        <th>Tipo</th>
+                        <th>Marca</th>
+                        <th>Unidad</th>
+                        <th>Stock actual</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tablaBody">
+                    <!-- Las filas se cargarán dinámicamente con JavaScript -->
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Controles de paginación inferior -->
+        <div class="row mt-3 align-items-center">
+            <div class="col-md-6">
+                <div id="infoPaginacion" class="text-muted"></div>
+            </div>
+            <div class="col-md-6">
+                <nav aria-label="Paginación inferior">
+                    <ul class="pagination justify-content-end" id="paginationControlsBottom"></ul>
+                </nav>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Datos de todas las filas (se extraen del servidor)
+var todasLasFilas = [];
+var filasFiltradas = [];
+var paginaActual = 1;
+var filasPorPagina = 10;
+
+// Filtrar tabla (aplica filtros y actualiza)
+function filtrarTabla() {
+    var filtroCodigo = document.getElementById('filterCodigo').value.toLowerCase().trim();
+    var filtroNombre = document.getElementById('filterNombre').value.toLowerCase().trim();
+    var filtroTipo = document.getElementById('filterTipo').value;
+    var filtroMarca = document.getElementById('filterMarca').value.toLowerCase().trim();
+
+    filasFiltradas = todasLasFilas.filter(function(fila) {
+        var coincideCodigo = filtroCodigo === '' || fila.codigoLower.includes(filtroCodigo);
+        var coincideNombre = filtroNombre === '' || fila.nombreLower.includes(filtroNombre);
+        var coincideTipo = filtroTipo === '' || fila.tipo === filtroTipo;
+        var coincideMarca = filtroMarca === '' || fila.marcaLower.includes(filtroMarca);
+        return coincideCodigo && coincideNombre && coincideTipo && coincideMarca;
+    });
+
+    paginaActual = 1;
+    actualizarPaginacion();
+    renderizarPagina();
+}
+
+// Renderizar la página actual
+function renderizarPagina() {
+    var tbody = document.getElementById('tablaBody');
+    tbody.innerHTML = '';
+
+    var inicio = (paginaActual - 1) * filasPorPagina;
+    var fin = Math.min(inicio + filasPorPagina, filasFiltradas.length);
+    var paginaFilas = filasFiltradas.slice(inicio, fin);
+
+    if (paginaFilas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay registros que coincidan con los filtros</td></tr>';
+    } else {
+        paginaFilas.forEach(function(fila) {
+            var tr = document.createElement('tr');
+            // Mostramos los valores ORIGINALES (no minúsculas)
+            tr.innerHTML = `
+                <td>${fila.codigo}</td>
+                <td>${fila.nombre}</td>
+                <td>${fila.tipo}</td>
+                <td>${fila.marca}</td>
+                <td>${fila.unidad}</td>
+                <td>${fila.stock}</td>
+                <td>${fila.acciones}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    // Actualizar info de paginación
+    var total = filasFiltradas.length;
+    var desde = inicio + 1;
+    var hasta = fin;
+    var infoDiv = document.getElementById('infoPaginacion');
+    if (total > 0) {
+        infoDiv.innerHTML = `Mostrando ${desde} a ${hasta} de ${total} registros`;
+    } else {
+        infoDiv.innerHTML = `0 registros`;
+    }
+}
+
+// Actualizar controles de paginación (superior e inferior)
+function actualizarPaginacion() {
+    var totalPaginas = Math.ceil(filasFiltradas.length / filasPorPagina);
+    var paginas = generarPaginacion(totalPaginas);
+
+    actualizarPaginacionUI('paginationControls', paginas, totalPaginas);
+    actualizarPaginacionUI('paginationControlsBottom', paginas, totalPaginas);
+}
+
+function actualizarPaginacionUI(elementId, paginas, totalPaginas) {
+    var container = document.getElementById(elementId);
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (totalPaginas <= 1) return;
+
+    // Botón Anterior
+    var prevLi = document.createElement('li');
+    prevLi.className = 'page-item' + (paginaActual === 1 ? ' disabled' : '');
+    prevLi.innerHTML = `<a class="page-link" href="#" data-page="prev">« Anterior</a>`;
+    container.appendChild(prevLi);
+
+    // Páginas
+    paginas.forEach(function(pag) {
+        var li = document.createElement('li');
+        if (pag === '...') {
+            // Los puntos suspensivos no son clickeables
+            li.className = 'page-item disabled';
+            li.innerHTML = `<span class="page-link">...</span>`;
+        } else {
+            li.className = 'page-item' + (pag === paginaActual ? ' active' : '');
+            li.innerHTML = `<a class="page-link" href="#" data-page="${pag}">${pag}</a>`;
+        }
+        container.appendChild(li);
+    });
+
+    // Botón Siguiente
+    var nextLi = document.createElement('li');
+    nextLi.className = 'page-item' + (paginaActual === totalPaginas ? ' disabled' : '');
+    nextLi.innerHTML = `<a class="page-link" href="#" data-page="next">Siguiente »</a>`;
+    container.appendChild(nextLi);
+
+    // Eventos (solo para enlaces con data-page numérico, 'prev' o 'next')
+    container.querySelectorAll('.page-link[data-page]').forEach(function(link) {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+            var page = this.getAttribute('data-page');
+            if (page === 'prev' && paginaActual > 1) cambiarPagina(paginaActual - 1);
+            else if (page === 'next' && paginaActual < totalPaginas) cambiarPagina(paginaActual + 1);
+            else if (!isNaN(page)) cambiarPagina(parseInt(page));
+        });
+    });
+}
+
+function generarPaginacion(totalPaginas) {
+    var paginas = [];
+    var maxVisible = 5;
+
+    if (totalPaginas <= maxVisible) {
+        for (var i = 1; i <= totalPaginas; i++) paginas.push(i);
+    } else {
+        var inicio = Math.max(1, paginaActual - 2);
+        var fin = Math.min(totalPaginas, inicio + maxVisible - 1);
+        if (fin - inicio < maxVisible - 1) inicio = Math.max(1, fin - maxVisible + 1);
+
+        if (inicio > 1) {
+            paginas.push(1);
+            if (inicio > 2) paginas.push('...');
+        }
+        for (var i = inicio; i <= fin; i++) paginas.push(i);
+        if (fin < totalPaginas) {
+            if (fin < totalPaginas - 1) paginas.push('...');
+            paginas.push(totalPaginas);
+        }
+    }
+    return paginas;
+}
+
+function cambiarPagina(nuevaPagina) {
+    paginaActual = nuevaPagina;
+    renderizarPagina();
+    actualizarPaginacion();
+}
+
+function limpiarFiltros() {
+    document.getElementById('filterCodigo').value = '';
+    document.getElementById('filterNombre').value = '';
+    document.getElementById('filterTipo').value = '';
+    document.getElementById('filterMarca').value = '';
+    filtrarTabla();
+}
+
+function cambiarFilasPorPagina() {
+    filasPorPagina = parseInt(document.getElementById('rowsPerPage').value);
+    paginaActual = 1;
+    renderizarPagina();
+    actualizarPaginacion();
+}
+
+// --- Inicialización ---
+document.addEventListener('DOMContentLoaded', function() {
+    // Leer los datos desde el contenedor oculto (generado por Jinja)
+    var filasOriginales = document.querySelectorAll('#tablaBodyOriginal tr');
+    filasOriginales.forEach(function(fila) {
+        var celdas = fila.cells;
+        if (celdas.length >= 7) {
+            var codigo = celdas[0]?.innerText || '';
+            var nombre = celdas[1]?.innerText || '';
+            var tipo = celdas[2]?.innerText || '';
+            var marca = celdas[3]?.innerText || '-';
+            var unidad = celdas[4]?.innerText || '';
+            var stock = celdas[5]?.innerHTML || '';
+            var acciones = celdas[6]?.innerHTML || '';
+
+            todasLasFilas.push({
+                // Versiones ORIGINALES (para mostrar)
+                codigo: codigo,
+                nombre: nombre,
+                marca: marca,
+                // Versiones en minúsculas (para filtrar)
+                codigoLower: codigo.toLowerCase(),
+                nombreLower: nombre.toLowerCase(),
+                marcaLower: marca.toLowerCase(),
+                // Otros campos
+                tipo: tipo,
+                unidad: unidad,
+                stock: stock,
+                acciones: acciones
+            });
+        }
+    });
+
+    // Si no hay datos, la tabla quedará vacía
+    filtrarTabla();
+
+    // Eventos de filtros
+    document.getElementById('filterCodigo').addEventListener('keyup', filtrarTabla);
+    document.getElementById('filterNombre').addEventListener('keyup', filtrarTabla);
+    document.getElementById('filterTipo').addEventListener('change', filtrarTabla);
+    document.getElementById('filterMarca').addEventListener('keyup', filtrarTabla);
+    document.getElementById('btnLimpiarFiltros').addEventListener('click', limpiarFiltros);
+    document.getElementById('rowsPerPage').addEventListener('change', cambiarFilasPorPagina);
+});
+</script>
+
+<!-- 🔥 CONTENEDOR OCULTO CON DATOS ORIGINALES - VERSIÓN DEFINITIVA -->
+<div style="display: none;">
+    <table id="tablaBodyOriginal">
+        <tbody>
+            {% for p in parts %}
+            <tr>
+                <td>
+                    {{ p.code | replace('\\', '') | replace(')', '') }}
+                    {% if p.is_emergency %}
+                        <span class="badge bg-warning text-dark ms-1">
+                            <i class="fas fa-exclamation-triangle"></i> Emergencia
+                        </span>
+                    {% endif %}
+                </td>
+                <td>{{ p.name | replace('\\', '') | replace(')', '') }}</td>
+                <td>{{ 'Refacción' if p.item_type == 'spare' else 'Consumible' }}</td>
+                <td>{{ p.brand | default('-') | replace('\\', '') | replace(')', '') }}</td>
+                <td>{{ p.unit }}</td>
+                <!-- 🔥 STOCK TOTAL: solo negrita, sin colores, sin badge de ubicaciones -->
+                <td>
+                    {% set total_stock = p.stocks|sum(attribute='current_stock')|float %}
+                    <span class="fw-bold">{{ total_stock|round(2) if total_stock else 0 }}</span>
+                    <small class="text-muted">(total)</small>
+                </td>
+                <td>
+                    <div class="btn-group btn-group-sm">
+                        <a href="{{ url_for('spare_parts.view', id=p.id) }}" class="btn btn-info" title="Ver">
+                            <i class="fas fa-eye"></i>
+                        </a>
+                        <a href="{{ url_for('spare_parts.edit', id=p.id) }}" class="btn btn-warning" title="Editar">
+                            <i class="fas fa-edit"></i>
+                        </a>
+                        <form method="POST" action="{{ url_for('spare_parts.delete', id=p.id) }}" style="display:inline;" onsubmit="return confirm('¿Desactivar esta refacción? Se perderán sus asociaciones.')">
+                            <button class="btn btn-danger" title="Desactivar">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7" class="text-center">No hay registros</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

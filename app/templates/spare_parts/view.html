@@ -1,0 +1,877 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <h4 class="mb-0">{{ part.name }} ({{ part.code }})</h4>
+                <div>
+                    {% if part.is_emergency %}
+                        <span class="badge bg-warning text-dark ms-2">
+                            <i class="fas fa-exclamation-triangle"></i> Emergencia
+                        </span>
+                    {% endif %}
+                    <span class="badge {% if part.item_type == 'spare' %}bg-warning{% else %}bg-info{% endif %}">
+                        <i class="fas {% if part.item_type == 'spare' %}fa-microchip{% else %}fa-tint{% endif %}"></i>
+                        {{ 'Refacción' if part.item_type == 'spare' else 'Consumible' }}
+                    </span>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <!-- Columna izquierda: Información general -->
+                    <div class="col-md-6">
+                        <div class="card">
+                            <div class="card-header bg-light">
+                                <h5><i class="fas fa-info-circle"></i> Información general</h5>
+                            </div>
+                            <div class="card-body p-0">
+                                <table class="table table-bordered mb-0">
+                                    <tr><th style="width: 40%">Código</th><td>{{ part.code }}</td></tr>
+                                    <tr><th>Nombre</th><td>{{ part.name }}</td></tr>
+                                    <tr><th>Marca</th><td>{{ part.brand or '-' }}</td></tr>
+                                    <tr><th>Modelo</th><td>{{ part.model or '-' }}</td></tr>
+                                    <tr><th>Número de serie</th><td>{{ part.serial_number or '-' }}</td></tr>
+                                    <tr><th>Proveedor</th><td>{{ part.supplier or '-' }}</td></tr>
+                                    <tr><th>N° pieza proveedor</th><td>{{ part.supplier_part_number or '-' }}</td></tr>
+                                    <tr><th>Categoría</th><td>{{ part.category or '-' }}</td></tr>
+                                    <tr><th>Unidad</th><td>{{ part.unit }}</td></tr>
+                                    <tr><th>Criticidad</th><td>
+                                        <span class="badge {% if part.criticality == 'critical' %}bg-danger{% elif part.criticality == 'high' %}bg-warning{% elif part.criticality == 'medium' %}bg-info{% else %}bg-secondary{% endif %}">
+                                            {% if part.criticality == 'critical' %}Crítica
+                                            {% elif part.criticality == 'high' %}Alta
+                                            {% elif part.criticality == 'medium' %}Media
+                                            {% else %}Baja{% endif %}
+                                        </span>
+                                    </td></tr>
+                                    <tr>
+                                        <th>Precio unitario</th>
+                                        <td class="fw-bold">
+                                            {{ format_amount_for_user(part.unit_price, part.currency_code) if part.unit_price is not none else 'N/A' }}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Costo de envío</th>
+                                        <td>
+                                            {{ format_amount_for_user(part.shipping_cost, part.currency_code) if part.shipping_cost is not none else 'N/A' }}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Costo total x unidad</th>
+                                        <td class="fw-bold text-success">
+                                            {% set total = (part.unit_price or 0) + (part.shipping_cost or 0) %}
+                                            {{ format_amount_for_user(total, part.currency_code) if total else 'N/A' }}
+                                        </td>
+                                    </tr>
+                                    <tr><th>Vida útil (horas)</th><td>{{ part.estimated_life_hours or '-' }}</td></tr>
+                                    <tr><th>Vida útil (años)</th><td>{{ part.estimated_life_years or '-' }}</td></tr>
+                                    <tr><th>URL de compra</th><td>{% if part.purchase_url %}<a href="{{ part.purchase_url }}" target="_blank"><i class="fas fa-external-link-alt"></i> Ver</a>{% else %}-{% endif %}</td></tr>
+                                    <tr><th>Código de barras</th><td>{{ part.barcode or '-' }}</td></tr>
+                                    <!-- 🔥 NUEVA FILA: Emergencia -->
+                                    <tr><th>Emergencia</th><td>
+                                        {% if part.is_emergency %}
+                                            <span class="badge bg-warning text-dark">Sí</span>
+                                            <small class="text-muted d-block">No genera alertas de stock</small>
+                                        {% else %}
+                                            <span class="badge bg-success">No</span>
+                                        {% endif %}
+                                    </td></tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Columna derecha: Inventario e IMAGEN -->
+                    <div class="col-md-6">
+                        <!-- 🔥 INVENTARIO ACTUAL MEJORADO -->
+                        <div class="card">
+                            <div class="card-header bg-info text-white">
+                                <h5><i class="fas fa-boxes"></i> Inventario actual</h5>
+                            </div>
+                            <div class="card-body">
+                                {% set stocks_list = part.stocks.all() %}
+                                {% set total_stock = stocks_list|sum(attribute='current_stock')|float %}
+                                {% set active_stocks = stocks_list|selectattr('current_stock', 'gt', 0)|list %}
+                                {# 🔥 Tomar el primer stock para mínimo/máximo/reorder #}
+                                {% set first_stock = stocks_list|first %}
+
+                                <table class="table table-sm">
+                                    <tr>
+                                        <th style="width: 40%">Stock total:</th>
+                                        <td>
+                                            <span class="badge {% if total_stock <= 0 %}bg-danger{% elif total_stock <= first_stock.minimum_stock|default(0) %}bg-warning text-dark{% else %}bg-success{% endif %} fs-6">
+                                                {{ total_stock|round(2) if total_stock else 0 }}
+                                            </span>
+                                            <small class="text-muted"> {{ part.unit }}</small>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Ubicaciones con stock:</th>
+                                        <td>
+                                            {% if active_stocks %}
+                                                {% set max_display = 5 %}
+                                                {% set show_more = active_stocks|length > max_display %}
+                                                <div id="locations-container">
+                                                    {% for s in active_stocks %}
+                                                        <span class="badge bg-light text-dark border me-1 mb-1 location-badge {% if loop.index > max_display %}location-hidden{% endif %}" style="display: {% if loop.index > max_display %}none{% else %}inline-block{% endif %};">
+                                                            <i class="fas fa-map-marker-alt text-muted me-1"></i>
+                                                            {{ s.warehouse }}
+                                                            {% if s.location_shelf %}
+                                                                <span class="text-muted">({{ s.location_shelf }})</span>
+                                                            {% endif %}
+                                                            <span class="fw-bold">{{ s.current_stock|round(2) }}</span>
+                                                        </span>
+                                                    {% endfor %}
+                                                </div>
+                                                {% if show_more %}
+                                                    <button class="btn btn-sm btn-outline-secondary mt-1" id="toggle-locations-btn">
+                                                        <i class="fas fa-chevron-down"></i> Ver más ({{ active_stocks|length - max_display }})
+                                                    </button>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="text-muted">Sin stock en ningún almacén</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <th>Stock mínimo:</th>
+                                        <td>{{ first_stock.minimum_stock|default(0)|round(2) if first_stock else 0 }} {{ part.unit }}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>Stock máximo:</th>
+                                        <td>{{ first_stock.maximum_stock|default(0)|round(2) if first_stock else 0 }} {{ part.unit }}</td>
+                                    </tr>
+                                    <tr>
+                                        <th>Punto de reorden:</th>
+                                        <td>{{ first_stock.reorder_point|default(0)|round(2) if first_stock else 0 }} {{ part.unit }}</td>
+                                    </tr>
+                                    {% if active_stocks %}
+                                    <tr>
+                                        <th>Último conteo:</th>
+                                        <td>{{ format_date(active_stocks[0].last_count_date) if active_stocks[0].last_count_date else 'No registrado' }}</td>
+                                    </tr>
+                                    {% endif %}
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- IMAGEN DE LA REFACCIÓN -->
+                        <div class="card mt-3">
+                            <div class="card-header bg-secondary text-white">
+                                <h5><i class="fas fa-image"></i> Imagen de la refacción</h5>
+                            </div>
+                            <div class="card-body text-center">
+                                {% if part.image_path %}
+                                    <img src="{{ url_for('static', filename=part.image_path) }}" alt="{{ part.name }}" style="max-width: 100%; max-height: 250px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+                                    <div class="mt-2">
+                                        <small class="text-muted">Imagen actual</small>
+                                    </div>
+                                {% else %}
+                                    <div class="text-muted py-3">
+                                        <i class="fas fa-camera fa-4x mb-2"></i>
+                                        <p>No hay imagen disponible</p>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <!-- CÓDIGOS DE BARRAS Y QR -->
+                        <div class="card mt-3">
+                            <div class="card-header bg-secondary text-white">
+                                <h5><i class="fas fa-barcode"></i> Códigos de identificación</h5>
+                            </div>
+                            <div class="card-body text-center">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <strong>Código de barras (Code128):</strong><br>
+                                        {% if part.barcode_image %}
+                                            <img src="{{ url_for('static', filename=part.barcode_image) }}" class="img-fluid mt-2" style="max-height: 100px;">
+                                            <div class="mt-2">
+                                                <a href="{{ url_for('static', filename=part.barcode_image) }}" download class="btn btn-sm btn-outline-primary">
+                                                    <i class="fas fa-download"></i> Descargar
+                                                </a>
+                                            </div>
+                                        {% else %}
+                                            <p class="text-muted mt-2">No generado</p>
+                                        {% endif %}
+                                    </div>
+                                    <div class="col-md-6">
+                                        <strong>Código QR:</strong><br>
+                                        {% if part.qr_image %}
+                                            <img src="{{ url_for('static', filename=part.qr_image) }}" class="img-fluid mt-2" style="max-height: 120px;">
+                                            <div class="mt-2">
+                                                <a href="{{ url_for('static', filename=part.qr_image) }}" download class="btn btn-sm btn-outline-primary">
+                                                    <i class="fas fa-download"></i> Descargar
+                                                </a>
+                                            </div>
+                                        {% else %}
+                                            <p class="text-muted mt-2">No generado</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                <div class="mt-3 small text-muted border-top pt-2">
+                                    <i class="fas fa-info-circle"></i> El código QR contiene: código, nombre, marca, modelo, proveedor, ubicación y enlace a esta página.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- DATOS TÉCNICOS -->
+                {% if part.technical_data %}
+                <div class="card mt-3">
+                    <div class="card-header bg-secondary text-white">
+                        <h5><i class="fas fa-microchip"></i> Datos técnicos</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width: 40%">Parámetro</th>
+                                        <th style="width: 40%">Valor</th>
+                                        <th style="width: 20%">Unidad</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% if part.technical_data is string %}
+                                        {% set tech_data = part.technical_data|from_json %}
+                                    {% else %}
+                                        {% set tech_data = part.technical_data %}
+                                    {% endif %}
+
+                                    {% for key, value in tech_data.items() %}
+                                    <tr>
+                                        <td><strong>{{ key }}</strong></td>
+                                        <td>{{ value.value if value.value is defined else value }}</td>
+                                        <td>{{ value.unit if value.unit is defined else '—' }}</td>
+                                     </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- DESCRIPCIÓN -->
+                {% if part.description %}
+                <div class="card mt-3">
+                    <div class="card-header bg-light">
+                        <h5><i class="fas fa-align-left"></i> Descripción</h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="mb-0">{{ part.description }}</p>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- MOVIMIENTOS RECIENTES -->
+                <div class="card mt-3">
+                    <div class="card-header bg-light">
+                        <h5><i class="fas fa-exchange-alt"></i> Movimientos recientes</h5>
+                        <small class="text-muted">Últimos 20 movimientos</small>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <thead class="table-dark">
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Tipo</th>
+                                        <th>Cantidad</th>
+                                        <th>Referencia</th>
+                                        <th>Descripción</th>
+                                        <th>Realizado por</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for m in movements %}
+                                    <tr class="{% if m.movement_type == 'in' %}table-success{% else %}table-warning{% endif %}">
+                                        <td>{{ format_datetime(m.created_at) }}</td>
+                                        <td>
+                                            {% if m.movement_type == 'in' %}
+                                                <i class="fas fa-arrow-down text-success"></i> Entrada
+                                            {% else %}
+                                                <i class="fas fa-arrow-up text-danger"></i> Salida
+                                            {% endif %}
+                                         </td>
+                                        <td class="fw-bold">{{ m.quantity }} {{ part.unit }}</td>
+                                        <td>{{ m.reference_number or '-' }}</td>
+                                        <td>{{ m.description or '-' }}</td>
+                                        <td>{{ m.performed_by.username if m.performed_by else 'Sistema' }}</td>
+                                     </tr>
+                                    {% else %}
+                                    <tr>
+                                        <td colspan="6" class="text-center py-4 text-muted">
+                                            <i class="fas fa-history fa-2x mb-2 d-block"></i>
+                                            No hay movimientos registrados
+                                         </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECCIÓN DE DOCUMENTOS ADJUNTOS -->
+                <div class="card mt-3">
+                    <div class="card-header bg-light">
+                        <h5><i class="fas fa-paperclip"></i> Documentos adjuntos</h5>
+                    </div>
+                    <div class="card-body">
+                        <!-- Formulario de subida -->
+                        <form method="POST" action="{{ url_for('spare_parts.upload_document', id=part.id) }}" enctype="multipart/form-data" class="mb-3">
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-6">
+                                    <input type="file" name="file" class="form-control" required>
+                                </div>
+                                <div class="col-md-4">
+                                    <input type="text" name="description" class="form-control" placeholder="Descripción (opcional)">
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-primary w-100">
+                                        <i class="fas fa-upload"></i> Subir
+                                    </button>
+                                </div>
+                            </div>
+                            <small class="text-muted">Formatos permitidos: PDF, Word, Excel, imágenes, ZIP, STL, 3DS, STEP. Máx 16MB.</small>
+                        </form>
+
+                        <!-- Listado de archivos -->
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Nombre</th>
+                                        <th>Descripción</th>
+                                        <th>Tamaño</th>
+                                        <th>Subido por</th>
+                                        <th>Fecha</th>
+                                        <th>Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for doc in part.documents|sort(attribute='uploaded_at', reverse=true) %}
+                                    <tr>
+                                        <td>
+                                            <i class="fas {% if doc.mime_type.startswith('image') %}fa-file-image{% elif doc.mime_type == 'application/pdf' %}fa-file-pdf{% elif 'word' in doc.mime_type %}fa-file-word{% elif 'excel' in doc.mime_type %}fa-file-excel{% else %}fa-file{% endif %}"></i>
+                                            <a href="{{ url_for('spare_parts.download_document', doc_id=doc.id) }}">{{ doc.filename }}</a>
+                                        </td>
+                                        <td>{{ doc.description or '-' }}</td>
+                                        <td>{{ (doc.file_size / 1024)|round|int }} KB</td>
+                                        <td>{{ doc.uploaded_by.username if doc.uploaded_by else '-' }}</td>
+                                        <td>{{ format_datetime(doc.uploaded_at) }}</td>
+                                        <td>
+                                            <div class="btn-group btn-group-sm">
+                                                <a href="{{ url_for('spare_parts.download_document', doc_id=doc.id) }}" class="btn btn-sm btn-success" title="Descargar">
+                                                    <i class="fas fa-download"></i>
+                                                </a>
+                                                {% if current_user.role == 'admin' %}
+                                                <form method="POST" action="{{ url_for('spare_parts.delete_document', doc_id=doc.id) }}" style="display:inline;" onsubmit="return confirm('¿Eliminar este documento?')">
+                                                    <button class="btn btn-sm btn-danger" title="Eliminar">
+                                                        <i class="fas fa-trash-alt"></i>
+                                                    </button>
+                                                </form>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% else %}
+                                    <tr>
+                                        <td colspan="6" class="text-center text-muted">No hay documentos adjuntos</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============================================================
+                     SECCIÓN: EQUIPOS COMPATIBLES (CON FLECHAS CORREGIDAS)
+                     ============================================================ -->
+                <div class="card mt-3">
+                    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="mb-0"><i class="fas fa-microchip"></i> Equipos compatibles</h5>
+                            <small class="text-white-50">Selecciona equipos y usa los botones para moverlos entre listas</small>
+                        </div>
+                        <div>
+                            <span class="badge bg-light text-dark me-2">
+                                <i class="fas fa-check-circle text-success"></i> <span id="assigned-count">0</span> asignados
+                            </span>
+                            <span class="badge bg-light text-dark">
+                                <i class="fas fa-circle text-secondary"></i> <span id="available-count">0</span> disponibles
+                            </span>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <!-- Selector de Sistema + Buscador -->
+                        <div class="row mb-3">
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold">Asignar equipos por Sistema:</label>
+                                <select id="system-selector" class="form-select">
+                                    <option value="">-- Seleccionar Sistema --</option>
+                                    {% for system in systems %}
+                                        <option value="{{ system.id }}">{{ system.code }} - {{ system.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold">Buscar equipo:</label>
+                                <input type="text" id="equipment-search" class="form-control" placeholder="Filtrar disponibles por código o nombre...">
+                            </div>
+                            <div class="col-md-2 d-flex align-items-end">
+                                <button class="btn btn-primary w-100" onclick="loadEquipmentsBySystem()">
+                                    <i class="fas fa-arrow-right"></i> Cargar
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- DOS PANELES: Asignados (izq) vs Disponibles (der) -->
+                        <div class="row">
+                            <!-- Panel izquierdo: Equipos ASIGNADOS -->
+                            <div class="col-md-5">
+                                <div class="card h-100 border-success">
+                                    <div class="card-header bg-success text-white">
+                                        <i class="fas fa-check-circle"></i> Asignados
+                                        <span class="badge bg-light text-dark ms-2" id="assigned-badge">0</span>
+                                    </div>
+                                    <div class="card-body p-1">
+                                        <select id="assigned-list" class="form-select border-0" multiple style="height: 280px;">
+                                            <!-- Los equipos asignados se cargan aquí -->
+                                        </select>
+                                    </div>
+                                    <div class="card-footer bg-light text-center">
+                                        <small class="text-muted">Equipos que ya usan esta refacción</small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Panel central: Botones de movimiento (FLECHAS CORREGIDAS) -->
+                            <div class="col-md-2 d-flex flex-column justify-content-center align-items-center">
+                                <div class="text-center mb-2">
+                                    <small class="text-muted fw-bold">Mover seleccionados</small>
+                                </div>
+
+                                <!-- AGREGAR: Disponibles → Asignados (movimiento de DERECHA a IZQUIERDA) -->
+                                <button class="btn btn-success mb-3 w-100" onclick="addSelected()" title="Agregar seleccionados a Asignados">
+                                    <i class="fas fa-arrow-left"></i> ← Agregar
+                                </button>
+
+                                <!-- QUITAR: Asignados → Disponibles (movimiento de IZQUIERDA a DERECHA) -->
+                                <button class="btn btn-danger w-100" onclick="removeSelected()" title="Quitar seleccionados de Asignados">
+                                    Quitar → <i class="fas fa-arrow-right"></i>
+                                </button>
+
+                                <hr class="w-75 my-3">
+
+                                <!-- Movimientos masivos -->
+                                <button class="btn btn-outline-success w-100 mb-2" onclick="addAllAvailable()" title="Agregar TODOS los disponibles">
+                                    <i class="fas fa-angle-double-left"></i> ≪ Todos
+                                </button>
+                                <button class="btn btn-outline-danger w-100" onclick="removeAllAssigned()" title="Quitar TODOS los asignados">
+                                    Todos ≫ <i class="fas fa-angle-double-right"></i>
+                                </button>
+                            </div>
+
+                            <!-- Panel derecho: Equipos DISPONIBLES -->
+                            <div class="col-md-5">
+                                <div class="card h-100 border-secondary">
+                                    <div class="card-header bg-secondary text-white">
+                                        <i class="fas fa-circle"></i> Disponibles
+                                        <span class="badge bg-light text-dark ms-2" id="available-badge">0</span>
+                                    </div>
+                                    <div class="card-body p-1">
+                                        <select id="available-list" class="form-select border-0" multiple style="height: 280px;">
+                                            <!-- Los equipos disponibles se cargan aquí -->
+                                        </select>
+                                    </div>
+                                    <div class="card-footer bg-light text-center">
+                                        <small class="text-muted">Equipos que NO usan esta refacción</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Botones de acción generales (SOLO GUARDAR Y REINICIAR) -->
+                        <div class="mt-3 d-flex gap-2 flex-wrap justify-content-center">
+                            <button class="btn btn-success" onclick="saveEquipmentAssignments()">
+                                <i class="fas fa-save"></i> Guardar asignación
+                            </button>
+                            <button class="btn btn-secondary" onclick="resetLists()">
+                                <i class="fas fa-undo"></i> Reiniciar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- BOTONES DE ACCIÓN PRINCIPALES -->
+                <div class="mt-4 d-flex gap-2 flex-wrap">
+                    <a href="{{ url_for('spare_parts.edit', id=part.id) }}" class="btn btn-warning">
+                        <i class="fas fa-edit"></i> Editar refacción
+                    </a>
+                    <a href="{{ url_for('spare_parts.transfer', spare_part_id=part.id) }}" class="btn btn-success">
+                        <i class="fas fa-exchange-alt"></i> Transferir stock
+                    </a>
+                    <a href="{{ url_for('spare_parts.inventory') }}" class="btn btn-info">
+                        <i class="fas fa-boxes"></i> Ver inventario
+                    </a>
+                    <a href="{{ url_for('spare_parts.index') }}" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i> Volver al catálogo
+                    </a>
+
+                    <!-- ============================================================
+                         🔥 BOTONES DE CONVERSIÓN (EMERGENCIA) - SOLO ADMIN
+                         ============================================================ -->
+                    {% if current_user.role == 'admin' %}
+                        {% if not part.is_emergency %}
+                            <!-- Botón convertir a emergencia -->
+                            <form method="POST" action="{{ url_for('spare_parts.convert_to_emergency', id=part.id) }}" style="display:inline;">
+                                <button class="btn btn-warning" onclick="return confirm('¿Convertir esta refacción a emergencia? Se mantendrán las relaciones con equipos y actividades, pero ya no afectará los indicadores de stock.')">
+                                    <i class="fas fa-exclamation-triangle"></i> Convertir a emergencia
+                                </button>
+                            </form>
+                        {% else %}
+                            <!-- Botón desconvertir (quitar emergencia) -->
+                            <form method="POST" action="{{ url_for('spare_parts.unconvert_from_emergency', id=part.id) }}" style="display:inline;">
+                                <button class="btn btn-secondary" onclick="return confirm('¿Quitar la marca de emergencia? Volverá a ser una refacción normal y volverá a generar alertas de stock.')">
+                                    <i class="fas fa-undo"></i> Quitar emergencia
+                                </button>
+                            </form>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================
+     SCRIPT: FUNCIONES PARA MANEJO DE EQUIPOS COMPATIBLES
+     ============================================================ -->
+<script>
+// ============================================================
+// VARIABLES GLOBALES
+// ============================================================
+
+let allEquipments = [];
+let assignedIds = [];
+let partId = {{ part.id }};
+let originalAssignedIds = [];
+
+// ============================================================
+// INICIALIZACIÓN
+// ============================================================
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadAllEquipments();
+
+    document.getElementById('equipment-search').addEventListener('input', function() {
+        filterAvailableList(this.value);
+    });
+
+    // 🔥 Toggle para mostrar más ubicaciones
+    const toggleBtn = document.getElementById('toggle-locations-btn');
+    if (toggleBtn) {
+        toggleBtn.addEventListener('click', function() {
+            const hidden = document.querySelectorAll('.location-hidden');
+            const isHidden = hidden.length > 0 && hidden[0].style.display === 'none';
+            hidden.forEach(el => {
+                el.style.display = isHidden ? 'inline-block' : 'none';
+            });
+            this.innerHTML = isHidden ?
+                '<i class="fas fa-chevron-up"></i> Ver menos' :
+                `<i class="fas fa-chevron-down"></i> Ver más (${hidden.length})`;
+        });
+    }
+});
+
+// ============================================================
+// CARGA DE DATOS
+// ============================================================
+
+function loadAllEquipments() {
+    // Cargar todos los equipos disponibles
+    const select = document.getElementById('equipment-select');
+    if (select) {
+        allEquipments = [];
+        for (let opt of select.options) {
+            allEquipments.push({
+                id: parseInt(opt.value),
+                text: opt.textContent
+            });
+        }
+    }
+
+    if (allEquipments.length === 0) {
+        {% for eq in all_equipments %}
+        allEquipments.push({
+            id: {{ eq.id }},
+            text: '{{ eq.code }} - {{ eq.name }}'
+        });
+        {% endfor %}
+    }
+
+    // Cargar las asignaciones
+    fetch(`/spare-parts/${partId}/equipment`)
+        .then(res => res.json())
+        .then(data => {
+            assignedIds = data.assigned_ids || [];
+            originalAssignedIds = [...assignedIds];
+            updateLists();
+        })
+        .catch(err => {
+            console.error('Error cargando asignaciones:', err);
+            assignedIds = [];
+            originalAssignedIds = [];
+            updateLists();
+        });
+}
+
+function loadEquipmentsBySystem() {
+    const systemId = document.getElementById('system-selector').value;
+    if (!systemId) {
+        alert('⚠️ Selecciona un sistema primero.');
+        return;
+    }
+
+    const btn = document.querySelector('[onclick="loadEquipmentsBySystem()"]');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Cargando...';
+    btn.disabled = true;
+
+    fetch(`/spare-parts/equipment-by-system/${systemId}`)
+        .then(res => res.json())
+        .then(data => {
+            if (data.equipment_ids && data.equipment_ids.length > 0) {
+                const newEquipments = [];
+                data.equipment_ids.forEach(id => {
+                    const existing = allEquipments.find(e => e.id === id);
+                    if (existing) {
+                        newEquipments.push(existing);
+                    } else {
+                        const select = document.getElementById('equipment-select');
+                        if (select) {
+                            for (let opt of select.options) {
+                                if (parseInt(opt.value) === id) {
+                                    newEquipments.push({
+                                        id: parseInt(opt.value),
+                                        text: opt.textContent
+                                    });
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                });
+                allEquipments = newEquipments.length > 0 ? newEquipments : allEquipments;
+                updateLists();
+                alert(`✅ Se cargaron ${data.equipment_ids.length} equipos del sistema.`);
+            } else {
+                alert('⚠️ No hay equipos activos en este sistema.');
+            }
+        })
+        .catch(err => {
+            console.error('Error cargando equipos por sistema:', err);
+            alert('❌ Error al cargar equipos del sistema.');
+        })
+        .finally(() => {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        });
+}
+
+// ============================================================
+// ACTUALIZACIÓN DE LISTAS
+// ============================================================
+
+function updateLists() {
+    const assigned = [];
+    const available = [];
+
+    allEquipments.forEach(eq => {
+        if (assignedIds.includes(eq.id)) {
+            assigned.push(eq);
+        } else {
+            available.push(eq);
+        }
+    });
+
+    assigned.sort((a, b) => a.text.localeCompare(b.text));
+    available.sort((a, b) => a.text.localeCompare(b.text));
+
+    const assignedList = document.getElementById('assigned-list');
+    assignedList.innerHTML = '';
+    assigned.forEach(eq => {
+        const opt = document.createElement('option');
+        opt.value = eq.id;
+        opt.textContent = eq.text;
+        assignedList.appendChild(opt);
+    });
+
+    const availableList = document.getElementById('available-list');
+    availableList.innerHTML = '';
+    available.forEach(eq => {
+        const opt = document.createElement('option');
+        opt.value = eq.id;
+        opt.textContent = eq.text;
+        availableList.appendChild(opt);
+    });
+
+    document.getElementById('assigned-count').textContent = assigned.length;
+    document.getElementById('available-count').textContent = available.length;
+    document.getElementById('assigned-badge').textContent = assigned.length;
+    document.getElementById('available-badge').textContent = available.length;
+
+    const search = document.getElementById('equipment-search').value;
+    if (search) {
+        filterAvailableList(search);
+    }
+}
+
+function filterAvailableList(search) {
+    const availableList = document.getElementById('available-list');
+    const options = availableList.querySelectorAll('option');
+    const searchLower = search.toLowerCase().trim();
+
+    options.forEach(opt => {
+        const text = opt.textContent.toLowerCase();
+        if (searchLower === '' || text.includes(searchLower)) {
+            opt.style.display = '';
+        } else {
+            opt.style.display = 'none';
+        }
+    });
+}
+
+// ============================================================
+// MOVIMIENTO DE EQUIPOS (FLUJO CORRECTO)
+// ============================================================
+
+// ← Agregar: Mueve seleccionados de Disponibles → Asignados (DERECHA → IZQUIERDA)
+function addSelected() {
+    const availableList = document.getElementById('available-list');
+    const selected = availableList.querySelectorAll('option:checked');
+
+    if (selected.length === 0) {
+        alert('⚠️ Selecciona al menos un equipo de la lista de Disponibles.');
+        return;
+    }
+
+    selected.forEach(opt => {
+        const id = parseInt(opt.value);
+        if (!assignedIds.includes(id)) {
+            assignedIds.push(id);
+        }
+    });
+
+    updateLists();
+}
+
+// Quitar →: Mueve seleccionados de Asignados → Disponibles (IZQUIERDA → DERECHA)
+function removeSelected() {
+    const assignedList = document.getElementById('assigned-list');
+    const selected = assignedList.querySelectorAll('option:checked');
+
+    if (selected.length === 0) {
+        alert('⚠️ Selecciona al menos un equipo de la lista de Asignados.');
+        return;
+    }
+
+    selected.forEach(opt => {
+        const id = parseInt(opt.value);
+        const index = assignedIds.indexOf(id);
+        if (index > -1) {
+            assignedIds.splice(index, 1);
+        }
+    });
+
+    updateLists();
+}
+
+// ≪ Todos: Agrega TODOS los disponibles → Asignados
+function addAllAvailable() {
+    const availableList = document.getElementById('available-list');
+    const options = availableList.querySelectorAll('option');
+
+    if (options.length === 0) {
+        alert('⚠️ No hay equipos disponibles para agregar.');
+        return;
+    }
+
+    options.forEach(opt => {
+        const id = parseInt(opt.value);
+        if (!assignedIds.includes(id)) {
+            assignedIds.push(id);
+        }
+    });
+
+    updateLists();
+}
+
+// Todos ≫: Quita TODOS los asignados → Disponibles
+function removeAllAssigned() {
+    const assignedList = document.getElementById('assigned-list');
+    const options = assignedList.querySelectorAll('option');
+
+    if (options.length === 0) {
+        alert('⚠️ No hay equipos asignados para quitar.');
+        return;
+    }
+
+    assignedIds = [];
+    updateLists();
+}
+
+// Reiniciar: Vuelve a las asignaciones originales
+function resetLists() {
+    assignedIds = [...originalAssignedIds];
+    updateLists();
+    alert('✅ Listas reiniciadas a las asignaciones originales.');
+}
+
+// ============================================================
+// GUARDADO
+// ============================================================
+
+function saveEquipmentAssignments() {
+    const btn = document.querySelector('[onclick="saveEquipmentAssignments()"]');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
+    btn.disabled = true;
+
+    fetch(`/spare-parts/${partId}/equipment/assign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ equipment_ids: assignedIds })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            originalAssignedIds = [...assignedIds];
+            alert(`✅ Asignación guardada correctamente. ${assignedIds.length} equipos asociados.`);
+            const header = document.querySelector('.card-header.bg-success h5');
+            if (header) {
+                const existingBadge = header.querySelector('.badge');
+                if (existingBadge) {
+                    existingBadge.textContent = `${assignedIds.length} equipos asignados`;
+                }
+            }
+        } else {
+            alert('❌ Error al guardar: ' + (data.message || 'desconocido'));
+        }
+    })
+    .catch(err => {
+        console.error('Error guardando asignación:', err);
+        alert('❌ Error al guardar la asignación. Revisa la consola.');
+    })
+    .finally(() => {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    });
+}
+</script>
+{% endblock %}

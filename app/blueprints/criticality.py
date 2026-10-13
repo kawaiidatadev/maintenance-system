@@ -3,8 +3,35 @@ from flask_login import login_required, current_user
 from app import db
 from app.models.equipment import Equipment
 from datetime import datetime
+from app.utils.currency_utils import get_currency_choices
 
 criticality_bp = Blueprint('criticality', __name__, url_prefix='/criticality')
+
+
+# ============================================================
+# FUNCIÓN AUXILIAR DE SEGURIDAD
+# ============================================================
+
+def safe_float(value, default=None):
+    """
+    Convierte a float de forma segura, manejando None y strings vacíos.
+    Si default es None, retorna None para valores no válidos.
+    """
+    if value is None:
+        return default
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        if value.strip() == '':
+            return default
+        try:
+            return float(value)
+        except (ValueError, TypeError):
+            return default
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default
 
 
 def admin_or_supervisor_required(func):
@@ -15,7 +42,6 @@ def admin_or_supervisor_required(func):
             flash('Acceso denegado. Se requieren permisos de administrador o supervisor.', 'danger')
             return redirect(url_for('dashboard.index'))
         return func(*args, **kwargs)
-
     return decorated_view
 
 
@@ -33,62 +59,65 @@ def index():
 def evaluate(id):
     equipment = Equipment.query.get_or_404(id)
 
-    if request.method == 'POST':
-        # ============================================
-        # 1. Puntuaciones de criticidad (1-5)
-        # ============================================
-        equipment.safety_score = int(request.form.get('safety_score') or 0)
-        equipment.production_score = int(request.form.get('production_score') or 0)
-        equipment.quality_score = int(request.form.get('quality_score') or 0)
-        equipment.maintenance_score = int(request.form.get('maintenance_score') or 0)
+    # ============================================
+    # GET: cargar formulario con datos actuales
+    # ============================================
+    if request.method == 'GET':
+        # Pasar opciones de moneda para el selector
+        currency_choices = get_currency_choices(include_empty=False)
+        return render_template('criticality/evaluate.html',
+                               equipment=equipment,
+                               currency_choices=currency_choices)
 
-        # ============================================
-        # 2. Datos económicos (MXN)
-        # ============================================
-        downtime_cost = request.form.get('downtime_cost_mxn')
-        equipment.downtime_cost_mxn = float(downtime_cost) if downtime_cost and downtime_cost != '' else None
+    # ============================================
+    # POST: guardar evaluación
+    # ============================================
+    # 1. Puntuaciones de criticidad (1-5)
+    equipment.safety_score = int(request.form.get('safety_score') or 0)
+    equipment.production_score = int(request.form.get('production_score') or 0)
+    equipment.quality_score = int(request.form.get('quality_score') or 0)
+    equipment.maintenance_score = int(request.form.get('maintenance_score') or 0)
 
-        equipment_cost = request.form.get('equipment_cost_mxn')
-        equipment.equipment_cost_mxn = float(equipment_cost) if equipment_cost and equipment_cost != '' else None
+    # 2. Datos económicos (usar safe_float en lugar de float)
+    # ✅ CORREGIDO: usar safe_float
+    downtime_cost = request.form.get('downtime_cost')
+    equipment.downtime_cost = safe_float(downtime_cost, default=None)
 
-        # Calcular repair_cost automáticamente (50% del equipment_cost)
-        equipment.calculate_repair_cost()
+    equipment_cost = request.form.get('equipment_cost')
+    equipment.equipment_cost = safe_float(equipment_cost, default=None)
 
-        # ============================================
-        # 3. Disponibilidad cualitativa
-        # ============================================
-        equipment.availability_level = request.form.get('availability_level')
+    # 3. Moneda
+    currency_code = request.form.get('currency_code')
+    equipment.currency_code = currency_code if currency_code else 'MXN'
 
-        # ============================================
-        # 4. Mantenimiento legal y subcontratado
-        # ============================================
-        equipment.has_legal_maintenance = 'has_legal_maintenance' in request.form
-        equipment.legal_requirements = request.form.get('legal_requirements')
-        equipment.has_subcontracted = 'has_subcontracted' in request.form
-        equipment.subcontract_details = request.form.get('subcontract_details')
+    # Calcular repair_cost automáticamente (50% del equipment_cost)
+    # ✅ CORREGIDO: equipment.calculate_repair_cost() ya usa safe_float internamente
+    equipment.calculate_repair_cost()
 
-        # ============================================
-        # 5. Calcular todo en el orden correcto
-        # ============================================
-        equipment.calculate_criticality()  # Determina A/B/C según puntuaciones
-        equipment.determine_cost_levels()  # Asigna Alto/Bajo según percentiles
-        equipment.determine_maintenance_model()  # Selecciona modelo según reglas
+    # 4. Disponibilidad cualitativa
+    equipment.availability_level = request.form.get('availability_level')
 
-        # ============================================
-        # 6. Sobrescritura manual del modelo (opcional)
-        # ============================================
-        manual_model = request.form.get('maintenance_model_override')
-        if manual_model:
-            equipment.maintenance_model = manual_model
-            equipment.model_justification = f"Selección manual: {manual_model}. " + (
-                        equipment.model_justification or '')
+    # 5. Mantenimiento legal y subcontratado
+    equipment.has_legal_maintenance = 'has_legal_maintenance' in request.form
+    equipment.legal_requirements = request.form.get('legal_requirements')
+    equipment.has_subcontracted = 'has_subcontracted' in request.form
+    equipment.subcontract_details = request.form.get('subcontract_details')
 
-        equipment.last_criticality_review = datetime.now().date()
+    # 6. Calcular todo en el orden correcto
+    equipment.calculate_criticality()      # Determina A/B/C según puntuaciones
+    equipment.determine_cost_levels()      # Asigna Alto/Bajo según percentiles
+    equipment.determine_maintenance_model() # Selecciona modelo según reglas
 
-        db.session.commit()
-        flash(
-            f'Equipo {equipment.code} evaluado correctamente. Criticidad: {equipment.criticality}, Modelo: {equipment.maintenance_model}',
-            'success')
-        return redirect(url_for('criticality.index'))
+    # 7. Sobrescritura manual del modelo (opcional)
+    manual_model = request.form.get('maintenance_model_override')
+    if manual_model:
+        equipment.maintenance_model = manual_model
+        equipment.model_justification = f"Selección manual: {manual_model}. " + (equipment.model_justification or '')
 
-    return render_template('criticality/evaluate.html', equipment=equipment)
+    equipment.last_criticality_review = datetime.now().date()
+
+    db.session.commit()
+    flash(
+        f'Equipo {equipment.code} evaluado correctamente. Criticidad: {equipment.criticality}, Modelo: {equipment.maintenance_model}',
+        'success')
+    return redirect(url_for('criticality.index'))

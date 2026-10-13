@@ -4,12 +4,14 @@
 <div class="row">
     <div class="col-md-10 mx-auto">
         <div class="card">
-            <div class="card-header">
+            <div class="card-header bg-primary text-white">
                 <h4><i class="fas fa-microchip"></i> {{ equipment.code }} - {{ equipment.name }}</h4>
             </div>
             <div class="card-body">
 
-                <!-- Navegación por pestañas -->
+                <!-- ============================================ -->
+                <!-- NAVEGACIÓN POR PESTAÑAS -->
+                <!-- ============================================ -->
                 <ul class="nav nav-tabs" id="equipmentTab" role="tablist">
                     <li class="nav-item" role="presentation">
                         <button class="nav-link active" id="general-tab" data-bs-toggle="tab" data-bs-target="#general" type="button" role="tab">
@@ -27,6 +29,11 @@
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="ram-tab" data-bs-toggle="tab" data-bs-target="#ram" type="button" role="tab">
+                            <i class="fas fa-chart-simple"></i> Análisis RAM
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
                         <button class="nav-link" id="criticality-tab" data-bs-toggle="tab" data-bs-target="#criticality" type="button" role="tab">
                             <i class="fas fa-chart-pie"></i> Criticidad y Decisión
                         </button>
@@ -38,201 +45,591 @@
                     </li>
                 </ul>
 
+                <!-- ============================================ -->
+                <!-- CONTENIDO DE LAS PESTAÑAS -->
+                <!-- ============================================ -->
                 <div class="tab-content mt-3">
 
-                    <!-- Pestaña General -->
+                    <!-- ==================== PESTAÑA GENERAL ==================== -->
                     <div class="tab-pane fade show active" id="general" role="tabpanel">
                         <div class="row">
                             <div class="col-md-6">
-                                <strong>Código:</strong> {{ equipment.code }}<br>
-                                <strong>Nombre:</strong> {{ equipment.name }}<br>
-                                <strong>Categoría:</strong> {{ equipment.category or '-' }}<br>
-                                <strong>Ubicación:</strong> {{ equipment.location or '-' }}<br>
-                                <strong>Sección/Planta:</strong> {{ equipment.plant_section or '-' }}<br>
+                                <table class="table table-sm table-borderless">
+                                    <tr><th width="35%">Código:</th><td>{{ equipment.code }}</td></tr>
+                                    <tr><th>Nombre:</th><td>{{ equipment.name }}</td></tr>
+                                    <tr><th>Categoría:</th><td>{{ equipment.category or '-' }}</td></tr>
+                                    <tr><th>Ubicación:</th><td>{{ equipment.location or '-' }}</td></tr>
+                                    <tr><th>Sección/Planta:</th><td>{{ equipment.plant_section or '-' }}</td></tr>
+                                </table>
                             </div>
                             <div class="col-md-6">
-                                <strong>Sistema:</strong> {{ equipment.get_system_name() }}<br>
-                                <strong>Estado:</strong>
-                                {% if equipment.status == 'Operativo' %}
-                                    <span class="badge bg-success">Operativo</span>
-                                {% elif equipment.status == 'Mantenimiento' %}
-                                    <span class="badge bg-warning">En Mantenimiento</span>
-                                {% else %}
-                                    <span class="badge bg-danger">Fuera de Servicio</span>
-                                {% endif %}<br>
-                                <strong>Descripción:</strong> {{ equipment.description or '-' }}<br>
-                                <strong>Fecha creación:</strong> {{ format_datetime(equipment.created_at) }}
+                                <table class="table table-sm table-borderless">
+                                    <tr><th width="35%">Sistema:</th><td>{{ equipment.get_system_name() }}</td></tr>
+                                    <tr><th>Estado:</th>
+                                        <td>
+                                            {% if equipment.status == 'Operativo' %}
+                                                <span class="badge bg-success">Operativo</span>
+                                            {% elif equipment.status == 'Mantenimiento' %}
+                                                <span class="badge bg-warning">En Mantenimiento</span>
+                                            {% else %}
+                                                <span class="badge bg-danger">Fuera de Servicio</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    <tr><th>Descripción:</th><td>{{ equipment.description or '-' }}</td></tr>
+                                    <tr><th>Fecha creación:</th><td>{{ format_datetime(equipment.created_at) }}</td></tr>
+                                </table>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Pestaña Técnico -->
+                    <!-- ==================== PESTAÑA TÉCNICO ==================== -->
                     <div class="tab-pane fade" id="technical" role="tabpanel">
                         <div class="row">
                             <div class="col-md-6">
-                                <strong>Fabricante:</strong> {{ equipment.manufacturer or '-' }}<br>
-                                <strong>Modelo:</strong> {{ equipment.model or '-' }}<br>
-                                <strong>Número de Serie:</strong> {{ equipment.serial_number or '-' }}<br>
-                                <strong>Fecha Instalación:</strong> {{ format_date(equipment.installation_date) }}
+                                <table class="table table-sm table-borderless">
+                                    <tr><th width="35%">Fabricante:</th><td>{{ equipment.manufacturer or '-' }}</td></tr>
+                                    <tr><th>Modelo:</th><td>{{ equipment.model or '-' }}</td></tr>
+                                    <tr><th>Número de Serie:</th><td>{{ equipment.serial_number or '-' }}</td></tr>
+                                    <tr><th>Fecha Instalación:</th><td>{{ format_date(equipment.installation_date) }}</td></tr>
+                                </table>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Pestaña Avanzados -->
+                    <!-- ==================== PESTAÑA AVANZADOS ==================== -->
                     <div class="tab-pane fade" id="advanced" role="tabpanel">
                         <div class="row">
                             <div class="col-md-6">
-                                <strong>Vida útil estimada:</strong>
-                                {% if equipment.estimated_life_hours %}
-                                    {{ equipment.estimated_life_hours|round|int }} horas
-                                {% else %}
-                                    -
-                                {% endif %}<br>
-
-                                <strong>Horas totales operación:</strong>
-                                {{ equipment.total_operating_hours|round|int if equipment.total_operating_hours else 0 }} horas<br>
-
-                                <strong>Vida restante:</strong>
-                                {% if equipment.life_remaining_hours %}
-                                    <span class="{% if equipment.get_life_percentage() > 80 %}text-danger{% elif equipment.get_life_percentage() > 50 %}text-warning{% else %}text-success{% endif %}">
-                                        {{ equipment.life_remaining_hours|round|int }} horas
-                                    </span>
-                                    <div class="progress mt-1" style="height: 8px;">
-                                        <div class="progress-bar {% if equipment.get_life_percentage() > 80 %}bg-danger{% elif equipment.get_life_percentage() > 50 %}bg-warning{% else %}bg-success{% endif %}"
-                                             style="width: {{ equipment.get_life_percentage() }}%;">
-                                        </div>
-                                    </div>
-                                    <small>{{ "%.1f"|format(equipment.get_life_percentage()) }}% consumido</small>
-                                {% else %}
-                                    -
-                                {% endif %}<br>
+                                <table class="table table-sm table-borderless">
+                                    <tr><th width="40%">Vida útil estimada:</th>
+                                        <td>{{ equipment.estimated_life_hours|round|int if equipment.estimated_life_hours else '-' }} horas</td>
+                                    </tr>
+                                    <tr><th>Horas totales operación:</th>
+                                        <td>{{ equipment.total_operating_hours|round|int if equipment.total_operating_hours else 0 }} horas</td>
+                                    </tr>
+                                    <tr><th>Método de medición:</th>
+                                        <td>
+                                            {% if equipment.operating_time_method == 'manual_fixed' %}
+                                                Manual fijo
+                                            {% elif equipment.operating_time_method == 'counter_reading' %}
+                                                Lectura de contador
+                                            {% else %}
+                                                No definido
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    <tr><th>Vida restante:</th>
+                                        <td>
+                                            {% if equipment.life_remaining_hours %}
+                                                <span class="{% if equipment.get_life_percentage() > 80 %}text-danger{% elif equipment.get_life_percentage() > 50 %}text-warning{% else %}text-success{% endif %}">
+                                                    {{ equipment.life_remaining_hours|round|int }} horas
+                                                </span>
+                                                <div class="progress mt-1" style="height: 6px;">
+                                                    <div class="progress-bar {% if equipment.get_life_percentage() > 80 %}bg-danger{% elif equipment.get_life_percentage() > 50 %}bg-warning{% else %}bg-success{% endif %}"
+                                                         style="width: {{ equipment.get_life_percentage() }}%;">
+                                                    </div>
+                                                </div>
+                                                <small>{{ "%.1f"|format(equipment.get_life_percentage()) }}% consumido</small>
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                </table>
                             </div>
                             <div class="col-md-6">
-                                <strong>Especialidad requerida:</strong> {{ equipment.recommended_specialty or '-' }}<br>
-                                <strong>Fecha puesta en marcha:</strong> {{ format_date(equipment.commissioning_date) }}<br>
-                                <strong>Último mantenimiento mayor:</strong> {{ format_date(equipment.last_maintenance_date) }}
+                                <table class="table table-sm table-borderless">
+                                    <tr><th width="40%">Especialidad requerida:</th><td>{{ equipment.recommended_specialty or '-' }}</td></tr>
+                                    <tr><th>Fecha puesta en marcha:</th><td>{{ format_date(equipment.commissioning_date) }}</td></tr>
+                                    <tr><th>Último mantenimiento mayor:</th><td>{{ format_date(equipment.last_maintenance_date) }}</td></tr>
+                                    {% if equipment.operating_time_method == 'manual_fixed' %}
+                                    <tr><th>Horas/día:</th><td>{{ equipment.daily_operating_hours or '-' }}</td></tr>
+                                    <tr><th>Días/semana:</th><td>{{ equipment.operating_days_per_week or '-' }}</td></tr>
+                                    {% elif equipment.operating_time_method == 'counter_reading' %}
+                                    <tr><th>Valor inicial contador:</th><td>{{ equipment.initial_counter_value or '-' }} h</td></tr>
+                                    <tr><th>Última lectura:</th><td>{{ equipment.last_counter_value or '-' }} h</td></tr>
+                                    <tr><th>Fecha última lectura:</th><td>{{ format_date(equipment.last_counter_reading_date) }}</td></tr>
+                                    {% endif %}
+                                </table>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Pestaña Criticidad y Decisión -->
+                    <!-- ==================== PESTAÑA ANÁLISIS RAM ==================== -->
+                    <div class="tab-pane fade" id="ram" role="tabpanel">
+                        {% if ram_data and ram_data.n > 0 %}
+                            <!-- TARJETAS DE INDICADORES PRINCIPALES -->
+                            <div class="row mb-4">
+                                <div class="col-md-3">
+                                    <div class="card text-center border-info">
+                                        <div class="card-body">
+                                            <h5>MTBF (real)</h5>
+                                            <p class="display-6">{{ "%.1f"|format(ram_data.mtbf_real) }} h</p>
+                                            <small>Tiempo medio entre fallas (intervalos)</small>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="card text-center border-warning">
+                                        <div class="card-body">
+                                            <h5>MTTR</h5>
+                                            <p class="display-6">{{ "%.1f"|format(ram_data.mttr) }} h</p>
+                                            <small>Tiempo medio de reparación</small>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="card text-center border-success">
+                                        <div class="card-body">
+                                            <h5>Disponibilidad inherente</h5>
+                                            <p class="display-6">{{ "%.1f"|format(ram_data.inherent_availability) }}%</p>
+                                            <small>MTBF / (MTBF + MTTR)</small>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <div class="card text-center border-secondary">
+                                        <div class="card-body">
+                                            <h5>Fallas/año</h5>
+                                            <p class="display-6">{{ "%.2f"|format(ram_data.failures_per_year) }}</p>
+                                            <small>Tasa anual estimada</small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- CONFIABILIDAD EXPONENCIAL -->
+                            <div class="row mb-4">
+                                <div class="col-12">
+                                    <div class="card">
+                                        <div class="card-header bg-info text-white">
+                                            <i class="fas fa-chart-line"></i> Confiabilidad (modelo exponencial)
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="row text-center">
+                                                <div class="col-md-2">
+                                                    <strong>R(100h)</strong>
+                                                    <p class="h5">{{ "%.2f"|format(ram_data.reliability.R_100) }}%</p>
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <strong>R(250h)</strong>
+                                                    <p class="h5">{{ "%.2f"|format(ram_data.reliability.R_250) }}%</p>
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <strong>R(500h)</strong>
+                                                    <p class="h5">{{ "%.2f"|format(ram_data.reliability.R_500) }}%</p>
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <strong>R(720h)</strong>
+                                                    <p class="h5">{{ "%.2f"|format(ram_data.reliability.R_720) }}%</p>
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <strong>R(1000h)</strong>
+                                                    <p class="h5">{{ "%.2f"|format(ram_data.reliability.R_1000) }}%</p>
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <strong>R(2000h)</strong>
+                                                    <p class="h5">{{ "%.2f"|format(ram_data.reliability.R_2000) }}%</p>
+                                                </div>
+                                            </div>
+                                            {% if ram_data.reliability.get('R_PM') %}
+                                            <div class="row mt-3">
+                                                <div class="col-12 text-center">
+                                                    <strong>R(PM)</strong>
+                                                    <p class="h5">{{ "%.2f"|format(ram_data.reliability.R_PM) }}%</p>
+                                                    <small>Probabilidad de operar sin fallar hasta el próximo mantenimiento programado.</small>
+                                                </div>
+                                            </div>
+                                            {% endif %}
+                                            <hr>
+                                            <p class="text-muted small">La confiabilidad exponencial asume tasa de falla constante. R(100h) = {{ "%.2f"|format(ram_data.reliability.R_100) }}% de probabilidad de operar 100 horas sin fallar.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SECCIÓN COLAPSABLE -->
+                            <div class="accordion" id="ramDetailAccordion">
+                                <!-- ACORDEÓN 1: VARIABLES BASE -->
+                                <div class="accordion-item">
+                                    <h2 class="accordion-header" id="headingBase">
+                                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseBase">
+                                            <i class="fas fa-database me-2"></i> Variables base y constantes
+                                        </button>
+                                    </h2>
+                                    <div id="collapseBase" class="accordion-collapse collapse" data-bs-parent="#ramDetailAccordion">
+                                        <div class="accordion-body">
+                                            <table class="table table-sm table-bordered">
+                                                <thead class="table-light">
+                                                    <tr><th>Variable</th><th>Valor</th><th>Descripción</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr><td>n</td><td>{{ ram_data.n }}</td><td>Número de fallas registradas</td></tr>
+                                                    <tr><td>ΣDT (horas paro)</td><td>{{ "%.1f"|format(ram_data.total_downtime) }} h</td><td>Tiempo total acumulado de paro</td></tr>
+                                                    <tr><td>Horas operadas en período</td><td>{{ "%.0f"|format(ram_data.period_operating_hours) }} h</td><td>Horas operadas en el período analizado</td></tr>
+                                                    <tr><td>Costo hora parada</td><td>{{ format_amount_advanced(ram_data.downtime_cost_per_hour, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if ram_data.downtime_cost_per_hour else 'N/A' }}</td>
+                                                    <td>Costo definido para el equipo</td></tr>
+                                                    <tr><td>Fecha puesta en marcha</td><td>{{ format_date(ram_data.commissioning_date) }}</td><td>Fecha de comisionamiento del equipo</td></tr>
+                                                    <tr><td>Fecha primera falla</td><td>{{ format_datetime(ram_data.first_failure_date) }}</td><td>Primera orden correctiva cerrada</td></tr>
+                                                </tbody>
+                                            </table>
+                                            <div class="alert alert-secondary mt-2">
+                                                <i class="fas fa-info-circle"></i> <strong>Nota:</strong> Todos los cálculos se basan exclusivamente en <strong>órdenes de trabajo correctivas cerradas</strong>.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- ACORDEÓN 2: INDICADORES DERIVADOS -->
+                                <div class="accordion-item">
+                                    <h2 class="accordion-header" id="headingDerivados">
+                                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDerivados">
+                                            <i class="fas fa-chart-line me-2"></i> Indicadores derivados
+                                        </button>
+                                    </h2>
+                                    <div id="collapseDerivados" class="accordion-collapse collapse" data-bs-parent="#ramDetailAccordion">
+                                        <div class="accordion-body">
+                                            <table class="table table-sm table-bordered">
+                                                <thead class="table-light">
+                                                    <tr><th>Indicador</th><th>Valor</th><th>Interpretación</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr><td>MTTR</td><td>{{ "%.2f"|format(ram_data.mttr) }} h</td><td>{{ ram_data.interpretacion.mttr }}</td></tr>
+                                                    <tr><td>MTTR máximo/mínimo</td><td>{{ ram_data.mttr_max }} h / {{ ram_data.mttr_min }} h</td><td>Peor y mejor tiempo de reparación</td></tr>
+                                                    <tr><td>MTBF real</td><td>{{ "%.2f"|format(ram_data.mtbf_real) }} h</td><td>{{ ram_data.interpretacion.mtbf }}</td></tr>
+                                                    <tr><td>Tasa de fallas (λ)</td><td>{{ "%.5f"|format(ram_data.failure_rate) }} fallas/h</td><td>1 / MTBF</td></tr>
+                                                    <tr><td>Disponibilidad operacional</td><td>{{ "%.2f"|format(ram_data.operational_availability) }}%</td><td>{{ ram_data.interpretacion.disponibilidad }}</td></tr>
+                                                    <tr><td>Health Score</td><td>{{ "%.1f"|format(ram_data.health_score) }}/100</td><td>{{ ram_data.health_status }}</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- RESUMEN EJECUTIVO -->
+                            <div class="card mt-3 border-0 shadow-sm">
+                                <div class="card-header bg-gradient-primary text-black">
+                                    <h5 class="mb-0"><i class="fas fa-chalkboard-user me-2"></i>Resumen ejecutivo del análisis RAM</h5>
+                                </div>
+                                <div class="card-body p-0">
+
+                                    <!-- Diagnóstico principal -->
+                                    <div class="p-4 border-bottom" style="background: linear-gradient(135deg, #f8f9fa 0%, #fff 100%);">
+                                        <div class="row align-items-center">
+                                            <div class="col-md-8">
+                                                <div class="d-flex align-items-center gap-3 flex-wrap">
+                                                    <div class="text-center">
+                                                        <div class="display-4 fw-bold text-primary">{{ "%.1f"|format(ram_data.health_score) }}</div>
+                                                        <small class="text-muted">/ 100</small>
+                                                        <div>
+                                                            <span class="badge fs-6 px-3 py-2 mt-1
+                                                                {% if ram_data.health_score >= 80 %}bg-success
+                                                                {% elif ram_data.health_score >= 60 %}bg-info
+                                                                {% elif ram_data.health_score >= 40 %}bg-warning text-dark
+                                                                {% elif ram_data.health_score >= 20 %}bg-orange
+                                                                {% else %}bg-danger{% endif %}">
+                                                                {{ ram_data.health_status }}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div class="flex-grow-1">
+                                                        <div class="progress mb-2" style="height: 8px;">
+                                                            <div class="progress-bar
+                                                                {% if ram_data.health_score >= 80 %}bg-success
+                                                                {% elif ram_data.health_score >= 60 %}bg-info
+                                                                {% elif ram_data.health_score >= 40 %}bg-warning
+                                                                {% elif ram_data.health_score >= 20 %}bg-orange
+                                                                {% else %}bg-danger{% endif %}"
+                                                                style="width: {{ ram_data.health_score }}%;"></div>
+                                                        </div>
+                                                        <p class="mb-0"><strong>Diagnóstico general:</strong> {{ ram_data.health_status }} (puntuación {{ "%.1f"|format(ram_data.health_score) }}/100)</p>
+                                                        <p class="mb-0 text-muted small">Basado en disponibilidad, confiabilidad, mantenibilidad y costos.</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-4">
+                                                <div class="row text-center">
+                                                    <div class="col-4">
+                                                        <i class="fas fa-chart-line text-info fa-lg"></i>
+                                                        <div class="fw-bold">{{ "%.2f"|format(ram_data.operational_availability) }}%</div>
+                                                        <small class="text-muted">Disponibilidad</small>
+                                                    </div>
+                                                    <div class="col-4">
+                                                        <i class="fas fa-microchip text-primary fa-lg"></i>
+                                                        <div class="fw-bold">{{ "%.0f"|format(ram_data.mtbf_real) }} h</div>
+                                                        <small class="text-muted">MTBF</small>
+                                                    </div>
+                                                    <div class="col-4">
+                                                        <i class="fas fa-wrench text-warning fa-lg"></i>
+                                                        <div class="fw-bold">{{ "%.1f"|format(ram_data.mttr) }} h</div>
+                                                        <small class="text-muted">MTTR</small>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Indicadores detallados -->
+                                    <div class="row g-0 border-bottom">
+                                        <div class="col-md-6 border-end">
+                                            <div class="p-3">
+                                                <i class="fas fa-chart-line text-info me-1"></i>
+                                                <strong>Disponibilidad operacional:</strong>
+                                                <span class="float-end">
+                                                    <span class="badge {% if ram_data.operational_availability >= 95 %}bg-success{% elif ram_data.operational_availability >= 90 %}bg-warning{% else %}bg-danger{% endif %}">
+                                                        {{ "%.2f"|format(ram_data.operational_availability) }}%
+                                                    </span>
+                                                </span>
+                                                <div class="clearfix"></div>
+                                                <small class="text-muted">{{ ram_data.interpretacion.disponibilidad }}</small>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="p-3">
+                                                <i class="fas fa-microchip text-primary me-1"></i>
+                                                <strong>Confiabilidad (MTBF):</strong>
+                                                <span class="float-end">{{ "%.0f"|format(ram_data.mtbf_real) }} h</span>
+                                                <div class="clearfix"></div>
+                                                <small class="text-muted">{{ ram_data.interpretacion.mtbf }}</small>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6 border-end">
+                                            <div class="p-3">
+                                                <i class="fas fa-wrench text-warning me-1"></i>
+                                                <strong>Mantenibilidad (MTTR):</strong>
+                                                <span class="float-end">{{ "%.1f"|format(ram_data.mttr) }} h</span>
+                                                <div class="clearfix"></div>
+                                                <small class="text-muted">{{ ram_data.interpretacion.mttr }}</small>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="p-3">
+                                                <i class="fas fa-dollar-sign text-danger me-1"></i>
+                                                <strong>Impacto económico:</strong>
+                                                <span class="float-end">
+                                                    <span class="badge {% if ram_data.impacto_economico.nivel == 'Alto' %}bg-danger{% elif ram_data.impacto_economico.nivel == 'Medio' %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                                                        {{ ram_data.impacto_economico.nivel }}
+                                                    </span>
+                                                </span>
+                                                <div class="clearfix"></div>
+                                                <small class="text-muted">Índice: {{ "%.0f"|format(ram_data.impacto_economico.indice) }} (fallas/año × costo/hora)</small>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Recomendación -->
+                                    <div class="p-3 bg-light rounded-bottom">
+                                        <div class="d-flex">
+                                            <div class="flex-shrink-0">
+                                                <i class="fas fa-clipboard-list fa-2x text-primary"></i>
+                                            </div>
+                                            <div class="flex-grow-1 ms-3">
+                                                <strong class="d-block mb-1">📊 Recomendación priorizada</strong>
+                                                <p class="mb-0 small">
+                                                    {% if ram_data.mtbf_real < 100 %}
+                                                        🔴 <strong>Prioridad crítica:</strong> Reducir frecuencia de fallas. Implementar análisis de causas raíz (RCA) y revisar plan de mantenimiento predictivo.
+                                                    {% elif ram_data.mttr > 12 %}
+                                                        🟡 <strong>Oportunidad de mejora:</strong> Reducir tiempo de reparación. Optimizar inventario de repuestos críticos y capacitar al personal.
+                                                    {% elif ram_data.operational_availability < 90 %}
+                                                        🟠 <strong>Atención requerida:</strong> La disponibilidad está por debajo del objetivo. Revisar procedimientos de mantenimiento y la estrategia actual.
+                                                    {% else %}
+                                                        🟢 <strong>Mantener estrategia:</strong> El equipo presenta buen desempeño. Continuar con el plan de mantenimiento actual y monitorear tendencias.
+                                                    {% endif %}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- NOTA SOBRE EL PERÍODO -->
+                            <div class="alert alert-info mt-3">
+                                <i class="fas fa-calendar-alt"></i> El análisis incluye todas las fallas desde la puesta en marcha del equipo.
+                                {% if ram_data.first_failure_date %}Primera falla registrada: {{ format_datetime(ram_data.first_failure_date) }}.{% endif %}
+                            </div>
+
+                        {% else %}
+                            <!-- NO HAY DATOS -->
+                            <div class="alert alert-warning text-center">
+                                <i class="fas fa-exclamation-triangle fa-2x mb-3 d-block"></i>
+                                <h5>No hay órdenes de trabajo correctivas cerradas para este equipo</h5>
+                                <p>El análisis RAM requiere al menos una falla registrada y cerrada.</p>
+                                <hr>
+                                <p class="mb-0 text-muted small">
+                                    Para generar datos, crea una <strong>Orden de Trabajo correctiva</strong> y ciérrala con un tiempo de paro.
+                                </p>
+                                <a href="{{ url_for('work_orders.create_order') }}?equipment_id={{ equipment.id }}" class="btn btn-primary mt-3">
+                                    <i class="fas fa-plus"></i> Crear OT correctiva
+                                </a>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- ==================== PESTAÑA CRITICIDAD Y DECISIÓN ==================== -->
                     <div class="tab-pane fade" id="criticality" role="tabpanel">
                         <h5 class="mb-3">Evaluación de Criticidad</h5>
                         <div class="row">
                             <div class="col-md-6">
-                                <p><strong>Seguridad:</strong> {{ equipment.safety_score or 'N/A' }}/5</p>
-                                <p><strong>Producción:</strong> {{ equipment.production_score or 'N/A' }}/5</p>
-                                <p><strong>Calidad:</strong> {{ equipment.quality_score or 'N/A' }}/5</p>
-                                <p><strong>Mantenimiento:</strong> {{ equipment.maintenance_score or 'N/A' }}/5</p>
-                                <p><strong>Criticidad final:</strong> {{ equipment.get_criticality_label()|safe }}</p>
+                                <table class="table table-sm table-borderless">
+                                    <tr><th width="40%">Seguridad:</th><td>{{ equipment.safety_score or 'N/A' }}/5</td></tr>
+                                    <tr><th>Producción:</th><td>{{ equipment.production_score or 'N/A' }}/5</td></tr>
+                                    <tr><th>Calidad:</th><td>{{ equipment.quality_score or 'N/A' }}/5</td></tr>
+                                    <tr><th>Mantenimiento:</th><td>{{ equipment.maintenance_score or 'N/A' }}/5</td></tr>
+                                    <tr><th>Criticidad final:</th><td>{{ equipment.get_criticality_label()|safe }}</td></tr>
+                                </table>
                             </div>
                             <div class="col-md-6">
-                                <p><strong>Disponibilidad requerida:</strong> {{ equipment.availability_level or 'No definida' }}</p>
-                                <p><strong>Modelo de mantenimiento:</strong> {{ equipment.get_maintenance_model_label()|safe }}</p>
-                                <p><strong>Justificación:</strong> {{ equipment.model_justification or 'No disponible' }}</p>
+                                <table class="table table-sm table-borderless">
+                                    <tr><th width="40%">Disponibilidad requerida:</th><td>{{ equipment.availability_level or 'No definida' }}</td></tr>
+                                    <tr><th>Modelo de mantenimiento:</th><td>{{ equipment.get_maintenance_model_label()|safe }}</td></tr>
+                                    <tr><th>Justificación:</th><td>{{ equipment.model_justification or 'No disponible' }}</td></tr>
+                                </table>
                             </div>
                         </div>
+
                         <hr>
+
                         <h5 class="mb-3">Datos económicos</h5>
                         <div class="row">
                             <div class="col-md-4">
-                                <p><strong>Costo del equipo (MXN):</strong> {{ "{:,.2f}".format(equipment.equipment_cost_mxn) if equipment.equipment_cost_mxn else 'N/A' }}</p>
+                                <div class="card">
+                                    <div class="card-body text-center">
+                                        <strong>Costo del equipo</strong>
+                                        <p class="h5 mt-2">
+                                            {{ format_amount_advanced(equipment.equipment_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if equipment.equipment_cost else 'N/A' }}
+                                        </p>
+                                    </div>
+                                </div>
                             </div>
                             <div class="col-md-4">
-                                <p><strong>Costo de reparación (50% del equipo):</strong> {{ "{:,.2f}".format(equipment.repair_cost_mxn) if equipment.repair_cost_mxn else 'N/A' }}</p>
+                                <div class="card">
+                                    <div class="card-body text-center">
+                                        <strong>Costo de reparación</strong>
+                                        <p class="h5 mt-2">
+                                            {{ format_amount_advanced(equipment.repair_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if equipment.repair_cost else 'N/A' }}
+                                        </p>
+                                        <small class="text-muted">(50% del costo del equipo)</small>
+                                    </div>
+                                </div>
                             </div>
                             <div class="col-md-4">
-                                <p><strong>Valor hora de parada (MXN):</strong> {{ "{:,.2f}".format(equipment.downtime_cost_mxn) if equipment.downtime_cost_mxn else 'N/A' }}</p>
+                                <div class="card">
+                                    <div class="card-body text-center">
+                                        <strong>Valor hora de parada</strong>
+                                        <p class="h5 mt-2">
+                                            {{ format_amount_advanced(equipment.downtime_cost, currency_code=equipment.currency_code, conversion_mode=user_conversion_mode) if equipment.downtime_cost else 'N/A' }}
+                                        </p>
+                                    </div>
+                                </div>
                             </div>
                         </div>
+
                         <hr>
+
                         <h5 class="mb-3">Análisis de Decisión: Reparar vs. Sustituir (CAR/CAS)</h5>
                         <div class="alert alert-info">
-                            Este análisis ayuda a decidir si es más rentable reparar el equipo o comprar uno nuevo, considerando costos anualizados.
+                            <i class="fas fa-info-circle"></i> Este análisis ayuda a decidir si es más rentable reparar el equipo o comprar uno nuevo.
                         </div>
-                        <div class="row">
-                            <div class="col-md-6">
-                                <label for="cr" class="form-label">Costo de Reparación (CR) - MXN</label>
-                                <input type="number" id="cr" class="form-control" value="{{ equipment.repair_cost_mxn or 0 }}" step="1000">
+
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Costo de Reparación (CR)</label>
+                                <input type="number" id="cr" class="form-control" value="{{ equipment.repair_cost or 0 }}" step="1000">
                             </div>
-                            <div class="col-md-6">
-                                <label for="cs" class="form-label">Costo de Sustitución (CS) - MXN</label>
+                            <div class="col-md-4">
+                                <label class="form-label">Costo de Sustitución (CS)</label>
                                 <input type="number" id="cs" class="form-control" placeholder="Ej: 500000" step="10000">
                             </div>
-                        </div>
-                        <div class="row mt-3">
-                            <div class="col-md-6">
-                                <label for="rul" class="form-label">Vida Útil Remanente (RUL) - años</label>
-                                <input type="number" id="rul" class="form-control" step="0.5" placeholder="Ej: 5">
-                                <small class="text-muted">Si se conoce, basado en horas restantes.</small>
+                            <!-- 🔥 CAMPO RUL CON SELECTOR DE UNIDAD -->
+                            <div class="col-md-4">
+                                <label class="form-label">Vida Útil Remanente (RUL)</label>
+                                <div class="input-group">
+                                    <input type="number" id="rul" class="form-control" step="0.5" placeholder="Ej: 5">
+                                    <select id="rul_unit" class="form-select" style="max-width: 90px;">
+                                        <option value="hours">Horas</option>
+                                        <option value="years" selected>Años</option>
+                                    </select>
+                                </div>
+                                <small class="text-muted">
+                                    Especifica la vida útil restante en la unidad seleccionada.
+                                    {% if equipment.estimated_life_hours and equipment.total_operating_hours %}
+                                        (Estimado: {{ (equipment.estimated_life_hours - equipment.total_operating_hours)|round|int }} horas)
+                                    {% endif %}
+                                </small>
                             </div>
-                            <div class="col-md-6">
-                                <label for="new_life" class="form-label">Vida Útil de máquina nueva - años</label>
+                            <div class="col-md-3">
+                                <label class="form-label">Vida Útil máquina nueva - años</label>
                                 <input type="number" id="new_life" class="form-control" step="0.5" placeholder="Ej: 10">
                             </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Umbral de sustitución (%)</label>
+                                <input type="number" id="umbral" class="form-control" value="70" step="5" min="0" max="100">
+                                <small class="text-muted">Si CR > X% de CS, recomendar sustitución</small>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Disponibilidad de fondos</label>
+                                <select id="funds" class="form-select">
+                                    <option value="adequate">Adecuados</option>
+                                    <option value="limited">Limitados</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Riesgo de falla</label>
+                                <select id="risk" class="form-select">
+                                    <option value="high">Alto</option>
+                                    <option value="low">Bajo</option>
+                                </select>
+                            </div>
                         </div>
-                        <div class="col-md-3">
-    <label for="umbral" class="form-label">Umbral de sustitución (%)</label>
-    <input type="number" id="umbral" class="form-control" value="70" step="5" min="0" max="100">
-    <small class="text-muted">Si CR > X% de CS, recomendar sustitución</small>
-</div>
+
                         <div class="row mt-3">
-                        <div class="col-md-4">
-                            <label for="funds" class="form-label">Disponibilidad de fondos</label>
-                            <select id="funds" class="form-select">
-                                <option value="adequate">Adecuados</option>
-                                <option value="limited">Limitados</option>
-                            </select>
+                            <div class="col-md-6 d-flex gap-2">
+                                <button id="calculateBtn" class="btn btn-primary">
+                                    <i class="fas fa-calculator"></i> Calcular
+                                </button>
+                                <button id="exportBtn" class="btn btn-success" disabled>
+                                    <i class="fas fa-file-alt"></i> Exportar análisis (.txt)
+                                </button>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <label for="risk" class="form-label">Riesgo de falla</label>
-                            <select id="risk" class="form-select">
-                                <option value="high">Alto</option>
-                                <option value="low">Bajo</option>
-                            </select>
-                        </div>
-                        <div class="col-md-2 d-flex align-items-end">
-                            <button id="calculateBtn" class="btn btn-primary w-100">Calcular</button>
-                        </div>
-                        <div class="col-md-2 d-flex align-items-end">
-                            <button id="exportBtn" class="btn btn-success w-100" disabled>Guardar análisis</button>
-                        </div>
-                        </div>
-                        <div class="mt-4" id="resultadoAnalisis" style="display:none;">
+
+                        <div id="resultadoAnalisis" style="display:none;" class="mt-4">
                             <div class="card">
                                 <div class="card-header bg-secondary text-white">
-                                    Resultado del análisis
+                                    <i class="fas fa-chart-pie"></i> Resultado del análisis
                                 </div>
-                                <div class="card-body" id="analisisTexto">
+                                <div class="card-body" id="analisisTexto"></div>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <canvas id="carCasChart" width="400" height="300"></canvas>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <canvas id="factoresChart" width="400" height="300"></canvas>
+                                    </div>
                                 </div>
-                                <div class="row mt-3">
-                                <div class="col-md-6">
-                                    <canvas id="carCasChart" width="400" height="300"></canvas>
-                                </div>
-                                <div class="col-md-6">
-                                    <canvas id="factoresChart" width="400" height="300"></canvas>
-                                </div>
-                            </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Pestaña Foto -->
+                    <!-- ==================== PESTAÑA FOTO ==================== -->
                     <div class="tab-pane fade" id="photo" role="tabpanel">
                         <div class="text-center">
                             {% if equipment.photo_filename %}
                                 <img src="{{ url_for('static', filename='uploads/equipment/' + equipment.photo_filename) }}"
-                                     class="img-fluid rounded" style="max-height: 300px;" alt="Foto del equipo">
+                                     class="img-fluid rounded shadow" style="max-height: 300px;" alt="Foto del equipo">
                             {% else %}
                                 <div class="alert alert-info">
-                                    <i class="fas fa-image"></i> No hay foto disponible
+                                    <i class="fas fa-image fa-2x mb-2 d-block"></i>
+                                    No hay foto disponible
                                 </div>
                             {% endif %}
                         </div>
                         {% if current_user.role in ['admin', 'supervisor'] %}
                         <div class="mt-3">
                             <form method="POST" action="{{ url_for('equipment.upload_photo', id=equipment.id) }}" enctype="multipart/form-data">
-                                <div class="row">
+                                <div class="row g-2">
                                     <div class="col-md-8">
                                         <input type="file" class="form-control" name="photo" accept="image/*" required>
                                     </div>
@@ -248,46 +645,327 @@
                     </div>
                 </div>
 
-                <!-- Botones de acción -->
-                <div class="mt-4">
-                    {% if current_user.role in ['admin', 'supervisor'] %}
-                    <a href="{{ url_for('equipment.edit_equipment', id=equipment.id) }}" class="btn btn-warning">
-                        <i class="fas fa-edit"></i> Editar equipo
-                    </a>
-                    {% endif %}
-                    <a href="{{ url_for('equipment.list_equipment') }}" class="btn btn-secondary">
-                        <i class="fas fa-arrow-left"></i> Volver
-                    </a>
+                <!-- ============================================ -->
+                <!-- BOTONES DE ACCIÓN -->
+                <!-- ============================================ -->
+                <div class="mt-4 d-flex justify-content-between">
+                    <div>
+                        <a href="{{ url_for('equipment.list_equipment') }}" class="btn btn-secondary">
+                            <i class="fas fa-arrow-left"></i> Volver
+                        </a>
+                    </div>
+                    <div>
+                        {% if current_user.role in ['admin', 'supervisor'] %}
+                        <a href="{{ url_for('equipment.edit_equipment', id=equipment.id) }}" class="btn btn-warning">
+                            <i class="fas fa-edit"></i> Editar equipo
+                        </a>
+                        {% endif %}
+                        <a href="{{ url_for('work_orders.create_order') }}?equipment_id={{ equipment.id }}" class="btn btn-primary">
+                            <i class="fas fa-plus"></i> Nueva OT
+                        </a>
+                    </div>
                 </div>
+
             </div>
         </div>
     </div>
 </div>
 
-
-<!-- JavaScript para el simulador CAR/CAS -->
+<!-- ============================================ -->
+<!-- JAVASCRIPT MEJORADO PARA ANÁLISIS CAR/CAS CON EXPORTACIÓN .TXT -->
+<!-- ============================================ -->
 <script>
-    // Pasar variables de Jinja a JavaScript de forma segura
+    // ============================================
+    // VARIABLE GLOBAL PARA EQUIPMENT DATA
+    // ============================================
     const equipmentData = {
-        criticality: {{ equipment.criticality|tojson }},
-        availability_level: {{ equipment.availability_level|tojson }},
-        maintenance_model: {{ equipment.maintenance_model|tojson }},
-        equipment_cost_mxn: {{ equipment.equipment_cost_mxn|float|default(0) }},
-        repair_cost_mxn: {{ equipment.repair_cost_mxn|float|default(0) }},
-        downtime_cost_mxn: {{ equipment.downtime_cost_mxn|float|default(0) }},
-        code: {{ equipment.code|tojson }},
-        name: {{ equipment.name|tojson }}
+        id: {{ equipment.id }},
+        code: '{{ equipment.code }}',
+        name: '{{ equipment.name }}',
+        criticality: '{{ equipment.criticality or 'C' }}',
+        availability_level: '{{ equipment.availability_level or 'No definida' }}',
+        maintenance_model: '{{ equipment.maintenance_model or 'No definido' }}',
+        equipment_cost: {{ equipment.equipment_cost or 0 }},
+        repair_cost: {{ equipment.repair_cost or 0 }},
+        downtime_cost: {{ equipment.downtime_cost or 0 }},
+        currency_code: '{{ equipment.currency_code or 'MXN' }}'
     };
-</script>
-<script src="{{ url_for('static', filename='js/criticality_analysis.js') }}"></script>
-<script>
-    // Inicializar después de cargar el script
-    document.addEventListener('DOMContentLoaded', function() {
-        if (typeof initCriticalityAnalysis === 'function') {
-            initCriticalityAnalysis();
+
+    // ============================================
+    // VARIABLES GLOBALES PARA EL RESULTADO
+    // ============================================
+    let lastResult = null;
+
+    // ============================================
+    // FUNCIONES AUXILIARES
+    // ============================================
+    function getElementValue(id) {
+        const el = document.getElementById(id);
+        return el ? parseFloat(el.value) || 0 : 0;
+    }
+
+    function getElementText(id) {
+        const el = document.getElementById(id);
+        return el ? el.value : '';
+    }
+
+    function formatCurrency(value) {
+        return value.toLocaleString('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' ' + equipmentData.currency_code;
+    }
+
+    // ============================================
+    // ANÁLISIS CAR/CAS AVANZADO (MULTIFACTORIAL)
+    // ============================================
+    document.getElementById('calculateBtn')?.addEventListener('click', function() {
+        // ============================================
+        // 1. OBTENER DATOS DE ENTRADA
+        // ============================================
+        const cr = getElementValue('cr');
+        const cs = getElementValue('cs');
+        const umbral = getElementValue('umbral') || 70;
+        let rul = getElementValue('rul');
+        const rulUnit = document.getElementById('rul_unit')?.value || 'hours';
+        const newLife = getElementValue('new_life');
+        const funds = document.getElementById('funds')?.value || 'adequate';
+        const risk = document.getElementById('risk')?.value || 'low';
+        const criticality = equipmentData.criticality || 'C';
+
+        // ============================================
+        // 2. PREPROCESAMIENTO: RUL en horas
+        // ============================================
+        if (rulUnit === 'years' && rul > 0) {
+            rul = rul * 8760;
+        }
+        const rulHours = rul;
+
+        const newLifeHours = newLife > 0 ? newLife * 8760 : null;
+
+        let rulPercentage = null;
+        if (rulHours > 0 && newLifeHours && newLifeHours > 0) {
+            rulPercentage = (rulHours / newLifeHours) * 100;
+        }
+
+        // ============================================
+        // 3. CÁLCULO DE PUNTUACIONES
+        // ============================================
+        let economicScore = 0;
+        let economicDesc = '';
+        if (cr > 0 && cs > 0) {
+            const ratio = (cr / cs) * 100;
+            economicScore = Math.min(ratio, 100);
+            if (ratio > umbral) {
+                economicDesc = `El costo de reparación (${formatCurrency(cr)}) representa el ${ratio.toFixed(1)}% del costo de sustitución (${formatCurrency(cs)}), superando el umbral del ${umbral}%.`;
+            } else {
+                economicDesc = `El costo de reparación (${formatCurrency(cr)}) representa solo el ${ratio.toFixed(1)}% del costo de sustitución (${formatCurrency(cs)}), por debajo del umbral del ${umbral}%.`;
+            }
+        } else if (cr > 0 && cs <= 0) {
+            economicScore = 20;
+            economicDesc = `No se especificó costo de sustitución. Se asume que reparar es la opción más viable.`;
+        } else if (cs > 0 && cr <= 0) {
+            economicScore = 80;
+            economicDesc = `No se especificó costo de reparación. Se asume que sustituir es la opción más viable.`;
+        } else {
+            economicScore = 50;
+            economicDesc = `Faltan datos económicos para un análisis preciso.`;
+        }
+
+        // Factor RUL
+        let rulScore = 0;
+        let rulDesc = '';
+        if (rulHours > 0 && newLifeHours && newLifeHours > 0) {
+            if (rulPercentage < 20) {
+                rulScore = 25;
+                rulDesc = `La vida útil remanente (${rulPercentage.toFixed(0)}% de la vida útil total) es muy corta.`;
+            } else if (rulPercentage < 50) {
+                rulScore = 15;
+                rulDesc = `La vida útil remanente (${rulPercentage.toFixed(0)}% de la vida útil total) es media-corta.`;
+            } else {
+                rulScore = 0;
+                rulDesc = `La vida útil remanente (${rulPercentage.toFixed(0)}% de la vida útil total) es larga.`;
+            }
+        } else if (rulHours > 0 && !newLifeHours) {
+            rulScore = 10;
+            rulDesc = `RUL especificado (${rulHours} horas) pero sin vida útil de máquina nueva.`;
+        } else {
+            rulScore = 0;
+            rulDesc = `No se especificó RUL o vida útil de máquina nueva.`;
+        }
+
+        // Factor Riesgo/Criticidad
+        let criticalityPoints = criticality === 'A' ? 10 : criticality === 'B' ? 5 : -5;
+        let riskPoints = risk === 'high' ? 5 : -5;
+        let fundsPoints = funds === 'adequate' ? 5 : -5;
+        let riskScore = Math.max(0, Math.min(15, ((criticalityPoints + riskPoints + fundsPoints + 15) / 35) * 15));
+
+        let riskDesc = `Criticidad: ${criticality === 'A' ? 'Crítica (+)' : criticality === 'B' ? 'Importante (+)' : 'Prescindible (-)'}. ` +
+                       `Riesgo: ${risk === 'high' ? 'Alto (+)' : 'Bajo (-)'}. ` +
+                       `Fondos: ${funds === 'adequate' ? 'Adecuados (+)' : 'Limitados (-)'}.`;
+
+        // ============================================
+        // 4. PUNTUACIÓN TOTAL
+        // ============================================
+        const totalScore = (economicScore * 0.60) + (rulScore * 1.0) + (riskScore * 1.0);
+
+        let decision = '';
+        let color = '';
+        let recomendacion = '';
+        let icon = '';
+
+        if (totalScore >= 70) {
+            decision = 'SUSTITUIR';
+            color = 'danger';
+            icon = '🔴';
+            recomendacion = 'La puntuación indica que es más conveniente sustituir el equipo.';
+        } else if (totalScore >= 40) {
+            decision = 'EVALUAR CON CUIDADO';
+            color = 'warning';
+            icon = '🟡';
+            recomendacion = 'La puntuación es media. Se recomienda evaluar la situación con detalle.';
+        } else {
+            decision = 'REPARAR';
+            color = 'success';
+            icon = '🟢';
+            recomendacion = 'La puntuación indica que es más rentable reparar el equipo.';
+        }
+
+        // ============================================
+        // 5. GUARDAR RESULTADO PARA LUEGO
+        // ============================================
+        lastResult = {
+            cr: cr,
+            cs: cs,
+            rul_hours: rulHours,
+            new_life_years: newLife,
+            umbral: umbral,
+            score: totalScore,
+            decision: decision,
+            resultado: `${icon} Decisión: ${decision}\nPuntuación: ${totalScore.toFixed(0)}/100\n\n${recomendacion}\n\nDetalles:\n${economicDesc}\n${rulDesc}\n${riskDesc}`
+        };
+
+        // ============================================
+        // 6. MOSTRAR RESULTADOS
+        // ============================================
+        const resultadoDiv = document.getElementById('resultadoAnalisis');
+        const analisisTexto = document.getElementById('analisisTexto');
+
+        if (resultadoDiv && analisisTexto) {
+            const rulDisplay = rulUnit === 'years' ? (rulHours / 8760).toFixed(1) + ' años' : (rulHours > 0 ? rulHours + ' horas' : 'No especificado');
+
+            analisisTexto.innerHTML = `
+                <div class="alert alert-${color}">
+                    <h5 class="alert-heading">${icon} Decisión: ${decision}</h5>
+                    <p><strong>Puntuación de sustitución:</strong> ${totalScore.toFixed(0)}/100</p>
+                    <hr>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <strong>📊 Desglose de factores:</strong>
+                            <ul class="mt-2">
+                                <li><strong>Económico (60%):</strong> ${economicScore.toFixed(0)}/100</li>
+                                <li><strong>Vida Útil Remanente (25%):</strong> ${rulScore.toFixed(0)}/25</li>
+                                <li><strong>Riesgo/Criticidad (15%):</strong> ${riskScore.toFixed(0)}/15</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="progress" style="height: 25px;">
+                                <div class="progress-bar bg-${color} progress-bar-striped progress-bar-animated"
+                                     style="width: ${totalScore}%; font-weight: bold; font-size: 14px;">
+                                    ${totalScore.toFixed(0)}%
+                                </div>
+                            </div>
+                            <small class="text-muted mt-2 d-block">0% = Reparar, 100% = Sustituir</small>
+                        </div>
+                    </div>
+                    <hr>
+                    <strong>📋 Detalles del análisis:</strong><br>
+                    <ul>
+                        <li><strong>Económico:</strong> ${economicDesc}</li>
+                        <li><strong>RUL:</strong> ${rulDesc}</li>
+                        <li><strong>Cualitativo:</strong> ${riskDesc}</li>
+                    </ul>
+                    <hr>
+                    <strong>💡 Recomendación final:</strong>
+                    <p class="mt-2">${recomendacion}</p>
+                    <hr>
+                    <strong>📌 Datos de entrada:</strong><br>
+                    CR: ${cr > 0 ? formatCurrency(cr) : 'No especificado'}<br>
+                    CS: ${cs > 0 ? formatCurrency(cs) : 'No especificado'}<br>
+                    RUL: ${rulDisplay}<br>
+                    Vida útil nueva: ${newLife > 0 ? newLife + ' años' : 'No especificado'}<br>
+                    Umbral: ${umbral}%
+                </div>
+            `;
+            resultadoDiv.style.display = 'block';
+            document.getElementById('exportBtn').disabled = false;
         }
     });
+
+    // ============================================
+    // EXPORTAR ANÁLISIS COMO .TXT
+    // ============================================
+    document.getElementById('exportBtn')?.addEventListener('click', function() {
+        if (!lastResult) {
+            alert('⚠️ Primero debes calcular el análisis.');
+            return;
+        }
+
+        // Cambiar el texto del botón mientras se procesa
+        const btn = this;
+        const originalText = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...';
+        btn.disabled = true;
+
+        const data = {
+            cr: lastResult.cr,
+            cs: lastResult.cs,
+            rul_hours: lastResult.rul_hours,
+            new_life_years: lastResult.new_life_years,
+            umbral: lastResult.umbral,
+            score: lastResult.score,
+            decision: lastResult.decision,
+            resultado: lastResult.resultado
+        };
+
+        fetch(`/equipment/${equipmentData.id}/export-analysis`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(data)
+        })
+        .then(response => response.json())
+        .then(data => {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+
+            if (data.success) {
+                // Crear el archivo .txt y descargarlo
+                const blob = new Blob([data.content], { type: 'text/plain;charset=utf-8' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = data.filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(link.href);
+
+                alert('✅ Análisis exportado correctamente.');
+                document.getElementById('exportBtn').disabled = true;
+            } else {
+                alert('❌ Error al exportar: ' + (data.message || 'Error desconocido'));
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+            alert('❌ Error al exportar el análisis.');
+        });
+    });
+
+    // ============================================
+    // INICIALIZAR
+    // ============================================
+    console.log('✅ Análisis CAR/CAS avanzado inicializado para equipo:', equipmentData.code);
 </script>
 
-
-{% endblock %}
+{% endblock %}y

@@ -1,0 +1,93 @@
+{% extends "email/base_email.html" %}
+
+{% block content %}
+<p>Hola,</p>
+
+<p>Se ha superado el objetivo definido en la alerta personalizada <strong>{{ alert_name }}</strong>.</p>
+
+<p><strong>Detalle de la alerta:</strong></p>
+
+<table style="border-collapse: collapse; width: 100%; margin: 15px 0; font-family: Arial, sans-serif; font-size: 14px;">
+    <tr>
+        <td style="padding: 8px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold; width: 35%;">Descripción</td>
+        <td style="padding: 8px 12px; border: 1px solid #ddd;">{{ description }}</td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Período evaluado</td>
+        <td style="padding: 8px 12px; border: 1px solid #ddd;">{{ period_type }}: {{ period_start }} al {{ period_end }}</td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Métrica activada</td>
+        <td style="padding: 8px 12px; border: 1px solid #ddd;">
+            {% if condition_type == 'count' %}
+                <span style="color: #0d6efd; font-weight: bold;">📊 {{ count }} paros</span>
+            {% else %}
+                <span style="color: #0d6efd; font-weight: bold;">⏱️ {{ total_time|round(2) }} horas</span>
+            {% endif %}
+        </td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Umbral</td>
+        <td style="padding: 8px 12px; border: 1px solid #ddd;">
+            {% if condition_type == 'count' %}
+                {{ comparison }} {{ threshold }} paros
+            {% else %}
+                {{ time_comparison }} {{ time_threshold|round(2) }} horas
+            {% endif %}
+        </td>
+    </tr>
+    <tr>
+        <td style="padding: 8px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Ámbito</td>
+        <td style="padding: 8px 12px; border: 1px solid #ddd;">{{ scope }}</td>
+    </tr>
+</table>
+
+<hr style="margin: 20px 0; border: none; border-top: 1px solid #ddd;">
+
+<p><strong>📊 Información del sistema:</strong></p>
+
+<table style="border-collapse: collapse; width: 100%; margin: 10px 0; font-family: Arial, sans-serif; font-size: 13px;">
+    <tr>
+        <td style="padding: 6px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold; width: 35%;">Frecuencia de revisión</td>
+        <td style="padding: 6px 12px; border: 1px solid #ddd;">{{ review_frequency }}</td>
+    </tr>
+    <tr>
+        <td style="padding: 6px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Última evaluación</td>
+        <td style="padding: 6px 12px; border: 1px solid #ddd;">{{ last_evaluated }}</td>
+    </tr>
+    <tr>
+        <td style="padding: 6px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Próxima revisión</td>
+        <td style="padding: 6px 12px; border: 1px solid #ddd;">{{ next_review }}</td>
+    </tr>
+    <tr>
+        <td style="padding: 6px 12px; border: 1px solid #ddd; background-color: #f8f9fa; font-weight: bold;">Estado</td>
+        <td style="padding: 6px 12px; border: 1px solid #ddd;">
+            <span style="color: #28a745; font-weight: bold;">✅ Activa</span>
+            <span style="color: #6c757d; font-size: 12px;">(continuará evaluando)</span>
+        </td>
+    </tr>
+</table>
+
+<p style="margin-top: 15px; color: #6c757d; font-size: 13px; background-color: #f8f9fa; padding: 12px; border-radius: 5px;">
+    <strong>ℹ️ ¿Cómo funciona?</strong><br>
+    El sistema revisa esta alerta automáticamente cada <strong>{{ review_frequency }}</strong>.
+    La próxima revisión está programada para <strong>{{ next_review }}</strong>.
+    Si en el próximo período se vuelve a superar el umbral, recibirás una nueva notificación.
+</p>
+
+<p style="margin-top: 20px;">
+    <a href="{{ url_for('line_stops.list_stops', _external=True) }}"
+       style="display: inline-block; padding: 10px 20px; background-color: #0d6efd; color: #ffffff; text-decoration: none; border-radius: 5px;">
+        🔍 Ver listado de paros
+    </a>
+    <a href="{{ url_for('line_stops.edit_alert', id=alert_id, _external=True) }}"
+       style="display: inline-block; padding: 10px 20px; background-color: #6c757d; color: #ffffff; text-decoration: none; border-radius: 5px; margin-left: 10px;">
+        ⚙️ Gestionar alerta
+    </a>
+</p>
+
+<p style="margin-top: 20px; color: #6c757d; font-size: 12px; border-top: 1px solid #ddd; padding-top: 10px;">
+    Este es un mensaje automático generado por el sistema de alertas de paros de línea.
+    Por favor, no respondas a este correo.
+</p>
+{% endblock %}

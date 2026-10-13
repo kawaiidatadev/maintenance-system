@@ -1,0 +1,482 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header bg-primary text-white">
+        <h4>Ejecutar: {{ group.name }}</h4>
+        <h6>{{ equipment.name }} ({{ equipment.code }})</h6>
+    </div>
+    <div class="card-body">
+        <form method="POST" id="checklistForm" class="block-on-submit">
+            <!-- Documentos del grupo -->
+            {% if group.documents.count() > 0 %}
+            <div class="alert alert-info">
+                <strong><i class="fas fa-paperclip"></i> Documentos de referencia:</strong>
+                <ul>
+                    {% for doc in group.documents %}
+                    <li><a href="{{ url_for('static', filename=doc.file_path) }}" target="_blank">{{ doc.original_filename }}</a></li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+
+            <!-- Tiempo total global (se inicia automáticamente) -->
+            <div class="alert alert-secondary mb-3">
+                <div class="row align-items-center">
+                    <div class="col-md-6">
+                        <strong><i class="fas fa-clock"></i> Tiempo total transcurrido:</strong>
+                        <span id="globalTimerDisplay" class="badge bg-dark fs-5 ms-2">00:00:00</span>
+                    </div>
+                    <div class="col-md-6 text-end">
+                        <small class="text-muted">(desde que inició la primera actividad)</small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lista de actividades con cronómetros -->
+            <h5><i class="fas fa-tasks"></i> Actividades</h5>
+            {% for act in activities %}
+            <div class="card mb-2 border" data-activity-id="{{ act.id }}">
+                <div class="card-body py-2">
+                    <div class="row align-items-center">
+                        <div class="col-md-5">
+                            <div class="form-check">
+                                <input class="form-check-input activity-checkbox" type="checkbox" name="completed_activities" value="{{ act.id }}" id="act{{ act.id }}" disabled>
+                                <label class="form-check-label" for="act{{ act.id }}">
+                                    <strong>{{ act.name }}</strong> — {{ act.description or 'Sin descripción' }}
+                                </label>
+                            </div>
+                            {% if act.instructions %}
+                            <div class="mt-1 small text-muted">Instrucciones: {{ act.instructions }}</div>
+                            {% endif %}
+                        </div>
+                        <div class="col-md-4">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text"><i class="fas fa-stopwatch"></i></span>
+                                <input type="text" class="form-control form-control-sm timer-display" id="timer_{{ act.id }}" value="00:00:00" readonly>
+                                <span class="input-group-text">hh:mm:ss</span>
+                            </div>
+                            <input type="hidden" name="duration_{{ act.id }}" id="duration_{{ act.id }}" value="0">
+                        </div>
+                        <div class="col-md-3 text-end">
+                            <button type="button" class="btn btn-sm btn-outline-primary timer-toggle-btn" data-activity-id="{{ act.id }}">
+                                <i class="fas fa-play"></i> Iniciar
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Campos de medición -->
+                    <div class="row mt-2">
+                        <div class="col-md-3">
+                            <label class="form-label small">Valor medido (opcional)</label>
+                            <input type="text" class="form-control form-control-sm" name="measurement_{{ act.id }}" placeholder="Ej: 12.5 A">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small">Unidad</label>
+                            <input type="text" class="form-control form-control-sm" name="unit_{{ act.id }}" placeholder="Ej: A, °C">
+                        </div>
+                    </div>
+
+                    <!-- Refacciones / Consumibles asociadas -->
+                    {% if act.spare_parts_links.count() > 0 %}
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <div class="alert alert-secondary py-2">
+                                <label class="form-label small fw-bold mb-1">
+                                    <i class="fas fa-boxes"></i> Refacciones / Consumibles:
+                                </label>
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-borderless mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 50%">Refacción</th>
+                                                <th style="width: 30%">Cantidad a consumir</th>
+                                                <th style="width: 20%">Unidad</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for link in act.spare_parts_links %}
+                                            <tr data-part-id="{{ link.spare_part_id }}">
+                                                <td>
+                                                    {{ link.spare_part.name }}
+                                                    <br><small class="text-muted">({{ link.spare_part.code }})</small>
+                                                </td>
+                                                <td>
+                                                    <input type="number"
+                                                           name="consumed_qty_{{ link.spare_part_id }}"
+                                                           value="{{ link.quantity_required }}"
+                                                           class="form-control form-control-sm part-quantity"
+                                                           data-part-id="{{ link.spare_part_id }}"
+                                                           min="0"
+                                                           step="1"
+                                                           style="width: 100px;">
+                                                </td>
+                                                <td>{{ link.spare_part.unit }}</td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <small class="text-muted">Ajuste la cantidad si se consumió más o menos de lo planeado. Deje 0 si no se usó.</small>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+
+            <!-- Comentarios generales -->
+            <div class="mb-3">
+                <label class="form-label fw-bold">Comentarios generales</label>
+                <textarea name="general_notes" class="form-control" rows="3" placeholder="Observaciones adicionales, incidencias, etc."></textarea>
+            </div>
+
+            <input type="hidden" name="total_duration" id="total_duration" value="0">
+            <button type="submit" class="btn btn-success">Confirmar y finalizar mantenimiento</button>
+            <a href="{{ url_for('preventive.dashboard') }}" class="btn btn-secondary">Cancelar</a>
+        </form>
+    </div>
+</div>
+
+<script>
+    // ============================================
+    // DATOS DE STOCK
+    // ============================================
+    const stockData = {{ stock_data|tojson|safe }};
+    console.log('📦 [STOCK] Stock data cargado:', stockData);
+
+    // ============================================
+    // DIAGNÓSTICO DE DUPLICADOS (solo logs, no modifica DOM)
+    // ============================================
+    (function diagnostic() {
+        const elements = document.querySelectorAll('[data-activity-id]');
+        const ids = Array.from(elements).map(el => el.dataset.activityId);
+        const uniqueIds = new Set(ids);
+        if (ids.length !== uniqueIds.size) {
+            const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
+            console.warn(`[DIAGNOSTIC] ⚠️ Se encontraron duplicados en data-activity-id: ${duplicates.join(', ')}`);
+            console.warn(`[DIAGNOSTIC] Total elementos: ${ids.length}, IDs únicos: ${uniqueIds.size}`);
+        } else {
+            console.log(`[DIAGNOSTIC] ✅ No se encontraron duplicados. Total actividades: ${ids.length}`);
+        }
+    })();
+
+    // ============================================
+    // FUNCIONES DE VALIDACIÓN DE STOCK
+    // ============================================
+    function getRequiredPartsFromCompleted() {
+        const required = {};
+        document.querySelectorAll('.activity-checkbox:checked').forEach(cb => {
+            const div = cb.closest('[data-activity-id]');
+            if (!div) return;
+            div.querySelectorAll('.part-quantity').forEach(input => {
+                const partId = parseInt(input.dataset.partId);
+                const qty = parseInt(input.value) || 0;
+                if (qty > 0) required[partId] = (required[partId] || 0) + qty;
+            });
+        });
+        return required;
+    }
+
+    function checkStockAvailability(requiredParts) {
+        const insufficient = [];
+        for (const [partId, needed] of Object.entries(requiredParts)) {
+            const info = stockData[partId];
+            if (!info) {
+                insufficient.push(`Refacción ID ${partId} no encontrada`);
+            } else if (!info.is_active) {
+                insufficient.push(`Refacción ${info.name} (${info.code}) está inactiva`);
+            } else if (info.current_stock < needed) {
+                insufficient.push(`${info.name}: requiere ${needed}, disponible ${info.current_stock} ${info.unit}`);
+            }
+        }
+        return insufficient;
+    }
+
+    // ============================================
+    // CRONÓMETROS - CORREGIDO
+    // ============================================
+    const timers = {};
+    let globalStartTime = null;
+    let globalInterval = null;
+    let globalRunning = false;
+
+    function formatTime(seconds) {
+        const hrs = Math.floor(seconds / 3600);
+        const mins = Math.floor((seconds % 3600) / 60);
+        const secs = Math.floor(seconds % 60);
+        return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function updateGlobalTimer() {
+        if (globalStartTime && globalRunning) {
+            const elapsed = (Date.now() - globalStartTime) / 1000;
+            const display = document.getElementById('globalTimerDisplay');
+            if (display) display.textContent = formatTime(elapsed);
+        }
+    }
+
+    function startGlobalTimer() {
+        if (!globalRunning) {
+            globalRunning = true;
+            globalStartTime = Date.now();
+            if (globalInterval) clearInterval(globalInterval);
+            globalInterval = setInterval(updateGlobalTimer, 1000);
+            console.log('⏱️ [TIMER] Cronómetro global INICIADO');
+        }
+    }
+
+    function stopGlobalTimer() {
+        globalRunning = false;
+        if (globalInterval) {
+            clearInterval(globalInterval);
+            globalInterval = null;
+        }
+        console.log('⏱️ [TIMER] Cronómetro global DETENIDO');
+        updateGlobalTimer();
+    }
+
+    function toggleTimer(actId) {
+        console.log(`🔄 [TIMER] toggleTimer ACTIVIDAD ${actId}`);
+        const timer = timers[actId];
+        if (!timer) {
+            console.error(`❌ [ERROR] Timer no encontrado para actividad ${actId}`);
+            return;
+        }
+
+        const btn = document.querySelector(`.timer-toggle-btn[data-activity-id="${actId}"]`);
+        const display = document.getElementById(`timer_${actId}`);
+        const hidden = document.getElementById(`duration_${actId}`);
+        const checkbox = document.getElementById(`act${actId}`);
+
+        if (!btn || !display || !hidden || !checkbox) {
+            console.error(`❌ [ERROR] Elementos no encontrados para actividad ${actId}`);
+            return;
+        }
+
+        if (checkbox.checked) {
+            console.log(`⛔ [VALIDATION] Actividad ${actId} ya completada`);
+            alert('Esta actividad ya está completada.');
+            return;
+        }
+
+        if (timer.running) {
+            // ---------- DETENER ----------
+            console.log(`⏹️ [TIMER] Deteniendo actividad ${actId}`);
+            timer.running = false;
+            if (timer.interval) {
+                clearInterval(timer.interval);
+                timer.interval = null;
+                console.log(`   ✅ [TIMER] Intervalo limpiado`);
+            }
+            if (timer.startTime) {
+                timer.elapsed += (Date.now() - timer.startTime) / 1000;
+                timer.startTime = null;
+                console.log(`   ✅ [TIMER] Tiempo acumulado: ${Math.floor(timer.elapsed)}s`);
+            }
+            const seconds = Math.floor(timer.elapsed);
+            display.value = formatTime(seconds);
+            hidden.value = seconds;
+            btn.innerHTML = '<i class="fas fa-play"></i> Iniciar';
+            btn.className = 'btn btn-sm btn-outline-primary timer-toggle-btn';
+            // El checkbox ya está habilitado (lo dejamos como está)
+            console.log(`✅ [TIMER] Actividad ${actId} DETENIDA - ${seconds}s`);
+            updateTotalDuration();
+        } else {
+            // ---------- INICIAR ----------
+            console.log(`▶️ [TIMER] Iniciando actividad ${actId}`);
+
+            // 🔥 CORRECCIÓN: Habilitar checkbox al iniciar (no deshabilitar)
+            checkbox.disabled = false;
+
+            timer.running = true;
+            timer.startTime = Date.now();
+            console.log(`   ⏱️ [TIMER] startTime: ${timer.startTime}`);
+
+            timer.interval = setInterval(() => {
+                // Log para verificar que el intervalo se ejecuta
+                console.log(`   🔄 [TIMER] Intervalo ejecutándose para actividad ${actId}`);
+
+                if (!timer.running) {
+                    if (timer.interval) {
+                        clearInterval(timer.interval);
+                        timer.interval = null;
+                    }
+                    return;
+                }
+                const totalElapsed = timer.elapsed + (Date.now() - timer.startTime) / 1000;
+                const seconds = Math.floor(totalElapsed);
+                display.value = formatTime(seconds);
+                hidden.value = seconds;
+            }, 1000);
+            console.log(`   ✅ [TIMER] Intervalo creado: ${timer.interval}`);
+
+            btn.innerHTML = '<i class="fas fa-pause"></i> Detener';
+            btn.className = 'btn btn-sm btn-danger timer-toggle-btn';
+
+            if (!globalRunning) {
+                startGlobalTimer();
+            }
+            console.log(`✅ [TIMER] Actividad ${actId} INICIADA`);
+        }
+    }
+
+    function updateTotalDuration() {
+        let totalSeconds = 0;
+        for (const id in timers) {
+            const t = timers[id];
+            if (t.checkbox && t.checkbox.checked) {
+                const val = parseInt(document.getElementById(`duration_${id}`).value) || 0;
+                totalSeconds += val;
+            }
+        }
+        document.getElementById('total_duration').value = totalSeconds;
+        console.log(`📊 [TIMER] Total duration actualizado: ${totalSeconds}s`);
+    }
+
+    // ============================================
+    // INICIALIZACIÓN CON PREVENCIÓN DE DUPLICADOS
+    // ============================================
+    document.addEventListener('DOMContentLoaded', function() {
+        console.log('🚀 [INIT] DOMContentLoaded - Iniciando checklist...');
+
+        const processedActivityIds = new Set();
+
+        document.querySelectorAll('[data-activity-id]').forEach(div => {
+            const actId = div.dataset.activityId;
+
+            if (processedActivityIds.has(actId)) {
+                console.warn(`⚠️ [VALIDATION] Actividad ${actId} ya fue registrada anteriormente. Ignorando duplicado.`);
+                return;
+            }
+            processedActivityIds.add(actId);
+
+            console.log(`🔧 [INIT] Configurando actividad ${actId}`);
+
+            const checkbox = document.getElementById(`act${actId}`);
+            const hidden = document.getElementById(`duration_${actId}`);
+            const display = document.getElementById(`timer_${actId}`);
+            const btn = document.querySelector(`.timer-toggle-btn[data-activity-id="${actId}"]`);
+
+            if (!checkbox || !hidden || !display || !btn) {
+                console.warn(`⚠️ [INIT] Faltan elementos para actividad ${actId}`);
+                return;
+            }
+
+            // Estado inicial: checkbox deshabilitado, tiempo 0
+            checkbox.disabled = true;
+            hidden.value = 0;
+            display.value = '00:00:00';
+
+            timers[actId] = {
+                running: false,
+                elapsed: 0,
+                startTime: null,
+                interval: null,
+                checkbox: checkbox,
+                hidden: hidden,
+                display: display,
+                btn: btn
+            };
+
+            // Evento click del botón
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                console.log(`🖱️ [EVENT] Click en botón actividad ${actId}`);
+                toggleTimer(actId);
+            });
+
+            // Evento change del checkbox
+            checkbox.addEventListener('change', function() {
+                if (this.checked) {
+                    console.log(`✅ [CHECKBOX] Actividad ${actId} marcada como COMPLETADA`);
+                    // Si está corriendo, detener automáticamente
+                    if (timers[actId].running) {
+                        toggleTimer(actId);
+                    }
+                    // Bloquear botón y checkbox permanentemente
+                    const btnEl = timers[actId].btn;
+                    if (btnEl) {
+                        btnEl.disabled = true;
+                        btnEl.innerHTML = '<i class="fas fa-check"></i> Completada';
+                        btnEl.className = 'btn btn-sm btn-success timer-toggle-btn';
+                    }
+                    this.disabled = true;
+                    updateTotalDuration();
+                    // Verificar si todas están completas
+                    const totalCheckboxes = document.querySelectorAll('.activity-checkbox').length;
+                    const checkedCheckboxes = document.querySelectorAll('.activity-checkbox:checked').length;
+                    if (totalCheckboxes > 0 && totalCheckboxes === checkedCheckboxes) {
+                        stopGlobalTimer();
+                        console.log('🎉 [TIMER] TODAS LAS ACTIVIDADES COMPLETADAS');
+                    }
+                }
+            });
+        });
+
+        console.log('✅ [INIT] Timers configurados:', Object.keys(timers).length);
+
+        // Iniciar cronómetro global automáticamente
+        startGlobalTimer();
+
+        // Eventos de stock (sin cambios)
+        document.querySelectorAll('.activity-checkbox').forEach(cb => {
+            cb.addEventListener('change', function(e) {
+                if (this.checked) {
+                    const required = getRequiredPartsFromCompleted();
+                    const insufficient = checkStockAvailability(required);
+                    if (insufficient.length > 0) {
+                        if (!confirm(`⚠️ Stock insuficiente:\n${insufficient.join('\n')}\n¿Continuar y poner cantidades en 0?`)) {
+                            this.checked = false;
+                            e.preventDefault();
+                            return;
+                        } else {
+                            document.querySelectorAll('.activity-checkbox:checked').forEach(cb2 => {
+                                const div = cb2.closest('[data-activity-id]');
+                                if (div) {
+                                    div.querySelectorAll('.part-quantity').forEach(inp => inp.value = 0);
+                                }
+                            });
+                        }
+                    }
+                }
+                updateTotalDuration();
+            });
+        });
+
+        document.querySelectorAll('.part-quantity').forEach(inp => {
+            inp.addEventListener('change', function() {
+                const div = this.closest('[data-activity-id]');
+                if (!div) return;
+                const cb = div.querySelector('.activity-checkbox');
+                if (cb && cb.checked) {
+                    const required = getRequiredPartsFromCompleted();
+                    const insufficient = checkStockAvailability(required);
+                    if (insufficient.length > 0) {
+                        alert(`⚠️ Stock insuficiente:\n${insufficient.join('\n')}`);
+                    }
+                    updateTotalDuration();
+                }
+            });
+        });
+
+        // Antes de enviar, detener todo
+        document.getElementById('checklistForm').addEventListener('submit', function(e) {
+            console.log('📤 [FORM] Enviando formulario...');
+            for (const id in timers) {
+                if (timers[id].running) {
+                    console.log(`⏹️ [FORM] Deteniendo actividad ${id} antes de enviar`);
+                    toggleTimer(id);
+                }
+            }
+            updateTotalDuration();
+            if (globalRunning) stopGlobalTimer();
+            console.log('📤 [FORM] total_duration:', document.getElementById('total_duration').value);
+        });
+
+        console.log('✅ [INIT] Inicialización completada');
+        console.log(`📊 [INIT] Total de actividades: ${document.querySelectorAll('.activity-checkbox').length}`);
+    });
+</script>
+{% endblock %}

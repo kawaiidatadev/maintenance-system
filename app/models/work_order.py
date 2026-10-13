@@ -1,5 +1,12 @@
+# app/models/work_order.py
+
 from app import db
 from datetime import datetime
+from sqlalchemy import event
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 class WorkOrder(db.Model):
     __tablename__ = 'work_orders'
@@ -8,7 +15,7 @@ class WorkOrder(db.Model):
     number = db.Column(db.String(20), unique=True, nullable=False)
 
     # Fase 1: Creación
-    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment.id'), nullable=False)
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment.id'), nullable=True)
     equipment = db.relationship('Equipment', backref='work_orders')
     problem_description = db.Column(db.Text, nullable=False)
     created_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
@@ -43,6 +50,38 @@ class WorkOrder(db.Model):
     # Estado
     status = db.Column(db.String(20), default='open')
 
+    # manejo de correos sin internet
+    email_sent = db.Column(db.Boolean, default=False)
+    email_failed_at = db.Column(db.DateTime, nullable=True)
+
+    # ============================================
+    # NUEVOS CAMPOS PARA MANTENIMIENTO PREVENTIVO
+    # ============================================
+    work_type = db.Column(db.String(20), default='corrective')
+    preventive_schedule_id = db.Column(db.Integer, db.ForeignKey('preventive_schedules.id'), nullable=True)
+    preventive_schedule = db.relationship(
+        'PreventiveSchedule',
+        foreign_keys=[preventive_schedule_id],
+        backref='work_orders'
+    )
+
+    measurements = db.Column(db.JSON, nullable=True)
+
+    # ============================================
+    # RELACIÓN CON LOG PREVENTIVO (USANDO back_populates)
+    # ============================================
+    preventive_execution_log = db.relationship(
+        'PreventiveExecutionLog',
+        uselist=False,
+        back_populates='work_order',
+        foreign_keys='PreventiveExecutionLog.work_order_id'
+    )
+
+    # ============================================
+    # NOTA: La relación 'report' ya está definida en WorkOrderReport
+    # mediante backref, por lo que NO se declara aquí.
+    # ============================================
+
     # Métodos de permisos
     def can_edit(self, user):
         if user.role in ['admin', 'supervisor']:
@@ -58,6 +97,9 @@ class WorkOrder(db.Model):
         return self.status == 'in_progress' and self.assigned_to_id == user.id
 
     def can_close(self, user):
+        # Las órdenes preventivas no requieren cierre manual
+        if self.work_type == 'preventive':
+            return False
         return self.status == 'completed' and user.role in ['admin', 'supervisor']
 
     @staticmethod
@@ -70,5 +112,71 @@ class WorkOrder(db.Model):
         sequential = str(count + 1).zfill(4)
         return f"OT-{year}-{sequential}"
 
+    # ============================================================
+    # 🔥 VALIDACIÓN DE FECHAS
+    # ============================================================
+
+    def validate_dates(self):
+        """
+        Valida que las fechas sean consistentes entre sí.
+        Retorna una lista de errores (vacía si todo está bien).
+        """
+        errors = []
+
+        # Validación 1: start_date no puede ser anterior a created_at
+        if self.start_date and self.created_at and self.start_date < self.created_at:
+            errors.append("La fecha de inicio no puede ser anterior a la fecha de creación.")
+
+        # Validación 2: completion_date no puede ser anterior a start_date
+        if self.completion_date and self.start_date and self.completion_date < self.start_date:
+            errors.append("La fecha de completado no puede ser anterior a la fecha de inicio.")
+
+        # Validación 3: closed_at no puede ser anterior a completion_date
+        if self.closed_at and self.completion_date and self.closed_at < self.completion_date:
+            errors.append("La fecha de cierre no puede ser anterior a la fecha de completado.")
+
+        # Validación 4: closed_at no puede ser anterior a created_at
+        if self.closed_at and self.created_at and self.closed_at < self.created_at:
+            errors.append("La fecha de cierre no puede ser anterior a la fecha de creación.")
+
+        # Validación 5: completion_date no puede ser anterior a created_at
+        if self.completion_date and self.created_at and self.completion_date < self.created_at:
+            errors.append("La fecha de completado no puede ser anterior a la fecha de creación.")
+
+        return errors
+
+    def validate_dates_with_exception(self):
+        """
+        Valida las fechas y lanza ValueError si hay errores.
+        """
+        errors = self.validate_dates()
+        if errors:
+            raise ValueError(" | ".join(errors))
+
+    def before_save(self):
+        """
+        Se llama antes de insertar/actualizar para validar fechas.
+        Lanza ValueError si hay errores.
+        """
+        self.validate_dates_with_exception()
+
     def __repr__(self):
         return f'<WorkOrder {self.number}>'
+
+
+# ============================================================
+# 🔥 EVENTOS SQLAlchemy para validación automática
+# ============================================================
+
+@event.listens_for(WorkOrder, 'before_insert')
+@event.listens_for(WorkOrder, 'before_update')
+def validate_work_order_dates(mapper, connection, target):
+    """
+    Valida las fechas automáticamente antes de insertar o actualizar.
+    Si hay errores, lanza ValueError que debe ser capturado en la ruta.
+    """
+    errors = target.validate_dates()
+    if errors:
+        error_msg = " | ".join(errors)
+        logger.error(f"Validación de fechas fallida para WorkOrder {target.id or 'Nuevo'}: {error_msg}")
+        raise ValueError(error_msg)

@@ -1,0 +1,360 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-header bg-success text-white">
+                    <h4 class="mb-0"><i class="fas fa-check-circle me-2"></i> Finalizar servicio externo</h4>
+                </div>
+                <div class="card-body">
+                    <!-- Resumen del servicio -->
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle me-2"></i>
+                        <strong>Servicio:</strong> {{ service.code }} - {{ service.title }}
+                        <br>
+                        <strong>Equipo:</strong> {{ service.equipment.name if service.equipment else 'Sin equipo' }}
+                        <br>
+                        <strong>Estado actual:</strong>
+                        <span class="badge bg-warning">En proceso</span>
+                        <br>
+                        <strong>Afecta RAM:</strong>
+                        {% if service.affects_ram %}
+                            <span class="badge bg-danger">Sí</span>
+                        {% else %}
+                            <span class="badge bg-secondary">No</span>
+                        {% endif %}
+                        <br>
+                        <strong>Proveedor:</strong> {{ service.provider_name or 'No especificado' }}
+                    </div>
+
+                    <form method="POST" action="{{ url_for('external_services.finalize', id=service.id) }}" id="finalizeForm">
+                        <div class="mb-4">
+                            <label class="form-label fw-bold">¿Qué deseas hacer con la orden de trabajo?</label>
+
+                            <div class="card mb-2 border-2 {% if service.equipment_id and service.affects_ram %}border-success{% else %}border-secondary{% endif %}">
+                                <div class="card-body">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="order_action" id="generate_new" value="generate_new"
+                                               {% if service.equipment_id and service.affects_ram %}checked{% else %}disabled{% endif %}>
+                                        <label class="form-check-label" for="generate_new">
+                                            <strong>Generar una nueva OT automáticamente</strong>
+                                            <br>
+                                            <small class="text-muted">
+                                                {% if service.equipment_id and service.affects_ram %}
+                                                    Se creará una nueva orden de trabajo correctiva con los datos del servicio.
+                                                {% else %}
+                                                    <span class="text-danger">No disponible: el servicio debe tener equipo asociado y afectar RAM.</span>
+                                                {% endif %}
+                                            </small>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="card mb-2 border-2 border-info">
+                                <div class="card-body">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="order_action" id="link_existing" value="link_existing" checked>
+                                        <label class="form-check-label" for="link_existing">
+                                            <strong>🔗 Vincular a una OT existente</strong>
+                                            <br>
+                                            <small class="text-muted">Selecciona una OT para vincularla a este servicio (puede estar cerrada).</small>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 🔥 NUEVO: Campo para mostrar la OT seleccionada -->
+                        <div id="existing_order_section" class="mb-3">
+                            <div class="card border-info">
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-md-8">
+                                            <label class="form-label fw-bold">OT seleccionada</label>
+                                            <div class="input-group">
+                                                <input type="text" id="selected_order_display" class="form-control" placeholder="Ninguna OT seleccionada" readonly>
+                                                <input type="hidden" id="selected_order_id" name="existing_order_id" value="">
+                                                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#searchOrderModal">
+                                                    <i class="fas fa-search"></i> Buscar OT
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="form-check mt-4">
+                                                <input class="form-check-input" type="checkbox" name="force_close" id="force_close" value="true">
+                                                <label class="form-check-label" for="force_close">
+                                                    <strong>Forzar cierre</strong>
+                                                    <br>
+                                                    <small class="text-muted">Actualiza la fecha de cierre a hoy si la OT ya está cerrada.</small>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <small class="text-muted">
+                                        <i class="fas fa-info-circle me-1"></i>
+                                        Puedes seleccionar cualquier OT, incluso si ya está cerrada. El forzar cierre actualizará la fecha de cierre a hoy.
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Nota de advertencia -->
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            <strong>¡Importante!</strong>
+                            <ul class="mb-0 mt-1">
+                                <li>Al finalizar el servicio, su estado cambiará a <strong>Finalizado</strong>.</li>
+                                <li>La fecha de fin se establecerá automáticamente a hoy.</li>
+                                <li>No se podrá editar después de finalizar.</li>
+                            </ul>
+                        </div>
+
+                        <!-- Botones -->
+                        <div class="d-flex gap-2 mt-3">
+                            <button type="submit" class="btn btn-success" id="submitBtn">
+                                <i class="fas fa-check-circle me-1"></i> Finalizar servicio
+                            </button>
+                            <a href="{{ url_for('external_services.view_service', id=service.id) }}" class="btn btn-secondary">
+                                <i class="fas fa-arrow-left me-1"></i> Cancelar
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- MODAL DE BÚSQUEDA DE OTs -->
+<!-- ============================================================ -->
+<div class="modal fade" id="searchOrderModal" tabindex="-1" aria-labelledby="searchOrderModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="searchOrderModalLabel"><i class="fas fa-search"></i> Buscar Orden de Trabajo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Filtros -->
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4">
+                        <input type="text" id="filter_number" class="form-control" placeholder="Número de OT">
+                    </div>
+                    <div class="col-md-4">
+                        <select id="filter_equipment" class="form-select">
+                            <option value="">Todos los equipos</option>
+                            {% for eq in equipments %}
+                                <option value="{{ eq.id }}">{{ eq.code }} - {{ eq.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <select id="filter_status" class="form-select">
+                            <option value="">Todos los estados</option>
+                            <option value="open">Abierta</option>
+                            <option value="assigned">Asignada</option>
+                            <option value="in_progress">En Progreso</option>
+                            <option value="completed">Completada</option>
+                            <option value="closed">Cerrada</option>
+                            <option value="cancelled">Cancelada</option>
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small">Fecha desde</label>
+                        <input type="date" id="filter_date_from" class="form-control">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small">Fecha hasta</label>
+                        <input type="date" id="filter_date_to" class="form-control">
+                    </div>
+                    <div class="col-md-2 d-flex align-items-end">
+                        <button type="button" id="btnSearchOrders" class="btn btn-primary w-100">
+                            <i class="fas fa-search"></i> Buscar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Resultados -->
+                <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                    <table class="table table-hover table-sm" id="orderResultsTable">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th>Número</th>
+                                <th>Equipo</th>
+                                <th>Estado</th>
+                                <th>Fecha creación</th>
+                                <th>Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="orderResultsBody">
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-3">
+                                    <i class="fas fa-info-circle"></i> Utiliza los filtros y haz clic en "Buscar"
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const radioGenerate = document.getElementById('generate_new');
+        const radioLink = document.getElementById('link_existing');
+        const existingSection = document.getElementById('existing_order_section');
+        const submitBtn = document.getElementById('submitBtn');
+
+        function toggleSections() {
+            if (radioLink.checked) {
+                existingSection.style.display = 'block';
+                document.getElementById('selected_order_id').required = true;
+            } else {
+                existingSection.style.display = 'none';
+                document.getElementById('selected_order_id').required = false;
+            }
+        }
+
+        radioGenerate.addEventListener('change', toggleSections);
+        radioLink.addEventListener('change', toggleSections);
+        toggleSections();
+
+        // ============================================================
+        // BÚSQUEDA DE OTs (AJAX)
+        // ============================================================
+        const btnSearch = document.getElementById('btnSearchOrders');
+        const resultsBody = document.getElementById('orderResultsBody');
+
+        function searchOrders() {
+            const params = new URLSearchParams();
+            const number = document.getElementById('filter_number').value.trim();
+            if (number) params.append('search', number);
+            const equipment = document.getElementById('filter_equipment').value;
+            if (equipment) params.append('equipment_id', equipment);
+            const status = document.getElementById('filter_status').value;
+            if (status) params.append('status', status);
+            const dateFrom = document.getElementById('filter_date_from').value;
+            if (dateFrom) params.append('date_from', dateFrom);
+            const dateTo = document.getElementById('filter_date_to').value;
+            if (dateTo) params.append('date_to', dateTo);
+
+            fetch(`/work-orders/api/search?${params.toString()}`)
+                .then(res => res.json())
+                .then(data => {
+                    resultsBody.innerHTML = '';
+                    if (data.orders.length === 0) {
+                        resultsBody.innerHTML = `
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-3">
+                                    <i class="fas fa-inbox"></i> No se encontraron OTs con esos filtros.
+                                </td>
+                            </tr>
+                        `;
+                        return;
+                    }
+                    data.orders.forEach(order => {
+                        const tr = document.createElement('tr');
+                        tr.style.cursor = 'pointer';
+                        tr.innerHTML = `
+                            <td><strong>${order.number}</strong></td>
+                            <td>${order.equipment_name} (${order.equipment_code})</td>
+                            <td><span class="badge bg-${order.status === 'closed' ? 'secondary' : order.status === 'completed' ? 'success' : order.status === 'in_progress' ? 'warning' : 'info'}">${order.status_label}</span></td>
+                            <td>${new Date(order.created_at).toLocaleDateString()}</td>
+                            <td><button class="btn btn-sm btn-success select-order-btn" data-id="${order.id}" data-number="${order.number}">Seleccionar</button></td>
+                        `;
+                        resultsBody.appendChild(tr);
+                    });
+                })
+                .catch(err => {
+                    resultsBody.innerHTML = `
+                        <tr>
+                            <td colspan="5" class="text-center text-danger py-3">
+                                <i class="fas fa-exclamation-triangle"></i> Error al buscar: ${err.message}
+                            </td>
+                        </tr>
+                    `;
+                });
+        }
+
+        btnSearch.addEventListener('click', searchOrders);
+
+        // Presionar Enter en los campos de filtro también ejecuta búsqueda
+        document.querySelectorAll('#filter_number, #filter_equipment, #filter_status, #filter_date_from, #filter_date_to')
+            .forEach(el => {
+                el.addEventListener('keydown', function(e) {
+                    if (e.key === 'Enter') searchOrders();
+                });
+            });
+
+        // ============================================================
+        // SELECCIÓN DE UNA OT
+        // ============================================================
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('select-order-btn')) {
+                const id = e.target.dataset.id;
+                const number = e.target.dataset.number;
+                document.getElementById('selected_order_id').value = id;
+                document.getElementById('selected_order_display').value = number;
+                // Cerrar modal
+                const modal = bootstrap.Modal.getInstance(document.getElementById('searchOrderModal'));
+                if (modal) modal.hide();
+                // Cambiar color del campo para indicar selección
+                const display = document.getElementById('selected_order_display');
+                display.classList.remove('is-invalid');
+                display.classList.add('is-valid');
+            }
+        });
+
+        // ============================================================
+        // VALIDACIÓN ANTES DE ENVIAR
+        // ============================================================
+        document.getElementById('finalizeForm').addEventListener('submit', function(e) {
+            if (radioLink.checked) {
+                const orderId = document.getElementById('selected_order_id').value;
+                if (!orderId) {
+                    e.preventDefault();
+                    alert('⚠️ Debes seleccionar una OT existente para vincular.');
+                    document.getElementById('selected_order_display').classList.add('is-invalid');
+                    return false;
+                }
+            }
+
+            const action = radioLink.checked ? 'vincular a una OT existente' : 'generar una nueva OT';
+            return confirm(
+                '⚠️ ¿Estás seguro de finalizar este servicio?\n\n' +
+                'Acción seleccionada: ' + action + '\n' +
+                'Servicio: ' + '{{ service.code }}' + ' - ' + '{{ service.title }}' + '\n' +
+                'Esta acción no se puede deshacer.'
+            );
+        });
+
+        // Al cargar, si hay una OT previamente seleccionada (por edición), mostrarla
+        // (No aplica en finalización, pero por si acaso)
+    });
+</script>
+
+<style>
+    .border-2 { border-width: 2px !important; }
+    .card-body .form-check { padding-left: 2.5rem; }
+    .form-check-input[disabled] + label .text-muted { color: #6c757d !important; }
+    .form-check-input[disabled] + label .text-danger { color: #dc3545 !important; }
+    .sticky-top { position: sticky; top: 0; z-index: 1; }
+    #selected_order_display.is-valid {
+        border-color: #28a745;
+        background-color: #f0fff0;
+    }
+    #selected_order_display.is-invalid {
+        border-color: #dc3545;
+        background-color: #fff0f0;
+    }
+</style>
+{% endblock %}

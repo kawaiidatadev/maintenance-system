@@ -1,0 +1,672 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header bg-warning d-flex justify-content-between align-items-center">
+            <h5 class="mb-0"><i class="fas fa-calendar-edit me-2"></i> Editar fechas de orden #{{ order.number }}</h5>
+            <span class="badge bg-{% if order.status == 'closed' %}success{% elif order.status == 'completed' %}info{% else %}secondary{% endif %}">
+                {{ order.status|capitalize }}
+            </span>
+        </div>
+        <div class="card-body">
+            <!-- Alerta de información -->
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle me-2"></i>
+                <strong>Nota:</strong> Al guardar, el PDF se regenerará automáticamente con las nuevas fechas.
+                {% if order.work_type == 'preventive' %}
+                <br><i class="fas fa-sync-alt me-2"></i>
+                <strong>Además:</strong> Esto actualizará el calendario de mantenimiento preventivo.
+                {% endif %}
+            </div>
+
+            <!-- Mostrar errores flash -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST" id="editDatesForm" onsubmit="return validateAndConfirm()">
+                <div class="row">
+                    <div class="col-md-6">
+                        <!-- Fecha de creación -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">
+                                Fecha de creación
+                                <span class="text-danger">*</span>
+                            </label>
+                            <input type="datetime-local"
+                                   name="created_at"
+                                   id="created_at"
+                                   class="form-control {% if errors and errors.created_at %}is-invalid{% endif %}"
+                                   value="{{ created_at }}"
+                                   required>
+                            <div class="form-text">
+                                <i class="fas fa-clock me-1"></i> Formato: AAAA-MM-DD HH:MM (hora local)
+                            </div>
+                            {% if errors and errors.created_at %}
+                                <div class="invalid-feedback">{{ errors.created_at }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Fecha de inicio -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">
+                                Fecha de inicio
+                                <span class="text-danger">*</span>
+                            </label>
+                            <input type="datetime-local"
+                                   name="start_date"
+                                   id="start_date"
+                                   class="form-control {% if errors and errors.start_date %}is-invalid{% endif %}"
+                                   value="{{ start_date }}"
+                                   {% if order.status in ['open', 'assigned'] %}disabled{% endif %}
+                                   required>
+                            <div class="form-text">
+                                <i class="fas fa-clock me-1"></i> Formato: AAAA-MM-DD HH:MM (hora local)
+                                {% if order.status in ['open', 'assigned'] %}
+                                    <span class="text-warning"><i class="fas fa-lock me-1"></i> Deshabilitado (estado: {{ order.status }})</span>
+                                {% endif %}
+                            </div>
+                            {% if errors and errors.start_date %}
+                                <div class="invalid-feedback">{{ errors.start_date }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Fecha de completado -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">
+                                Fecha de completado
+                                <span class="text-danger">*</span>
+                            </label>
+                            <input type="datetime-local"
+                                   name="completion_date"
+                                   id="completion_date"
+                                   class="form-control {% if errors and errors.completion_date %}is-invalid{% endif %}"
+                                   value="{{ completion_date }}"
+                                   {% if order.status in ['open', 'assigned', 'in_progress'] %}disabled{% endif %}
+                                   required>
+                            <div class="form-text">
+                                <i class="fas fa-clock me-1"></i> Formato: AAAA-MM-DD HH:MM (hora local)
+                                {% if order.status in ['open', 'assigned', 'in_progress'] %}
+                                    <span class="text-warning"><i class="fas fa-lock me-1"></i> Deshabilitado (estado: {{ order.status }})</span>
+                                {% endif %}
+                            </div>
+                            {% if errors and errors.completion_date %}
+                                <div class="invalid-feedback">{{ errors.completion_date }}</div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <!-- Fecha de cierre -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">
+                                Fecha de cierre
+                                <span class="text-danger">*</span>
+                            </label>
+                            <input type="datetime-local"
+                                   name="closed_at"
+                                   id="closed_at"
+                                   class="form-control {% if errors and errors.closed_at %}is-invalid{% endif %}"
+                                   value="{{ closed_at }}"
+                                   {% if order.status != 'closed' %}disabled{% endif %}
+                                   required>
+                            <div class="form-text">
+                                <i class="fas fa-clock me-1"></i> Formato: AAAA-MM-DD HH:MM (hora local)
+                                {% if order.status != 'closed' %}
+                                    <span class="text-warning"><i class="fas fa-lock me-1"></i> Deshabilitado (solo disponible en estado "Cerrada")</span>
+                                {% endif %}
+                            </div>
+                            {% if errors and errors.closed_at %}
+                                <div class="invalid-feedback">{{ errors.closed_at }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Tiempo de parada -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Tiempo de parada (horas)</label>
+                            <input type="number"
+                                   name="downtime_hours"
+                                   id="downtime_hours"
+                                   class="form-control {% if errors and errors.downtime_hours %}is-invalid{% endif %}"
+                                   step="0.5"
+                                   min="0"
+                                   value="{{ order.downtime_hours or 0 }}"
+                                   placeholder="Ej: 2.5">
+                            <div class="form-text">
+                                <i class="fas fa-calculator me-1"></i> Dejar en 0 para recalcular automáticamente restando fechas
+                            </div>
+                            {% if errors and errors.downtime_hours %}
+                                <div class="invalid-feedback">{{ errors.downtime_hours }}</div>
+                            {% endif %}
+                        </div>
+
+                        <!-- ============================================ -->
+                        <!-- INDICADOR DE ZONA HORARIA -->
+                        <!-- ============================================ -->
+                        <div class="alert alert-secondary mt-2">
+                            <small>
+                                <i class="fas fa-globe me-1"></i>
+                                <strong>Zona horaria:</strong>
+                                <span id="timezone-display">{{ timezone or 'America/Mexico_City' }}</span>
+                                <span class="badge bg-info ms-2" id="local-time-display">-</span>
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Información de la orden -->
+                <div class="alert alert-secondary mt-3">
+                    <strong><i class="fas fa-info-circle me-2"></i> Información de la orden:</strong>
+                    <ul class="mb-0 mt-2">
+                        <li><strong>Equipo:</strong> {{ order.equipment.name }} ({{ order.equipment.code }})</li>
+                        <li><strong>Tipo:</strong> <span class="badge bg-{% if order.work_type == 'corrective' %}danger{% else %}primary{% endif %}">{{ order.work_type }}</span></li>
+                        <li><strong>Estado actual:</strong> <span class="badge bg-{% if order.status == 'closed' %}success{% elif order.status == 'completed' %}info{% elif order.status == 'in_progress' %}warning{% else %}secondary{% endif %}">{{ order.status|capitalize }}</span></li>
+                        <li><strong>Número:</strong> {{ order.number }}</li>
+                    </ul>
+                </div>
+
+                <!-- Botones de acción -->
+                <div class="mt-4 d-flex gap-2 flex-wrap">
+                    <button type="submit" class="btn btn-primary" id="saveBtn">
+                        <i class="fas fa-save me-2"></i> Guardar y regenerar PDF
+                    </button>
+                    <button type="button" class="btn btn-danger" onclick="resetFields()">
+                        <i class="fas fa-undo me-2"></i> Restaurar valores
+                    </button>
+                    <a href="{{ url_for('work_orders.view_order', id=order.id) }}" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left me-2"></i> Cancelar
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================
+     MODAL DE CONFIRMACIÓN
+     ============================================================ -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-warning">
+                <h5 class="modal-title"><i class="fas fa-exclamation-triangle me-2"></i> Confirmar cambios</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Estás a punto de modificar las fechas de la orden <strong>#{{ order.number }}</strong>.</p>
+                <div class="alert alert-info">
+                    <i class="fas fa-sync-alt me-2"></i>
+                    <strong>Esto regenerará el PDF automáticamente.</strong>
+                </div>
+                <p><strong>Cambios a aplicar:</strong></p>
+                <ul id="changesList" class="list-unstyled">
+                    <li class="text-muted">No se detectaron cambios</li>
+                </ul>
+                <div class="form-check mt-3">
+                    <input class="form-check-input" type="checkbox" id="confirmCheck">
+                    <label class="form-check-label" for="confirmCheck">
+                        Confirmo que los cambios son correctos
+                    </label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-warning" id="confirmSaveBtn" disabled>
+                    <i class="fas fa-save me-2"></i> Confirmar y guardar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================
+     SCRIPT: VALIDACIÓN FRONTEND MEJORADA
+     ============================================================ -->
+<script>
+// ============================================================
+// VARIABLES GLOBALES
+// ============================================================
+const originalValues = {
+    created_at: '{{ created_at }}',
+    start_date: '{{ start_date }}',
+    completion_date: '{{ completion_date }}',
+    closed_at: '{{ closed_at }}',
+    downtime_hours: '{{ order.downtime_hours or 0 }}'
+};
+
+// ============================================================
+// FUNCIÓN: OBTENER ZONA HORARIA DEL NAVEGADOR
+// ============================================================
+function getBrowserTimezone() {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+// ============================================================
+// FUNCIÓN: MOSTRAR HORA LOCAL EN TIEMPO REAL
+// ============================================================
+function updateLocalTime() {
+    const now = new Date();
+    const options = {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+    };
+    const display = document.getElementById('local-time-display');
+    if (display) {
+        display.textContent = now.toLocaleString('es-MX', options);
+    }
+}
+
+// ============================================================
+// 🔥 FUNCIÓN: VALIDAR FECHAS (SILENCIOSA - SOLO MARCA ERRORES)
+// ============================================================
+function validateDatesSilent() {
+    const created = document.getElementById('created_at');
+    const start = document.getElementById('start_date');
+    const completion = document.getElementById('completion_date');
+    const closed = document.getElementById('closed_at');
+
+    // Limpiar errores anteriores
+    document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
+    let hasErrors = false;
+
+    const createdDate = created && created.value ? new Date(created.value) : null;
+    const startDate = start && start.value ? new Date(start.value) : null;
+    const completionDate = completion && completion.value ? new Date(completion.value) : null;
+    const closedDate = closed && closed.value ? new Date(closed.value) : null;
+
+    // ============================================================
+    // VALIDACIÓN 1: start_date NO puede ser anterior a created_at
+    // ============================================================
+    if (startDate && createdDate && startDate < createdDate) {
+        if (start) start.classList.add('is-invalid');
+        if (created) created.classList.add('is-invalid');
+        hasErrors = true;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 2: completion_date NO puede ser anterior a start_date
+    // ============================================================
+    if (completionDate && startDate && completionDate < startDate) {
+        if (completion) completion.classList.add('is-invalid');
+        if (start) start.classList.add('is-invalid');
+        hasErrors = true;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 3: closed_at NO puede ser anterior a completion_date
+    // ============================================================
+    if (closedDate && completionDate && closedDate < completionDate) {
+        if (closed) closed.classList.add('is-invalid');
+        if (completion) completion.classList.add('is-invalid');
+        hasErrors = true;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 4: Fechas futuras
+    // ============================================================
+    const now = new Date();
+    const dateFields = [
+        { id: 'created_at' },
+        { id: 'start_date' },
+        { id: 'completion_date' },
+        { id: 'closed_at' }
+    ];
+
+    dateFields.forEach(field => {
+        const el = document.getElementById(field.id);
+        if (el && el.value && !el.disabled) {
+            const selected = new Date(el.value);
+            if (selected > now) {
+                el.classList.add('is-invalid');
+                hasErrors = true;
+            }
+        }
+    });
+
+    // Actualizar mensajes de error en los campos
+    const invalidFields = document.querySelectorAll('.is-invalid');
+    invalidFields.forEach(el => {
+        const feedback = el.parentElement.querySelector('.invalid-feedback');
+        if (feedback) {
+            if (el.id === 'start_date' && startDate && createdDate && startDate < createdDate) {
+                feedback.textContent = '⚠️ La fecha de inicio no puede ser anterior a la fecha de creación.';
+            } else if (el.id === 'completion_date' && completionDate && startDate && completionDate < startDate) {
+                feedback.textContent = '⚠️ La fecha de completado no puede ser anterior a la fecha de inicio.';
+            } else if (el.id === 'closed_at' && closedDate && completionDate && closedDate < completionDate) {
+                feedback.textContent = '⚠️ La fecha de cierre no puede ser anterior a la fecha de completado.';
+            } else {
+                feedback.textContent = '⚠️ Fecha no válida.';
+            }
+        }
+    });
+
+    return hasErrors;
+}
+
+// ============================================================
+// 🔥 FUNCIÓN: VALIDAR CON ALERTA (SOLO AL GUARDAR)
+// ============================================================
+function validateWithAlert() {
+    // Limpiar errores anteriores
+    document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+
+    const created = document.getElementById('created_at');
+    const start = document.getElementById('start_date');
+    const completion = document.getElementById('completion_date');
+    const closed = document.getElementById('closed_at');
+
+    const createdDate = created && created.value ? new Date(created.value) : null;
+    const startDate = start && start.value ? new Date(start.value) : null;
+    const completionDate = completion && completion.value ? new Date(completion.value) : null;
+    const closedDate = closed && closed.value ? new Date(closed.value) : null;
+
+    let errors = [];
+    let isValid = true;
+
+    // ============================================================
+    // VALIDACIÓN 1: start_date NO puede ser anterior a created_at
+    // ============================================================
+    if (startDate && createdDate && startDate < createdDate) {
+        errors.push('La fecha de inicio no puede ser anterior a la fecha de creación.');
+        if (start) start.classList.add('is-invalid');
+        if (created) created.classList.add('is-invalid');
+        isValid = false;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 2: completion_date NO puede ser anterior a start_date
+    // ============================================================
+    if (completionDate && startDate && completionDate < startDate) {
+        errors.push('La fecha de completado no puede ser anterior a la fecha de inicio.');
+        if (completion) completion.classList.add('is-invalid');
+        if (start) start.classList.add('is-invalid');
+        isValid = false;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 3: closed_at NO puede ser anterior a completion_date
+    // ============================================================
+    if (closedDate && completionDate && closedDate < completionDate) {
+        errors.push('La fecha de cierre no puede ser anterior a la fecha de completado.');
+        if (closed) closed.classList.add('is-invalid');
+        if (completion) completion.classList.add('is-invalid');
+        isValid = false;
+    }
+
+    // ============================================================
+    // VALIDACIÓN 4: Fechas futuras
+    // ============================================================
+    const now = new Date();
+    const dateFields = [
+        { id: 'created_at', label: 'Fecha de creación' },
+        { id: 'start_date', label: 'Fecha de inicio' },
+        { id: 'completion_date', label: 'Fecha de completado' },
+        { id: 'closed_at', label: 'Fecha de cierre' }
+    ];
+
+    dateFields.forEach(field => {
+        const el = document.getElementById(field.id);
+        if (el && el.value && !el.disabled) {
+            const selected = new Date(el.value);
+            if (selected > now) {
+                errors.push(`${field.label} no puede ser futura.`);
+                el.classList.add('is-invalid');
+                isValid = false;
+            }
+        }
+    });
+
+    if (!isValid) {
+        alert('⚠️ ' + errors.join('\n'));
+        return false;
+    }
+
+    return true;
+}
+
+// ============================================================
+// FUNCIÓN: RESTAURAR VALORES ORIGINALES
+// ============================================================
+function resetFields() {
+    if (!confirm('¿Restaurar los valores originales? Se perderán los cambios no guardados.')) {
+        return;
+    }
+    document.querySelector('input[name="created_at"]').value = originalValues.created_at;
+    document.querySelector('input[name="start_date"]').value = originalValues.start_date;
+    document.querySelector('input[name="completion_date"]').value = originalValues.completion_date;
+    document.querySelector('input[name="closed_at"]').value = originalValues.closed_at;
+    document.querySelector('input[name="downtime_hours"]').value = originalValues.downtime_hours;
+    document.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+    flashMessage('Valores restaurados correctamente.', 'info');
+}
+
+// ============================================================
+// FUNCIÓN: DETECTAR CAMBIOS
+// ============================================================
+function getChanges() {
+    const changes = [];
+    const current = {
+        created_at: document.querySelector('input[name="created_at"]').value,
+        start_date: document.querySelector('input[name="start_date"]').value,
+        completion_date: document.querySelector('input[name="completion_date"]').value,
+        closed_at: document.querySelector('input[name="closed_at"]').value,
+        downtime_hours: document.querySelector('input[name="downtime_hours"]').value
+    };
+
+    const labels = {
+        created_at: 'Fecha de creación',
+        start_date: 'Fecha de inicio',
+        completion_date: 'Fecha de completado',
+        closed_at: 'Fecha de cierre',
+        downtime_hours: 'Tiempo de parada'
+    };
+
+    for (const [key, value] of Object.entries(current)) {
+        const original = originalValues[key] || '';
+        const currentValue = value || '';
+        if (currentValue !== original) {
+            changes.push({
+                field: labels[key],
+                old: original || 'Vacío',
+                new: currentValue || 'Vacío'
+            });
+        }
+    }
+    return changes;
+}
+
+// ============================================================
+// 🔥 FUNCIÓN: CONFIRMAR GUARDADO (CON VALIDACIÓN + ALERTA)
+// ============================================================
+function validateAndConfirm() {
+    // Primero validar con alerta (solo aquí se muestra el alert)
+    if (!validateWithAlert()) {
+        return false;
+    }
+
+    const changes = getChanges();
+    if (changes.length === 0) {
+        alert('⚠️ No se detectaron cambios. Modifica al menos una fecha antes de guardar.');
+        return false;
+    }
+
+    // Mostrar cambios en el modal
+    const list = document.getElementById('changesList');
+    list.innerHTML = '';
+    changes.forEach(change => {
+        const li = document.createElement('li');
+        li.className = 'mb-1';
+        li.innerHTML = `
+            <strong>${change.field}:</strong><br>
+            <span class="text-danger">${change.old}</span>
+            <i class="fas fa-arrow-right mx-2 text-muted"></i>
+            <span class="text-success">${change.new}</span>
+        `;
+        list.appendChild(li);
+    });
+
+    // Habilitar/deshabilitar botón de confirmación
+    const confirmCheck = document.getElementById('confirmCheck');
+    const confirmBtn = document.getElementById('confirmSaveBtn');
+    confirmCheck.checked = false;
+    confirmBtn.disabled = true;
+
+    // Remover event listeners anteriores
+    const newConfirmCheck = confirmCheck.cloneNode(true);
+    confirmCheck.parentNode.replaceChild(newConfirmCheck, confirmCheck);
+
+    newConfirmCheck.addEventListener('change', function() {
+        confirmBtn.disabled = !this.checked;
+    });
+
+    // Configurar botón de confirmación
+    confirmBtn.onclick = function() {
+        // Validar nuevamente antes de enviar (con alerta)
+        if (!validateWithAlert()) {
+            return;
+        }
+        document.getElementById('editDatesForm').submit();
+    };
+
+    // Mostrar modal
+    const modal = new bootstrap.Modal(document.getElementById('confirmModal'));
+    modal.show();
+
+    return false; // Prevenir envío directo
+}
+
+// ============================================================
+// FUNCIÓN: MOSTRAR MENSAJE FLASH
+// ============================================================
+function flashMessage(message, type = 'info') {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+    alertDiv.role = 'alert';
+    alertDiv.innerHTML = `
+        ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    `;
+    const container = document.querySelector('.card-body');
+    container.insertBefore(alertDiv, container.firstChild);
+    setTimeout(() => {
+        alertDiv.remove();
+    }, 5000);
+}
+
+// ============================================================
+// INICIALIZACIÓN
+// ============================================================
+document.addEventListener('DOMContentLoaded', function() {
+    // Mostrar zona horaria del navegador
+    const tzDisplay = document.getElementById('timezone-display');
+    if (tzDisplay) {
+        tzDisplay.textContent = getBrowserTimezone();
+    }
+
+    // Mostrar hora local en tiempo real
+    updateLocalTime();
+    setInterval(updateLocalTime, 1000);
+
+    // ============================================================
+    // EVENTOS DE VALIDACIÓN SILENCIOSA (SOLO MARCA ERRORES)
+    // ============================================================
+
+    // Validación en cambio de cualquier fecha (SILENCIOSA)
+    const dateInputs = document.querySelectorAll('input[type="datetime-local"]');
+    dateInputs.forEach(input => {
+        input.addEventListener('change', function() {
+            validateDatesSilent(); // Sin alertas
+        });
+        input.addEventListener('blur', function() {
+            validateDatesSilent(); // Sin alertas
+        });
+    });
+
+    // Validación en cambio de downtime_hours
+    const downtimeInput = document.getElementById('downtime_hours');
+    if (downtimeInput) {
+        downtimeInput.addEventListener('change', function() {
+            if (this.value < 0) {
+                this.classList.add('is-invalid');
+                const feedback = this.parentElement.querySelector('.invalid-feedback');
+                if (feedback) {
+                    feedback.textContent = '⚠️ El tiempo de parada no puede ser negativo.';
+                }
+            } else {
+                this.classList.remove('is-invalid');
+            }
+        });
+    }
+
+    // ============================================================
+    // CONFIRMAR ANTES DE SALIR (si hay cambios)
+    // ============================================================
+    let hasChanges = false;
+    dateInputs.forEach(input => {
+        input.addEventListener('change', function() {
+            hasChanges = true;
+        });
+    });
+
+    window.addEventListener('beforeunload', function(e) {
+        if (hasChanges && getChanges().length > 0) {
+            e.preventDefault();
+            e.returnValue = 'Tienes cambios sin guardar. ¿Estás seguro de salir?';
+        }
+    });
+
+    // Validación inicial silenciosa
+    validateDatesSilent();
+});
+</script>
+
+<!-- ============================================================
+     ESTILOS ADICIONALES
+     ============================================================ -->
+<style>
+/* Mejoras visuales para los campos deshabilitados */
+input:disabled {
+    background-color: #f8f9fa !important;
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+/* Animación de los mensajes de error */
+.is-invalid {
+    border-color: #dc3545 !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' width='12' height='12' fill='none' stroke='%23dc3545'%3e%3ccircle cx='6' cy='6' r='4.5'/%3e%3cpath stroke-linejoin='round' d='M5.8 3.6h.4L6 6.5z'/%3e%3ccircle cx='6' cy='8.2' r='.6' fill='%23dc3545' stroke='none'/%3e%3c/svg%3e") !important;
+    background-repeat: no-repeat !important;
+    background-position: right calc(0.375em + 0.1875rem) center !important;
+    background-size: calc(0.75em + 0.375rem) calc(0.75em + 0.375rem) !important;
+}
+
+/* Estilos para el modal */
+#changesList li {
+    padding: 6px 10px;
+    border-radius: 4px;
+    background-color: #f8f9fa;
+    border-left: 3px solid #ffc107;
+    margin-bottom: 4px;
+}
+
+/* Estilos para la hora local */
+#local-time-display {
+    font-family: monospace;
+    font-size: 0.9rem;
+}
+</style>
+{% endblock %}

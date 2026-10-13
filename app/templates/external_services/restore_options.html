@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-success text-white">
+                <h4><i class="fas fa-undo"></i> Restaurar Servicio: {{ service.code }}</h4>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle"></i>
+                    <strong>Resumen del servicio eliminado:</strong>
+                    <ul>
+                        <li><strong>Título:</strong> {{ service.title }}</li>
+                        <li><strong>Proveedor:</strong> {{ service.provider_name or '-' }}</li>
+                        <li><strong>Costo:</strong> {{ format_amount_for_user(service.cost, service.currency_code) if service.cost else '-' }}</li>
+                        {% if work_order %}
+                            <li><strong>OT asociada:</strong> {{ work_order.number }}
+                                <span class="badge {% if work_order.status == 'cancelled' %}bg-danger{% else %}bg-secondary{% endif %}">
+                                    {{ work_order.status }}
+                                </span>
+                            </li>
+                        {% endif %}
+                    </ul>
+                </div>
+
+                <form method="POST">
+                    <div class="alert alert-warning">
+                        <strong>Restauración del servicio</strong>
+                        <br>Al restaurar, el servicio volverá a estar activo.
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- OPCIONES PARA LA OT (si existe y está cancelada) -->
+                    <!-- ============================================ -->
+                    {% if work_order and work_order.status == 'cancelled' %}
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">
+                                La OT está cancelada. ¿Qué deseas hacer con ella?
+                            </label>
+                            <div class="form-check mb-2">
+                                <input type="radio" name="ot_action" id="ot_keep_cancelled" value="keep_cancelled" class="form-check-input" checked>
+                                <label class="form-check-label" for="ot_keep_cancelled">
+                                    <strong>Mantener OT cancelada</strong>
+                                    <br>
+                                    <small class="text-muted">La OT permanece en estado "cancelada". El servicio se restaura sin cambios en la OT.</small>
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input type="radio" name="ot_action" id="ot_restore_closed" value="restore_closed" class="form-check-input">
+                                <label class="form-check-label" for="ot_restore_closed">
+                                    <strong>Restaurar OT a "cerrada" (closed)</strong>
+                                    <br>
+                                    <small class="text-muted">La OT pasará a estado "cerrada". Las horas de downtime se sumarán nuevamente a los cálculos RAM.</small>
+                                </label>
+                            </div>
+                        </div>
+                    {% elif work_order and work_order.status != 'cancelled' %}
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle"></i>
+                            La OT no está cancelada (estado: <strong>{{ work_order.status }}</strong>), por lo que se restaurará el servicio sin modificar la OT.
+                        </div>
+                        <input type="hidden" name="ot_action" value="keep_ot">
+                    {% else %}
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle"></i>
+                            Este servicio no tiene OT asociada. Se restaurará sin afectar ninguna orden de trabajo.
+                        </div>
+                        <input type="hidden" name="ot_action" value="no_ot">
+                    {% endif %}
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-success" onclick="return confirm('¿Restaurar el servicio {{ service.code }}?')">
+                            <i class="fas fa-undo"></i> Confirmar restauración
+                        </button>
+                        <a href="{{ url_for('external_services.list_services', deleted='true') }}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Cancelar
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

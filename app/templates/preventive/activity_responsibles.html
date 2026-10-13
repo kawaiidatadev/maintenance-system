@@ -1,0 +1,134 @@
+<!-- app/templates/preventive/activity_responsibles.html -->
+
+
+{% extends "base.html" %}
+
+{% block head %}
+{{ super() }}
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<style>
+    .user-badge {
+        background: #e9ecef;
+        border-radius: 20px;
+        padding: 0.4rem 1rem;
+        margin: 0.2rem;
+        display: inline-block;
+    }
+    .user-badge .remove-link {
+        color: #dc3545;
+        margin-left: 0.5rem;
+        cursor: pointer;
+        text-decoration: none;
+        font-weight: bold;
+    }
+    .user-badge .remove-link:hover { color: #a71d2a; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h4>Responsables: {{ activity.name }}</h4>
+        <a href="{{ url_for('preventive.group_activities', group_id=group.id) }}" class="btn btn-light btn-sm">
+            <i class="fas fa-arrow-left"></i> Volver al grupo
+        </a>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card mb-3">
+                    <div class="card-header bg-secondary text-white">Agregar responsable(s)</div>
+                    <div class="card-body">
+                        <form method="POST" action="{{ url_for('preventive.activity_add_responsible', activity_id=activity.id) }}">
+                            <div class="mb-3">
+                                <label class="form-label">Usuarios</label>
+                                <select name="user_ids" id="userSelect" class="form-control" multiple="multiple" style="width: 100%;">
+                                    {% for user in all_users %}
+                                    <option value="{{ user.id }}">{{ user.username }} ({{ user.email }})</option>
+                                    {% endfor %}
+                                </select>
+                                <small class="text-muted">Selecciona uno o varios usuarios (Ctrl+clic).</small>
+                            </div>
+                            <button type="submit" class="btn btn-success">Agregar responsables</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header bg-secondary text-white">Responsables actuales</div>
+                    <div class="card-body">
+                        {% if current_responsibles %}
+                            {% for user in current_responsibles %}
+                            <span class="user-badge">
+                                {{ user.username }}
+                                <form method="POST" action="{{ url_for('preventive.activity_remove_responsible', activity_id=activity.id, user_id=user.id) }}" style="display:inline;">
+                                    <button type="submit" class="remove-link" onclick="return confirm('¿Eliminar a {{ user.username }}?')" style="background:none;border:none;padding:0;">
+                                        ✕
+                                    </button>
+                                </form>
+                            </span>
+                            {% endfor %}
+                        {% else %}
+                            <p class="text-muted">No hay responsables asignados.</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botón para asignar a todas las actividades del grupo -->
+        <div class="mt-4 p-3 bg-light rounded">
+            <h5>Acción masiva</h5>
+            <p class="text-muted">Asigna los mismos responsables a <strong>todas</strong> las actividades del grupo.</p>
+            <button type="button" class="btn btn-success btn-lg" data-bs-toggle="modal" data-bs-target="#assignAllModal">
+                <i class="fas fa-users-cog"></i> Asignar a todas las actividades
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Asignar a todas las actividades -->
+<div class="modal fade" id="assignAllModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('preventive.group_assign_responsibles_all', group_id=group.id) }}">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title"><i class="fas fa-users-cog"></i> Asignar a todas las actividades</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Selecciona los usuarios que serán responsables de <strong>todas</strong> las actividades del grupo <strong>{{ group.name }}</strong>.</p>
+                    <div class="mb-3">
+                        <label class="form-label">Usuarios</label>
+                        <select name="user_ids" id="assignAllSelect" class="form-control" multiple="multiple" style="width: 100%;">
+                            {% for user in all_users %}
+                            <option value="{{ user.id }}">{{ user.username }} ({{ user.email }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i> Se notificará a cada usuario por cada actividad asignada.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">Asignar a todas</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+    $(document).ready(function() {
+        $('#userSelect, #assignAllSelect').select2({
+            placeholder: 'Buscar usuarios...',
+            allowClear: true,
+            width: '100%',
+            language: { noResults: function() { return 'No se encontraron usuarios'; } }
+        });
+    });
+</script>
+{% endblock %}

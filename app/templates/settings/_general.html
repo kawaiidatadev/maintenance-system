@@ -1,0 +1,63 @@
+<!--C:\Users\lmacias\PycharmProjects\pythonProject\app\templates\settings\_general.html-->
+<!-- PESTAÑA GENERAL -->
+<!-- ============================================ -->
+<div class="tab-pane fade show active" id="general" role="tabpanel">
+    <form id="generalSettingsForm">
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label for="timezone" class="form-label">Zona Horaria</label>
+                <select name="timezone" id="timezone" class="form-control">
+                    {% for tz in timezones %}
+                    <option value="{{ tz }}" {% if timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                    {% endfor %}
+                </select>
+                <small class="text-muted">Afecta cómo se muestran las fechas y horas en todo el sistema.</small>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label for="date_format" class="form-label">Formato de Fecha</label>
+                <input type="text" name="date_format" id="date_format" class="form-control" value="{{ date_format }}">
+                <small class="text-muted">Ej: %d/%m/%Y (día/mes/año) o %Y-%m-%d (año-mes-día)</small>
+            </div>
+            <div class="col-md-6 mb-3">
+                <label for="datetime_format" class="form-label">Formato de Fecha y Hora</label>
+                <input type="text" name="datetime_format" id="datetime_format" class="form-control" value="{{ datetime_format }}">
+                <small class="text-muted">Ej: %d/%m/%Y %H:%M</small>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label for="company_name" class="form-label">Nombre de la empresa</label>
+            <input type="text" name="company_name" id="company_name" class="form-control" value="{{ company_name }}">
+            <small class="text-muted">Aparecerá en reportes y documentos.</small>
+        </div>
+
+        <div class="alert alert-info" id="previewBox">
+            <strong><i class="fas fa-eye"></i> Vista previa:</strong><br>
+            <strong>Fecha actual:</strong> <span id="preview_date">{{ format_date(preview_date) }}</span><br>
+            <strong>Fecha y hora actual:</strong> <span id="preview_datetime">{{ format_datetime(preview_datetime) }}</span>
+        </div>
+
+        <div class="mt-3">
+            <button type="button" class="btn btn-primary" id="saveGeneralBtn">Guardar Configuración</button>
+        </div>
+    </form>
+
+    <hr class="my-4">
+    <h5><i class="fas fa-image"></i> Logo de la empresa</h5>
+    <div class="row">
+        <div class="col-md-4">
+            {% if company_logo %}
+            <img src="{{ url_for('static', filename=company_logo) }}" class="img-fluid rounded mb-2" style="max-height: 80px;">
+            {% else %}
+            <div class="alert alert-secondary text-center">Sin logo</div>
+            {% endif %}
+        </div>
+        <div class="col-md-8">
+            <form method="POST" action="{{ url_for('settings.upload_logo') }}" enctype="multipart/form-data" id="logoUploadForm">
+                <input type="file" class="form-control mb-2" name="logo" accept="image/*" required id="logoFile">
+                <button type="button" class="btn btn-sm btn-primary" id="submitLogoBtn">Subir logo</button>
+            </form>
+            <small class="text-muted">Formatos: PNG, JPG, GIF, SVG. Se recomienda una imagen cuadrada de 80x80px.</small>
+        </div>
+    </div>
+</div>

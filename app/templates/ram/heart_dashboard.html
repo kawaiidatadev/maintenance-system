@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row">
+        <div class="col-12 text-center mb-4">
+            <h1><i class="fas fa-heartbeat text-danger"></i> Corazón de la Flota</h1>
+            <p class="lead">Latido animado según el Health Score de cada equipo</p>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-6 offset-md-3 mb-4">
+            <label class="form-label fw-bold">Selecciona un equipo:</label>
+            <select id="equipmentSelectHeart" class="form-select">
+                <option value="">-- Elige un equipo --</option>
+                {% for eq in equipments %}
+                <option value="{{ eq.id }}" data-name="{{ eq.name }}">{{ eq.code }} - {{ eq.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    <!-- Corazón animado -->
+    <div class="row">
+        <div class="col-md-6 mx-auto">
+            <div class="card shadow-lg border-0">
+                <div class="card-header bg-danger text-white text-center">
+                    <h3><i class="fas fa-heart"></i> <span id="selectedEquipName">---</span></h3>
+                </div>
+                <div class="card-body text-center py-5">
+                    <div id="heartBig" style="font-size: 8rem;">
+                        <i class="fas fa-heart" id="heartIcon" style="color: #ccc;"></i>
+                    </div>
+                    <h3 id="heartStateMsg" class="mt-3">Esperando selección</h3>
+                    <div class="progress mt-4" style="height: 15px;">
+                        <div id="healthProgress" class="progress-bar" style="width: 0%;"></div>
+                    </div>
+                    <p id="healthValue" class="mt-2"></p>
+                    <button id="testCritical" class="btn btn-outline-danger mt-3">Simular crítico (30)</button>
+                    <button id="testGood" class="btn btn-outline-success mt-3">Simular saludable (90)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    @keyframes heartbeat {
+        0% { transform: scale(1); }
+        20% { transform: scale(1.5); }
+        40% { transform: scale(1.2); }
+        60% { transform: scale(1.4); }
+        80% { transform: scale(1); }
+        100% { transform: scale(1); }
+    }
+    .heartbeat-fast {
+        animation: heartbeat 0.5s ease-in-out infinite;
+    }
+    .heartbeat-medium {
+        animation: heartbeat 1s ease-in-out infinite;
+    }
+    .heartbeat-slow {
+        animation: heartbeat 1.5s ease-in-out infinite;
+    }
+    .heartbeat-none {
+        animation: none;
+    }
+    .fa-heart {
+        transition: color 0.3s;
+    }
+</style>
+
+<script>
+    function updateHeart(healthScore, equipName) {
+        const heart = document.getElementById('heartIcon');
+        const stateMsg = document.getElementById('heartStateMsg');
+        const progress = document.getElementById('healthProgress');
+        const healthValSpan = document.getElementById('healthValue');
+        const nameSpan = document.getElementById('selectedEquipName');
+
+        nameSpan.innerText = equipName || '---';
+
+        if (healthScore === null || healthScore === undefined) {
+            heart.className = 'fas fa-heart heartbeat-none';
+            heart.style.color = '#aaa';
+            stateMsg.innerText = 'Sin datos';
+            progress.style.width = '0%';
+            healthValSpan.innerText = '';
+            return;
+        }
+
+        let width = Math.min(100, Math.max(0, healthScore));
+        progress.style.width = width + '%';
+        healthValSpan.innerText = `Health Score: ${healthScore}`;
+
+        if (healthScore >= 80) {
+            heart.style.color = '#2ecc71';
+            stateMsg.innerHTML = '❤️ ¡Salud excelente! ❤️';
+            progress.className = 'progress-bar bg-success';
+            heart.className = 'fas fa-heart heartbeat-slow';
+        } else if (healthScore >= 50) {
+            heart.style.color = '#f39c12';
+            stateMsg.innerHTML = '⚠️ Salud moderada ⚠️';
+            progress.className = 'progress-bar bg-warning';
+            heart.className = 'fas fa-heart heartbeat-medium';
+        } else {
+            heart.style.color = '#e74c3c';
+            stateMsg.innerHTML = '🆘 Estado crítico 🆘';
+            progress.className = 'progress-bar bg-danger';
+            heart.className = 'fas fa-heart heartbeat-fast';
+        }
+    }
+
+    // Simulación de obtención de datos (conecta con tu API real)
+    function getHealthScoreForEquipment(equipmentId) {
+        // Aquí debes reemplazar con tu endpoint real
+        // Ejemplo simulado:
+        return fetch(`/api/equipment/${equipmentId}/ram_summary`)
+            .then(res => res.json())
+            .then(data => data.health_score)
+            .catch(() => {
+                // Simulación para demostración
+                const mockScores = { '1': 95, '2': 45, '3': 72 };
+                return mockScores[equipmentId] || 60;
+            });
+    }
+
+    const select = document.getElementById('equipmentSelectHeart');
+    select.addEventListener('change', function() {
+        const equipId = this.value;
+        const equipName = this.options[this.selectedIndex]?.getAttribute('data-name') || '';
+        if (!equipId) {
+            updateHeart(null, '---');
+            return;
+        }
+        updateHeart(null, equipName);
+        getHealthScoreForEquipment(equipId).then(score => {
+            updateHeart(score, equipName);
+        });
+    });
+
+    // Botones de prueba
+    document.getElementById('testCritical').onclick = () => updateHeart(30, 'Demo Crítico');
+    document.getElementById('testGood').onclick = () => updateHeart(90, 'Demo Saludable');
+</script>
+{% endblock %}

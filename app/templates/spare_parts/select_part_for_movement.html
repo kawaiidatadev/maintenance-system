@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h4><i class="fas fa-arrow-right me-2"></i> Seleccionar refacción para movimiento</h4>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    Busca y selecciona la refacción a la que deseas registrar un movimiento (entrada o salida).
+                </div>
+
+                <form method="POST" id="selectPartForm">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Refacción</label>
+                        <div class="position-relative">
+                            <input type="text" id="partSearchInput" class="form-control form-control-lg"
+                                   placeholder="🔍 Buscar por código o nombre..." autocomplete="off">
+                            <input type="hidden" id="partIdInput" name="part_id" value="">
+                        </div>
+                        <div id="searchResults" class="search-results-dropdown" style="display:none;"></div>
+                        <small class="text-muted">Escribe al menos 2 caracteres para buscar.</small>
+                    </div>
+
+                    <div id="selectedPartPreview" style="display:none;" class="alert alert-success mt-3">
+                        <strong><i class="fas fa-check-circle me-2"></i> Refacción seleccionada:</strong>
+                        <span id="selectedPartName"></span>
+                        <span class="badge bg-secondary ms-2" id="selectedPartCode"></span>
+                        <span class="badge bg-info ms-2" id="selectedPartStock"></span>
+                    </div>
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-success btn-lg" id="submitBtn" disabled>
+                            <i class="fas fa-arrow-right me-2"></i> Continuar con movimiento
+                        </button>
+                        <a href="{{ url_for('spare_parts.inventory') }}" class="btn btn-secondary btn-lg">
+                            <i class="fas fa-times me-2"></i> Cancelar
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mt-3">
+            <div class="card-header bg-light">
+                <i class="fas fa-lightbulb me-2"></i> ¿Qué puedo hacer aquí?
+            </div>
+            <div class="card-body">
+                <ul class="mb-0">
+                    <li><strong>Entrada de inventario:</strong> Cuando recibes nueva mercancía o devoluciones.</li>
+                    <li><strong>Salida de inventario:</strong> Cuando consumes refacciones en una orden de trabajo o para uso general.</li>
+                    <li>Puedes registrar <strong>referencias</strong> (ej. número de OT, factura) y <strong>descripciones</strong> opcionales.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .search-results-dropdown {
+        position: absolute;
+        z-index: 1000;
+        width: 100%;
+        max-height: 300px;
+        overflow-y: auto;
+        background: white;
+        border: 1px solid #ccc;
+        border-radius: 0 0 8px 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        margin-top: 2px;
+    }
+    .search-result-item {
+        padding: 10px 15px;
+        cursor: pointer;
+        border-bottom: 1px solid #f0f0f0;
+        transition: background 0.15s;
+    }
+    .search-result-item:hover {
+        background: #e9ecef;
+    }
+    .search-result-item .code {
+        font-weight: 600;
+        color: #0d6efd;
+    }
+    .search-result-item .name {
+        color: #212529;
+    }
+    .search-result-item .stock {
+        float: right;
+        font-size: 0.85rem;
+    }
+    .search-result-item .stock .badge {
+        font-size: 0.75rem;
+    }
+    .search-result-empty {
+        padding: 15px;
+        text-align: center;
+        color: #6c757d;
+    }
+    .search-result-loading {
+        padding: 15px;
+        text-align: center;
+        color: #6c757d;
+    }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const searchInput = document.getElementById('partSearchInput');
+        const resultsContainer = document.getElementById('searchResults');
+        const partIdInput = document.getElementById('partIdInput');
+        const submitBtn = document.getElementById('submitBtn');
+        const selectedPreview = document.getElementById('selectedPartPreview');
+        const selectedName = document.getElementById('selectedPartName');
+        const selectedCode = document.getElementById('selectedPartCode');
+        const selectedStock = document.getElementById('selectedPartStock');
+
+        let searchTimeout = null;
+        let selectedPart = null;
+
+        // Función para buscar refacciones
+        function searchParts(query) {
+            if (query.length < 2) {
+                resultsContainer.style.display = 'none';
+                return;
+            }
+
+            resultsContainer.innerHTML = '<div class="search-result-loading"><i class="fas fa-spinner fa-spin me-2"></i> Buscando...</div>';
+            resultsContainer.style.display = 'block';
+
+            fetch(`/spare-parts/api/spare-parts-search?q=${encodeURIComponent(query)}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.length === 0) {
+                        resultsContainer.innerHTML = '<div class="search-result-empty">No se encontraron refacciones.</div>';
+                        return;
+                    }
+
+                    let html = '';
+                    data.forEach(part => {
+                        const stockBadge = part.current_stock !== undefined
+                            ? `<span class="badge ${part.current_stock > 0 ? 'bg-success' : 'bg-secondary'}">${part.current_stock} ${part.unit}</span>`
+                            : '';
+                        html += `
+                            <div class="search-result-item" data-id="${part.id}" data-code="${part.code}" data-name="${part.name}" data-stock="${part.current_stock || 0}" data-unit="${part.unit || 'pieza'}">
+                                <span class="code">${part.code}</span>
+                                <span class="name">${part.name}</span>
+                                <span class="stock">${stockBadge}</span>
+                                <div style="clear:both;"></div>
+                            </div>
+                        `;
+                    });
+                    resultsContainer.innerHTML = html;
+
+                    // Agregar evento de clic a cada resultado
+                    resultsContainer.querySelectorAll('.search-result-item').forEach(item => {
+                        item.addEventListener('click', function() {
+                            const id = this.dataset.id;
+                            const code = this.dataset.code;
+                            const name = this.dataset.name;
+                            const stock = this.dataset.stock;
+                            const unit = this.dataset.unit;
+
+                            selectPart(id, code, name, stock, unit);
+                        });
+                    });
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    resultsContainer.innerHTML = '<div class="search-result-empty text-danger">Error al buscar refacciones.</div>';
+                });
+        }
+
+        // Función para seleccionar una refacción
+        function selectPart(id, code, name, stock, unit) {
+            selectedPart = { id, code, name, stock, unit };
+            partIdInput.value = id;
+            searchInput.value = `${code} - ${name}`;
+            resultsContainer.style.display = 'none';
+
+            // Mostrar preview
+            selectedPreview.style.display = 'block';
+            selectedName.textContent = name;
+            selectedCode.textContent = code;
+            selectedStock.textContent = `Stock: ${stock} ${unit}`;
+            selectedStock.className = `badge ${stock > 0 ? 'bg-success' : 'bg-secondary'} ms-2`;
+
+            submitBtn.disabled = false;
+        }
+
+        // Evento de búsqueda con debounce
+        searchInput.addEventListener('input', function() {
+            const query = this.value.trim();
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => searchParts(query), 300);
+        });
+
+        // Cerrar resultados al hacer clic fuera
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('#partSearchInput') && !e.target.closest('#searchResults')) {
+                resultsContainer.style.display = 'none';
+            }
+        });
+
+        // Prevenir envío del formulario si no hay selección
+        document.getElementById('selectPartForm').addEventListener('submit', function(e) {
+            if (!partIdInput.value) {
+                e.preventDefault();
+                alert('⚠️ Por favor, selecciona una refacción de la lista de resultados.');
+                searchInput.focus();
+                return false;
+            }
+            // Cambiar texto del botón
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Redirigiendo...';
+            submitBtn.disabled = true;
+        });
+
+        // Si el usuario presiona Enter en el input sin seleccionar, mostrar mensaje
+        searchInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (!partIdInput.value) {
+                    alert('⚠️ Por favor, selecciona una refacción de la lista de resultados (haz clic en ella).');
+                } else {
+                    document.getElementById('selectPartForm').submit();
+                }
+            }
+        });
+    });
+</script>
+{% endblock %}

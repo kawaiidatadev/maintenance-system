@@ -1,0 +1,671 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white text-center">
+                    <h4><i class="fas fa-crown"></i> Actualizar a Versión Ilimitada</h4>
+                </div>
+                <div class="card-body">
+
+                    <!-- ============================================ -->
+                    <!-- ESTADO ACTUAL DE LA LICENCIA DEL USUARIO     -->
+                    <!-- ============================================ -->
+                    <div class="alert alert-info text-center">
+                        <strong>Plan actual:</strong>
+                        {% if user_has_unlimited %}
+                            <span class="badge bg-success fs-6">
+                                <i class="fas fa-infinity"></i> ILIMITADO
+                            </span>
+                            <br>
+                            <small>Válido hasta el <strong>{{ user_license_expires_at }}</strong></small>
+                            {% if user_license_days_left is not none and user_license_days_left <= 7 %}
+                                <div class="mt-1 text-warning">
+                                    <i class="fas fa-exclamation-triangle"></i>
+                                    ¡Quedan {{ user_license_days_left }} días! Renueva pronto.
+                                </div>
+                            {% endif %}
+                        {% elif user_license_is_expired %}
+                            <span class="badge bg-danger fs-6">
+                                <i class="fas fa-times-circle"></i> EXPIRADA
+                            </span>
+                            <br>
+                            <small>Tu licencia expiró el {{ user_license_expires_at }}</small>
+                            <div class="mt-1 text-danger">
+                                <i class="fas fa-exclamation-circle"></i>
+                                Renueva para recuperar el acceso ilimitado.
+                            </div>
+                        {% else %}
+                            <span class="badge bg-secondary fs-6">
+                                <i class="fas fa-user"></i> GRATUITO CON LÍMITES
+                            </span>
+                            <br>
+                            <small>Disfruta de las funcionalidades básicas sin costo.</small>
+                        {% endif %}
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- BENEFICIOS DEL PLAN                          -->
+                    <!-- ============================================ -->
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <h5 class="text-center">Beneficios de la versión Ilimitada:</h5>
+                            <div class="row text-center">
+                                <div class="col-md-4 col-6 mb-2">
+                                    <i class="fas fa-infinity text-success fa-2x"></i>
+                                    <p class="small">Sin límites en órdenes</p>
+                                </div>
+                                <div class="col-md-4 col-6 mb-2">
+                                    <i class="fas fa-microchip text-success fa-2x"></i>
+                                    <p class="small">Equipos ilimitados</p>
+                                </div>
+                                <div class="col-md-4 col-6 mb-2">
+                                    <i class="fas fa-boxes text-success fa-2x"></i>
+                                    <p class="small">Refacciones sin límite</p>
+                                </div>
+                                <div class="col-md-4 col-6 mb-2">
+                                    <i class="fas fa-users text-success fa-2x"></i>
+                                    <p class="small">Usuarios ilimitados</p>
+                                </div>
+                                <div class="col-md-4 col-6 mb-2">
+                                    <i class="fas fa-file-pdf text-success fa-2x"></i>
+                                    <p class="small">Reportes avanzados</p>
+                                </div>
+                                <div class="col-md-4 col-6 mb-2">
+                                    <i class="fas fa-headset text-success fa-2x"></i>
+                                    <p class="small">Soporte prioritario</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- PRECIO Y PERIODICIDAD                        -->
+                    <!-- ============================================ -->
+                    <div class="text-center mb-4">
+                        <h2 class="text-success">
+                            <i class="fas fa-tag"></i> $10,000 <small class="fs-5">MXN</small>
+                        </h2>
+                        <p class="text-muted"><strong>Suscripción mensual</strong> — El cobro se realiza el día 28 de cada mes.</p>
+                        <p class="small text-muted">+ IVA (factura CFDI incluida)</p>
+                    </div>
+
+                    <hr>
+
+                    <!-- ============================================ -->
+                    <!-- INSTRUCCIONES DE PAGO                        -->
+                    <!-- ============================================ -->
+                    <div class="mb-4">
+                        <h5 class="text-center">📋 Instrucciones de pago</h5>
+                        <ol class="small">
+                            <li>Haz clic en el botón <strong>"Pagar con Mercado Pago"</strong>.</li>
+                            <li>Selecciona tu método de pago (tarjeta, transferencia, etc.).</li>
+                            <li>Completa el pago de forma segura.</li>
+                            <li>Recibirás tu factura CFDI por email automáticamente.</li>
+                            <li>
+                                <strong>Importante:</strong> Después del pago, solicita tu <strong>código de activación</strong> a soporte
+                                (<a href="mailto:lmmpsoporte@gmail.com">lmmpsoporte@gmail.com</a> o WhatsApp <strong>+52 3324393525</strong>).
+                            </li>
+                        </ol>
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- TÉRMINOS Y CONDICIONES COMPLETOS             -->
+                    <!-- ============================================ -->
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0">
+                                <i class="fas fa-file-contract text-primary"></i>
+                                Términos y Condiciones
+                            </h5>
+                            <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#termsCollapse" aria-expanded="false">
+                                <i class="fas fa-chevron-down"></i> Leer términos completos
+                            </button>
+                        </div>
+                        <div class="collapse mt-2" id="termsCollapse">
+                            <div class="card card-body bg-light" style="max-height: 450px; overflow-y: auto; font-size: 0.85rem; text-align: justify;">
+
+                                <!-- CLAUSULAS 1-13 (existentes) -->
+                                <h6 class="fw-bold">1. Aceptación de los Términos</h6>
+                                <p>
+                                    Al adquirir la suscripción al <strong>Sistema de Gestión de Mantenimiento +IA's</strong>
+                                    (en adelante "el Software"), el usuario (en adelante "el Cliente") acepta plena y
+                                    expresamente estos Términos y Condiciones, así como la Política de Privacidad del
+                                    Software.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">2. Definiciones</h6>
+                                <ul>
+                                    <li><strong>Software:</strong> Sistema de Gestión de Mantenimiento +IA's, incluyendo
+                                    todas sus funcionalidades, módulos, interfaces, código fuente y documentación.</li>
+                                    <li><strong>Licencia:</strong> Derecho de uso no exclusivo, no transferible y
+                                    revocable otorgado al Cliente para utilizar el Software conforme a estos términos.</li>
+                                    <li><strong>Suscripción:</strong> Plan de pago mensual que otorga acceso a la versión
+                                    Ilimitada del Software.</li>
+                                    <li><strong>Código de Activación:</strong> Clave única generada por el Software que
+                                    habilita la Licencia Ilimitada.</li>
+                                    <li><strong>Día de Cobro:</strong> El día 28 de cada mes.</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">3. Licencia y Uso del Software</h6>
+                                <p>
+                                    El Cliente recibe una licencia de uso para utilizar el Software de acuerdo con los
+                                    siguientes términos:
+                                </p>
+                                <ul>
+                                    <li>La licencia es <strong>personal e intransferible</strong>. El Cliente no podrá
+                                    ceder, sublicenciar ni compartir el Software con terceros.</li>
+                                    <li>El Software puede ser utilizado <strong>exclusivamente para fines operativos</strong>
+                                    de la empresa del Cliente.</li>
+                                    <li>El Cliente se compromete a no realizar ingeniería inversa, descompilación ni
+                                    desensamblaje del Software.</li>
+                                    <li>El Cliente no podrá distribuir, alquilar ni comercializar el Software sin
+                                    autorización expresa por escrito.</li>
+                                    <li>El Software se proporciona bajo el modelo <strong>Software as a Service (SaaS)</strong>
+                                    y su uso está sujeto a la disponibilidad del servicio.</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">4. Pago y Suscripción</h6>
+                                <ul>
+                                    <li>La suscripción es <strong>mensual</strong> y se renueva automáticamente cada 30 días.</li>
+                                    <li>El pago se realiza a través de Mercado Pago en el enlace proporcionado.</li>
+                                    <li>El costo de la suscripción es de <strong>$10,000 MXN + IVA</strong> por mes.</li>
+                                    <li>El cobro se realiza el <strong>día 28 de cada mes</strong>. Si el día 28 es inhábil,
+                                    el cobro se realizará el siguiente día hábil.</li>
+                                    <li>Una vez realizado el pago, el Cliente deberá solicitar su <strong>Código de Activación</strong>
+                                    al correo <a href="mailto:lmmpsoporte@gmail.com">lmmpsoporte@gmail.com</a> o por WhatsApp
+                                    <strong>+52 3324393525</strong>.</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">5. Cancelación y Reembolsos</h6>
+                                <ul>
+                                    <li>El Cliente puede cancelar su suscripción en cualquier momento contactando a soporte.</li>
+                                    <li>No se realizan reembolsos parciales o totales por meses no utilizados, una vez
+                                    que el pago ha sido procesado.</li>
+                                    <li>La cancelación de la suscripción implica que el Cliente perderá el acceso a la
+                                    versión Ilimitada al finalizar el período ya pagado.</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">6. Propiedad Intelectual</h6>
+                                <p>
+                                    El Software, su código fuente, diseño, funcionalidades, y todos los derechos de propiedad
+                                    intelectual asociados son propiedad exclusiva del <strong>Desarrollador</strong>.
+                                    El Cliente reconoce que la licencia no transfiere ningún derecho de propiedad.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">7. Limitación de Responsabilidad</h6>
+                                <ul>
+                                    <li>El Software se proporciona <strong>"tal cual"</strong> y <strong>"según disponibilidad"</strong>.</li>
+                                    <li>El Desarrollador <strong>no garantiza</strong> que el Software sea ininterrumpido,
+                                    libre de errores o que cumpla con todos los requisitos del Cliente.</li>
+                                    <li>El Desarrollador <strong>no será responsable</strong> por daños directos, indirectos,
+                                    incidentales, especiales o consecuentes que surjan del uso o la imposibilidad de uso
+                                    del Software.</li>
+                                    <li>El Desarrollador <strong>no será responsable</strong> por pérdida de datos,
+                                    interrupción del negocio, lucro cesante o cualquier otro perjuicio económico.</li>
+                                    <li>En ningún caso la responsabilidad total del Desarrollador excederá el monto total
+                                    pagado por el Cliente en los últimos 12 meses.</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">8. Garantías</h6>
+                                <ul>
+                                    <li>El Software es desarrollado con asistencia de <strong>inteligencia artificial generativa</strong>
+                                    y validado por desarrolladores humanos.</li>
+                                    <li>El Desarrollador <strong>no garantiza</strong> la exactitud, integridad o
+                                    actualidad de los datos generados por el Software.</li>
+                                    <li>Es responsabilidad del Cliente verificar la información generada por el Software
+                                    antes de tomar decisiones basadas en ella.</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">9. Privacidad y Protección de Datos</h6>
+                                <ul>
+                                    <li>Los datos personales y operativos ingresados por el Cliente serán tratados con
+                                    confidencialidad y utilizados únicamente para la operación del Software.</li>
+                                    <li>El Cliente es responsable de la veracidad y legalidad de los datos que ingresa
+                                    en el Software.</li>
+                                    <li>El Desarrollador no compartirá los datos del Cliente con terceros, salvo por
+                                    obligación legal.</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">10. Ley Aplicable y Jurisdicción</h6>
+                                <p>
+                                    Estos Términos se rigen por las leyes de los <strong>Estados Unidos Mexicanos</strong>.
+                                    Cualquier controversia será resuelta por los tribunales competentes de la
+                                    <strong>Ciudad de México</strong>.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">11. Modificaciones</h6>
+                                <p>
+                                    El Desarrollador se reserva el derecho de modificar estos Términos y Condiciones en
+                                    cualquier momento. Las modificaciones serán notificadas por correo electrónico o
+                                    mediante un aviso en el Software. El uso continuado del Software después de dichas
+                                    modificaciones constituye la aceptación de los nuevos términos.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">12. Contacto</h6>
+                                <p>
+                                    Para cualquier consulta sobre estos Términos y Condiciones, el Cliente puede contactar a:
+                                </p>
+                                <ul>
+                                    <li>Correo electrónico: <a href="mailto:lmmpsoporte@gmail.com">lmmpsoporte@gmail.com</a></li>
+                                    <li>WhatsApp: <strong>+52 3324393525</strong></li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">13. Aceptación Inicial</h6>
+                                <p>
+                                    Al hacer clic en el botón <strong>"Pagar con Mercado Pago"</strong> y/o ingresar un
+                                    código de activación, el Cliente manifiesta que ha leído, entendido y aceptado todos
+                                    los términos y condiciones aquí establecidos.
+                                </p>
+
+                                <!-- ========================================== -->
+                                <!-- NUEVAS CLÁUSULAS 14-30                    -->
+                                <!-- ========================================== -->
+                                <hr class="my-3">
+                                <p class="text-center text-muted small">
+                                    <i class="fas fa-gavel"></i> Cláusulas adicionales
+                                </p>
+
+                                <h6 class="fw-bold mt-3">14. Uso Bajo Riesgo del Cliente</h6>
+                                <p>
+                                    El Cliente reconoce que el Software constituye una herramienta de apoyo para la
+                                    administración de mantenimiento, control de activos, órdenes de trabajo, reportes y
+                                    demás procesos operativos, pero no sustituye el criterio técnico, profesional,
+                                    administrativo o legal del Cliente.
+                                </p>
+                                <p>
+                                    Todas las decisiones tomadas con base en la información proporcionada por el Software
+                                    serán responsabilidad exclusiva del Cliente.
+                                </p>
+                                <p>
+                                    El Desarrollador no será responsable por decisiones empresariales, técnicas, económicas,
+                                    administrativas, fiscales, laborales o de cualquier otra naturaleza tomadas por el Cliente.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">15. Respaldo de la Información</h6>
+                                <p>
+                                    El Cliente es el único responsable de mantener copias de seguridad (backups) de toda
+                                    la información registrada en el Software.
+                                </p>
+                                <p>
+                                    Aunque el Desarrollador implementa mecanismos razonables de protección de la información,
+                                    no garantiza que nunca ocurran pérdidas de datos ocasionadas por:
+                                </p>
+                                <ul>
+                                    <li>Fallas eléctricas</li>
+                                    <li>Daños de hardware</li>
+                                    <li>Ataques informáticos</li>
+                                    <li>Errores del usuario</li>
+                                    <li>Virus</li>
+                                    <li>Malware</li>
+                                    <li>Problemas del proveedor de internet</li>
+                                    <li>Servicios de terceros</li>
+                                    <li>Casos fortuitos</li>
+                                    <li>Fuerza mayor</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">16. Disponibilidad del Servicio</h6>
+                                <p>
+                                    El Cliente acepta que el Software podrá suspenderse temporalmente debido a:
+                                </p>
+                                <ul>
+                                    <li>Mantenimiento programado</li>
+                                    <li>Actualizaciones</li>
+                                    <li>Mejoras</li>
+                                    <li>Migraciones</li>
+                                    <li>Problemas del proveedor de hosting</li>
+                                    <li>Interrupciones de internet</li>
+                                    <li>Ataques cibernéticos</li>
+                                    <li>Fallas del sistema</li>
+                                </ul>
+                                <p>
+                                    Estas interrupciones no generan derecho a indemnización ni devolución de pagos.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">17. Actualizaciones</h6>
+                                <p>
+                                    El Desarrollador podrá modificar, actualizar, agregar o eliminar funciones del Software
+                                    cuando lo considere necesario para:
+                                </p>
+                                <ul>
+                                    <li>Mejorar el rendimiento</li>
+                                    <li>Corregir errores</li>
+                                    <li>Aumentar la seguridad</li>
+                                    <li>Cumplir requisitos legales</li>
+                                    <li>Mejorar la experiencia del usuario</li>
+                                </ul>
+                                <p>
+                                    El Cliente acepta dichas modificaciones sin requerir autorización previa.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">18. Compatibilidad</h6>
+                                <p>
+                                    El Desarrollador no garantiza el correcto funcionamiento del Software en:
+                                </p>
+                                <ul>
+                                    <li>Navegadores obsoletos</li>
+                                    <li>Sistemas operativos sin soporte</li>
+                                    <li>Dispositivos modificados</li>
+                                    <li>Equipos con virus</li>
+                                    <li>Conexiones lentas</li>
+                                    <li>Redes restringidas</li>
+                                    <li>Software de terceros incompatible</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">19. Uso Prohibido</h6>
+                                <p>
+                                    Queda estrictamente prohibido:
+                                </p>
+                                <ul>
+                                    <li>Modificar el Software</li>
+                                    <li>Alterar la licencia</li>
+                                    <li>Compartir cuentas</li>
+                                    <li>Vender accesos</li>
+                                    <li>Distribuir el programa</li>
+                                    <li>Alquilar el Software</li>
+                                    <li>Copiar el código</li>
+                                    <li>Extraer bases de datos</li>
+                                    <li>Automatizar ataques</li>
+                                    <li>Realizar ingeniería inversa</li>
+                                    <li>Intentar vulnerar mecanismos de seguridad</li>
+                                    <li>Utilizar bots para explotar el servicio</li>
+                                </ul>
+                                <p>
+                                    El incumplimiento dará lugar a la cancelación inmediata de la licencia sin derecho a reembolso.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">20. Suspensión del Servicio</h6>
+                                <p>
+                                    El Desarrollador podrá suspender o cancelar la licencia cuando detecte:
+                                </p>
+                                <ul>
+                                    <li>Fraude</li>
+                                    <li>Uso indebido</li>
+                                    <li>Incumplimiento del contrato</li>
+                                    <li>Actividades ilegales</li>
+                                    <li>Intentos de vulneración</li>
+                                    <li>Distribución no autorizada</li>
+                                    <li>Incumplimiento de pagos</li>
+                                </ul>
+                                <p>
+                                    La suspensión podrá realizarse sin previo aviso.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">21. Inteligencia Artificial</h6>
+                                <p>
+                                    El Cliente entiende que algunas funciones utilizan modelos de Inteligencia Artificial.
+                                </p>
+                                <p>
+                                    Las respuestas generadas por IA:
+                                </p>
+                                <ul>
+                                    <li>Pueden contener errores</li>
+                                    <li>Pueden ser incompletas</li>
+                                    <li>Pueden ser ambiguas</li>
+                                    <li>No constituyen asesoría profesional</li>
+                                    <li>Deben ser verificadas por el Cliente</li>
+                                </ul>
+                                <p>
+                                    El Desarrollador no garantiza la precisión absoluta de la información generada.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">22. Integraciones con Terceros</h6>
+                                <p>
+                                    El Software puede utilizar servicios externos como:
+                                </p>
+                                <ul>
+                                    <li>Mercado Pago</li>
+                                    <li>APIs</li>
+                                    <li>Servicios de correo</li>
+                                    <li>Servicios en la nube</li>
+                                    <li>Proveedores de hosting</li>
+                                    <li>Bases de datos</li>
+                                    <li>Modelos de IA</li>
+                                </ul>
+                                <p>
+                                    El Desarrollador no será responsable por fallas ocasionadas por dichos proveedores.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">23. Límite Máximo de Responsabilidad</h6>
+                                <p>
+                                    En la máxima medida permitida por la legislación aplicable:
+                                </p>
+                                <ul>
+                                    <li>El Desarrollador nunca responderá por daños indirectos</li>
+                                    <li>No responderá por lucro cesante</li>
+                                    <li>No responderá por pérdida de oportunidades de negocio</li>
+                                    <li>No responderá por pérdida de clientes</li>
+                                    <li>No responderá por pérdida de producción</li>
+                                    <li>No responderá por pérdida de ingresos</li>
+                                    <li>No responderá por daños derivados del uso incorrecto del Software</li>
+                                </ul>
+                                <p>
+                                    En cualquier caso, la responsabilidad económica máxima del Desarrollador se limitará al
+                                    importe efectivamente pagado por el Cliente durante los <strong>tres (3) meses</strong>
+                                    anteriores al hecho que origine la reclamación.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">24. Indemnización</h6>
+                                <p>
+                                    El Cliente acepta defender, indemnizar y mantener libre de responsabilidad al
+                                    Desarrollador frente a cualquier reclamación, demanda, sanción, multa, procedimiento
+                                    judicial o administrativo que derive de:
+                                </p>
+                                <ul>
+                                    <li>Uso indebido del Software</li>
+                                    <li>Incumplimiento de estos términos</li>
+                                    <li>Información falsa proporcionada por el Cliente</li>
+                                    <li>Infracción de derechos de terceros</li>
+                                    <li>Actividades ilegales realizadas mediante el Software</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">25. Fuerza Mayor</h6>
+                                <p>
+                                    El Desarrollador no será responsable por incumplimientos derivados de eventos fuera de
+                                    su control razonable, incluyendo, entre otros:
+                                </p>
+                                <ul>
+                                    <li>Terremotos</li>
+                                    <li>Incendios</li>
+                                    <li>Inundaciones</li>
+                                    <li>Pandemias</li>
+                                    <li>Guerras</li>
+                                    <li>Actos gubernamentales</li>
+                                    <li>Interrupciones de internet</li>
+                                    <li>Fallas eléctricas</li>
+                                    <li>Ataques informáticos</li>
+                                    <li>Huelgas</li>
+                                    <li>Desastres naturales</li>
+                                </ul>
+
+                                <h6 class="fw-bold mt-3">26. Conservación de Cláusulas</h6>
+                                <p>
+                                    Si alguna disposición de estos Términos fuera declarada inválida, ilegal o inaplicable
+                                    por una autoridad competente, las demás disposiciones permanecerán plenamente vigentes.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">27. Renuncia de Derechos</h6>
+                                <p>
+                                    La falta de ejercicio por parte del Desarrollador de cualquier derecho derivado de
+                                    estos Términos no constituirá una renuncia a dicho derecho.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">28. Cesión</h6>
+                                <p>
+                                    El Cliente no podrá transferir, vender, sublicenciar o ceder su licencia sin
+                                    autorización expresa y por escrito del Desarrollador.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">29. Evidencia Electrónica</h6>
+                                <p>
+                                    El Cliente acepta que los registros electrónicos del Software, registros de acceso,
+                                    direcciones IP, bitácoras, correos electrónicos, comprobantes de pago y registros de
+                                    activación constituirán prueba suficiente en cualquier procedimiento judicial o
+                                    administrativo.
+                                </p>
+
+                                <h6 class="fw-bold mt-3">30. Aceptación Electrónica</h6>
+                                <p>
+                                    Al utilizar el Software, crear una cuenta, realizar un pago, activar una licencia o
+                                    continuar utilizando el servicio después de cualquier actualización, el Cliente
+                                    manifiesta expresamente su consentimiento y aceptación total de estos Términos y
+                                    Condiciones.
+                                </p>
+
+                                <!-- ========================================== -->
+                                <!-- FIN DE CLÁUSULAS                          -->
+                                <!-- ========================================== -->
+                                <hr class="my-3">
+                                <p class="text-center text-muted small">
+                                    <i class="fas fa-check-circle text-success"></i>
+                                    Versión de Términos y Condiciones: 1.0 — Última actualización: Julio 2026
+                                </p>
+
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- CHECKBOX DE ACEPTACIÓN DE TÉRMINOS            -->
+                    <!-- ============================================ -->
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="acceptTerms" required>
+                        <label class="form-check-label" for="acceptTerms">
+                            He leído y acepto los <strong>Términos y Condiciones</strong> establecidos anteriormente,
+                            incluyendo las cláusulas de <strong>responsabilidad limitada, uso bajo riesgo del cliente,
+                            respaldo de información, disponibilidad del servicio, inteligencia artificial e indemnización</strong>.
+                        </label>
+                    </div>
+
+                    <hr>
+
+                    <!-- ============================================ -->
+                    <!-- BOTÓN DE PAGO                                -->
+                    <!-- ============================================ -->
+                    <div class="text-center mb-3">
+                        <a href="https://mpago.la/174b7d8"
+                           target="_blank"
+                           class="btn btn-primary btn-lg w-100"
+                           id="payButton"
+                           onclick="return validateTerms();">
+                            <i class="fab fa-mercadopago"></i> Pagar con Mercado Pago
+                        </a>
+                        <p class="text-muted mt-2 small">
+                            🔒 Pago 100% seguro | Factura CFDI automática
+                        </p>
+                        <p class="text-muted mt-1 small">
+                            <i class="fas fa-file-signature"></i>
+                            Al pagar, aceptas todos los Términos y Condiciones del Software.
+                        </p>
+                    </div>
+
+                    <hr>
+
+                    <!-- ============================================ -->
+                    <!-- FORMULARIO DE ACTIVACIÓN CON CÓDIGO          -->
+                    <!-- ============================================ -->
+                    <div class="text-center mt-3">
+                        <h5><i class="fas fa-key"></i> ¿Ya tienes tu código de activación?</h5>
+                        <p class="small text-muted">
+                            Si ya realizaste el pago, ingresa aquí el código que recibiste por correo o WhatsApp.
+                        </p>
+
+                        <form method="post" action="{{ url_for('settings.activate_with_code') }}" class="mt-3"
+                              onsubmit="return confirm('¿Confirmas que deseas activar la licencia con este código?');">
+                            <div class="input-group">
+                                <input type="text"
+                                       name="activation_code"
+                                       class="form-control form-control-lg"
+                                       placeholder="Ej: aB3dE5fG7hJk"
+                                       required
+                                       autocomplete="off"
+                                       style="font-family: monospace; font-size: 1.1rem; text-transform: uppercase;">
+                                <button class="btn btn-success btn-lg" type="submit">
+                                    <i class="fas fa-check-circle"></i> Activar
+                                </button>
+                            </div>
+                        </form>
+                        <p class="text-muted mt-3 small">
+                            <i class="fas fa-info-circle"></i>
+                            ¿No tienes código? Contacta a soporte después de realizar tu pago:<br>
+                            <strong>lmmpsoporte@gmail.com</strong> | WhatsApp: <strong>+52 3324393525</strong>
+                        </p>
+                        <p class="text-muted small">
+                            <i class="fas fa-shield-alt"></i>
+                            Al activar la licencia, confirmas que has leído y aceptado los Términos y Condiciones.
+                        </p>
+                    </div>
+
+                    <!-- ============================================ -->
+                    <!-- MENSAJE PARA CLIENTES QUE YA SON ILIMITADOS  -->
+                    <!-- ============================================ -->
+                    {% if user_has_unlimited %}
+                    <div class="alert alert-success text-center mt-3">
+                        <i class="fas fa-check-circle"></i>
+                        <strong>¡Ya tienes acceso ilimitado!</strong>
+                        Disfruta de todas las funcionalidades sin restricciones.
+                        {% if user_license_days_left is not none and user_license_days_left > 0 %}
+                            <br><small>Tu suscripción es válida hasta el <strong>{{ user_license_expires_at }}</strong> ({{ user_license_days_left }} días restantes).</small>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    <!-- ============================================ -->
+                    <!-- PIE DE PÁGINA LEGAL                          -->
+                    <!-- ============================================ -->
+                    <div class="mt-4 pt-3 border-top">
+                        <p class="text-muted small text-center">
+                            <i class="fas fa-scale-balanced"></i>
+                            <strong>Sistema de Gestión de Mantenimiento +IA's</strong><br>
+                            Desarrollado con asistencia de inteligencia artificial generativa y validado por desarrolladores humanos.
+                            <br>
+                            <span class="text-muted">Versión 1.0 | Todos los derechos reservados © 2026</span>
+                        </p>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================ -->
+<!-- JAVASCRIPT PARA VALIDAR ACEPTACIÓN            -->
+<!-- ============================================ -->
+<script>
+    function validateTerms() {
+        const checkbox = document.getElementById('acceptTerms');
+        if (!checkbox.checked) {
+            alert('Por favor, lee y acepta los Términos y Condiciones antes de proceder con el pago.');
+            return false;
+        }
+        return true;
+    }
+
+    // Mejorar UX: si el usuario hace clic en el botón sin aceptar, mostrar mensaje amigable
+    document.getElementById('payButton').addEventListener('click', function(e) {
+        const checkbox = document.getElementById('acceptTerms');
+        if (!checkbox.checked) {
+            e.preventDefault();
+            alert('⚠️ Debes aceptar los Términos y Condiciones para continuar con el pago.');
+            // Resaltar el checkbox
+            checkbox.style.border = '2px solid red';
+            checkbox.style.boxShadow = '0 0 10px rgba(255,0,0,0.3)';
+            setTimeout(() => {
+                checkbox.style.border = '';
+                checkbox.style.boxShadow = '';
+            }, 3000);
+        }
+    });
+
+    // Mejorar: si el usuario marca el checkbox, quitar el resaltado
+    document.getElementById('acceptTerms').addEventListener('change', function() {
+        if (this.checked) {
+            this.style.border = '';
+            this.style.boxShadow = '';
+        }
+    });
+</script>
+{% endblock %}

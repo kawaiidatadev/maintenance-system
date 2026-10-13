@@ -1,0 +1,609 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- ============================================ -->
+    <!-- CABECERA Y ESTADO GENERAL DE LA FLOTA -->
+    <!-- ============================================ -->
+    <div class="row">
+        <div class="col-12 d-flex justify-content-between align-items-center flex-wrap">
+            <h2 class="mt-3"><i class="fas fa-chart-line"></i> Dashboard RAM interactivo</h2>
+            <div class="d-flex gap-2">
+                <button id="exportExcelBtn" class="btn btn-outline-success" title="Exportar a Excel">
+                    <i class="fas fa-file-excel"></i> Exportar Excel
+                </button>
+                <button id="configTargetsBtn" class="btn btn-outline-secondary" title="Configurar objetivos">
+                    <i class="fas fa-sliders-h"></i> Objetivos
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Estado general de la flota -->
+    <div class="row mt-2 mb-3">
+        <div class="col-12">
+            <div class="alert alert-success" id="fleetStatus">
+                <i class="fas fa-chart-simple me-2"></i>
+                <strong>Estado general de la flota:</strong>
+                <span id="fleetStatusText">Esperando datos...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- FILTROS DENTRO DE TARJETA -->
+    <!-- ============================================ -->
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold"><i class="fas fa-microchip me-1"></i> Equipo</label>
+                    <div class="position-relative">
+                        <input type="text" id="equipmentSearchInput" class="form-control"
+                               placeholder="🔍 Buscar por código o nombre..." autocomplete="off">
+                    </div>
+                    <select id="equipmentSelect" class="d-none">
+                        <option value="">Todos los equipos</option>
+                        {% for eq in equipments %}
+                        <option value="{{ eq.id }}">{{ eq.code }} - {{ eq.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold"><i class="fas fa-calendar-alt me-1"></i> Período</label>
+                    <select id="periodSelect" class="form-select">
+                        <option value="all">Todo el historial</option>
+                        <option value="12m">Últimos 12 meses</option>
+                        <option value="6m">Últimos 6 meses</option>
+                        <option value="90d">Últimos 90 días</option>
+                    </select>
+                </div>
+                <div class="col-md-4 d-flex align-items-end gap-2">
+                    <button id="refreshBtn" class="btn btn-primary">
+                        <i class="fas fa-sync-alt me-1"></i> Actualizar
+                    </button>
+                    <button id="aiAnalysisBtn" class="btn btn-outline-secondary" style="display: none;">
+                        <i class="fas fa-robot"></i> Analizar con IA
+                    </button>
+                </div>
+            </div>
+            <div class="row mt-2">
+                <div class="col-12">
+                    <small class="text-muted" id="activeFilters">
+                        <i class="fas fa-filter me-1"></i> Filtros activos: <span>Todos los equipos | Todo el historial</span>
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- KPIS PRINCIPALES -->
+    <!-- ============================================ -->
+    <div class="row mb-4 g-3" id="kpiCards">
+        <div class="col-md-3">
+            <div class="card h-100" id="kpiAvailabilityCard">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0">Disponibilidad</h5>
+                            <p class="card-text display-6 mt-2 mb-0" id="avgAvailability">-</p>
+                            <small id="availTrend" class="opacity-75"></small>
+                            <small class="d-block text-muted" id="availTarget">Objetivo: 95%</small>
+                        </div>
+                        <i class="fas fa-percent fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100" id="kpiMtbfCard">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0">MTBF</h5>
+                            <p class="card-text display-6 mt-2 mb-0" id="avgMtbf">-</p>
+                            <small id="mtbfTrend" class="opacity-75"></small>
+                            <small class="d-block text-muted" id="mtbfTarget">Objetivo: 500 h</small>
+                        </div>
+                        <i class="fas fa-chart-line fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100" id="kpiHealthCard">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0">Health Score</h5>
+                            <p class="card-text display-6 mt-2 mb-0" id="avgHealth">-</p>
+                            <small id="healthTrend" class="opacity-75"></small>
+                        </div>
+                        <i class="fas fa-heartbeat fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="card-title mb-0">MTTR</h5>
+                            <p class="card-text display-6 mt-2 mb-0" id="avgMttr">-</p>
+                            <small class="opacity-75">Tiempo medio de reparación</small>
+                        </div>
+                        <i class="fas fa-wrench fa-3x opacity-50"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- RANKING DE EQUIPOS -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-success text-white">
+                    <i class="fas fa-trophy me-1"></i> TOP 5 mejores equipos (Health Score)
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0">
+                        <thead class="table-light">
+                            <tr><th>Equipo</th><th>Health Score</th></tr>
+                        </thead>
+                        <tbody id="topEquipmentsBody">
+                            <tr><td colspan="2" class="text-center text-muted">Cargando...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-danger text-white">
+                    <i class="fas fa-exclamation-triangle me-1"></i> TOP 5 peores equipos (Health Score)
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0">
+                        <thead class="table-light">
+                            <tr><th>Equipo</th><th>Health Score</th></tr>
+                        </thead>
+                        <tbody id="worstEquipmentsBody">
+                            <tr><td colspan="2" class="text-center text-muted">Cargando...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- EQUIPOS CRÍTICOS -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-danger text-white">
+                    <i class="fas fa-bell me-1"></i> Equipos Críticos (Health Score &lt; 50)
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0">
+                        <thead class="table-light">
+                            <tr><th>Equipo</th><th>Health Score</th><th>MTBF (h)</th><th>Disponibilidad (%)</th></tr>
+                        </thead>
+                        <tbody id="criticalEquipmentsBody">
+                            <tr><td colspan="4" class="text-center text-muted">Cargando...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- INSIGHTS AUTOMÁTICOS -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-info text-white">
+                    <i class="fas fa-lightbulb me-1"></i> Insights automáticos
+                </div>
+                <div class="card-body" id="insightsContainer">
+                    <p class="text-muted mb-0">Cargando análisis...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- GRÁFICOS -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-primary text-white">
+                    <i class="fas fa-chart-bar me-1"></i> MTBF por equipo
+                </div>
+                <div class="card-body">
+                    <canvas id="mtbfChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-success text-white">
+                    <i class="fas fa-chart-bar me-1"></i> Disponibilidad por equipo
+                </div>
+                <div class="card-body">
+                    <canvas id="availabilityChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-info text-white">
+                    <i class="fas fa-chart-line me-1"></i> Curva de Bañera
+                    <button class="btn btn-sm btn-outline-light ms-2" id="bathtubHelpBtn">
+                        <i class="fas fa-question-circle"></i>
+                    </button>
+                </div>
+                <div class="card-body">
+                    <canvas id="bathtubChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header bg-warning text-dark">
+                    <i class="fas fa-chart-bar me-1"></i> Pareto de fallas
+                    <span class="badge bg-dark ms-2">80%</span>
+                </div>
+                <div class="card-body">
+                    <canvas id="paretoChart" height="250"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- HEALTH SCORE - TABLA -->
+    <!-- ============================================ -->
+    <div class="row g-3 mb-3">
+        <div class="col-12">
+            <div class="card h-100">
+                <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
+                    <div>
+                        <i class="fas fa-chart-simple me-1"></i> Health Score por equipo
+                        <span class="badge bg-light text-dark ms-2" id="healthScoreCount">Cargando...</span>
+                    </div>
+                    <div>
+                        <span class="badge bg-success me-1">≥80 Excelente</span>
+                        <span class="badge bg-warning me-1">50-79 Atención</span>
+                        <span class="badge bg-danger">&lt;50 Crítico</span>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
+                        <table class="table table-sm table-hover mb-0" id="healthScoreTable">
+                            <thead class="table-light sticky-top">
+                                <tr><th style="width:50px">#</th><th>Equipo</th><th style="min-width:200px">Health Score</th><th>Estado</th><th>MTBF</th></tr>
+                            </thead>
+                            <tbody id="healthScoreTableBody">
+                                <tr><td colspan="5" class="text-center py-4">Cargando equipos...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- HISTORIAL DE FALLAS -->
+    <!-- ============================================ -->
+    <div class="row g-3">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-dark text-white">
+                    <i class="fas fa-history me-1"></i> Historial de fallas (últimas 20)
+                </div>
+                <div class="card-body table-responsive">
+                    <table class="table table-hover table-sm" id="failuresTable">
+                        <thead class="table-dark">
+                            <tr><th>Equipo</th><th>OT</th><th>Fecha</th><th>Tipo falla</th><th>Downtime (h)</th><th>Acción</th></tr>
+                        </thead>
+                        <tbody id="failuresTableBody">
+                            <td><td colspan="6" class="text-center text-muted">Seleccione un equipo</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================ -->
+<!-- CORAZÓN FLOTANTE -->
+<!-- ============================================ -->
+<div id="floatingHeartIcon" class="floating-heart-draggable">
+    <div class="heart-tooltip">
+        <strong id="floatingHeartEquipment">Seleccione un equipo</strong><br>
+        <span id="floatingHeartStatus">Health Score: --</span>
+        <div class="heart-mini-progress mt-1">
+            <div id="floatingHeartProgress" class="heart-mini-progress-bar" style="width:0%"></div>
+        </div>
+    </div>
+    <div class="heart-icon-wrapper">
+        <i class="fas fa-heart" id="floatingAnimatedHeart"></i>
+        <span class="heart-badge" id="heartBadge">?</span>
+    </div>
+</div>
+
+<!-- ============================================ -->
+<!-- MODAL PARA CONFIGURAR OBJETIVOS GLOBALES -->
+<!-- ============================================ -->
+<div class="modal fade" id="targetsConfigModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-sliders-h me-2"></i>Configurar Objetivos RAM
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle me-2"></i>
+                    Estos objetivos se aplican a TODOS los equipos del dashboard.
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">MTBF General (horas)</label>
+                    <input type="number" id="configMtbfTarget" class="form-control" value="500" step="50">
+                    <small class="text-muted">Tiempo medio entre fallas deseado</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Disponibilidad General (%)</label>
+                    <input type="number" id="configAvailTarget" class="form-control" value="95" step="1" min="0" max="100">
+                    <small class="text-muted">Porcentaje de tiempo operativo deseado</small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button id="saveTargetsBtn" class="btn btn-primary">Guardar Cambios</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================ -->
+<!-- MODAL PARA ANÁLISIS DE IA -->
+<!-- ============================================ -->
+<div class="modal fade" id="aiAnalysisModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="fas fa-brain me-2"></i>
+                    Análisis RAM con IA - <span id="aiModalEquipmentName"></span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="aiAnalysisContent">
+                <div class="text-center py-5">
+                    <i class="fas fa-spinner fa-spin fa-2x mb-2"></i>
+                    <p>Generando análisis con IA...</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                <button id="copyAnalysisBtn" class="btn btn-success">Copiar</button>
+                <button id="exportAnalysisBtn" class="btn btn-info">Exportar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================ -->
+<!-- MENSAJES FLOTANTES -->
+<!-- ============================================ -->
+<div id="loadingMessage" class="alert alert-info text-center position-fixed top-50 start-50 translate-middle shadow-lg" style="display:none;z-index:1050">
+    <i class="fas fa-spinner fa-spin me-2"></i> Cargando datos...
+</div>
+<div id="errorMessage" class="alert alert-danger text-center position-fixed top-50 start-50 translate-middle shadow-lg" style="display:none;z-index:1050">
+    <i class="fas fa-exclamation-triangle me-2"></i> Error al cargar datos.
+    <button id="retryBtn" class="btn btn-sm btn-outline-danger ms-2">Reintentar</button>
+</div>
+<div id="noDataMessage" class="alert alert-warning text-center position-fixed top-50 start-50 translate-middle shadow-lg" style="display:none;z-index:1050">
+    No hay datos disponibles.
+</div>
+
+<!-- ============================================ -->
+<!-- SCRIPTS -->
+<!-- ============================================ -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<script src="{{ url_for('static', filename='js/ram_dashboard.js') }}"></script>
+
+<!-- ============================================ -->
+<!-- ESTILOS -->
+<!-- ============================================ -->
+<style>
+    .card { border: none; box-shadow: 0 0.125rem 0.25rem rgba(0,0,0,0.075); transition: transform 0.2s; }
+    .card:hover { transform: translateY(-2px); box-shadow: 0 0.5rem 1rem rgba(0,0,0,0.15); }
+    .display-6 { font-size: 1.75rem; font-weight: 600; }
+    .form-select, .btn { border-radius: 0.5rem; }
+    .kpi-good { border-left: 4px solid #28a745 !important; }
+    .kpi-warning { border-left: 4px solid #ffc107 !important; }
+    .kpi-critical { border-left: 4px solid #dc3545 !important; }
+
+    .floating-heart-draggable {
+        position: fixed; z-index: 1050; cursor: grab; user-select: none; transition: transform 0.1s ease;
+    }
+    .floating-heart-draggable:active { cursor: grabbing; }
+    .heart-icon-wrapper {
+        position: relative; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center;
+        background: white; border-radius: 50%; box-shadow: 0 4px 15px rgba(0,0,0,0.2); transition: all 0.3s ease;
+    }
+    .heart-icon-wrapper:hover { transform: scale(1.1); }
+    #floatingAnimatedHeart { font-size: 2rem; transition: all 0.3s ease; }
+    .heart-badge {
+        position: absolute; top: -5px; right: -5px; background: #e74c3c; color: white; border-radius: 50%;
+        width: 22px; height: 22px; font-size: 11px; display: flex; align-items: center; justify-content: center; font-weight: bold;
+    }
+    .heart-tooltip {
+        position: absolute; right: 70px; top: 50%; transform: translateY(-50%); background: rgba(0,0,0,0.9);
+        color: white; padding: 10px 15px; border-radius: 12px; font-size: 12px; white-space: nowrap;
+        opacity: 0; visibility: hidden; transition: all 0.3s ease; pointer-events: none; backdrop-filter: blur(10px);
+    }
+    .floating-heart-draggable:hover .heart-tooltip { opacity: 1; visibility: visible; right: 80px; }
+    .heart-mini-progress { width: 100%; height: 4px; background: rgba(255,255,255,0.3); border-radius: 2px; overflow: hidden; margin-top: 5px; }
+    .heart-mini-progress-bar { height: 100%; background: #2ecc71; transition: width 0.3s ease; }
+
+    @keyframes heartbeat-fast { 0%,100%{transform:scale(1)}25%{transform:scale(1.3)}35%{transform:scale(1.1)}45%{transform:scale(1.25)}55%{transform:scale(1)} }
+    @keyframes heartbeat-medium { 0%,100%{transform:scale(1)}30%{transform:scale(1.25)}60%{transform:scale(1)}80%{transform:scale(1.15)} }
+    @keyframes heartbeat-slow { 0%,100%{transform:scale(1)}40%{transform:scale(1.2)}70%{transform:scale(1)} }
+    .heartbeat-fast-floating { animation: heartbeat-fast 0.6s ease-in-out infinite; transform-origin: center; }
+    .heartbeat-medium-floating { animation: heartbeat-medium 1s ease-in-out infinite; transform-origin: center; }
+    .heartbeat-slow-floating { animation: heartbeat-slow 1.5s ease-in-out infinite; transform-origin: center; }
+    .heartbeat-none { animation: none; }
+
+    .equipment-search-dropdown {
+        position: fixed !important; z-index: 9999 !important; background: white !important;
+        border: 1px solid #ccc !important; border-radius: 4px !important; box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important;
+        max-height: 300px !important; overflow-y: auto !important; min-width: 300px !important;
+    }
+    .equipment-search-dropdown .dropdown-item { cursor: pointer; padding: 8px 12px; display: block; color: #333; }
+    .equipment-search-dropdown .dropdown-item:hover { background-color: #e9ecef; }
+    .equipment-search-dropdown .dropdown-item mark { background-color: #ffeb3b; padding: 0; border-radius: 2px; }
+</style>
+
+<!-- ============================================ -->
+<!-- SCRIPTS INLINE -->
+<!-- ============================================ -->
+<script>
+    document.getElementById('bathtubHelpBtn')?.addEventListener('click', function() {
+        const tooltip = document.createElement('div');
+        tooltip.className = 'floating-tooltip';
+        tooltip.innerHTML = `
+            <strong>¿Qué es la Curva de Bañera?</strong><br><br>
+            📉 <strong>Fase 1 (Rodaje):</strong> Fallas iniciales<br>
+            📊 <strong>Fase 2 (Vida útil):</strong> Fallas constantes<br>
+            📈 <strong>Fase 3 (Desgaste):</strong> Aumento de fallas<br><br>
+            <button class="btn btn-sm btn-light" onclick="this.parentElement.remove()">Cerrar</button>
+        `;
+        document.body.appendChild(tooltip);
+    });
+
+    window.updateFloatingHeart = function(healthScore, equipmentName) {
+        const heart = document.getElementById('floatingAnimatedHeart');
+        const tooltipEquip = document.getElementById('floatingHeartEquipment');
+        const tooltipStatus = document.getElementById('floatingHeartStatus');
+        const progressBar = document.getElementById('floatingHeartProgress');
+        const badge = document.getElementById('heartBadge');
+        if (!heart) return;
+        if (healthScore === undefined || healthScore === null) {
+            heart.className = 'fas fa-heart heartbeat-none';
+            heart.style.color = '#95a5a6';
+            if (tooltipEquip) tooltipEquip.innerText = equipmentName || 'Sin equipo';
+            if (tooltipStatus) tooltipStatus.innerText = 'Health Score: --';
+            if (progressBar) progressBar.style.width = '0%';
+            if (badge) badge.innerText = '?';
+            return;
+        }
+        if (tooltipEquip) tooltipEquip.innerText = equipmentName || 'Equipo';
+        if (tooltipStatus) tooltipStatus.innerText = `Health Score: ${healthScore}`;
+        if (progressBar) progressBar.style.width = Math.min(100, Math.max(0, healthScore)) + '%';
+        if (badge) badge.innerText = healthScore;
+        if (healthScore >= 80) {
+            heart.className = 'fas fa-heart heartbeat-slow-floating';
+            heart.style.color = '#2ecc71';
+            if (progressBar) progressBar.style.background = '#2ecc71';
+        } else if (healthScore >= 50) {
+            heart.className = 'fas fa-heart heartbeat-medium-floating';
+            heart.style.color = '#f39c12';
+            if (progressBar) progressBar.style.background = '#f39c12';
+        } else {
+            heart.className = 'fas fa-heart heartbeat-fast-floating';
+            heart.style.color = '#e74c3c';
+            if (progressBar) progressBar.style.background = '#e74c3c';
+        }
+    };
+</script>
+
+<!-- ============================================ -->
+<!-- BUSCADOR DE EQUIPOS -->
+<!-- ============================================ -->
+<script>
+    (function() {
+        const searchInput = document.getElementById('equipmentSearchInput');
+        const realSelect = document.getElementById('equipmentSelect');
+        if (!searchInput || !realSelect) return;
+        let dropdown = document.getElementById('globalEquipmentDropdown');
+        if (!dropdown) {
+            dropdown = document.createElement('div');
+            dropdown.id = 'globalEquipmentDropdown';
+            dropdown.className = 'equipment-search-dropdown';
+            dropdown.style.display = 'none';
+            document.body.appendChild(dropdown);
+        }
+        const options = Array.from(realSelect.options);
+        const equipmentOptions = options.filter(opt => opt.value !== '');
+        function positionDropdown() {
+            const rect = searchInput.getBoundingClientRect();
+            dropdown.style.left = rect.left + 'px';
+            dropdown.style.top = (rect.bottom + window.scrollY) + 'px';
+            dropdown.style.width = rect.width + 'px';
+        }
+        function escapeHtml(text) { const div = document.createElement('div'); div.textContent = text; return div.innerHTML; }
+        function escapeRegex(string) { return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+        function filterEquipments(searchTerm) {
+            const term = searchTerm.toLowerCase().trim();
+            if (term === '') {
+                let html = `<div class="dropdown-item" data-value="" data-text="Todos los equipos">🌐 <strong>Todos los equipos</strong></div><div class="dropdown-divider"></div>`;
+                equipmentOptions.forEach(opt => { html += `<div class="dropdown-item" data-value="${opt.value}" data-text="${opt.text}">${escapeHtml(opt.text)}</div>`; });
+                dropdown.innerHTML = html;
+            } else {
+                const filtered = equipmentOptions.filter(opt => opt.text.toLowerCase().includes(term));
+                if (filtered.length === 0) { dropdown.innerHTML = `<div class="dropdown-item disabled">No se encontraron equipos</div>`; }
+                else {
+                    let html = '';
+                    filtered.forEach(opt => {
+                        const highlightedText = opt.text.replace(new RegExp(`(${escapeRegex(term)})`, 'gi'), '<mark>$1</mark>');
+                        html += `<div class="dropdown-item" data-value="${opt.value}" data-text="${opt.text}">${highlightedText}</div>`;
+                    });
+                    dropdown.innerHTML = html;
+                }
+            }
+            dropdown.querySelectorAll('.dropdown-item[data-value]').forEach(item => {
+                item.addEventListener('click', () => {
+                    const value = item.getAttribute('data-value');
+                    const text = item.getAttribute('data-text') || item.innerText;
+                    searchInput.value = text;
+                    realSelect.value = value;
+                    dropdown.style.display = 'none';
+                    realSelect.dispatchEvent(new Event('change'));
+                });
+            });
+        }
+        searchInput.addEventListener('input', (e) => { filterEquipments(e.target.value); positionDropdown(); dropdown.style.display = 'block'; });
+        searchInput.addEventListener('focus', () => { filterEquipments(searchInput.value); positionDropdown(); dropdown.style.display = 'block'; });
+        document.addEventListener('click', (e) => { if (!searchInput.contains(e.target) && !dropdown.contains(e.target)) dropdown.style.display = 'none'; });
+        window.addEventListener('scroll', () => { if (dropdown.style.display === 'block') positionDropdown(); });
+        window.addEventListener('resize', () => { if (dropdown.style.display === 'block') positionDropdown(); });
+        const selected = realSelect.options[realSelect.selectedIndex];
+        searchInput.value = (selected && selected.value !== '') ? selected.text : '';
+        realSelect.addEventListener('change', () => {
+            const selectedOption = realSelect.options[realSelect.selectedIndex];
+            searchInput.value = (selectedOption && selectedOption.value !== '') ? selectedOption.text : '';
+        });
+    })();
+</script>
+{% endblock %}

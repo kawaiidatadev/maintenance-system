@@ -1,5 +1,8 @@
+# C:\Users\lmacias\PycharmProjects\pythonProject\app\models\setting.py
 from app import db
 from datetime import datetime
+
+
 
 
 class Setting(db.Model):

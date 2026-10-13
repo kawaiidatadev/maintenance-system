@@ -72,6 +72,54 @@
                         <textarea class="form-control" id="description" name="description" rows="2"></textarea>
                     </div>
 
+                    <!-- ============================================ -->
+                    <!-- 🔥 NUEVA SECCIÓN: DATOS ECONÓMICOS Y MONEDA -->
+                    <!-- ============================================ -->
+                    <div class="card mt-3 mb-3 border-primary">
+                        <div class="card-header bg-light">
+                            <h6 class="mb-0"><i class="fas fa-coins text-primary"></i> Datos Económicos</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label for="currency_code" class="form-label fw-bold">Moneda</label>
+                                    <select class="form-select" id="currency_code" name="currency_code">
+                                        {% for value, label in currency_choices %}
+                                            <option value="{{ value }}" {% if value == 'MXN' %}selected{% endif %}>
+                                                {{ label }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                    <small class="text-muted">Moneda en la que se expresan los costos</small>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="equipment_cost" class="form-label fw-bold">Costo del equipo</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text" id="cost_symbol">$</span>
+                                        <input type="number" step="0.01" class="form-control" id="equipment_cost" name="equipment_cost" placeholder="0.00">
+                                    </div>
+                                    <small class="text-muted">Costo de adquisición del equipo</small>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="downtime_cost" class="form-label fw-bold">Costo de parada (por hora)</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text" id="downtime_symbol">$</span>
+                                        <input type="number" step="0.01" class="form-control" id="downtime_cost" name="downtime_cost" placeholder="0.00">
+                                    </div>
+                                    <small class="text-muted">Costo estimado por hora de parada no planificada</small>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="repair_cost" class="form-label fw-bold">Costo de reparación</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text" id="repair_symbol">$</span>
+                                        <input type="text" class="form-control" id="repair_cost" value="0.00" disabled>
+                                    </div>
+                                    <small class="text-muted">50% del costo del equipo (calculado automáticamente)</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="alert alert-info">
                         <i class="fas fa-info-circle"></i> Puedes completar los detalles técnicos (fabricante, vida útil, foto, etc.) después de crear el equipo.
                     </div>
@@ -150,6 +198,46 @@ function sugerirCodigo() {
         alert('Error al generar código');
     });
 }
+
+// ============================================
+// 🔥 ACTUALIZAR SÍMBOLO DE MONEDA EN TIEMPO REAL
+// ============================================
+document.addEventListener('DOMContentLoaded', function() {
+    const currencySelect = document.getElementById('currency_code');
+    const costSymbol = document.getElementById('cost_symbol');
+    const downtimeSymbol = document.getElementById('downtime_symbol');
+    const repairSymbol = document.getElementById('repair_symbol');
+
+    function updateCurrencySymbol() {
+        const selectedOption = currencySelect.options[currencySelect.selectedIndex];
+        const label = selectedOption.text;
+        // Extraer el símbolo de la opción seleccionada (ej: "$ MXN - Peso mexicano")
+        const symbol = label.split(' ')[0];
+        costSymbol.textContent = symbol;
+        downtimeSymbol.textContent = symbol;
+        repairSymbol.textContent = symbol;
+    }
+
+    currencySelect.addEventListener('change', updateCurrencySymbol);
+    // Inicializar con el valor actual
+    updateCurrencySymbol();
+
+    // ============================================
+    // 🔥 CALCULAR COSTO DE REPARACIÓN AUTOMÁTICAMENTE
+    // ============================================
+    const equipmentCostInput = document.getElementById('equipment_cost');
+    const repairCostInput = document.getElementById('repair_cost');
+
+    equipmentCostInput.addEventListener('input', function() {
+        const value = parseFloat(this.value);
+        if (value && value > 0) {
+            const repair = value * 0.5;
+            repairCostInput.value = repair.toFixed(2);
+        } else {
+            repairCostInput.value = '0.00';
+        }
+    });
+});
 
 // Crear nuevo sistema vía AJAX
 document.getElementById('saveSystemBtn').addEventListener('click', function() {

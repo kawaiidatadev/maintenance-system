@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h4><i class="fas fa-user-cog"></i> Mi Perfil</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data" class="block-on-submit">
+                    <!-- ============================================ -->
+                    <!-- FOTO DE PERFIL -->
+                    <!-- ============================================ -->
+                    <div class="row mb-4">
+                        <div class="col-md-4 text-center">
+                            <div class="mb-3">
+                                {% if current_user.profile_picture %}
+                                    <img src="{{ url_for('static', filename=current_user.profile_picture) }}"
+                                         class="img-fluid rounded-circle shadow-sm"
+                                         style="width: 150px; height: 150px; object-fit: cover; border: 3px solid #0d6efd;"
+                                         alt="Foto de perfil"
+                                         id="profilePreview">
+                                {% else %}
+                                    <div class="bg-light rounded-circle d-flex align-items-center justify-content-center mx-auto"
+                                         style="width: 150px; height: 150px; border: 3px solid #dee2e6;">
+                                        <i class="fas fa-user fa-5x text-secondary"></i>
+                                    </div>
+                                {% endif %}
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Cambiar foto</label>
+                                <input type="file" name="profile_picture" class="form-control form-control-sm"
+                                       accept="image/*" id="profilePictureInput">
+                                <small class="text-muted">Formatos: JPG, PNG, GIF. Máx 5MB.</small>
+                            </div>
+                        </div>
+
+                        <!-- ============================================ -->
+                        <!-- DATOS DEL USUARIO -->
+                        <!-- ============================================ -->
+                        <div class="col-md-8">
+                            <h5 class="text-primary mb-3"><i class="fas fa-id-card"></i> Datos personales</h5>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Usuario</label>
+                                <input type="text" class="form-control" value="{{ current_user.username }}" disabled>
+                                <small class="text-muted">El nombre de usuario no se puede cambiar.</small>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Nombre completo</label>
+                                <input type="text" name="full_name" class="form-control"
+                                       value="{{ current_user.full_name or '' }}"
+                                       placeholder="Tu nombre completo">
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Correo electrónico</label>
+                                <input type="email" name="email" class="form-control"
+                                       value="{{ current_user.email or '' }}"
+                                       placeholder="correo@ejemplo.com">
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">Teléfono</label>
+                                    <input type="tel" name="phone" class="form-control"
+                                           value="{{ current_user.phone or '' }}"
+                                           placeholder="Teléfono fijo">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">Teléfono móvil</label>
+                                    <input type="tel" name="mobile_phone" class="form-control"
+                                           value="{{ current_user.mobile_phone or '' }}"
+                                           placeholder="Celular">
+                                </div>
+                            </div>
+
+                            <!-- ============================================ -->
+                            <!-- CAMPOS ADMINISTRATIVOS (SOLO LECTURA) -->
+                            <!-- ============================================ -->
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">Departamento</label>
+                                    <input type="text" class="form-control"
+                                           value="{{ current_user.department or 'No asignado' }}" disabled>
+                                    <small class="text-muted text-warning">
+                                        <i class="fas fa-info-circle"></i> Solo el administrador puede modificar este campo.
+                                    </small>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">Fecha de nacimiento</label>
+                                    <input type="text" class="form-control"
+                                           value="{{ current_user.birth_date.strftime('%d/%m/%Y') if current_user.birth_date else 'No registrada' }}" disabled>
+                                    <small class="text-muted text-warning">
+                                        <i class="fas fa-info-circle"></i> Solo el administrador puede modificar este campo.
+                                    </small>
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">Fecha de ingreso</label>
+                                    <input type="text" class="form-control"
+                                           value="{{ current_user.hire_date.strftime('%d/%m/%Y') if current_user.hire_date else 'No registrada' }}" disabled>
+                                    <small class="text-muted text-warning">
+                                        <i class="fas fa-info-circle"></i> Solo el administrador puede modificar este campo.
+                                    </small>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label fw-bold">Rol</label>
+                                    <input type="text" class="form-control"
+                                           value="{{ current_user.role_display }}" disabled>
+                                    <small class="text-muted text-warning">
+                                        <i class="fas fa-info-circle"></i> Solo el administrador puede modificar este campo.
+                                    </small>
+                                </div>
+                            </div>
+
+                            <hr>
+
+                            <h5 class="text-primary mb-3"><i class="fas fa-shield-alt"></i> Seguridad</h5>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Cambiar contraseña</label>
+                                <input type="password" name="new_password" class="form-control"
+                                       placeholder="Nueva contraseña (dejar en blanco para no cambiar)">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Confirmar contraseña</label>
+                                <input type="password" name="confirm_password" class="form-control"
+                                       placeholder="Confirmar nueva contraseña">
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save me-2"></i> Guardar cambios
+                        </button>
+                        <a href="{{ url_for('dashboard.index') }}" class="btn btn-secondary">
+                            <i class="fas fa-times me-2"></i> Cancelar
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- ============================================ -->
+        <!-- INFORMACIÓN ADICIONAL DEL USUARIO -->
+        <!-- ============================================ -->
+        <div class="card mt-3">
+            <div class="card-header bg-light">
+                <h5><i class="fas fa-info-circle"></i> Información de la cuenta</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <strong>Rol:</strong>
+                        <span class="badge {% if current_user.role == 'admin' %}bg-danger{% elif current_user.role == 'supervisor' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                            {{ current_user.role_display }}
+                        </span>
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Usuario desde:</strong>
+                        {{ format_date(current_user.created_at) if current_user.created_at else 'N/A' }}
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Último acceso:</strong>
+                        {{ format_datetime(current_user.last_login) if current_user.last_login else 'N/A' }}
+                    </div>
+                </div>
+                <div class="row mt-2">
+                    <div class="col-md-4">
+                        <strong>Departamento:</strong>
+                        {{ current_user.department or 'No asignado' }}
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Fecha de nacimiento:</strong>
+                        {{ current_user.birth_date.strftime('%d/%m/%Y') if current_user.birth_date else 'No registrada' }}
+                    </div>
+                    <div class="col-md-4">
+                        <strong>Fecha de ingreso:</strong>
+                        {{ current_user.hire_date.strftime('%d/%m/%Y') if current_user.hire_date else 'No registrada' }}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // ============================================
+    // VISTA PREVIA DE LA IMAGEN AL SELECCIONAR
+    // ============================================
+    const fileInput = document.getElementById('profilePictureInput');
+    const preview = document.getElementById('profilePreview');
+
+    if (fileInput && preview) {
+        fileInput.addEventListener('change', function(e) {
+            const file = this.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    preview.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+    } else if (fileInput) {
+        // Si no hay preview, crear uno dinámico
+        fileInput.addEventListener('change', function(e) {
+            const file = this.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const container = document.querySelector('.rounded-circle');
+                    if (container) {
+                        // Si es un div con icono, reemplazar por imagen
+                        if (container.tagName === 'DIV') {
+                            const img = document.createElement('img');
+                            img.className = 'img-fluid rounded-circle shadow-sm';
+                            img.style.cssText = 'width: 150px; height: 150px; object-fit: cover; border: 3px solid #0d6efd;';
+                            img.src = e.target.result;
+                            img.id = 'profilePreview';
+                            container.parentElement.replaceChild(img, container);
+                        } else {
+                            // Si ya es una imagen, actualizar src
+                            container.src = e.target.result;
+                        }
+                    }
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+    }
+
+    // ============================================
+    // VALIDACIÓN DE CONTRASEÑAS
+    // ============================================
+    const form = document.querySelector('form');
+    if (form) {
+        form.addEventListener('submit', function(e) {
+            const newPass = document.querySelector('input[name="new_password"]');
+            const confirmPass = document.querySelector('input[name="confirm_password"]');
+
+            if (newPass && confirmPass) {
+                // Si se ingresó una nueva contraseña, validar
+                if (newPass.value) {
+                    if (newPass.value !== confirmPass.value) {
+                        e.preventDefault();
+                        alert('⚠️ Las contraseñas no coinciden.');
+                        confirmPass.focus();
+                        return false;
+                    }
+                    if (newPass.value.length < 6) {
+                        e.preventDefault();
+                        alert('⚠️ La contraseña debe tener al menos 6 caracteres.');
+                        newPass.focus();
+                        return false;
+                    }
+                }
+            }
+        });
+    }
+});
+</script>
+
+<style>
+    .rounded-circle {
+        object-fit: cover;
+    }
+    .card-header {
+        border-bottom: none;
+    }
+    .block-on-submit {
+        /* Para el bloqueo de envío */;
+    }
+    .text-warning {
+        font-size: 0.75rem;
+    }
+</style>
+{% endblock %}

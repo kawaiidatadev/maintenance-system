@@ -1,0 +1,635 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="card">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap">
+            <h4 class="mb-0"><i class="fas fa-warehouse me-2"></i> Administración de ubicaciones</h4>
+            <div>
+                <span class="badge bg-light text-dark me-2">
+                    <i class="fas fa-boxes me-1"></i> {{ total_locations }} ubicaciones
+                </span>
+                <span class="badge bg-light text-dark">
+                    <i class="fas fa-cubes me-1"></i> {{ total_stock }} unidades
+                </span>
+            </div>
+        </div>
+        <div class="card-body">
+            <!-- ============================================================
+                 BARRA DE BÚSQUEDA Y FILTROS
+                 ============================================================ -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-5">
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="fas fa-search"></i></span>
+                        <input type="text" id="locationSearch" class="form-control" placeholder="Buscar por almacén o ubicación...">
+                        <button class="btn btn-outline-secondary" type="button" onclick="clearSearch()">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select id="statusFilter" class="form-select">
+                        <option value="all">Todos ({{ total_locations }})</option>
+                        <option value="stock">Con stock ({{ active_count }})</option>
+                        <option value="empty">Vacías ({{ empty_count }})</option>
+                    </select>
+                </div>
+                <div class="col-md-4 text-end">
+                    <button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#mergeSection">
+                        <i class="fas fa-merge me-1"></i> Fusionar ubicaciones (avanzado)
+                    </button>
+                </div>
+            </div>
+
+            <!-- ============================================================
+                 TABLA ÚNICA DE UBICACIONES
+                 ============================================================ -->
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover" id="locationsTable">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Almacén</th>
+                            <th>Ubicación</th>
+                            <th>Refacciones</th>
+                            <th>Stock total</th>
+                            <th>Estado</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for key, data in all_locations.items() %}
+                        {% set parts = key.split('|') %}
+                        {% set is_empty = data.total_stock == 0 %}
+                        <tr class="location-row {% if is_empty %}table-secondary{% else %}table-success{% endif %}"
+                            data-warehouse="{{ parts[0] }}"
+                            data-shelf="{{ parts[1] }}"
+                            data-stock="{{ data.total_stock }}"
+                            data-status="{% if is_empty %}empty{% else %}stock{% endif %}">
+                            <td><strong>{{ parts[0] }}</strong></td>
+                            <td>{{ parts[1] }}</td>
+                            <td>{{ data.count }}</td>
+                            <td>
+                                <span class="badge {% if is_empty %}bg-secondary{% else %}bg-primary{% endif %}">
+                                    {{ data.total_stock }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if is_empty %}
+                                    <span class="badge bg-secondary"><i class="fas fa-circle me-1"></i> Vacía</span>
+                                {% else %}
+                                    <span class="badge bg-success"><i class="fas fa-check-circle me-1"></i> Con stock</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <button class="btn btn-sm btn-warning rename-btn"
+                                        data-warehouse="{{ parts[0] }}"
+                                        data-shelf="{{ parts[1] }}"
+                                        data-count="{{ data.count }}"
+                                        data-stock="{{ data.total_stock }}"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#renameModal">
+                                    <i class="fas fa-edit"></i> Renombrar
+                                </button>
+                                {% if is_empty %}
+                                <button class="btn btn-sm btn-danger delete-btn"
+                                        data-warehouse="{{ parts[0] }}"
+                                        data-shelf="{{ parts[1] }}"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#deleteModal">
+                                    <i class="fas fa-trash-alt"></i> Eliminar
+                                </button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">
+                                <i class="fas fa-inbox fa-2x d-block mb-2"></i>
+                                No hay ubicaciones registradas.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- ============================================================
+                 SECCIÓN DE FUSIÓN (COLAPSABLE - AVANZADO)
+                 ============================================================ -->
+            <div class="collapse mt-4" id="mergeSection">
+                <div class="card border-warning">
+                    <div class="card-header bg-warning text-dark">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <strong>Fusión de ubicaciones - Acción avanzada</strong>
+                        <small class="text-muted ms-2">Esta acción no se puede deshacer</small>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <!-- Datos de autocompletado inyectados -->
+                            <div id="autocomplete-data" style="display:none;">{{ autocomplete_json|safe }}</div>
+
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Almacén</label>
+                                <select id="mergeWarehouse" class="form-select">
+                                    <option value="">-- Seleccionar --</option>
+                                    {% for wh in autocomplete.warehouses %}
+                                    <option value="{{ wh.name }}">{{ wh.name }} ({{ wh.count }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Ubicación origen</label>
+                                <select id="mergeSource" class="form-select">
+                                    <option value="">-- Seleccionar --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold">Ubicación destino</label>
+                                <select id="mergeTarget" class="form-select">
+                                    <option value="">-- Seleccionar --</option>
+                                </select>
+                                <small class="text-muted">Se recomienda "Consumibles MTTO" para consumibles</small>
+                            </div>
+                        </div>
+                        <div class="row mt-3">
+                            <div class="col-md-12">
+                                <button type="button" class="btn btn-primary" id="previewMergeBtn">
+                                    <i class="fas fa-eye me-1"></i> Previsualizar fusión
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Previsualización de fusión -->
+                        <div id="mergePreview" class="mt-3" style="display: none;">
+                            <!-- Se llena con JavaScript -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================
+     MODAL: RENOMBRAR
+     ============================================================ -->
+<div class="modal fade" id="renameModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('spare_parts.rename_location') }}">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-edit me-2"></i> Renombrar ubicación</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="old_warehouse" id="rename_old_warehouse">
+                    <input type="hidden" name="old_shelf" id="rename_old_shelf">
+
+                    <div class="alert alert-info" id="renameImpact">
+                        <i class="fas fa-info-circle me-2"></i>
+                        Esta ubicación contiene <strong id="renameCount">0</strong> refacción(es) con <strong id="renameStock">0</strong> unidades.
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Almacén actual</label>
+                        <input type="text" class="form-control" id="rename_current_display" disabled readonly style="background-color: #e9ecef;">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Nuevo Almacén</label>
+                        <input type="text" name="new_warehouse" id="rename_new_warehouse" class="form-control" required>
+                        <small class="text-muted">Cambiar el almacén moverá todas las refacciones a otro almacén.</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Ubicación actual</label>
+                        <input type="text" class="form-control" id="rename_current_shelf_display" disabled readonly style="background-color: #e9ecef;">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Nueva Ubicación</label>
+                        <input type="text" name="new_shelf" id="rename_new_shelf" class="form-control" required>
+                    </div>
+                    <div class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <strong>¡Atención!</strong> Se actualizarán <strong>todos</strong> los registros de inventario con esta combinación.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Renombrar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================
+     MODAL: ELIMINAR
+     ============================================================ -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="fas fa-trash-alt me-2"></i> Eliminar ubicación</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>¿Está seguro de que desea eliminar la ubicación?</p>
+                <div class="alert alert-warning">
+                    <strong>Almacén:</strong> <span id="deleteWarehouse"></span><br>
+                    <strong>Ubicación:</strong> <span id="deleteShelf"></span>
+                </div>
+                <p class="text-muted small">Esta ubicación está <strong>vacía</strong> (sin stock). La acción no se puede deshacer.</p>
+            </div>
+            <div class="modal-footer">
+                <form method="POST" action="{{ url_for('spare_parts.delete_location') }}" id="deleteForm">
+                    <input type="hidden" name="warehouse" id="deleteFormWarehouse">
+                    <input type="hidden" name="shelf" id="deleteFormShelf">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger">Eliminar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // ============================================================
+        // 1. CARGA DE DATOS DE AUTOCOMPLETADO
+        // ============================================================
+        const autocompleteData = JSON.parse(document.getElementById('autocomplete-data').textContent || '{}');
+        const warehouses = autocompleteData.warehouses || [];
+        const allLocations = autocompleteData.locations || [];
+
+        // ============================================================
+        // 2. FILTRO DE BÚSQUEDA Y ESTADO
+        // ============================================================
+        const searchInput = document.getElementById('locationSearch');
+        const statusFilter = document.getElementById('statusFilter');
+        const rows = document.querySelectorAll('.location-row');
+
+        function filterTable() {
+            const searchTerm = searchInput.value.toLowerCase().trim();
+            const status = statusFilter.value;
+
+            rows.forEach(row => {
+                const warehouse = row.getAttribute('data-warehouse').toLowerCase();
+                const shelf = row.getAttribute('data-shelf').toLowerCase();
+                const rowStatus = row.getAttribute('data-status');
+
+                const matchSearch = searchTerm === '' || warehouse.includes(searchTerm) || shelf.includes(searchTerm);
+                const matchStatus = status === 'all' || rowStatus === status;
+
+                row.style.display = (matchSearch && matchStatus) ? '' : 'none';
+            });
+        }
+
+        searchInput.addEventListener('input', filterTable);
+        statusFilter.addEventListener('change', filterTable);
+
+        window.clearSearch = function() {
+            searchInput.value = '';
+            filterTable();
+        };
+
+        // ============================================================
+        // 3. MODAL DE RENOMBRAR - MOSTRAR IMPACTO
+        // ============================================================
+        document.querySelectorAll('.rename-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const warehouse = this.getAttribute('data-warehouse');
+                const shelf = this.getAttribute('data-shelf');
+                const count = this.getAttribute('data-count');
+                const stock = this.getAttribute('data-stock');
+
+                document.getElementById('rename_old_warehouse').value = warehouse;
+                document.getElementById('rename_old_shelf').value = shelf;
+                document.getElementById('rename_current_display').value = warehouse;
+                document.getElementById('rename_current_shelf_display').value = shelf;
+                document.getElementById('rename_new_warehouse').value = warehouse;
+                document.getElementById('rename_new_shelf').value = shelf;
+                document.getElementById('renameCount').textContent = count;
+                document.getElementById('renameStock').textContent = stock;
+            });
+        });
+
+        // ============================================================
+        // 4. MODAL DE ELIMINAR - CARGAR DATOS
+        // ============================================================
+        document.querySelectorAll('.delete-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const warehouse = this.getAttribute('data-warehouse');
+                const shelf = this.getAttribute('data-shelf');
+
+                document.getElementById('deleteWarehouse').textContent = warehouse;
+                document.getElementById('deleteShelf').textContent = shelf;
+                document.getElementById('deleteFormWarehouse').value = warehouse;
+                document.getElementById('deleteFormShelf').value = shelf;
+            });
+        });
+
+        // ============================================================
+        // 5. FUSIÓN - CARGAR UBICACIONES POR ALMACÉN
+        // ============================================================
+        const mergeWarehouse = document.getElementById('mergeWarehouse');
+        const mergeSource = document.getElementById('mergeSource');
+        const mergeTarget = document.getElementById('mergeTarget');
+
+        function loadLocations(warehouse, selectElement) {
+            selectElement.innerHTML = '<option value="">-- Seleccionar --</option>';
+            const filtered = allLocations.filter(loc => loc.warehouse === warehouse);
+
+            // Ubicación predeterminada "Consumibles MTTO"
+            let defaultShelf = 'Consumibles MTTO';
+            let hasDefault = false;
+
+            filtered.forEach(loc => {
+                const opt = document.createElement('option');
+                opt.value = loc.shelf;
+                opt.textContent = `${loc.shelf} (${loc.count} refacciones)`;
+                selectElement.appendChild(opt);
+                if (loc.shelf === defaultShelf) {
+                    hasDefault = true;
+                }
+            });
+
+            // Si no existe la ubicación por defecto, crearla como sugerencia
+            if (!hasDefault && filtered.length > 0) {
+                const opt = document.createElement('option');
+                opt.value = defaultShelf;
+                opt.textContent = `${defaultShelf} (nueva)`;
+                opt.style.fontStyle = 'italic';
+                opt.style.color = '#6c757d';
+                selectElement.appendChild(opt);
+            }
+
+            // Si hay pocas ubicaciones, seleccionar la primera
+            if (filtered.length === 1) {
+                selectElement.value = filtered[0].shelf;
+            }
+        }
+
+        mergeWarehouse.addEventListener('change', function() {
+            const warehouse = this.value;
+            if (warehouse) {
+                loadLocations(warehouse, mergeSource);
+                loadLocations(warehouse, mergeTarget);
+                // Pre-seleccionar destino si existe "Consumibles MTTO"
+                setTimeout(() => {
+                    const targetOptions = mergeTarget.options;
+                    for (let opt of targetOptions) {
+                        if (opt.value === 'Consumibles MTTO') {
+                            mergeTarget.value = 'Consumibles MTTO';
+                            break;
+                        }
+                    }
+                }, 100);
+            } else {
+                mergeSource.innerHTML = '<option value="">-- Seleccionar --</option>';
+                mergeTarget.innerHTML = '<option value="">-- Seleccionar --</option>';
+            }
+        });
+
+        // ============================================================
+        // 6. PREVISUALIZACIÓN DE FUSIÓN (COMPLETA)
+        // ============================================================
+        document.getElementById('previewMergeBtn').addEventListener('click', function() {
+            const warehouse = mergeWarehouse.value;
+            const source = mergeSource.value;
+            const target = mergeTarget.value;
+
+            if (!warehouse || !source || !target) {
+                alert('⚠️ Selecciona un almacén, origen y destino.');
+                return;
+            }
+
+            if (source === target) {
+                alert('⚠️ El origen y el destino no pueden ser iguales.');
+                return;
+            }
+
+            // Mostrar loading
+            const previewBtn = this;
+            const originalText = previewBtn.innerHTML;
+            previewBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Cargando...';
+            previewBtn.disabled = true;
+
+            // Obtener datos de stock desde el servidor
+            fetch('/spare-parts/api/locations-data')
+                .then(res => res.json())
+                .then(data => {
+                    const sourceKey = warehouse + '|' + source;
+                    const targetKey = warehouse + '|' + target;
+                    const sourceData = data[sourceKey];
+                    const targetData = data[targetKey];
+
+                    if (!sourceData) {
+                        alert('❌ No se encontró la ubicación "' + warehouse + ' > ' + source + '"');
+                        return;
+                    }
+
+                    if (sourceData.total_stock === 0) {
+                        alert('⚠️ La ubicación "' + warehouse + ' > ' + source + '" está vacía. No hay nada que fusionar.');
+                        return;
+                    }
+
+                    let html = `
+                        <div class="card border-primary">
+                            <div class="card-header bg-primary text-white">
+                                <i class="fas fa-merge me-2"></i> Previsualización de fusión
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <div class="card border-danger">
+                                            <div class="card-header bg-danger text-white">
+                                                <i class="fas fa-arrow-right me-2"></i> Origen
+                                            </div>
+                                            <div class="card-body">
+                                                <h5><strong>${warehouse}</strong> > ${source}</h5>
+                                                <p class="mb-1"><strong>Refacciones:</strong> ${sourceData.count || 0}</p>
+                                                <p class="mb-0"><strong>Stock:</strong> <span class="badge bg-danger">${sourceData.total_stock || 0}</span></p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="card border-success">
+                                            <div class="card-header bg-success text-white">
+                                                <i class="fas fa-arrow-left me-2"></i> Destino
+                                            </div>
+                                            <div class="card-body">
+                                                <h5><strong>${warehouse}</strong> > ${target}</h5>
+                                                <p class="mb-1"><strong>Refacciones:</strong> ${targetData ? targetData.count || 0 : 0}</p>
+                                                <p class="mb-0"><strong>Stock:</strong> <span class="badge bg-primary">${targetData ? targetData.total_stock || 0 : 0}</span></p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="mt-3 alert alert-info">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    <strong>Resultado de la fusión:</strong><br>
+                                    ${sourceData.count || 0} refacción(es) con <strong>${sourceData.total_stock || 0}</strong> unidades se moverán a "${warehouse} > ${target}".
+                                    ${targetData ? `El destino pasará a tener <strong>${(targetData.total_stock || 0) + (sourceData.total_stock || 0)}</strong> unidades.` : 'El destino se creará automáticamente.'}
+                                    <br><small class="text-muted">La ubicación origen quedará vacía y podrá eliminarse.</small>
+                                </div>
+                                <div class="mt-3">
+                                    <button type="button" class="btn btn-danger" id="confirmMergeBtn">
+                                        <i class="fas fa-check me-2"></i> Confirmar fusión
+                                    </button>
+                                    <button type="button" class="btn btn-secondary" id="cancelMergeBtn">
+                                        <i class="fas fa-times me-2"></i> Cancelar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+
+                    document.getElementById('mergePreview').innerHTML = html;
+                    document.getElementById('mergePreview').style.display = 'block';
+                    document.getElementById('mergePreview').scrollIntoView({ behavior: 'smooth' });
+
+                    // Confirmar fusión
+                    document.getElementById('confirmMergeBtn').addEventListener('click', function() {
+                        if (!confirm('⚠️ ¿Estás seguro de que deseas fusionar estas ubicaciones? Esta acción NO se puede deshacer.')) {
+                            return;
+                        }
+
+                        // Crear formulario oculto para ejecutar la fusión
+                        const form = document.createElement('form');
+                        form.method = 'POST';
+                        form.action = '/spare-parts/locations-admin/merge';
+
+                        const fields = {
+                            'source_warehouse': warehouse,
+                            'source_shelf': source,
+                            'target_warehouse': warehouse,
+                            'target_shelf': target
+                        };
+
+                        for (const [name, value] of Object.entries(fields)) {
+                            const input = document.createElement('input');
+                            input.type = 'hidden';
+                            input.name = name;
+                            input.value = value;
+                            form.appendChild(input);
+                        }
+
+                        document.body.appendChild(form);
+                        form.submit();
+                    });
+
+                    // Cancelar fusión
+                    document.getElementById('cancelMergeBtn').addEventListener('click', function() {
+                        document.getElementById('mergePreview').style.display = 'none';
+                        document.getElementById('mergePreview').innerHTML = '';
+                    });
+                })
+                .catch(err => {
+                    console.error('Error:', err);
+                    alert('❌ Error al obtener datos de ubicaciones. Revisa la consola.');
+                })
+                .finally(() => {
+                    previewBtn.innerHTML = originalText;
+                    previewBtn.disabled = false;
+                });
+        });
+
+        // ============================================================
+        // 7. DETECCIÓN DE NOMBRES SIMILARES (en renombrar)
+        // ============================================================
+        const newShelfInput = document.getElementById('rename_new_shelf');
+        const newWarehouseInput = document.getElementById('rename_new_warehouse');
+        let similarWarningDiv = null;
+
+        function checkSimilarNames() {
+            const shelf = newShelfInput.value.trim().toLowerCase();
+            const warehouse = newWarehouseInput.value.trim().toLowerCase();
+            if (!shelf || !warehouse) {
+                if (similarWarningDiv) {
+                    similarWarningDiv.remove();
+                    similarWarningDiv = null;
+                }
+                return;
+            }
+
+            // Obtener todas las ubicaciones existentes
+            const existing = document.querySelectorAll('.location-row');
+            let similar = [];
+            existing.forEach(row => {
+                const rowWh = row.getAttribute('data-warehouse').toLowerCase();
+                const rowSh = row.getAttribute('data-shelf').toLowerCase();
+                if (rowWh === warehouse && rowSh !== shelf) {
+                    // Levenshtein simple: si son muy parecidos
+                    if (rowSh.includes(shelf) || shelf.includes(rowSh) || getLevenshteinDistance(rowSh, shelf) <= 2) {
+                        similar.push(rowSh);
+                    }
+                }
+            });
+
+            if (similar.length > 0) {
+                if (!similarWarningDiv) {
+                    similarWarningDiv = document.createElement('div');
+                    similarWarningDiv.className = 'alert alert-warning mt-2';
+                    similarWarningDiv.innerHTML = `
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <strong>¡Atención!</strong> Ya existen ubicaciones muy similares en este almacén:
+                        <strong>${similar.join(', ')}</strong>.
+                        <br><small>¿Deseas continuar con el renombrado?</small>
+                    `;
+                    newShelfInput.parentNode.appendChild(similarWarningDiv);
+                } else {
+                    const strong = similarWarningDiv.querySelector('strong');
+                    if (strong) strong.textContent = similar.join(', ');
+                }
+            } else {
+                if (similarWarningDiv) {
+                    similarWarningDiv.remove();
+                    similarWarningDiv = null;
+                }
+            }
+        }
+
+        // Función simple de distancia de Levenshtein
+        function getLevenshteinDistance(a, b) {
+            if (a.length === 0) return b.length;
+            if (b.length === 0) return a.length;
+            const matrix = [];
+            for (let i = 0; i <= b.length; i++) matrix[i] = [i];
+            for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+            for (let i = 1; i <= b.length; i++) {
+                for (let j = 1; j <= a.length; j++) {
+                    const cost = a[j-1] === b[i-1] ? 0 : 1;
+                    matrix[i][j] = Math.min(
+                        matrix[i-1][j] + 1,
+                        matrix[i][j-1] + 1,
+                        matrix[i-1][j-1] + cost
+                    );
+                }
+            }
+            return matrix[b.length][a.length];
+        }
+
+        newShelfInput.addEventListener('input', checkSimilarNames);
+        newWarehouseInput.addEventListener('input', checkSimilarNames);
+    });
+</script>
+
+<style>
+    .location-row {
+        transition: background-color 0.15s ease;
+    }
+    .location-row:hover {
+        background-color: #f8f9fa !important;
+    }
+    .badge {
+        font-weight: 500;
+    }
+    #mergePreview {
+        animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(-10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+</style>
+{% endblock %}
