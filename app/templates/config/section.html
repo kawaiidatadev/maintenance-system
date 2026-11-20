@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }}{% endblock %}
+{% block content %}
+{% set crumbs = [segment[1], section.title] %}{% include 'config/_crumbs.html' %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0"><i class="fas {{ section.icon }} me-2 {{ 'text-danger' if section.danger else '' }}"></i>{{ section.title }}</h2>
+        <div class="text-muted small">{{ section.description }}</div>
+    </div>
+    {% if section.link %}<a href="{{ url_for(section.link) }}" class="btn btn-outline-primary"><i class="fas fa-external-link-alt me-1"></i>Abrir pantalla dedicada</a>{% endif %}
+</div>
+<form method="POST" class="card">
+    <div class="card-body">
+        <div class="row g-3">
+        {% for f in section.fields %}
+            <div class="{{ 'col-12' if f.type == 'textarea' else 'col-md-6' }}">
+                {% if f.type == 'bool' %}
+                <div class="form-check form-switch mt-md-4">
+                    <input class="form-check-input" type="checkbox" role="switch" name="{{ f.key }}" id="{{ f.key }}" value="1" {{ 'checked' if values[f.key] }} {{ 'disabled' if not can_edit }}>
+                    <label class="form-check-label" for="{{ f.key }}">{{ f.label }}</label>
+                </div>
+                {% else %}
+                <label class="form-label fw-semibold" for="{{ f.key }}">{{ f.label }}</label>
+                {% if f.type == 'select' %}
+                <select class="form-select" name="{{ f.key }}" id="{{ f.key }}" {{ 'disabled' if not can_edit }}>
+                    {% for value, label in choices[f.key] %}<option value="{{ value }}" {{ 'selected' if values[f.key]|string == value|string }}>{{ label }}</option>{% endfor %}
+                </select>
+                {% elif f.type == 'textarea' %}
+                <textarea class="form-control font-monospace" rows="4" name="{{ f.key }}" id="{{ f.key }}" {{ 'disabled' if not can_edit }}>{{ values[f.key] }}</textarea>
+                {% elif f.type == 'int' %}
+                <input type="number" class="form-control" name="{{ f.key }}" id="{{ f.key }}" value="{{ values[f.key] }}" {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %} {{ 'disabled' if not can_edit }}>
+                {% elif f.type == 'color' %}
+                <input type="color" class="form-control form-control-color" name="{{ f.key }}" id="{{ f.key }}" value="{{ values[f.key] }}" {{ 'disabled' if not can_edit }}>
+                {% else %}
+                <input type="{{ 'password' if f.type == 'password' else 'text' }}" class="form-control" name="{{ f.key }}" id="{{ f.key }}" value="{{ '' if f.type == 'password' else values[f.key] }}" {{ 'disabled' if not can_edit }}>
+                {% endif %}
+                {% endif %}
+                {% if f.help %}<div class="form-text">{{ f.help }}</div>{% endif %}
+            </div>
+        {% endfor %}
+        </div>
+    </div>
+    {% if can_edit %}
+    <div class="card-footer d-flex gap-2">
+        <button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button>
+        <a href="{{ url_for('config.index') }}" class="btn btn-outline-secondary">Volver</a>
+        <span class="small text-muted ms-auto align-self-center">Los cambios quedan en la bitácora de auditoría.</span>
+    </div>
+    {% else %}
+    <div class="card-footer small text-muted">Sólo lectura: tu perfil no permite configurar.</div>
+    {% endif %}
+</form>
+{% endblock %}

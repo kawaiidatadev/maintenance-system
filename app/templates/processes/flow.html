@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}{{ flow.title }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas {{ flow.icon }} me-2"></i>{{ flow.title }}</h2>
+        <div class="text-muted">{{ flow.description }}</div>
+    </div>
+    <a href="{{ url_for('processes.index') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Flujos</a>
+</div>
+
+{% if flow.record %}
+<form method="get" class="card card-body mb-3">
+    <label class="form-label fw-semibold mb-1"><i class="fas fa-search me-1"></i>{{ flow.record_label }} a seguir</label>
+    <div class="d-flex gap-2 flex-wrap">
+        <input type="search" class="form-control" id="recordFilter" placeholder="Filtrar…" style="max-width:220px">
+        <select name="id" id="recordSelect" class="form-select flex-grow-1" style="min-width:240px" onchange="this.form.submit()">
+            <option value="">— Elige para ver su avance (o explora los pasos) —</option>
+            {% for rid, label in records %}<option value="{{ rid }}" {{ 'selected' if record and record.id == rid }}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+    {% if not records %}<div class="form-text">Aún no hay registros de este tipo.</div>{% endif %}
+</form>
+{% endif %}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+            <div class="fw-semibold">
+                {% if record %}<i class="fas fa-crosshairs me-1 text-primary"></i>{{ record_label }}
+                {% elif flow.record %}<span class="text-muted">Modo exploración: sin registro seleccionado</span>
+                {% else %}<i class="fas fa-globe me-1 text-primary"></i>Estado general del sistema{% endif %}
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span id="progressText" class="small text-muted">{{ state.completed }}/{{ state.total }} completados</span>
+                {% if record or not flow.record %}
+                <button type="button" id="refreshBtn" class="btn btn-sm btn-outline-primary" title="Actualizar estado"><i class="fas fa-sync-alt"></i></button>
+                {% endif %}
+            </div>
+        </div>
+        <div class="progress mb-4" style="height:8px">
+            <div id="progressBar" class="progress-bar bg-success" role="progressbar" style="width: {{ state.progress if (record or not flow.record) else 0 }}%"></div>
+        </div>
+
+        <ol class="stepper list-unstyled mb-0" id="stepper">
+            {% for s in state.steps %}
+            <li class="stepper-item {{ s.state if (record or not flow.record) else 'pending' }}" data-index="{{ s.index }}" tabindex="0" role="button" aria-label="{{ s.title }}">
+                <span class="stepper-circle">
+                    <span class="num">{{ loop.index }}</span>
+                    <i class="fas fa-check ok"></i>
+                    <i class="fas fa-minus skip"></i>
+                </span>
+                <span class="stepper-label"><i class="fas {{ s.icon }} me-1"></i>{{ s.title }}</span>
+            </li>
+            {% endfor %}
+        </ol>
+    </div>
+</div>
+
+<div class="card step-panel border-0 shadow-sm" id="stepPanel">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+                <div class="small text-muted" id="panelCounter"></div>
+                <h4 class="mb-1" id="panelTitle"></h4>
+                <span class="badge bg-light text-dark border" id="panelWho"></span>
+                <span class="badge ms-1" id="panelState"></span>
+            </div>
+            <a href="#" class="btn btn-primary" id="panelGo" target="_self"><i class="fas fa-external-link-alt me-1"></i>Ir a esta pantalla</a>
+        </div>
+        <p class="mt-3 mb-2" id="panelDesc"></p>
+        <div class="alert alert-success py-2 small mb-0 d-none" id="panelEvidence"><i class="fas fa-clipboard-check me-1"></i><span></span></div>
+        <div class="alert alert-warning py-2 small mb-0 d-none" id="panelError"></div>
+        <div class="d-flex justify-content-between mt-3">
+            <button type="button" class="btn btn-outline-secondary" id="prevBtn"><i class="fas fa-chevron-left me-1"></i>Anterior</button>
+            <button type="button" class="btn btn-outline-secondary" id="nextBtn">Siguiente<i class="fas fa-chevron-right ms-1"></i></button>
+        </div>
+    </div>
+</div>
+
+<style>
+.stepper { display: flex; gap: .25rem; counter-reset: step; }
+.stepper-item { flex: 1; position: relative; text-align: center; cursor: pointer; padding-top: .25rem; outline: none; }
+.stepper-item::before { content: ''; position: absolute; top: 22px; left: -50%; width: 100%; height: 4px; background: #dee2e6; z-index: 0; transition: background .3s; }
+.stepper-item:first-child::before { display: none; }
+.stepper-item.done::before, .stepper-item.skipped::before, .stepper-item.current::before { background: #198754; }
+.stepper-circle { position: relative; z-index: 1; width: 40px; height: 40px; border-radius: 50%; margin: 0 auto .4rem;
+    display: flex; align-items: center; justify-content: center; font-weight: 600; background: #fff; border: 3px solid #ced4da; color: #6c757d;
+    transition: all .25s ease; }
+.stepper-circle .ok, .stepper-circle .skip { display: none; }
+.stepper-item.done .stepper-circle { background: #198754; border-color: #198754; color: #fff; }
+.stepper-item.done .num, .stepper-item.skipped .num { display: none; }
+.stepper-item.done .ok { display: inline; }
+.stepper-item.skipped .stepper-circle { background: #e9ecef; border-color: #adb5bd; }
+.stepper-item.skipped .skip { display: inline; }
+.stepper-item.current .stepper-circle { border-color: #ffc107; color: #000; box-shadow: 0 0 0 6px rgba(255,193,7,.25); animation: pulse 1.8s infinite; }
+.stepper-item.selected .stepper-circle { transform: scale(1.15); box-shadow: 0 0 0 6px rgba(13,110,253,.25); }
+.stepper-label { font-size: .8rem; display: block; color: #495057; }
+.stepper-item.selected .stepper-label { font-weight: 600; color: #0d6efd; }
+.step-panel { transition: opacity .2s ease, transform .2s ease; }
+.step-panel.fade-out { opacity: 0; transform: translateY(6px); }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 4px rgba(255,193,7,.35); } 50% { box-shadow: 0 0 0 9px rgba(255,193,7,.08); } }
+@media (max-width: 767.98px) {
+    .stepper { flex-direction: column; gap: .5rem; }
+    .stepper-item { display: flex; align-items: center; text-align: left; gap: .75rem; padding: 0; }
+    .stepper-item::before { top: -50%; left: 18px; width: 4px; height: 100%; }
+    .stepper-circle { margin: 0; flex: 0 0 40px; }
+    .stepper-label { font-size: .95rem; }
+}
+</style>
+
+<script>
+(function () {
+    const hasContext = {{ 'true' if (record or not flow.record) else 'false' }};
+    let state = {{ state|tojson }};
+    let selected = state.current || 0;
+    const items = () => Array.from(document.querySelectorAll('#stepper .stepper-item'));
+    const labels = { done: ['Completado', 'bg-success'], skipped: ['No aplica', 'bg-secondary'],
+                     current: ['Paso actual', 'bg-warning text-dark'], pending: ['Pendiente', 'bg-light text-dark border'] };
+
+    function stateOf(step) { return hasContext ? step.state : 'pending'; }
+
+    function render() {
+        const step = state.steps[selected];
+        const panel = document.getElementById('stepPanel');
+        panel.classList.add('fade-out');
+        setTimeout(() => {
+            items().forEach((el, i) => {
+                el.classList.remove('done', 'skipped', 'current', 'pending', 'selected');
+                el.classList.add(stateOf(state.steps[i]));
+                if (i === selected) el.classList.add('selected');
+            });
+            document.getElementById('panelCounter').textContent = `Paso ${selected + 1} de ${state.steps.length}`;
+            document.getElementById('panelTitle').textContent = step.title;
+            document.getElementById('panelWho').innerHTML = `<i class="fas fa-user me-1"></i>${step.who}`;
+            const [txt, cls] = labels[stateOf(step)];
+            const badge = document.getElementById('panelState');
+            badge.className = 'badge ms-1 ' + cls; badge.textContent = txt;
+            document.getElementById('panelDesc').textContent = step.description;
+            const ev = document.getElementById('panelEvidence');
+            if (hasContext && step.evidence) { ev.classList.remove('d-none'); ev.querySelector('span').textContent = step.evidence; }
+            else ev.classList.add('d-none');
+            const err = document.getElementById('panelError');
+            if (step.error) { err.classList.remove('d-none'); err.textContent = 'No se pudo evaluar este paso (' + step.error + ').'; }
+            else err.classList.add('d-none');
+            const go = document.getElementById('panelGo');
+            if (step.url) { go.classList.remove('d-none'); go.href = step.url; } else go.classList.add('d-none');
+            document.getElementById('prevBtn').disabled = selected === 0;
+            document.getElementById('nextBtn').disabled = selected === state.steps.length - 1;
+            if (hasContext) {
+                document.getElementById('progressBar').style.width = state.progress + '%';
+                document.getElementById('progressText').textContent = `${state.completed}/${state.total} completados`;
+            }
+            panel.classList.remove('fade-out');
+        }, 120);
+    }
+
+    items().forEach((el, i) => {
+        el.addEventListener('click', () => { selected = i; render(); });
+        el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selected = i; render(); } });
+    });
+    document.getElementById('prevBtn').addEventListener('click', () => { if (selected > 0) { selected--; render(); } });
+    document.getElementById('nextBtn').addEventListener('click', () => { if (selected < state.steps.length - 1) { selected++; render(); } });
+    document.addEventListener('keydown', e => {
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        if (e.key === 'ArrowRight') document.getElementById('nextBtn').click();
+        if (e.key === 'ArrowLeft') document.getElementById('prevBtn').click();
+    });
+
+    const refresh = document.getElementById('refreshBtn');
+    if (refresh) refresh.addEventListener('click', async () => {
+        refresh.disabled = true; refresh.querySelector('i').classList.add('fa-spin');
+        try {
+            const url = "{{ url_for('processes.flow_status', key=flow.key, record_id=record.id) if record else url_for('processes.flow_status', key=flow.key) }}";
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+            if (data.ok) { state = data; render(); }
+        } finally { refresh.disabled = false; refresh.querySelector('i').classList.remove('fa-spin'); }
+    });
+
+    const filter = document.getElementById('recordFilter');
+    if (filter) filter.addEventListener('input', () => {
+        const q = filter.value.toLowerCase();
+        document.querySelectorAll('#recordSelect option').forEach((o, i) => {
+            if (i === 0) return;
+            o.hidden = q && !o.textContent.toLowerCase().includes(q);
+        });
+    });
+
+    render();
+})();
+</script>
+{% endblock %}

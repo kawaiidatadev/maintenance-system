@@ -112,8 +112,9 @@ def apply_lockout(context_type, context_key, equipment, procedures, user, form, 
                 missing.append(step)
     if missing:
         raise SafetyError(f'Faltan pasos por confirmar: {missing[0]}' + (f' (+{len(missing) - 1})' if len(missing) > 1 else ''))
+    from app.core.settings_schema import cfg
     photos = [f for f in files.getlist('photos_before') if f and f.filename]
-    if any(p.requires_photo_before for p in procedures) and not photos:
+    if (cfg('safety.force_photo_before') or any(p.requires_photo_before for p in procedures)) and not photos:
         raise SafetyError('Se requiere al menos una foto de los candados y etiquetas colocados.')
 
     lockout = SafetyLockout(context_type=context_type, context_key=str(context_key),
@@ -143,8 +144,9 @@ def _save_photos(lockout, files, phase, user_id):
 
 
 def release_requirements_missing(lockout, files):
+    from app.core.settings_schema import cfg
     photos = [f for f in files.getlist('release_photos') if f and f.filename]
-    if any(p.requires_photo_after for p in lockout.procedures) and not photos:
+    if (cfg('safety.force_photo_after') or any(p.requires_photo_after for p in lockout.procedures)) and not photos:
         return 'Se requiere la foto de retiro de candados/etiquetas para cerrar el trabajo.'
     return None
 

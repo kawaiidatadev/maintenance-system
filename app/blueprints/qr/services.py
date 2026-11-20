@@ -110,18 +110,21 @@ def qr_png(data, box_size=8):
 
 
 def labels_pdf(equipments, user_id=None):
-    """Hoja tamaño carta con etiquetas QR (3 x 4 por página)."""
+    """Hoja de etiquetas QR (columnas, filas, leyenda y papel configurables)."""
     from fpdf import FPDF
+    from app.core.settings_schema import cfg
 
     def latin(text):
         return str(text or '').encode('latin-1', 'replace').decode('latin-1')
 
-    pdf = FPDF(orientation='P', unit='mm', format='Letter')
+    pdf = FPDF(orientation='P', unit='mm', format=cfg('pdf.paper') or 'Letter')
     pdf.set_auto_page_break(False)
-    cols, rows = 3, 4
+    cols, rows = cfg('pdf.labels_cols'), cfg('pdf.labels_rows')
+    caption, show_name = cfg('pdf.labels_caption'), cfg('pdf.labels_show_name')
     margin_x, margin_y = 10, 10
-    cell_w = (215.9 - 2 * margin_x) / cols
-    cell_h = (279.4 - 2 * margin_y) / rows
+    cell_w = (pdf.w - 2 * margin_x) / cols
+    cell_h = (pdf.h - 2 * margin_y) / rows
+    text_h = 6 + (4 if show_name else 0) + (4 if caption else 0)
     for index, equipment in enumerate(equipments):
         if index % (cols * rows) == 0:
             pdf.add_page()
@@ -131,15 +134,17 @@ def labels_pdf(equipments, user_id=None):
         token = get_token(equipment, user_id)
         pdf.set_draw_color(150, 150, 150)
         pdf.rect(x + 2, y + 2, cell_w - 4, cell_h - 4)
-        qr_size = min(cell_w, cell_h) - 26
+        qr_size = max(15, min(cell_w - 10, cell_h - text_h - 10))
         pdf.image(qr_png(scan_url(token), box_size=10), x=x + (cell_w - qr_size) / 2, y=y + 5, w=qr_size, h=qr_size)
         pdf.set_xy(x + 3, y + qr_size + 6)
-        pdf.set_font('Helvetica', 'B', 12)
+        pdf.set_font('Helvetica', 'B', 12 if cols <= 3 else 9)
         pdf.cell(cell_w - 6, 6, latin(equipment.code), align='C', new_x='LEFT', new_y='NEXT')
-        pdf.set_font('Helvetica', '', 8)
-        pdf.cell(cell_w - 6, 4, latin(equipment.name[:42]), align='C', new_x='LEFT', new_y='NEXT')
-        pdf.set_font('Helvetica', 'I', 7)
-        pdf.cell(cell_w - 6, 4, latin('Escanea para ejecutar mantenimiento'), align='C')
+        if show_name:
+            pdf.set_font('Helvetica', '', 8 if cols <= 3 else 6)
+            pdf.cell(cell_w - 6, 4, latin(equipment.name[:42]), align='C', new_x='LEFT', new_y='NEXT')
+        if caption:
+            pdf.set_font('Helvetica', 'I', 7 if cols <= 3 else 5)
+            pdf.cell(cell_w - 6, 4, latin(caption), align='C')
     out = io.BytesIO(bytes(pdf.output()))
     out.seek(0)
     return out

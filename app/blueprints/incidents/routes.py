@@ -5,7 +5,7 @@ from sqlalchemy import or_
 from app import db
 from app.blueprints.incidents import incidents_bp
 from app.blueprints.incidents import services
-from app.blueprints.incidents.models import CATEGORIES, PRIORITIES, STATUSES, Incident
+from app.blueprints.incidents.models import PRIORITIES, STATUSES, Incident, categories
 from app.models.equipment import Equipment
 from app.models.user import User
 from app.models.work_order import WorkOrder
@@ -54,7 +54,9 @@ def create():
         else:
             flash(f'Incidencia {incident.number} reportada. ¡Gracias!', 'success')
             return redirect(url_for('incidents.view', id=incident.id))
-    return render_template('incidents/create.html', categories=CATEGORIES, priorities=PRIORITIES,
+    from app.core.settings_schema import cfg
+    return render_template('incidents/create.html', categories=categories(), priorities=PRIORITIES,
+                           default_priority=cfg('incidents.default_priority'), require_photo=cfg('incidents.require_photo'),
                            equipments=Equipment.query.order_by(Equipment.code).all(),
                            selected_equipment=request.args.get('equipment_id', type=int))
 
@@ -66,7 +68,16 @@ def view(id):
     technicians = User.query.filter(User.is_active.is_(True),
                                     User.role.in_(('tecnico', 'supervisor', 'admin'))).order_by(User.username).all()
     return render_template('incidents/view.html', incident=incident, statuses=STATUSES, priorities=PRIORITIES,
-                           categories=CATEGORIES, technicians=technicians, can_manage=is_manager())
+                           categories=categories(), technicians=technicians, can_manage=is_manager())
+
+
+@incidents_bp.route('/<int:id>/pdf')
+@login_required
+def pdf(id):
+    from flask import send_file
+    from app.services.sami_pdf import incident_pdf
+    incident = Incident.query.get_or_404(id)
+    return send_file(incident_pdf(incident), mimetype='application/pdf', download_name=f'{incident.number}.pdf')
 
 
 @incidents_bp.route('/<int:id>/attach', methods=['POST'])
@@ -96,7 +107,7 @@ def attach(id):
 def update(id):
     incident = Incident.query.get_or_404(id)
     changes = []
-    for field, options in (('priority', PRIORITIES), ('category', CATEGORIES)):
+    for field, options in (('priority', PRIORITIES), ('category', categories())):
         value = request.form.get(field)
         if value and value in options and getattr(incident, field) != value:
             changes.append(f'{field}: {getattr(incident, field)} → {value}')

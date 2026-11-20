@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Configuración{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0"><i class="fas fa-sliders-h me-2"></i>Centro de configuración</h2>
+        <div class="text-muted small">Todo lo que ajusta el comportamiento de SAMI, organizado por segmentos.</div>
+    </div>
+    <input type="search" id="cfgSearch" class="form-control" style="max-width:280px" placeholder="Buscar configuración…">
+</div>
+
+{% if has_perm('settings', 'configurar') %}
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><a href="{{ url_for('config.users') }}" class="card text-decoration-none h-100"><div class="card-body"><div class="text-muted small">Usuarios activos</div><div class="fs-3 fw-bold">{{ stats.users }}</div></div></a></div>
+    <div class="col-6 col-lg-3"><a href="{{ url_for('config.profiles') }}" class="card text-decoration-none h-100"><div class="card-body"><div class="text-muted small">Perfiles</div><div class="fs-3 fw-bold">{{ stats.profiles }}</div></div></a></div>
+    <div class="col-6 col-lg-3"><a href="{{ url_for('config.backups') }}" class="card text-decoration-none h-100"><div class="card-body"><div class="text-muted small">Respaldos guardados</div><div class="fs-3 fw-bold">{{ stats.backups }}</div></div></a></div>
+    <div class="col-6 col-lg-3"><a href="{{ url_for('config.backups') }}" class="card text-decoration-none h-100"><div class="card-body"><div class="text-muted small">Último respaldo</div><div class="fw-bold">{{ format_datetime(stats.last_backup) if stats.last_backup else 'Nunca' }}</div></div></a></div>
+</div>
+{% endif %}
+
+<div class="accordion" id="cfgSegments">
+{% for seg_key, seg_title, seg_icon, sections in segments %}
+    <div class="accordion-item cfg-segment">
+        <h2 class="accordion-header">
+            <button class="accordion-button {{ '' if loop.first else 'collapsed' }}" type="button" data-bs-toggle="collapse" data-bs-target="#seg_{{ seg_key }}">
+                <i class="fas {{ seg_icon }} me-2 text-primary"></i><strong>{{ seg_title }}</strong>
+                <span class="badge bg-light text-dark border ms-2">{{ sections|length }}</span>
+            </button>
+        </h2>
+        <div id="seg_{{ seg_key }}" class="accordion-collapse collapse {{ 'show' if loop.first }}">
+            <div class="accordion-body">
+                <div class="row g-3">
+                {% for sec in sections %}
+                    {% set target = url_for('config.section', key=sec.key) %}
+                    <div class="col-md-6 col-xl-4 cfg-item" data-text="{{ (seg_title ~ ' ' ~ sec.title ~ ' ' ~ sec.description ~ ' ' ~ (sec.fields|map(attribute='label')|join(' ')))|lower }}">
+                        <a href="{{ target }}" class="card h-100 text-decoration-none {{ 'border-danger' if sec.danger }}">
+                            <div class="card-body">
+                                <div class="d-flex align-items-start gap-3">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center {{ 'bg-danger' if sec.danger else 'bg-primary' }} bg-opacity-10" style="width:44px;height:44px;flex:0 0 44px">
+                                        <i class="fas {{ sec.icon }} {{ 'text-danger' if sec.danger else 'text-primary' }}"></i>
+                                    </div>
+                                    <div>
+                                        <div class="fw-semibold text-body">{{ sec.title }}</div>
+                                        <div class="small text-muted">{{ sec.description }}</div>
+                                        {% if sec.fields %}<div class="small mt-1"><span class="badge bg-light text-dark border">{{ sec.fields|length }} opciones</span></div>{% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+                {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endfor %}
+</div>
+
+<script>
+document.getElementById('cfgSearch').addEventListener('input', function () {
+    const q = this.value.trim().toLowerCase();
+    document.querySelectorAll('.cfg-segment').forEach(seg => {
+        let any = false;
+        seg.querySelectorAll('.cfg-item').forEach(it => {
+            const ok = !q || it.dataset.text.includes(q);
+            it.classList.toggle('d-none', !ok);
+            any = any || ok;
+        });
+        seg.classList.toggle('d-none', !any);
+        if (q && any) seg.querySelector('.accordion-collapse').classList.add('show');
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Perfiles y permisos{% endblock %}
+{% block content %}
+{% set crumbs = ['Seguridad y acceso', 'Perfiles y permisos'] %}{% include 'config/_crumbs.html' %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-id-badge me-2"></i>Perfiles y permisos</h2>
+    <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#newProfile"><i class="fas fa-plus me-1"></i>Nuevo perfil</button>
+</div>
+<div class="collapse mb-3" id="newProfile">
+    <form method="POST" action="{{ url_for('config.profile_create') }}" class="card card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3"><label class="form-label small">Nombre</label><input name="name" class="form-control" required placeholder="Almacenista"></div>
+            <div class="col-md-2"><label class="form-label small">Clave</label><input name="key" class="form-control" placeholder="almacenista"></div>
+            <div class="col-md-3"><label class="form-label small">Copiar permisos de</label>
+                <select name="copy_from" class="form-select">{% for p in profiles %}<option value="{{ p.key }}" {{ 'selected' if p.key == 'tecnico' }}>{{ p.name }}</option>{% endfor %}</select></div>
+            <div class="col-md-3"><label class="form-label small">Descripción</label><input name="description" class="form-control"></div>
+            <div class="col-md-1"><button class="btn btn-success w-100">Crear</button></div>
+        </div>
+    </form>
+</div>
+<div class="alert alert-light border small">
+    Cada perfil define qué <strong>módulos</strong> puede ver y qué <strong>acciones</strong> realizar (crear, editar, eliminar, aprobar, exportar, configurar).
+    Los perfiles personalizados heredan un <em>rol base</em> que conservan las reglas internas de cada pantalla.
+</div>
+<div class="row g-3">
+{% for p in profiles %}
+    <div class="col-md-6 col-xl-4">
+        <div class="card h-100 border-{{ p.color }}">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <h5 class="card-title mb-1"><span class="badge bg-{{ p.color }} me-1">&nbsp;</span>{{ p.name }}</h5>
+                    {% if p.is_system %}<span class="badge bg-light text-dark border">sistema</span>{% endif %}
+                </div>
+                <div class="small text-muted mb-2"><code>{{ p.key }}</code> · rol base {{ p.base_role }} {{ '' if p.is_active else '· inactivo' }}</div>
+                <p class="small mb-2">{{ p.description or '' }}</p>
+                <div class="small"><i class="fas fa-users me-1"></i>{{ counts.get(p.id, 0) }} usuario(s) asignado(s) · {{ p.permissions|length }} permisos</div>
+            </div>
+            <div class="card-footer d-flex gap-2">
+                <a href="{{ url_for('config.profile_edit', profile_id=p.id) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-th me-1"></i>Matriz de permisos</a>
+                {% if not p.is_system %}
+                <form method="POST" action="{{ url_for('config.profile_delete', profile_id=p.id) }}" onsubmit="return confirm('¿Eliminar el perfil?')"><button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button></form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+{% endfor %}
+</div>
+{% endblock %}

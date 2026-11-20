@@ -34,7 +34,10 @@ def _sqlite_pragmas(dbapi_connection, connection_record):
         return
     cursor = dbapi_connection.cursor()
     cursor.execute('PRAGMA foreign_keys=ON')
-    cursor.execute('PRAGMA journal_mode=WAL')
+    # WAL sólo en disco local; en carpeta de red (\\mercury\...) se usa DELETE (ver config.py)
+    journal = os.environ.get('SAMI_SQLITE_JOURNAL', 'WAL').upper()
+    cursor.execute(f"PRAGMA journal_mode={'WAL' if journal == 'WAL' else 'DELETE'}")
+    cursor.execute('PRAGMA busy_timeout=30000')
     cursor.execute('PRAGMA synchronous=NORMAL')
     cursor.close()
 
@@ -174,6 +177,11 @@ def create_app(config_class=None):
     from app.blueprints.documents import documents_bp
     from app.blueprints.qr import qr_bp
     from app.blueprints.consumables import consumables_bp
+    from app.core.routes import config_bp
+    try:
+        from app.blueprints.processes import processes_bp
+    except ImportError:  # módulo opcional
+        processes_bp = None
 
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -200,6 +208,31 @@ def create_app(config_class=None):
     app.register_blueprint(documents_bp)
     app.register_blueprint(qr_bp)
     app.register_blueprint(consumables_bp)
+    app.register_blueprint(config_bp)
+    if processes_bp is not None:
+        app.register_blueprint(processes_bp)
+
+    # Control de acceso por perfiles (módulo × acción) y menú jerárquico
+    from app.core import access
+    access.install(app)
+
+    @app.context_processor
+    def inject_menu():
+        from app.core.navigation import build_menu
+        try:
+            return {'sami_menu': build_menu(current_user, access.can)}
+        except Exception:
+            app.logger.exception('No se pudo construir el menú')
+            return {'sami_menu': []}
+
+    @app.context_processor
+    def inject_ui_settings():
+        from app.core.settings_schema import cfg
+        try:
+            return {'ui_primary_color': cfg('ui.primary_color'), 'ui_sidebar_collapsed': cfg('ui.sidebar_collapsed'),
+                    'ui_show_tips': cfg('ui.show_process_tips')}
+        except Exception:
+            return {'ui_primary_color': '#1f4e78', 'ui_sidebar_collapsed': False, 'ui_show_tips': False}
 
     # ============================================
     # REGISTRAR COMANDOS CLI
@@ -244,6 +277,8 @@ def create_app(config_class=None):
                 seed_new_rules()
                 from app.blueprints.safety.services import seed_default_procedure
                 seed_default_procedure()
+                from app.core.access import seed_profiles
+                seed_profiles()
                 from app.services.schedule_service import sync_all_groups
                 sync_all_groups()
             except Exception as e:

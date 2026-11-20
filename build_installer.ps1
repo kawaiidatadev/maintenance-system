@@ -41,8 +41,10 @@ Write-Host "Probando el ejecutable..." -ForegroundColor Cyan
 $probe = Join-Path $build "probe"
 Remove-Item -Recurse -Force $probe -ErrorAction SilentlyContinue
 $env:SAMI_DATA_DIR = $probe
+$env:SAMI_LOCAL_DIR = $probe
 & "$build\dist\SAMI\SAMI.exe" --check | Out-Null
 Remove-Item Env:\SAMI_DATA_DIR
+Remove-Item Env:\SAMI_LOCAL_DIR
 
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
         Where-Object { Test-Path $_ } | Select-Object -First 1

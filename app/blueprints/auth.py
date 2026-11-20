@@ -40,6 +40,12 @@ def login():
         remember = 'remember' in request.form
         username = ldap_auth.normalize_username(raw_username) if settings.enabled else raw_username.strip()
 
+        from app.core.access import login_locked, record_login
+        if login_locked(username):
+            flash('Cuenta bloqueada temporalmente por demasiados intentos fallidos. Intenta más tarde o '
+                  'pide a un administrador que la desbloquee.', 'danger')
+            return render_template('login.html', ldap=settings)
+
         # 1) Directorio de la empresa (LDAP / Active Directory)
         ldap_result = ldap_auth.authenticate(raw_username, password, settings) if settings.enabled else None
         if ldap_result and ldap_result.status == 'ok':
@@ -51,6 +57,7 @@ def login():
             if not user.is_active:
                 flash('Esta cuenta está desactivada en SAMI. Contacta al administrador.', 'danger')
                 return render_template('login.html', ldap=settings)
+            record_login(username, True, 'ldap')
             return _finish_login(user, remember)
         if ldap_result and ldap_result.status == 'forbidden':
             flash(ldap_result.message, 'danger')
@@ -66,7 +73,10 @@ def login():
                 return render_template('login.html', ldap=settings)
             if ldap_result and ldap_result.status == 'unavailable':
                 flash('El directorio de la empresa no respondió; entraste con la cuenta local de respaldo.', 'warning')
+            record_login(username, True, 'local')
             return _finish_login(user, remember)
+
+        record_login(username, False, 'ldap' if settings.enabled else 'local')
 
         if ldap_result and ldap_result.status == 'unavailable':
             flash('No se pudo contactar al servidor de dominio. Intenta de nuevo en unos minutos.', 'danger')

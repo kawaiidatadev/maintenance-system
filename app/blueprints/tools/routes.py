@@ -157,8 +157,11 @@ def checkin(usage_id):
 @tools_bp.route('/my-loans')
 @login_required
 def my_loans():
+    from datetime import timedelta
+    from app.core.settings_schema import cfg
     loans = ToolUsage.query.filter_by(user_id=current_user.id, usage_type='checkout', returned_at=None).all()
-    return render_template('tools/my_loans.html', loans=loans)
+    limit = datetime.utcnow() - timedelta(days=cfg('tools.max_loan_days'))
+    return render_template('tools/my_loans.html', loans=loans, overdue_before=limit, max_days=cfg('tools.max_loan_days'))
 
 
 # ------------------------------------------------------------------

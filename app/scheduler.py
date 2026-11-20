@@ -304,6 +304,16 @@ def start_scheduler(app):
         replace_existing=True
     )
 
+    # 8. Respaldo automático (revisa cada hora si toca según la configuración)
+    from app.core.backup import scheduled_backup_check
+    scheduler.add_job(
+        func=lambda: run_with_context(app, scheduled_backup_check),
+        trigger="interval",
+        minutes=30,
+        id='auto_backup',
+        replace_existing=True
+    )
+
     # Iniciar el scheduler
     scheduler.start()
     print(f"[{datetime.now()}] ✅ Scheduler iniciado correctamente")

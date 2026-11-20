@@ -187,9 +187,17 @@ def execute_group_for_equipment(group_id, equipment_id):
             available, current = check_stock_availability(part_id, total_qty)
             if not available:
                 insufficient.append(f"{part.code} - requiere {total_qty}, disponible {current}")
-    if insufficient:
+    from app.core.settings_schema import cfg
+    if insufficient and cfg('inventory.block_insufficient_stock'):
         flash(f"No se puede completar el mantenimiento: {', '.join(insufficient)}", 'danger')
         return redirect(request.url)
+    if insufficient:
+        flash(f"Atención, existencia insuficiente: {', '.join(insufficient)}", 'warning')
+    if cfg('tools.require_confirmation'):
+        missing_tools = [t for t in request.form.getlist('required_tool_ids') if request.form.get(f'tool_ok_{t}') != '1']
+        if missing_tools:
+            flash('Confirma que cuentas con todas las herramientas requeridas antes de finalizar.', 'danger')
+            return redirect(request.url)
 
     measurements['_metadata'] = {
         'group_name': group.name,
@@ -317,11 +325,21 @@ def postpone(schedule_id):
     if not schedule_service.user_can_see(schedule.group, current_user):
         flash('No tienes permiso para reprogramar este mantenimiento.', 'danger')
         return redirect(url_for('preventive.dashboard'))
+    from app.core.settings_schema import cfg
+    if current_user.role not in ('admin', 'supervisor') and not cfg('preventive.allow_tech_postpone'):
+        flash('Tu perfil no puede posponer mantenimientos; solicita a un supervisor.', 'warning')
+        return redirect(url_for('preventive.dashboard'))
     try:
         days = int(request.form.get('days', 7))
     except ValueError:
         days = 7
-    reason = request.form.get('reason', '')
+    reason = (request.form.get('reason') or '').strip()
+    if abs(days) > cfg('preventive.max_postpone_days'):
+        flash(f"No se puede reprogramar más de {cfg('preventive.max_postpone_days')} días.", 'danger')
+        return redirect(url_for('preventive.dashboard'))
+    if cfg('preventive.require_reason') and not reason:
+        flash('Indica el motivo de la reprogramación.', 'danger')
+        return redirect(url_for('preventive.dashboard'))
 
     if schedule_service.reschedule(schedule, current_user.id, shift_days=days, reason=reason):
         db.session.commit()

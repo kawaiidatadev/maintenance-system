@@ -25,7 +25,11 @@ def png(name='foto.png'):
 def app():
     from config import TestingConfig
 
+    import uuid
+    db_file = os.path.join(_TMP, f'test_{uuid.uuid4().hex[:8]}.db').replace(os.sep, '/')
+
     class Cfg(TestingConfig):
+        SQLALCHEMY_DATABASE_URI = 'sqlite:///' + db_file
         UPLOAD_FOLDER = os.path.join(_TMP, 'uploads')
         LOG_FOLDER = os.path.join(_TMP, 'logs')
         WTF_CSRF_ENABLED = False

@@ -7,6 +7,7 @@
         <h6>{{ equipment.name }} ({{ equipment.code }})</h6>
     </div>
     <div class="card-body">
+        {% if ui_show_tips and schedule %}<div class="small mb-2"><a href="{{ url_for('processes.flow', key='preventive', id=schedule.id) }}" target="_blank"><i class="fas fa-project-diagram me-1"></i>Guía paso a paso de este preventivo</a></div>{% endif %}
         <form method="POST" id="checklistForm" class="block-on-submit" enctype="multipart/form-data">
             {% if lockout %}
             <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2">

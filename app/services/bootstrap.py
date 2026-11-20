@@ -157,6 +157,7 @@ def ensure_schema():
     import app.blueprints.documents.models  # noqa: F401
     import app.blueprints.qr.models  # noqa: F401
     import app.blueprints.consumables.models  # noqa: F401
+    import app.core.models  # noqa: F401
     db.create_all()
 
 
@@ -253,9 +254,15 @@ def initialize(admin_user=None, admin_pass=None, admin_email=None, with_roadmap=
     seed_new_rules()
     seed_data.seed_areas()
 
+    from app.core.access import assign_profile, seed_profiles
+    seed_profiles()
     admin = None
     if admin_user and admin_pass:
         admin = create_admin(admin_user, admin_pass, admin_email)
+        if admin:
+            from app.core.models import Profile
+            assign_profile(admin, Profile.query.filter_by(key='admin').first())
+            db.session.commit()
 
     from app.blueprints.safety.services import seed_default_procedure
     seed_default_procedure()

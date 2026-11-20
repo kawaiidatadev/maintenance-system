@@ -1,4 +1,5 @@
 {# Panel de incidencia de origen, seguridad LOTO y regreso a incidencia (roadmap 2026) #}
+{% if ui_show_tips %}<div class="small mb-2"><a href="{{ url_for('processes.flow', key='preventive' if order.work_type == 'preventive' and order.preventive_schedule_id else 'work_order', id=order.preventive_schedule_id if order.work_type == 'preventive' and order.preventive_schedule_id else order.id) }}"><i class="fas fa-project-diagram me-1"></i>Ver en qué paso del proceso va esta orden</a></div>{% endif %}
 {% if source_incident %}
 <div class="alert alert-warning py-2 small">
     <i class="fas fa-exclamation-triangle me-1"></i>Esta OT proviene de la incidencia

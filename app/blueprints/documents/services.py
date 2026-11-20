@@ -43,110 +43,76 @@ def documents_for_equipment(equipment):
             .distinct().order_by(Document.section, Document.title).all())
 
 
-# ---------------------------------------------------------------------------
-# Generación automática del plan de mantenimiento de un equipo (PDF)
-# ---------------------------------------------------------------------------
-def _latin(text):
-    return str(text if text is not None else '').encode('latin-1', 'replace').decode('latin-1')
-
-
 def build_plan_pdf(equipment):
-    from fpdf import FPDF
+    """Plan de mantenimiento del equipo con el formato de Configuración › Documentos PDF."""
     from app.blueprints.safety.services import procedures_for_group
     from app.blueprints.tools.services import tools_for_activities
-    from app.models.setting import Setting
+    from app.core.settings_schema import cfg
     from app.services import schedule_service
+    from app.services.sami_pdf import SamiPDF
     from app.utils import format_date
 
-    company = Setting.get('company_name', 'Sistema de Mantenimiento')
-    pdf = FPDF(orientation='P', unit='mm', format='Letter')
-    pdf.set_auto_page_break(True, margin=15)
-    pdf.set_title(_latin(f'Plan de mantenimiento {equipment.code}'))
+    pdf = SamiPDF(f'Plan de mantenimiento {equipment.code}', code=f'PLAN-{equipment.code}')
     pdf.add_page()
-
-    def heading(text, size=13):
-        pdf.set_font('Helvetica', 'B', size)
-        pdf.set_fill_color(230, 236, 245)
-        pdf.cell(0, 8, _latin(text), new_x='LMARGIN', new_y='NEXT', fill=True)
-        pdf.ln(1)
-
-    def kv(key, value):
-        pdf.set_font('Helvetica', 'B', 9)
-        pdf.cell(45, 6, _latin(key))
-        pdf.set_font('Helvetica', '', 9)
-        pdf.multi_cell(0, 6, _latin(value or '-'), new_x='LMARGIN', new_y='NEXT')
-
-    pdf.set_font('Helvetica', 'B', 16)
-    pdf.cell(0, 9, _latin('PLAN DE MANTENIMIENTO'), new_x='LMARGIN', new_y='NEXT', align='C')
-    pdf.set_font('Helvetica', '', 10)
-    pdf.cell(0, 6, _latin(f'{company} · Generado el {datetime.now():%d/%m/%Y %H:%M} por SAMI'),
-             new_x='LMARGIN', new_y='NEXT', align='C')
-    pdf.ln(3)
-
-    heading(f'Equipo {equipment.code} - {equipment.name}')
-    kv('Ubicación', equipment.location)
-    kv('Fabricante / modelo', f'{equipment.manufacturer or "-"} / {equipment.model or "-"}')
-    kv('No. de serie', equipment.serial_number)
-    kv('Criticidad', equipment.criticality)
-    kv('Modelo de mantenimiento', equipment.maintenance_model)
+    pdf.heading(f'Equipo {equipment.code} - {equipment.name}', 12)
+    pdf.kv('Ubicación', equipment.location)
+    pdf.kv('Fabricante / modelo', f'{equipment.manufacturer or "-"} / {equipment.model or "-"}')
+    pdf.kv('No. de serie', equipment.serial_number)
+    pdf.kv('Criticidad', equipment.criticality)
+    pdf.kv('Modelo de mantenimiento', equipment.maintenance_model)
     if equipment.has_legal_maintenance:
-        kv('Requisitos legales', equipment.legal_requirements)
+        pdf.kv('Requisitos legales', equipment.legal_requirements)
     pdf.ln(2)
 
     groups = [g for g in getattr(equipment, 'frequency_groups', []) if g.is_active]
     if not groups:
-        pdf.set_font('Helvetica', 'I', 10)
-        pdf.multi_cell(0, 6, _latin('El equipo no tiene grupos de mantenimiento preventivo asignados.'))
+        pdf.paragraph('El equipo no tiene grupos de mantenimiento preventivo asignados.')
     for group in groups:
         activities = [a for a in group.activities if a.is_active]
-        schedule = schedule_service.get_schedule(group, equipment.id, create=False)
-        heading(f'{group.name} · {group.frequency_suggested}', 12)
-        kv('Tolerancia', f'{group.tolerance_days} días')
-        kv('Responsable', group.assigned_to.username if group.assigned_to else group.responsible_role_es)
-        kv('Requiere paro', 'Sí' if group.requires_shutdown else 'No')
-        if schedule:
-            kv('Última ejecución', format_date(schedule.last_execution_date) if schedule.last_execution_date else '-')
-            kv('Próxima fecha', format_date(schedule.next_due_date))
+        pdf.heading(f'{group.name} · {group.frequency_suggested}')
+        pdf.kv('Tolerancia', f'{group.tolerance_days} días')
+        pdf.kv('Responsable', group.assigned_to.username if group.assigned_to else group.responsible_role_es)
+        pdf.kv('Requiere paro', 'Sí' if group.requires_shutdown else 'No')
+        if cfg('pdf.plan_include_schedule'):
+            schedule = schedule_service.get_schedule(group, equipment.id, create=False)
+            if schedule:
+                pdf.kv('Última ejecución', format_date(schedule.last_execution_date) if schedule.last_execution_date else '-')
+                pdf.kv('Próxima fecha', format_date(schedule.next_due_date))
         if group.is_legal_requirement:
-            kv('Referencia legal', group.legal_reference)
-
+            pdf.kv('Referencia legal', group.legal_reference)
         pdf.set_font('Helvetica', 'B', 9)
-        pdf.cell(0, 6, _latin('Actividades'), new_x='LMARGIN', new_y='NEXT')
-        pdf.set_font('Helvetica', '', 9)
+        pdf.cell(0, 6, 'Actividades', new_x='LMARGIN', new_y='NEXT')
         for idx, act in enumerate(activities, 1):
             text = f'{idx}. {act.name}'
             if act.instructions or act.description:
-                text += f' — {act.instructions or act.description}'
+                text += f' - {act.instructions or act.description}'
             if act.requires_shutdown:
                 text += ' [requiere paro]'
-            pdf.multi_cell(0, 5, _latin(text), new_x='LMARGIN', new_y='NEXT')
-            parts = [f'{l.spare_part.code} {l.spare_part.name} x{float(l.quantity_required or 0):g}'
-                     for l in act.spare_parts_links if l.spare_part]
-            if parts:
-                pdf.set_x(pdf.l_margin + 5)
-                pdf.multi_cell(0, 5, _latin('Refacciones/consumibles: ' + '; '.join(parts)),
-                               new_x='LMARGIN', new_y='NEXT')
+            pdf.paragraph(text)
+            if cfg('pdf.plan_include_parts'):
+                parts = [f'{l.spare_part.code} {l.spare_part.name} x{float(l.quantity_required or 0):g}'
+                         for l in act.spare_parts_links if l.spare_part]
+                if parts:
+                    pdf.set_x(pdf.l_margin + 5)
+                    pdf.paragraph('Refacciones/consumibles: ' + '; '.join(parts), 8)
         if not activities:
-            pdf.multi_cell(0, 5, _latin('Sin actividades registradas.'), new_x='LMARGIN', new_y='NEXT')
-
-        tools = tools_for_activities(activities)
-        tool_names = [f"{t['tool'].code} {t['tool'].name} x{t['quantity']}" for t in tools['tools']] + tools['legacy']
-        if tool_names:
-            pdf.set_font('Helvetica', 'B', 9)
-            pdf.cell(0, 6, _latin('Herramientas'), new_x='LMARGIN', new_y='NEXT')
-            pdf.set_font('Helvetica', '', 9)
-            pdf.multi_cell(0, 5, _latin('; '.join(tool_names)), new_x='LMARGIN', new_y='NEXT')
-
-        procs = procedures_for_group(group, activities, equipment)
-        if procs:
-            pdf.set_font('Helvetica', 'B', 9)
-            pdf.set_text_color(170, 0, 0)
-            pdf.cell(0, 6, _latin('Seguridad obligatoria (bloqueo / etiquetado)'), new_x='LMARGIN', new_y='NEXT')
-            pdf.set_text_color(0, 0, 0)
-            pdf.set_font('Helvetica', '', 9)
-            for proc in procs:
-                pdf.multi_cell(0, 5, _latin(f'{proc.code} {proc.name}: ' + ' > '.join(proc.step_list)),
-                               new_x='LMARGIN', new_y='NEXT')
+            pdf.paragraph('Sin actividades registradas.')
+        if cfg('pdf.plan_include_tools'):
+            tools = tools_for_activities(activities)
+            names = [f"{t['tool'].code} {t['tool'].name} x{t['quantity']}" for t in tools['tools']] + tools['legacy']
+            if names:
+                pdf.set_font('Helvetica', 'B', 9)
+                pdf.cell(0, 6, 'Herramientas', new_x='LMARGIN', new_y='NEXT')
+                pdf.paragraph('; '.join(names))
+        if cfg('pdf.plan_include_safety'):
+            procs = procedures_for_group(group, activities, equipment)
+            if procs:
+                pdf.set_font('Helvetica', 'B', 9)
+                pdf.set_text_color(170, 0, 0)
+                pdf.cell(0, 6, 'Seguridad obligatoria (bloqueo / etiquetado)', new_x='LMARGIN', new_y='NEXT')
+                pdf.set_text_color(0, 0, 0)
+                for proc in procs:
+                    pdf.paragraph(f'{proc.code} {proc.name}: ' + ' > '.join(proc.step_list), 8)
         pdf.ln(3)
 
     folder = upload_dir('documents', 'generated')

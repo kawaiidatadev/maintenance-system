@@ -21,8 +21,9 @@ def group_reschedule(group_id):
 
     if request.method == 'POST':
         mode = request.form.get('mode')
+        from app.core.settings_schema import cfg
         reason = (request.form.get('reason') or '').strip()
-        if not reason:
+        if cfg('preventive.require_reason') and not reason:
             flash('Indica el motivo de la reprogramación (queda en el histórico).', 'danger')
             return redirect(request.url)
 
@@ -59,6 +60,9 @@ def group_reschedule(group_id):
                     shift = 0
                 if shift == 0:
                     flash('Indica cuántos días desplazar (puede ser negativo para adelantar).', 'danger')
+                    return redirect(request.url)
+                if abs(shift) > cfg('preventive.max_postpone_days'):
+                    flash(f"El máximo permitido es {cfg('preventive.max_postpone_days')} días.", 'danger')
                     return redirect(request.url)
             else:
                 flash('Modo de reprogramación no válido.', 'danger')

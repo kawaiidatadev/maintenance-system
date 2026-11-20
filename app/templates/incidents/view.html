@@ -9,7 +9,11 @@
         {% if incident.safety_risk %}<span class="badge bg-danger fs-6"><i class="fas fa-hard-hat me-1"></i>Riesgo de seguridad</span>{% endif %}
         {% if incident.affects_production %}<span class="badge bg-warning text-dark fs-6"><i class="fas fa-industry me-1"></i>Afecta producción</span>{% endif %}
     </div>
-    <a href="{{ url_for('incidents.index') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Incidencias</a>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('incidents.pdf', id=incident.id) }}" target="_blank" class="btn btn-outline-danger"><i class="fas fa-file-pdf me-1"></i>PDF</a>
+        <a href="{{ url_for('processes.flow', key='incident', id=incident.id) }}" class="btn btn-outline-info"><i class="fas fa-project-diagram me-1"></i>Ver flujo</a>
+        <a href="{{ url_for('incidents.index') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Incidencias</a>
+    </div>
 </div>
 
 <div class="row g-3">

@@ -1,0 +1,530 @@
+"""Centro de configuración de SAMI."""
+import os
+import secrets
+import shutil
+from datetime import datetime, timedelta
+
+from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, session,
+                   url_for)
+from flask_login import current_user, login_required
+from sqlalchemy import func, or_
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from app import db
+from app.core import backup as backup_service
+from app.core.access import assign_profile, audit, can, profile_of
+from app.core.models import AuditLog, LoginAttempt, Profile, ProfilePermission, UserProfile
+from app.core.registry import ACTIONS, MODULES, SEGMENTS as MODULE_SEGMENTS
+from app.core.settings_schema import FIELDS, SECTIONS, SEGMENTS, cfg
+
+config_bp = Blueprint('config', __name__, url_prefix='/config')
+
+
+def require(action='configurar'):
+    if not can(current_user, 'settings', action):
+        abort(403)
+
+
+def _one_time_code(purpose):
+    code = f'{secrets.randbelow(900000) + 100000}'
+    session[f'otc_{purpose}'] = code
+    return code
+
+
+def _check_code(purpose, value):
+    expected = session.pop(f'otc_{purpose}', None)
+    return bool(expected) and secrets.compare_digest(expected, (value or '').strip())
+
+
+def _verify_password(user, password):
+    from app.services import ldap_auth
+    if not password:
+        return False
+    if ldap_auth.is_ldap_account(user):
+        return ldap_auth.authenticate(user.username, password).status == 'ok'
+    return check_password_hash(user.password_hash, password)
+
+
+# ---------------------------------------------------------------------------
+# Portada y secciones genéricas
+# ---------------------------------------------------------------------------
+@config_bp.route('/')
+@login_required
+def index():
+    require('ver')
+    from app.models.user import User
+    stats = {
+        'users': User.query.filter_by(is_active=True).count(),
+        'profiles': Profile.query.filter_by(is_active=True).count(),
+        'backups': len(backup_service.list_backups()) if can(current_user, 'settings', 'configurar') else None,
+        'last_backup': (backup_service.list_backups() or [{}])[0].get('modified') if can(current_user, 'settings', 'configurar') else None,
+    }
+    return render_template('config/index.html', segments=SEGMENTS, stats=stats)
+
+
+def _field_choices(field):
+    if field.choices == 'profiles':
+        return [(p.key, p.name) for p in Profile.query.filter_by(is_active=True).order_by(Profile.name)]
+    return list(field.choices)
+
+
+@config_bp.route('/section/<key>', methods=['GET', 'POST'])
+@login_required
+def section(key):
+    require('ver')
+    if key not in SECTIONS:
+        abort(404)
+    seg_key, sec = SECTIONS[key]
+    if not sec.fields and sec.link:
+        return redirect(url_for(sec.link))
+    if request.method == 'POST':
+        require('configurar')
+        from app.models.setting import Setting
+        changes = []
+        for field in sec.fields:
+            if field.type == 'bool':
+                value = 'true' if request.form.get(field.key) else 'false'
+            else:
+                value = (request.form.get(field.key) or '').strip()
+                if field.type == 'int':
+                    try:
+                        number = int(value)
+                    except ValueError:
+                        flash(f'"{field.label}" debe ser un número.', 'danger')
+                        return redirect(request.url)
+                    if field.min is not None and number < field.min or field.max is not None and number > field.max:
+                        flash(f'"{field.label}" debe estar entre {field.min} y {field.max}.', 'danger')
+                        return redirect(request.url)
+                    value = str(number)
+                if field.type == 'password' and not value:
+                    continue
+            old = Setting.get(field.key)
+            if old != value:
+                Setting.set(field.key, value)
+                changes.append(field.key if field.type == 'password' else f'{field.key}: {old!r} → {value!r}')
+        if changes:
+            audit('settings', f'Configuración: {sec.title}', '\n'.join(changes)[:4000])
+        flash('Configuración guardada.' if changes else 'Sin cambios.', 'success' if changes else 'info')
+        return redirect(request.url)
+    values = {f.key: cfg(f.key) for f in sec.fields}
+    segment = next(s for s in SEGMENTS if s[0] == seg_key)
+    return render_template('config/section.html', segment=segment, section=sec, values=values,
+                           choices={f.key: _field_choices(f) for f in sec.fields if f.type == 'select'},
+                           can_edit=can(current_user, 'settings', 'configurar'))
+
+
+@config_bp.route('/denied')
+@login_required
+def access_denied():
+    return render_template('config/access_denied.html', module=None, action=None), 403
+
+
+# ---------------------------------------------------------------------------
+# Usuarios
+# ---------------------------------------------------------------------------
+@config_bp.route('/users')
+@login_required
+def users():
+    require()
+    from app.models.user import User
+    from app.services.ldap_auth import is_ldap_account
+    query = User.query
+    q = (request.args.get('q') or '').strip()
+    if q:
+        like = f'%{q}%'
+        query = query.filter(or_(User.username.ilike(like), User.full_name.ilike(like), User.email.ilike(like),
+                                 User.department.ilike(like)))
+    status = request.args.get('status', 'active')
+    if status == 'active':
+        query = query.filter(User.is_active.is_(True))
+    elif status == 'inactive':
+        query = query.filter(User.is_active.is_(False))
+    users_list = query.order_by(User.username).all()
+    profile_filter = request.args.get('profile')
+    rows = []
+    for u in users_list:
+        prof = profile_of(u)
+        if profile_filter and (not prof or prof.key != profile_filter):
+            continue
+        rows.append({'user': u, 'profile': prof, 'ldap': is_ldap_account(u)})
+    failed = dict(db.session.query(LoginAttempt.username, func.count(LoginAttempt.id))
+                  .filter(LoginAttempt.success.is_(False),
+                          LoginAttempt.created_at >= datetime.utcnow() - timedelta(days=1))
+                  .group_by(LoginAttempt.username).all())
+    return render_template('config/users.html', rows=rows, profiles=Profile.query.filter_by(is_active=True)
+                           .order_by(Profile.name).all(), failed=failed)
+
+
+@config_bp.route('/users/new', methods=['POST'])
+@login_required
+def user_create():
+    require()
+    from app.models.user import User
+    from app.services.ldap_auth import LDAP_HASH_PREFIX, normalize_username
+    kind = request.form.get('kind', 'ldap')
+    username = normalize_username(request.form.get('username')) if kind == 'ldap' else (request.form.get('username') or '').strip()
+    if not username:
+        flash('Indica el usuario.', 'danger')
+        return redirect(url_for('config.users'))
+    if User.query.filter(func.lower(User.username) == username.lower()).first():
+        flash('Ese usuario ya existe.', 'danger')
+        return redirect(url_for('config.users'))
+    profile = Profile.query.filter_by(key=request.form.get('profile')).first_or_404()
+    email = (request.form.get('email') or '').strip() or f'{username}@sami.local'
+    if User.query.filter(func.lower(User.email) == email.lower()).first():
+        flash('Ese correo ya está registrado.', 'danger')
+        return redirect(url_for('config.users'))
+    user = User(username=username, email=email, full_name=request.form.get('full_name') or None,
+                role=profile.base_role, is_active=True, password_hash='')
+    if kind == 'ldap':
+        user.password_hash = LDAP_HASH_PREFIX + secrets.token_hex(16)
+    else:
+        password = request.form.get('password') or ''
+        if len(password) < cfg('security.local_password_min'):
+            flash(f"La contraseña local debe tener al menos {cfg('security.local_password_min')} caracteres.", 'danger')
+            return redirect(url_for('config.users'))
+        user.password_hash = generate_password_hash(password)
+    db.session.add(user)
+    db.session.flush()
+    assign_profile(user, profile, current_user.id)
+    db.session.commit()
+    try:
+        from app.services import seed_data
+        seed_data.seed_user_preferences(user.id)
+    except Exception:
+        db.session.rollback()
+    audit('users', 'Alta de usuario', f'{username} ({"dominio" if kind == "ldap" else "local"}) perfil {profile.key}')
+    flash(f'Usuario {username} creado con perfil {profile.name}.', 'success')
+    return redirect(url_for('config.users'))
+
+
+@config_bp.route('/users/<int:user_id>/update', methods=['POST'])
+@login_required
+def user_update(user_id):
+    require()
+    from app.models.user import User
+    from app.services.ldap_auth import is_ldap_account
+    user = User.query.get_or_404(user_id)
+    action = request.form.get('action')
+    if action == 'profile':
+        profile = Profile.query.filter_by(key=request.form.get('profile')).first_or_404()
+        if user.id == current_user.id and profile.base_role != 'admin':
+            flash('No puedes quitarte a ti mismo el perfil de administrador.', 'danger')
+            return redirect(url_for('config.users'))
+        assign_profile(user, profile, current_user.id)
+        db.session.commit()
+        audit('users', 'Cambio de perfil', f'{user.username} → {profile.key}')
+        flash(f'{user.username}: perfil {profile.name}.', 'success')
+    elif action == 'toggle':
+        if user.id == current_user.id:
+            flash('No puedes desactivar tu propia cuenta.', 'danger')
+        else:
+            user.is_active = not user.is_active
+            db.session.commit()
+            audit('users', 'Activar/desactivar usuario', f'{user.username}: {"activo" if user.is_active else "inactivo"}')
+            flash(f'{user.username} {"activado" if user.is_active else "desactivado"}.', 'success')
+    elif action == 'password':
+        if is_ldap_account(user):
+            flash('Las cuentas de dominio cambian su contraseña en Active Directory.', 'warning')
+        else:
+            password = request.form.get('password') or ''
+            if len(password) < cfg('security.local_password_min'):
+                flash('Contraseña demasiado corta.', 'danger')
+            else:
+                user.password_hash = generate_password_hash(password)
+                db.session.commit()
+                audit('security', 'Restablecer contraseña local', user.username)
+                flash('Contraseña actualizada.', 'success')
+    elif action == 'unlock':
+        LoginAttempt.query.filter_by(username=user.username.lower(), success=False).delete()
+        db.session.commit()
+        audit('security', 'Desbloquear cuenta', user.username)
+        flash(f'{user.username} desbloqueado.', 'success')
+    return redirect(request.referrer or url_for('config.users'))
+
+
+# ---------------------------------------------------------------------------
+# Perfiles y permisos
+# ---------------------------------------------------------------------------
+@config_bp.route('/profiles')
+@login_required
+def profiles():
+    require()
+    items = Profile.query.order_by(Profile.is_system.desc(), Profile.name).all()
+    counts = dict(db.session.query(UserProfile.profile_id, func.count(UserProfile.id)).group_by(UserProfile.profile_id).all())
+    return render_template('config/profiles.html', profiles=items, counts=counts)
+
+
+@config_bp.route('/profiles/new', methods=['POST'])
+@login_required
+def profile_create():
+    require()
+    import re
+    name = (request.form.get('name') or '').strip()
+    key = re.sub(r'[^a-z0-9_]', '_', (request.form.get('key') or name).strip().lower())[:40]
+    base = Profile.query.filter_by(key=request.form.get('copy_from') or 'tecnico').first()
+    if not name or not key or Profile.query.filter_by(key=key).first():
+        flash('Nombre vacío o clave repetida.', 'danger')
+        return redirect(url_for('config.profiles'))
+    profile = Profile(key=key, name=name, description=request.form.get('description') or None,
+                      base_role=request.form.get('base_role') or (base.base_role if base else 'tecnico'),
+                      color='info', is_system=False)
+    db.session.add(profile)
+    db.session.flush()
+    if base:
+        for perm in base.permissions:
+            db.session.add(ProfilePermission(profile_id=profile.id, module=perm.module, action=perm.action))
+    db.session.commit()
+    audit('security', 'Nuevo perfil', f'{key} (copia de {base.key if base else "—"})')
+    return redirect(url_for('config.profile_edit', profile_id=profile.id))
+
+
+@config_bp.route('/profiles/<int:profile_id>', methods=['GET', 'POST'])
+@login_required
+def profile_edit(profile_id):
+    require()
+    profile = Profile.query.get_or_404(profile_id)
+    if request.method == 'POST':
+        if profile.key == 'admin':
+            flash('El perfil Administrador siempre tiene acceso total.', 'info')
+            return redirect(request.url)
+        wanted = set()
+        for module in MODULES:
+            for action in module.actions:
+                if request.form.get(f'p_{module.key}_{action}'):
+                    wanted.add((module.key, action))
+        # "ver" es requisito de cualquier otra acción
+        wanted |= {(m, 'ver') for m, a in wanted}
+        current = profile.perm_set()
+        for perm in list(profile.permissions):
+            if (perm.module, perm.action) not in wanted:
+                db.session.delete(perm)
+        for module, action in wanted - current:
+            db.session.add(ProfilePermission(profile_id=profile.id, module=module, action=action))
+        profile.name = (request.form.get('name') or profile.name)[:100]
+        profile.description = request.form.get('description') or None
+        if not profile.is_system and request.form.get('base_role') in ('admin', 'supervisor', 'manager', 'line_leader', 'tecnico', 'viewer'):
+            profile.base_role = request.form.get('base_role')
+        profile.is_active = bool(request.form.get('is_active')) or profile.is_system
+        db.session.commit()
+        added, removed = wanted - current, current - wanted
+        audit('security', f'Permisos del perfil {profile.key}',
+              f"+{sorted(added)}\n-{sorted(removed)}"[:4000])
+        flash('Permisos actualizados.', 'success')
+        return redirect(request.url)
+    grouped = {}
+    for module in MODULES:
+        grouped.setdefault(module.segment, []).append(module)
+    return render_template('config/profile_edit.html', profile=profile, perms=profile.perm_set(), grouped=grouped,
+                           segments=MODULE_SEGMENTS, actions=ACTIONS)
+
+
+@config_bp.route('/profiles/<int:profile_id>/delete', methods=['POST'])
+@login_required
+def profile_delete(profile_id):
+    require()
+    profile = Profile.query.get_or_404(profile_id)
+    if profile.is_system or UserProfile.query.filter_by(profile_id=profile.id).count():
+        flash('No se puede eliminar un perfil del sistema o con usuarios asignados.', 'danger')
+    else:
+        db.session.delete(profile)
+        db.session.commit()
+        audit('security', 'Perfil eliminado', profile.key)
+        flash('Perfil eliminado.', 'success')
+    return redirect(url_for('config.profiles'))
+
+
+# ---------------------------------------------------------------------------
+# Auditoría
+# ---------------------------------------------------------------------------
+@config_bp.route('/audit')
+@login_required
+def audit_log():
+    require()
+    query = AuditLog.query
+    if request.args.get('category'):
+        query = query.filter_by(category=request.args['category'])
+    q = (request.args.get('q') or '').strip()
+    if q:
+        query = query.filter(or_(AuditLog.action.ilike(f'%{q}%'), AuditLog.details.ilike(f'%{q}%'),
+                                 AuditLog.username.ilike(f'%{q}%')))
+    logs = query.order_by(AuditLog.created_at.desc()).limit(500).all()
+    attempts = LoginAttempt.query.order_by(LoginAttempt.created_at.desc()).limit(100).all()
+    categories = [c for (c,) in db.session.query(AuditLog.category).distinct().all() if c]
+    return render_template('config/audit.html', logs=logs, attempts=attempts, categories=categories)
+
+
+# alias con nombre estable para el menú
+config_bp.add_url_rule('/audit-log', 'audit', audit_log)
+
+
+# ---------------------------------------------------------------------------
+# Respaldos
+# ---------------------------------------------------------------------------
+@config_bp.route('/backups')
+@login_required
+def backups():
+    require()
+    return render_template('config/backups.html', backups=backup_service.list_backups(),
+                           folder=backup_service.backup_dir(), restore_code=_one_time_code('restore'),
+                           settings={k: cfg(k) for k in ('backup.enabled', 'backup.hour', 'backup.retention_days',
+                                                          'backup.keep_min', 'backup.include_files')})
+
+
+@config_bp.route('/backups/create', methods=['POST'])
+@login_required
+def backup_create():
+    require()
+    try:
+        path = backup_service.create_backup('manual', current_user, include_files=bool(request.form.get('include_files')),
+                                            notes=(request.form.get('notes') or '')[:200])
+        removed = backup_service.cleanup()
+        audit('backup', 'Respaldo manual', os.path.basename(path))
+        flash(f'Respaldo creado: {os.path.basename(path)}' + (f' ({removed} antiguos depurados)' if removed else ''), 'success')
+    except Exception as exc:
+        current_app.logger.exception('Error al respaldar')
+        flash(f'No se pudo crear el respaldo: {exc}', 'danger')
+    return redirect(url_for('config.backups'))
+
+
+@config_bp.route('/backups/download/<path:filename>')
+@login_required
+def backup_download(filename):
+    require()
+    try:
+        path = backup_service.safe_backup_path(filename)
+    except FileNotFoundError:
+        abort(404)
+    audit('backup', 'Descarga de respaldo', os.path.basename(path))
+    return send_file(path, as_attachment=True, download_name=os.path.basename(path))
+
+
+@config_bp.route('/backups/restore', methods=['POST'])
+@login_required
+def backup_restore():
+    require()
+    if current_user.role != 'admin':
+        abort(403)
+    filename = request.form.get('filename')
+    if not _check_code('restore', request.form.get('code')) or not _verify_password(current_user, request.form.get('password')):
+        flash('Código de confirmación o contraseña incorrectos. No se restauró nada.', 'danger')
+        return redirect(url_for('config.backups'))
+    try:
+        pre = backup_service.restore_backup(filename, current_user, restore_files=bool(request.form.get('restore_files')))
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception('Error al restaurar')
+        flash(f'No se pudo restaurar: {exc}', 'danger')
+        return redirect(url_for('config.backups'))
+    from flask_login import logout_user
+    logout_user()
+    session.clear()
+    flash(f'Respaldo restaurado. Se guardó el estado anterior en {os.path.basename(pre)}. Inicia sesión de nuevo.', 'success')
+    return redirect(url_for('auth.login'))
+
+
+@config_bp.route('/backups/delete', methods=['POST'])
+@login_required
+def backup_delete():
+    require()
+    try:
+        path = backup_service.safe_backup_path(request.form.get('filename'))
+        os.remove(path)
+        audit('backup', 'Respaldo eliminado', os.path.basename(path))
+        flash('Respaldo eliminado.', 'success')
+    except (FileNotFoundError, OSError):
+        flash('No se encontró el respaldo.', 'danger')
+    return redirect(url_for('config.backups'))
+
+
+# ---------------------------------------------------------------------------
+# Restablecer a cero
+# ---------------------------------------------------------------------------
+CONFIRM_PHRASES = {'transactions': 'RESTABLECER', 'all_data': 'BORRAR DATOS', 'factory': 'BORRAR TODO'}
+
+
+@config_bp.route('/reset', methods=['GET', 'POST'])
+@login_required
+def reset():
+    require()
+    enabled = cfg('reset.enabled')
+    is_admin = current_user.role == 'admin'
+    if request.method == 'POST':
+        scope = request.form.get('scope')
+        errors = []
+        if not is_admin:
+            errors.append('Sólo un administrador puede restablecer.')
+        if not enabled:
+            errors.append('La función está deshabilitada en Datos › Restablecer a cero.')
+        if scope not in backup_service.SCOPES:
+            errors.append('Elige qué deseas borrar.')
+        if not _check_code('reset', request.form.get('code')):
+            errors.append('El código de confirmación no coincide (se generó uno nuevo).')
+        if (request.form.get('phrase') or '').strip() != CONFIRM_PHRASES.get(scope, '¿?'):
+            errors.append(f'Escribe exactamente la frase de confirmación: {CONFIRM_PHRASES.get(scope, "")}')
+        if not request.form.get('ack'):
+            errors.append('Marca la casilla de entendimiento.')
+        if not _verify_password(current_user, request.form.get('password')):
+            errors.append('Contraseña incorrecta.')
+        if errors:
+            for err in errors:
+                flash(err, 'danger')
+            audit('reset', 'Intento de restablecimiento rechazado', '; '.join(errors)[:1000])
+            return redirect(url_for('config.reset'))
+        try:
+            path, username = backup_service.reset_data(scope, current_user, zero_stock=bool(request.form.get('zero_stock')))
+        except Exception as exc:
+            db.session.rollback()
+            current_app.logger.exception('Error al restablecer')
+            flash(f'No se completó el restablecimiento: {exc}. Puedes restaurar desde Respaldos.', 'danger')
+            return redirect(url_for('config.backups'))
+        from app.models.setting import Setting
+        Setting.set('reset.enabled', 'false')  # control: se deshabilita tras cada uso
+        flash(f'Sistema restablecido ({backup_service.SCOPES[scope][0]}). Respaldo previo: {os.path.basename(path)}.', 'success')
+        if scope == 'factory':
+            from flask_login import logout_user
+            logout_user()
+            session.clear()
+            flash(f'Inicia sesión de nuevo con tu cuenta ({username}).', 'info')
+            return redirect(url_for('auth.login'))
+        return redirect(url_for('config.index'))
+    counts = backup_service._table_counts()
+    impact = {scope: sum(counts.get(t, 0) for t in backup_service.tables_for_scope(scope))
+              for scope in backup_service.SCOPES}
+    return render_template('config/reset.html', enabled=enabled, is_admin=is_admin, scopes=backup_service.SCOPES,
+                           phrases=CONFIRM_PHRASES, code=_one_time_code('reset'), impact=impact)
+
+
+# ---------------------------------------------------------------------------
+# Información del sistema
+# ---------------------------------------------------------------------------
+@config_bp.route('/system')
+@login_required
+def system_info():
+    require('ver')
+    import platform
+    from config import is_network_path
+    data_dir = current_app.config['DATA_DIR']
+    uri = current_app.config['SQLALCHEMY_DATABASE_URI']
+    try:
+        usage = shutil.disk_usage(data_dir)
+        disk = {'total': usage.total, 'free': usage.free}
+    except OSError:
+        disk = None
+    upload_bytes = 0
+    for base, _, files in os.walk(current_app.config['UPLOAD_FOLDER']):
+        for name in files:
+            try:
+                upload_bytes += os.path.getsize(os.path.join(base, name))
+            except OSError:
+                pass
+    info = {
+        'version': backup_service.APP_VERSION, 'python': platform.python_version(), 'host': platform.node(),
+        'engine': db.engine.url.get_backend_name(), 'database': uri.split('@')[-1] if '@' in uri else uri.replace('sqlite:///', ''),
+        'data_dir': data_dir, 'network': is_network_path(data_dir), 'local_dir': current_app.config.get('LOCAL_DIR'),
+        'uploads': current_app.config['UPLOAD_FOLDER'], 'upload_bytes': upload_bytes, 'disk': disk,
+        'journal': os.environ.get('SAMI_SQLITE_JOURNAL'), 'backups': backup_service.backup_dir(),
+        'scheduler': bool(getattr(current_app, 'scheduler', None)),
+        'tables': backup_service._table_counts(),
+    }
+    return render_template('config/system.html', info=info)

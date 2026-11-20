@@ -170,7 +170,8 @@ def lockouts():
     if request.args.get('status') in ('applied', 'released'):
         query = query.filter_by(status=request.args['status'])
     items = query.order_by(SafetyLockout.applied_at.desc()).limit(300).all()
-    return render_template('safety/lockouts.html', lockouts=items)
+    from app.core.settings_schema import cfg
+    return render_template('safety/lockouts.html', lockouts=items, max_minutes=cfg('safety.max_lockout_hours') * 60)
 
 
 @safety_bp.route('/lockouts/<int:id>')
@@ -180,6 +181,17 @@ def lockout_view(id):
     if not is_manager() and lockout.user_id != current_user.id:
         abort(403)
     return render_template('safety/lockout_view.html', lockout=lockout)
+
+
+@safety_bp.route('/lockouts/<int:id>/pdf')
+@login_required
+def lockout_pdf(id):
+    from flask import send_file
+    from app.services.sami_pdf import lockout_pdf as build
+    lockout = SafetyLockout.query.get_or_404(id)
+    if not is_manager() and lockout.user_id != current_user.id:
+        abort(403)
+    return send_file(build(lockout), mimetype='application/pdf', download_name=f'LOTO-{lockout.id:05d}.pdf')
 
 
 @safety_bp.route('/lockouts/<int:id>/release', methods=['GET', 'POST'])

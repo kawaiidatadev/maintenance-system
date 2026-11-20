@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Acceso restringido{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5"><div class="col-lg-6 text-center">
+    <i class="fas fa-user-lock fa-4x text-warning mb-3"></i>
+    <h3>No tienes permiso para esta sección</h3>
+    {% if module %}<p class="text-muted">Módulo <strong>{{ module.name }}</strong> · acción <strong>{{ action }}</strong>.</p>{% endif %}
+    <p>Tu perfil actual es <strong>{{ current_profile.name if current_profile else current_user.role }}</strong>. Si lo necesitas, pide a un administrador que ajuste tus permisos en <em>Configuración › Perfiles y permisos</em>.</p>
+    <a href="{{ url_for('dashboard.index') }}" class="btn btn-primary">Ir al tablero</a>
+</div></div>
+{% endblock %}

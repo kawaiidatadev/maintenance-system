@@ -14,7 +14,8 @@
     <thead class="table-light"><tr><th>#</th><th>Equipo</th><th>Trabajo</th><th>Técnico</th><th>Bloqueo</th><th>Liberación</th><th>Duración</th><th>Fotos</th></tr></thead>
     <tbody>
     {% for l in lockouts %}
-    <tr onclick="location.href='{{ url_for('safety.lockout_view', id=l.id) }}'" style="cursor:pointer">
+    {% set too_long = l.status == 'applied' and l.duration_minutes > max_minutes %}
+    <tr onclick="location.href='{{ url_for('safety.lockout_view', id=l.id) }}'" style="cursor:pointer" class="{{ 'table-danger' if too_long }}" {% if too_long %}title="Abierto más tiempo del permitido"{% endif %}>
         <td>{{ l.id }}</td>
         <td>{{ l.equipment.code if l.equipment else '—' }}</td>
         <td>{{ 'Preventivo' if l.context_type == 'preventive' else 'Correctivo' }}{% if l.work_order %} · {{ l.work_order.number }}{% endif %}</td>

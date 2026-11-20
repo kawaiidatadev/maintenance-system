@@ -7,6 +7,7 @@
         <div class="text-muted">{{ lockout.equipment.code ~ ' - ' ~ lockout.equipment.name if lockout.equipment else '' }} · {{ lockout.user.username if lockout.user else '' }}</div>
     </div>
     <div class="d-flex gap-2">
+        <a href="{{ url_for('safety.lockout_pdf', id=lockout.id) }}" target="_blank" class="btn btn-outline-danger"><i class="fas fa-file-pdf me-1"></i>PDF</a>
         <a href="{{ url_for('safety.lockouts') }}" class="btn btn-outline-secondary">Registro</a>
         {% if lockout.status == 'applied' %}<a href="{{ url_for('safety.lockout_release', id=lockout.id) }}" class="btn btn-success"><i class="fas fa-lock-open me-1"></i>Liberar</a>{% endif %}
     </div>

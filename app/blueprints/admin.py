@@ -544,8 +544,9 @@ def profile():
             if new_password != confirm_password:
                 flash('⚠️ Las contraseñas no coinciden', 'danger')
                 return redirect(url_for('admin.profile'))
-            if len(new_password) < 6:
-                flash('⚠️ La contraseña debe tener al menos 6 caracteres', 'danger')
+            from app.core.settings_schema import cfg
+            if len(new_password) < cfg('security.local_password_min'):
+                flash(f"⚠️ La contraseña debe tener al menos {cfg('security.local_password_min')} caracteres", 'danger')
                 return redirect(url_for('admin.profile'))
             user.set_password(new_password)
             flash('✅ Contraseña actualizada correctamente', 'success')

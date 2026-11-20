@@ -16,7 +16,12 @@ planta y se usa desde cualquier navegador de la red, incluidos celulares.
 | Inventario | Refacciones y **consumibles** (importación desde Excel, descuento automático, reporte de consumo por actividad/equipo/periodo) |
 | Herramientas | Catálogo con fotos, vínculo a actividades, confirmación en el checklist, préstamos y devoluciones |
 | Otros | Paros de línea, minutas, autónomo, servicios externos, criticidad, dashboard RAM, roadmap auditable |
-| Acceso | **LDAP / Active Directory** con roles por grupo y administrador local de respaldo |
+| Acceso | **LDAP / Active Directory** con perfiles por grupo y administrador local de respaldo |
+| Perfiles y permisos | Matriz módulo × acción (ver, crear, editar, eliminar, aprobar, exportar, configurar) aplicada en cada petición y en el menú |
+| Centro de configuración | ~70 opciones por segmento: empresa, regional, LDAP, sesiones/bloqueo, incidencias, preventivos, calendario, QR, inventario, herramientas, archivos, LOTO, PDF, respaldos |
+| Datos | Respaldos automáticos y manuales, restauración, restablecer a cero (3 niveles con controles), auditoría |
+| Flujos de proceso | Guías interactivas paso a paso que muestran en qué paso va cada incidencia, OT, preventivo o equipo |
+| Planificador | Calendario con línea de tiempo por equipo, mapa de carga, capas, arrastrar para reprogramar y exportación .ics |
 
 ## Desarrollo
 
@@ -35,13 +40,14 @@ Pruebas: `.\.venv\Scripts\python -m pytest tests -q`
 powershell -ExecutionPolicy Bypass -File .\build_installer.ps1 -Version 2.0.0
 ```
 
-Genera `_build\installer\SAMI_Setup_2.0.0.exe` (no requiere Python ni Docker en el equipo destino).
+Genera `_build\installer\SAMI_Setup_<versión>.exe` (no requiere Python ni Docker en el equipo destino).
 Ver [docs/MANUAL_INSTALACION.md](docs/MANUAL_INSTALACION.md).
 
 ## Estructura
 
 ```
 app/
+  core/            transversal: registro de módulos, perfiles/permisos, configuración, menú, respaldos
   blueprints/      módulos (preventive, work_orders, incidents, safety, qr, documents, tools, consumables, …)
   services/        lógica compartida (schedule_service, ldap_auth, bootstrap, common, pdf…)
   storage.py       rutas de archivos (uploads en %ProgramData%\SAMI\uploads cuando está instalado)

@@ -1,87 +1,97 @@
 # SAMI · Manual de instalación (Windows)
 
-## 1. ¿Qué equipo es el servidor?
+## 1. Cómo funciona en la red
 
-SAMI se instala **una vez como Servidor** en una PC o servidor que permanezca encendido.
-Las demás computadoras sólo necesitan un navegador (o el instalador en modo **Cliente**,
-que crea el acceso directo).
+```
+ PCs, celulares, tabletas                 Servidor SAMI (1 equipo)                 \\mercury\Mtto_Prod\SAMI
+ (sólo navegador)        ── http:5000 ──▶  SAMI.exe (tarea "SAMI Servidor") ──SMB──▶  sami.db · uploads · respaldos
+```
 
-Requisitos del servidor: Windows 10/11 o Windows Server 2016+ de 64 bits, 4 GB de RAM,
-1 GB libre. No requiere Python, Docker ni MySQL.
+- Los usuarios **no necesitan acceso a la carpeta de red**: entran por el navegador a
+  `http://<servidor>:5000`. Sólo la **cuenta del servicio** lee/escribe en `\\mercury\Mtto_Prod`.
+- La base de datos la abre **un único proceso** (el servidor SAMI), por eso SQLite sobre la carpeta
+  compartida es seguro: SAMI usa el modo de diario `DELETE` (no WAL) cuando detecta una ruta de red.
+
+### Recomendación
+
+| Escenario | Recomendación |
+|---|---|
+| `mercury` es un servidor Windows | Instalar SAMI **en mercury** como Servidor, con datos en `D:\Mtto_Prod\SAMI` (local, más rápido) y compartir la carpeta para respaldos. Usuarios: `http://mercury:5000`. |
+| `mercury` es un NAS / sólo almacena archivos | Instalar SAMI en una PC o VM siempre encendida, datos en `\\mercury\Mtto_Prod\SAMI`, tarea con cuenta de servicio de dominio (`IDEAR\svc_sami`) con permiso de **modificar** en esa carpeta. |
+| Muchos usuarios simultáneos (>40) o varias plantas | Igual que arriba pero con MySQL/MariaDB (ver §6). |
+
+Pide a TI un nombre DNS fácil (p. ej. `sami.idear.local`) que apunte al servidor y un permiso de firewall
+para el puerto 5000.
 
 ## 2. Instalar el servidor
 
-1. Ejecuta `SAMI_Setup_2.0.0.exe` como administrador y elige **Servidor**.
-2. **Administrador local de respaldo**: usuario y contraseña (mín. 8 caracteres). Sirve para la
-   primera configuración y para entrar si el dominio no responde.
-3. **Puerto**: 5000 por defecto.
-4. **Inicio de sesión**: deja marcada la opción *LDAP / Active Directory*. Los datos vienen
-   prellenados para el dominio de la empresa:
+Ejecuta `SAMI_Setup_2.x.exe` como administrador → **Servidor**:
 
-   | Campo | Valor |
-   |---|---|
-   | Servidor LDAP | `ldap://Stardust.Idear.local` |
-   | Base DN | `DC=Idear,DC=local` |
-   | Sufijo UPN | `idear.local` |
-   | Dominio NetBIOS | `IDEAR` |
-   | Grupo → Administrador | `SAMI-Admins` |
-   | Grupo → Supervisor | `SAMI-Supervisores` |
+1. **Administrador local de respaldo** (mín. 8 caracteres): para la primera configuración y por si el dominio no responde.
+2. **Puerto**: 5000.
+3. **Ubicación de los datos**: por defecto `\\mercury\Mtto_Prod\SAMI`. El instalador prueba que pueda escribir.
+4. **Cuenta del servicio**: `IDEAR\svc_sami` y su contraseña (recomendado si los datos están en red).
+   Vacío = cuenta SYSTEM (sólo sirve si TI dio permiso a la cuenta de equipo `PC$` en la carpeta).
+5. **LDAP / Active Directory**: prellenado para IDEAR (`ldap://Stardust.Idear.local`, `DC=Idear,DC=local`,
+   sufijo `idear.local`, dominio `IDEAR`, grupos `SAMI-Admins` y `SAMI-Supervisores`).
+6. Marca **Permitir el acceso desde otras computadoras** (regla de firewall).
 
-   Pide a TI que cree los grupos `SAMI-Admins` y `SAMI-Supervisores` en Active Directory
-   (o escribe los nombres de grupos existentes). El resto de usuarios del dominio entra como **técnico**.
-5. Marca **Permitir el acceso desde otras computadoras** para abrir el puerto en el firewall.
+Queda la tarea **"SAMI Servidor"** que arranca con Windows aunque nadie inicie sesión.
 
-Al terminar, SAMI queda registrado como la tarea **"SAMI Servidor"** que arranca con Windows
-(cuenta SYSTEM), aunque nadie inicie sesión.
+## 3. Instalar en las PCs de los usuarios (opcional)
 
-## 3. Instalar en las PCs de los usuarios
+Mismo instalador → **Cliente** → dirección del servidor (`http://mercury:5000`). Sólo crea el acceso
+directo. Celulares y tabletas: abrir la misma dirección en el navegador.
 
-Ejecuta el mismo instalador y elige **Cliente**; escribe la dirección del servidor, por ejemplo
-`http://NOMBRE-DEL-SERVIDOR:5000`. Se crea el acceso directo "SAMI Mantenimiento".
+## 4. Dónde queda cada cosa
 
-Desde celulares/tabletas basta abrir esa misma dirección en el navegador (misma red Wi‑Fi).
-
-## 4. Dónde quedan los datos
-
-`C:\ProgramData\SAMI\`
-
-| Archivo/carpeta | Contenido |
+| Ruta | Contenido |
 |---|---|
-| `sami.env` | Configuración (puerto, LDAP, base de datos) |
-| `sami.db` | Base de datos SQLite |
-| `uploads\` | Fotos, evidencias, documentos y PDFs |
-| `logs\` | Bitácoras `sami.log` y `servidor.log` |
+| `C:\Program Files\SAMI\` | Programa |
+| `C:\ProgramData\SAMI\sami.env` | Configuración base (puerto, ruta de datos, LDAP inicial) |
+| `C:\ProgramData\SAMI\logs\` | Bitácoras del servidor |
+| `\\mercury\Mtto_Prod\SAMI\sami.db` | Base de datos |
+| `\\mercury\Mtto_Prod\SAMI\uploads\` | Fotos, evidencias, documentos, PDFs |
+| `\\mercury\Mtto_Prod\SAMI\respaldos\` | Respaldos automáticos y manuales |
 
-**Respaldo**: copia periódicamente toda la carpeta `C:\ProgramData\SAMI` (con SAMI detenido,
-o usa la copia de sombra de Windows). Para detener/iniciar:
-`schtasks /End /TN "SAMI Servidor"` y `schtasks /Run /TN "SAMI Servidor"`.
+## 5. Primeros pasos dentro de SAMI
 
-## 5. Usar MySQL en lugar de SQLite (opcional)
+Abre **Mantenimiento › Flujos de proceso › Puesta en marcha**: es una guía paso a paso (empresa, LDAP,
+perfiles, equipos, grupos, LOTO, consumibles, etiquetas QR, respaldos) que marca lo que ya está listo.
 
-Edita `sami.env`:
+Todo lo demás se ajusta en **Sistema › Centro de configuración**:
+usuarios, perfiles y matriz de permisos, LDAP, sesiones y bloqueo por intentos, incidencias, preventivos,
+calendario, QR, inventario, herramientas, archivos, LOTO, formato de PDF, respaldos, restablecer a cero
+y bitácora de auditoría.
+
+## 6. MySQL en lugar de SQLite (opcional)
+
+En `C:\ProgramData\SAMI\sami.env`:
 
 ```
 DB_ENGINE=mysql
 DB_HOST=servidor-mysql
 DB_PORT=3306
-DB_USER=maintenance_user
+DB_USER=sami
 DB_PASSWORD=********
-DB_NAME=maintenance_db
+DB_NAME=sami
 ```
 
-Reinicia la tarea. Las tablas nuevas se crean solas; las existentes no se modifican.
+Reinicia la tarea. Las tablas se crean solas. Los respaldos guardan una exportación completa en JSON.
 
-## 6. Ajustar LDAP después de instalar
+## 7. Respaldos y restablecer a cero
 
-Edita `C:\ProgramData\SAMI\sami.env` (variables `LDAP_*`, documentadas en
-`app/services/ldap_auth.py`) y reinicia la tarea. En SAMI, **Configuración → Inicio de sesión (LDAP)**
-permite probar credenciales y ver qué rol recibiría un usuario.
+- **Automático**: diario a la hora configurada (por defecto 02:00), con retención configurable.
+- **Manual / restaurar / descargar**: Configuración › Datos › Respaldos. Restaurar exige código de un
+  solo uso y tu contraseña, y antes respalda el estado actual.
+- **Restablecer a cero**: Configuración › Datos › Restablecer a cero. Tres niveles (movimientos, datos
+  operativos, fábrica). Requiere administrador, habilitarlo antes (se deshabilita solo tras usarlo),
+  respaldo automático previo, código de un solo uso, frase de confirmación y contraseña.
 
-## 7. Diagnóstico
+## 8. Operación
 
 ```
-"C:\Program Files\SAMI\SAMI.exe" --check
+schtasks /End /TN "SAMI Servidor"      (detener)
+schtasks /Run /TN "SAMI Servidor"      (iniciar)
+"C:\Program Files\SAMI\SAMI.exe" --check   (diagnóstico: BD en uso y usuarios)
 ```
-
-Muestra la base de datos en uso y el número de usuarios. Los errores quedan en
-`C:\ProgramData\SAMI\logs\`.

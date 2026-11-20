@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Auditoría{% endblock %}
+{% block content %}
+{% set crumbs = ['Seguridad y acceso', 'Bitácora de auditoría'] %}{% include 'config/_crumbs.html' %}
+<h2 class="mb-3"><i class="fas fa-clipboard-check me-2"></i>Bitácora de auditoría</h2>
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabAudit">Cambios</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabLogin">Inicios de sesión</button></li>
+</ul>
+<div class="tab-content">
+<div class="tab-pane fade show active" id="tabAudit">
+    <form class="row g-2 mb-3" method="get">
+        <div class="col-md-6"><input type="search" name="q" class="form-control" placeholder="Buscar…" value="{{ request.args.get('q','') }}"></div>
+        <div class="col-md-4"><select name="category" class="form-select"><option value="">Todas las categorías</option>{% for c in categories %}<option {{ 'selected' if request.args.get('category') == c }}>{{ c }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><button class="btn btn-outline-primary w-100">Filtrar</button></div>
+    </form>
+    <div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
+        <thead class="table-light"><tr><th>Fecha</th><th>Usuario</th><th>Categoría</th><th>Acción</th><th>Detalle</th><th>IP</th></tr></thead>
+        <tbody>{% for l in logs %}
+        <tr class="{{ 'table-danger' if l.category == 'reset' }}"><td class="small text-nowrap">{{ format_datetime(l.created_at) }}</td><td>{{ l.username or 'sistema' }}</td><td><span class="badge bg-light text-dark border">{{ l.category }}</span></td><td>{{ l.action }}</td><td class="small" style="white-space:pre-wrap;max-width:480px">{{ l.details or '' }}</td><td class="small text-muted">{{ l.ip_address }}</td></tr>
+        {% else %}<tr><td colspan="6" class="text-center text-muted">Sin registros.</td></tr>{% endfor %}</tbody>
+    </table></div></div>
+</div>
+<div class="tab-pane fade" id="tabLogin">
+    <div class="card"><div class="table-responsive"><table class="table table-sm mb-0">
+        <thead class="table-light"><tr><th>Fecha</th><th>Usuario</th><th>Resultado</th><th>Método</th><th>IP</th></tr></thead>
+        <tbody>{% for a in attempts %}
+        <tr class="{{ '' if a.success else 'table-warning' }}"><td class="small">{{ format_datetime(a.created_at) }}</td><td>{{ a.username }}</td><td>{{ 'Correcto' if a.success else 'Fallido' }}</td><td>{{ a.method }}</td><td class="small text-muted">{{ a.ip_address }}</td></tr>
+        {% else %}<tr><td colspan="5" class="text-center text-muted">Sin intentos.</td></tr>{% endfor %}</tbody>
+    </table></div></div>
+</div>
+</div>
+{% endblock %}

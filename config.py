@@ -21,22 +21,49 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 IS_FROZEN = getattr(sys, 'frozen', False)
 
 
-def _default_data_dir():
+def _default_local_dir():
     if IS_FROZEN:
         root = os.environ.get('PROGRAMDATA') or os.path.expanduser('~')
         return os.path.join(root, 'SAMI')
     return BASE_DIR
 
 
-DATA_DIR = os.path.abspath(os.environ.get('SAMI_DATA_DIR') or _default_data_dir())
+# Carpeta LOCAL: configuración (sami.env) y bitácoras. Siempre en el equipo servidor.
+LOCAL_DIR = os.path.abspath(os.environ.get('SAMI_LOCAL_DIR') or _default_local_dir())
 
 # ============================================================
 # CARGA DE VARIABLES DE ENTORNO
 # ============================================================
-load_dotenv(os.path.join(DATA_DIR, 'sami.env'), override=False)
+# Instalado: sami.env manda sobre variables de entorno globales del equipo
+load_dotenv(os.path.join(LOCAL_DIR, 'sami.env'), override=IS_FROZEN)
 if not IS_FROZEN:
     load_dotenv(os.path.join(BASE_DIR, '.env.local'), override=False)
     load_dotenv(os.path.join(BASE_DIR, '.env'), override=False)
+
+# Carpeta de DATOS: base de datos SQLite y archivos subidos. Puede ser una ruta de red,
+# p. ej. \\mercury\Mtto_Prod\SAMI (la define el instalador en sami.env como SAMI_DATA_DIR).
+DATA_DIR = os.environ.get('SAMI_DATA_DIR') or LOCAL_DIR
+if not DATA_DIR.startswith(('\\', '//')):
+    DATA_DIR = os.path.abspath(DATA_DIR)
+
+
+def is_network_path(path):
+    r"""UNC (\\servidor\recurso) o unidad de red mapeada."""
+    if not path:
+        return False
+    if path.startswith(('\\', '//')):
+        return True
+    if os.name == 'nt' and len(path) >= 2 and path[1] == ':':
+        try:
+            import ctypes
+            return ctypes.windll.kernel32.GetDriveTypeW(path[:2] + '\\') == 4  # DRIVE_REMOTE
+        except Exception:
+            return False
+    return False
+
+
+# SQLite en carpeta de red: WAL no es seguro (requiere memoria compartida local)
+os.environ.setdefault('SAMI_SQLITE_JOURNAL', 'DELETE' if is_network_path(DATA_DIR) else 'WAL')
 
 
 def _env_bool(name, default=False):
@@ -53,9 +80,13 @@ def build_database_uri(db_name=None):
 
     engine = os.environ.get('DB_ENGINE', 'sqlite' if IS_FROZEN else 'mysql').lower()
     if engine == 'sqlite':
-        filename = (db_name or os.environ.get('DB_NAME') or 'sami') + '.db'
+        # SQLITE_NAME propio: DB_NAME puede venir de variables globales de otros sistemas
+        filename = (db_name or os.environ.get('SQLITE_NAME') or 'sami') + '.db'
         path = os.path.join(DATA_DIR, filename)
-        return 'sqlite:///' + path.replace('\\', '/')
+        if not path.startswith(('\\\\', '//')):
+            path = path.replace('\\', '/')
+        # UNC: se conserva tal cual (sqlite:///\\mercury\Mtto_Prod\SAMI\sami.db)
+        return 'sqlite:///' + path
 
     user = os.environ.get('DB_USER', 'root')
     password = quote_plus(os.environ.get('DB_PASSWORD', ''))
@@ -92,7 +123,8 @@ class Config:
         os.path.join(DATA_DIR, 'uploads') if IS_FROZEN
         else os.path.join(BASE_DIR, 'app', 'static', 'uploads')
     )
-    LOG_FOLDER = os.path.join(DATA_DIR, 'logs')
+    LOCAL_DIR = LOCAL_DIR
+    LOG_FOLDER = os.path.join(LOCAL_DIR, 'logs')
 
     MAX_CONTENT_LENGTH = int(os.environ.get('MAX_UPLOAD_MB', '32')) * 1024 * 1024
 

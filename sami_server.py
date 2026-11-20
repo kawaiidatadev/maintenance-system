@@ -17,9 +17,10 @@ import webbrowser
 
 
 def _data_dir():
-    root = os.environ.get('SAMI_DATA_DIR') or os.path.join(os.environ.get('PROGRAMDATA', os.path.expanduser('~')), 'SAMI')
+    """Carpeta local (sami.env y logs). Los datos pueden vivir en otra ruta (SAMI_DATA_DIR)."""
+    root = os.environ.get('SAMI_LOCAL_DIR') or os.path.join(os.environ.get('PROGRAMDATA', os.path.expanduser('~')), 'SAMI')
     os.makedirs(root, exist_ok=True)
-    os.environ.setdefault('SAMI_DATA_DIR', root)
+    os.environ.setdefault('SAMI_LOCAL_DIR', root)
     return root
 
 

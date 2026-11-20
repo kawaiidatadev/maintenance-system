@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Perfil {{ profile.name }}{% endblock %}
+{% block content %}
+{% set crumbs = ['Perfiles y permisos', profile.name] %}{% include 'config/_crumbs.html' %}
+<form method="POST">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-id-badge me-2"></i>{{ profile.name }}</h2>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setAll(true)">Marcar todo</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setAll(false)">Desmarcar todo</button>
+        <button class="btn btn-primary" {{ 'disabled' if profile.key == 'admin' }}><i class="fas fa-save me-1"></i>Guardar</button>
+    </div>
+</div>
+<div class="card card-body mb-3">
+    <div class="row g-2">
+        <div class="col-md-4"><label class="form-label small">Nombre</label><input name="name" class="form-control" value="{{ profile.name }}"></div>
+        <div class="col-md-4"><label class="form-label small">Descripción</label><input name="description" class="form-control" value="{{ profile.description or '' }}"></div>
+        <div class="col-md-2"><label class="form-label small">Rol base</label>
+            <select name="base_role" class="form-select" {{ 'disabled' if profile.is_system }}>
+                {% for r in ['admin','supervisor','manager','line_leader','tecnico','viewer'] %}<option value="{{ r }}" {{ 'selected' if profile.base_role == r }}>{{ r }}</option>{% endfor %}
+            </select></div>
+        <div class="col-md-2 d-flex align-items-end"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" value="1" id="act" {{ 'checked' if profile.is_active }} {{ 'disabled' if profile.is_system }}><label for="act" class="form-check-label">Activo</label></div></div>
+    </div>
+    {% if profile.key == 'admin' %}<div class="alert alert-info small mt-2 mb-0">El perfil Administrador siempre tiene acceso total.</div>{% endif %}
+</div>
+<div class="card"><div class="table-responsive">
+<table class="table table-sm align-middle mb-0 perm-matrix">
+    <thead class="table-light sticky-top">
+        <tr><th>Módulo</th>{% for a, label in actions.items() %}<th class="text-center small">{{ label }}<br><input type="checkbox" class="form-check-input col-toggle" data-action="{{ a }}" title="Toda la columna"></th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+    {% for seg_key, modules in grouped.items() %}
+        <tr class="table-secondary"><td colspan="{{ actions|length + 1 }}"><i class="fas {{ segments[seg_key][1] }} me-1"></i><strong>{{ segments[seg_key][0] }}</strong></td></tr>
+        {% for m in modules %}
+        <tr>
+            <td><i class="fas {{ m.icon }} me-1 text-muted"></i>{{ m.name }} <input type="checkbox" class="form-check-input row-toggle ms-1" data-module="{{ m.key }}" title="Toda la fila"><div class="small text-muted">{{ m.description }}</div></td>
+            {% for a in actions %}
+            <td class="text-center">
+                {% if a in m.actions %}
+                <input type="checkbox" class="form-check-input perm" name="p_{{ m.key }}_{{ a }}" data-module="{{ m.key }}" data-action="{{ a }}" value="1"
+                       {{ 'checked' if profile.key == 'admin' or (m.key, a) in perms }} {{ 'disabled' if profile.key == 'admin' }}>
+                {% else %}<span class="text-muted">—</span>{% endif %}
+            </td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    {% endfor %}
+    </tbody>
+</table>
+</div></div>
+</form>
+<script>
+function setAll(v){ document.querySelectorAll('.perm:not([disabled])').forEach(c => c.checked = v); }
+document.querySelectorAll('.col-toggle').forEach(t => t.addEventListener('change', () =>
+    document.querySelectorAll(`.perm[data-action="${t.dataset.action}"]:not([disabled])`).forEach(c => c.checked = t.checked)));
+document.querySelectorAll('.row-toggle').forEach(t => t.addEventListener('change', () =>
+    document.querySelectorAll(`.perm[data-module="${t.dataset.module}"]:not([disabled])`).forEach(c => c.checked = t.checked)));
+// Cualquier acción implica "ver"
+document.querySelectorAll('.perm').forEach(c => c.addEventListener('change', () => {
+    if (c.checked && c.dataset.action !== 'ver') {
+        const ver = document.querySelector(`.perm[data-module="${c.dataset.module}"][data-action="ver"]`);
+        if (ver) ver.checked = true;
+    }
+}));
+</script>
+{% endblock %}

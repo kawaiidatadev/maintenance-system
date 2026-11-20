@@ -131,7 +131,11 @@ def visible_schedules(user, group_id=None):
 def status_for(schedule, today=None):
     today = today or datetime.utcnow().date()
     days_left = (schedule.next_due_date.date() - today).days
-    tolerance = schedule.group.tolerance_days if schedule.group and schedule.group.tolerance_days is not None else 2
+    if schedule.group and schedule.group.tolerance_days is not None:
+        tolerance = schedule.group.tolerance_days
+    else:
+        from app.core.settings_schema import cfg
+        tolerance = cfg('preventive.tolerance_default')
     if days_left < 0:
         return days_left, 'danger', 'Vencida'
     if days_left <= tolerance:

@@ -1,0 +1,244 @@
+"""Esquema declarativo del Centro de configuración.
+
+Segmento → sección → campos. Cada campo se guarda en la tabla ``settings`` con su clave.
+``cfg(clave)`` devuelve el valor ya convertido a su tipo (o el valor por defecto).
+"""
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Field:
+    key: str
+    label: str
+    type: str = 'text'          # text | int | bool | select | textarea | color | password
+    default: object = ''
+    help: str = ''
+    choices: tuple = ()         # ((valor, etiqueta), …) para select
+    min: int = None
+    max: int = None
+
+
+@dataclass
+class Section:
+    key: str
+    title: str
+    icon: str
+    description: str = ''
+    fields: list = field(default_factory=list)
+    link: str = ''              # endpoint de una pantalla dedicada (en lugar de / además de campos)
+    danger: bool = False
+
+
+TIMEZONES = (('America/Mexico_City', 'Ciudad de México'), ('America/Monterrey', 'Monterrey'),
+             ('America/Tijuana', 'Tijuana'), ('America/Cancun', 'Cancún'), ('America/Bogota', 'Bogotá'),
+             ('America/Lima', 'Lima'), ('America/Santiago', 'Santiago'), ('America/New_York', 'Nueva York'),
+             ('Europe/Madrid', 'Madrid'), ('UTC', 'UTC'))
+PRIORITIES = (('low', 'Baja'), ('medium', 'Media'), ('high', 'Alta'), ('critical', 'Crítica'))
+
+SEGMENTS = [
+    ('general', 'General', 'fa-building', [
+        Section('empresa', 'Empresa', 'fa-industry', 'Datos que aparecen en pantallas, correos y PDF', [
+            Field('company_name', 'Nombre de la empresa', default='Sistema de Mantenimiento'),
+            Field('company.plant', 'Planta / sitio', default=''),
+            Field('company.address', 'Dirección', default=''),
+            Field('company.phone', 'Teléfono', default=''),
+            Field('company.maintenance_email', 'Correo del área de mantenimiento', default=''),
+        ], link='settings.index'),
+        Section('regional', 'Regional', 'fa-globe-americas', 'Zona horaria y formatos', [
+            Field('timezone', 'Zona horaria', 'select', 'America/Mexico_City', choices=TIMEZONES),
+            Field('date_format', 'Formato de fecha', 'select', '%d/%m/%Y',
+                  choices=(('%d/%m/%Y', '31/12/2026'), ('%Y-%m-%d', '2026-12-31'), ('%d-%b-%Y', '31-Dic-2026'))),
+            Field('datetime_format', 'Formato de fecha y hora', 'select', '%d/%m/%Y %H:%M',
+                  choices=(('%d/%m/%Y %H:%M', '31/12/2026 14:30'), ('%Y-%m-%d %H:%M', '2026-12-31 14:30'),
+                           ('%d/%m/%Y %I:%M %p', '31/12/2026 02:30 PM'))),
+            Field('calendar.week_start', 'La semana inicia en', 'select', '1', choices=(('1', 'Lunes'), ('0', 'Domingo'))),
+        ]),
+        Section('apariencia', 'Apariencia', 'fa-palette', 'Aspecto de la interfaz', [
+            Field('ui.primary_color', 'Color principal', 'color', '#1f4e78'),
+            Field('ui.sidebar_collapsed', 'Menú lateral contraído por defecto', 'bool', False),
+            Field('ui.show_process_tips', 'Mostrar ayudas de flujo en las pantallas', 'bool', True),
+        ]),
+    ]),
+    ('acceso', 'Seguridad y acceso', 'fa-user-shield', [
+        Section('usuarios', 'Usuarios', 'fa-users', 'Alta, perfiles, estado y origen de la cuenta',
+                link='config.users'),
+        Section('perfiles', 'Perfiles y permisos', 'fa-id-badge', 'Matriz de permisos por módulo y acción',
+                link='config.profiles'),
+        Section('ldap', 'LDAP / Active Directory', 'fa-network-wired',
+                'Inicio de sesión con la cuenta de red. Al guardar aquí, estos valores sustituyen a sami.env.', [
+            Field('ldap.enabled', 'Usar LDAP / Active Directory', 'bool', False),
+            Field('ldap.server', 'Servidor(es) LDAP', default='ldap://Stardust.Idear.local',
+                  help='Varios separados por coma (respaldo automático).'),
+            Field('ldap.base_dn', 'Base DN', default='DC=Idear,DC=local'),
+            Field('ldap.upn_suffix', 'Sufijo UPN', default='idear.local'),
+            Field('ldap.netbios', 'Dominio NetBIOS', default='IDEAR'),
+            Field('ldap.use_ssl', 'Usar LDAPS (SSL)', 'bool', False),
+            Field('ldap.timeout', 'Tiempo de espera (s)', 'int', 5, min=1, max=60),
+            Field('ldap.allowed_group', 'Grupo autorizado para entrar', default='',
+                  help='Vacío = cualquier usuario del dominio.'),
+            Field('ldap.role_groups', 'Grupo de AD → perfil', 'textarea', 'admin:SAMI-Admins\nsupervisor:SAMI-Supervisores',
+                  help='Una línea por regla: clave_de_perfil:Nombre-del-grupo. La primera coincidencia gana.'),
+            Field('ldap.default_profile', 'Perfil para usuarios sin grupo', 'select', 'tecnico', choices='profiles'),
+            Field('ldap.auto_create', 'Dar de alta automáticamente al primer inicio', 'bool', True),
+            Field('ldap.sync_roles', 'Actualizar el perfil en cada inicio según grupos', 'bool', True),
+            Field('ldap.local_fallback', 'Cuentas locales permitidas', 'select', 'admin',
+                  choices=(('admin', 'Sólo administradores (respaldo)'), ('all', 'Todas'), ('none', 'Ninguna'))),
+        ], link='auth.ldap_test'),
+        Section('sesiones', 'Sesiones y contraseñas', 'fa-key', 'Políticas de acceso', [
+            Field('security.session_minutes', 'Cerrar sesión por inactividad (minutos)', 'int', 480, min=5, max=10080),
+            Field('security.remember_days', 'Duración de "Recordarme" (días)', 'int', 14, min=1, max=365),
+            Field('security.max_login_attempts', 'Intentos fallidos antes de bloquear', 'int', 5, min=3, max=50),
+            Field('security.lockout_minutes', 'Minutos de bloqueo tras exceder intentos', 'int', 15, min=1, max=1440),
+            Field('security.local_password_min', 'Longitud mínima de contraseña local', 'int', 8, min=6, max=64),
+        ]),
+        Section('auditoria', 'Bitácora de auditoría', 'fa-clipboard-check', 'Quién cambió qué y cuándo',
+                link='config.audit'),
+    ]),
+    ('operacion', 'Operación', 'fa-industry', [
+        Section('incidencias', 'Incidencias', 'fa-exclamation-triangle', 'Reporte y atención de anomalías', [
+            Field('incidents.default_priority', 'Prioridad por defecto', 'select', 'medium', choices=PRIORITIES),
+            Field('incidents.safety_escalates', 'Riesgo de seguridad sube la prioridad a Alta', 'bool', True),
+            Field('incidents.require_photo', 'Exigir foto al reportar', 'bool', False),
+            Field('incidents.categories', 'Categorías', 'textarea',
+                  'Mecánica\nEléctrica\nNeumática / Hidráulica\nSeguridad\nCalidad\nInfraestructura\nLimpieza / Orden\nOtro',
+                  help='Una por línea.'),
+        ]),
+        Section('paros', 'Paros de línea: áreas y responsables', 'fa-stop-circle',
+                'Estructura de áreas y responsables usada por el escalamiento de paros', link='admin.areas'),
+    ]),
+    ('mantenimiento', 'Mantenimiento', 'fa-tools', [
+        Section('preventivos', 'Preventivos', 'fa-calendar-check', 'Programación y reprogramación', [
+            Field('preventive.tolerance_default', 'Tolerancia por defecto (días)', 'int', 2, min=0, max=60),
+            Field('preventive.allow_tech_postpone', 'Técnicos pueden posponer', 'bool', True),
+            Field('preventive.max_postpone_days', 'Máximo de días por reprogramación', 'int', 60, min=1, max=365),
+            Field('preventive.require_reason', 'Motivo obligatorio al reprogramar', 'bool', True),
+        ]),
+        Section('calendario', 'Calendario', 'fa-calendar-alt', 'Planificador de mantenimiento', [
+            Field('calendar.default_view', 'Vista inicial', 'select', 'dayGridMonth',
+                  choices=(('dayGridMonth', 'Mes'), ('timeGridWeek', 'Semana'), ('listMonth', 'Agenda'),
+                           ('timeline', 'Línea de tiempo por equipo'))),
+            Field('calendar.show_work_orders', 'Mostrar órdenes correctivas abiertas', 'bool', True),
+            Field('calendar.show_incidents', 'Mostrar incidencias abiertas', 'bool', True),
+            Field('calendar.drag_reschedule', 'Reprogramar arrastrando (supervisores)', 'bool', True),
+            Field('calendar.timeline_weeks', 'Semanas en la línea de tiempo', 'int', 12, min=4, max=52),
+            Field('calendar.daily_capacity', 'Capacidad diaria (actividades) para el mapa de carga', 'int', 6, min=1, max=100),
+        ]),
+        Section('qr', 'QR / llave de ejecución', 'fa-qrcode', 'Comprobación de presencia física', [
+            Field('qr_required_for_execution', 'Exigir QR para ejecutar preventivos', 'bool', False),
+            Field('qr_scan_valid_minutes', 'Vigencia del escaneo (minutos)', 'int', 60, min=5, max=720),
+            Field('qr_base_url', 'URL base para etiquetas', default='', help='Ej.: http://mercury:5000'),
+        ], link='qr.labels'),
+        Section('notificaciones', 'Notificaciones y correo', 'fa-envelope', 'Reglas, destinatarios y Brevo',
+                link='settings.index'),
+    ]),
+    ('activos', 'Activos e inventario', 'fa-boxes', [
+        Section('inventario', 'Inventario', 'fa-warehouse', 'Existencias y consumos', [
+            Field('inventory.default_warehouse', 'Almacén por defecto', default='General'),
+            Field('inventory.block_insufficient_stock', 'Impedir cerrar actividades sin existencia suficiente', 'bool', True),
+        ]),
+        Section('herramientas', 'Herramientas', 'fa-wrench', 'Préstamos y confirmación', [
+            Field('tools.max_loan_days', 'Días máximos de préstamo', 'int', 7, min=1, max=365),
+            Field('tools.require_confirmation', 'Exigir confirmar todas las herramientas al ejecutar', 'bool', False),
+        ]),
+        Section('documentos', 'Documentos y archivos', 'fa-archive', 'Límites de carga', [
+            Field('files.max_upload_mb', 'Tamaño máximo por archivo (MB)', 'int', 32, min=1, max=500),
+            Field('files.allowed_extensions', 'Extensiones permitidas', 'textarea',
+                  'jpg jpeg png gif webp bmp heic pdf doc docx xls xlsx xlsm csv ppt pptx txt dwg dxf zip rar 7z mp4 mov',
+                  help='Separadas por espacio.'),
+        ]),
+    ]),
+    ('seguridad_ind', 'Seguridad industrial', 'fa-hard-hat', [
+        Section('loto', 'Bloqueo / etiquetado (LOTO)', 'fa-lock', 'Reglas globales de evidencia', [
+            Field('safety.force_photo_before', 'Foto obligatoria al bloquear (todos los procedimientos)', 'bool', False),
+            Field('safety.force_photo_after', 'Foto obligatoria al retirar (todos los procedimientos)', 'bool', False),
+            Field('safety.max_lockout_hours', 'Alertar bloqueos abiertos por más de (horas)', 'int', 12, min=1, max=720),
+        ], link='safety.procedures'),
+    ]),
+    ('pdf', 'Documentos PDF', 'fa-file-pdf', [
+        Section('pdf_general', 'Formato general', 'fa-file-alt', 'Aplica a planes, etiquetas, incidencias y bloqueos', [
+            Field('pdf.paper', 'Tamaño de papel', 'select', 'Letter', choices=(('Letter', 'Carta'), ('A4', 'A4'), ('Legal', 'Oficio'))),
+            Field('pdf.primary_color', 'Color de encabezados', 'color', '#1f4e78'),
+            Field('pdf.header_text', 'Texto de encabezado', default='', help='Vacío = nombre de la empresa.'),
+            Field('pdf.footer_text', 'Texto de pie de página', default='Documento generado por SAMI'),
+            Field('pdf.show_logo', 'Mostrar logotipo', 'bool', True),
+            Field('pdf.document_code_prefix', 'Prefijo de código documental', default='SAMI'),
+        ]),
+        Section('pdf_plan', 'Plan de mantenimiento', 'fa-calendar-check', 'Contenido del plan generado', [
+            Field('pdf.plan_include_parts', 'Incluir refacciones/consumibles', 'bool', True),
+            Field('pdf.plan_include_tools', 'Incluir herramientas', 'bool', True),
+            Field('pdf.plan_include_safety', 'Incluir seguridad (LOTO)', 'bool', True),
+            Field('pdf.plan_include_schedule', 'Incluir fechas programadas', 'bool', True),
+        ]),
+        Section('pdf_labels', 'Etiquetas QR', 'fa-qrcode', 'Hoja de etiquetas', [
+            Field('pdf.labels_cols', 'Columnas por hoja', 'int', 3, min=1, max=6),
+            Field('pdf.labels_rows', 'Filas por hoja', 'int', 4, min=1, max=10),
+            Field('pdf.labels_caption', 'Leyenda', default='Escanea para ejecutar mantenimiento'),
+            Field('pdf.labels_show_name', 'Mostrar nombre del equipo', 'bool', True),
+        ]),
+        Section('pdf_templates', 'Plantillas de órdenes, minutas y paros', 'fa-th-large',
+                'Encabezados, logotipos y campos por tipo de documento', link='reports.list_templates'),
+    ]),
+    ('datos', 'Datos y mantenimiento del sistema', 'fa-database', [
+        Section('respaldos', 'Respaldos', 'fa-history', 'Automáticos, manuales y restauración', [
+            Field('backup.enabled', 'Respaldo automático diario', 'bool', True),
+            Field('backup.hour', 'Hora del respaldo (0-23)', 'int', 2, min=0, max=23),
+            Field('backup.retention_days', 'Conservar respaldos (días)', 'int', 30, min=1, max=3650),
+            Field('backup.keep_min', 'Conservar al menos (cantidad)', 'int', 7, min=1, max=365),
+            Field('backup.include_files', 'Incluir archivos (fotos, documentos)', 'bool', True),
+            Field('backup.folder', 'Carpeta de respaldos', default='',
+                  help='Vacío = <carpeta de datos>\\respaldos. Puede ser otra ruta de red.'),
+        ], link='config.backups'),
+        Section('restablecer', 'Restablecer a cero', 'fa-radiation', 'Borrar datos para dejar el sistema en limpio',
+                [Field('reset.enabled', 'Habilitar la función de restablecer', 'bool', False,
+                       help='Control de doble paso: debe activarse aquí antes de poder usarse.')],
+                link='config.reset', danger=True),
+        Section('sistema', 'Información del sistema', 'fa-info-circle', 'Versión, rutas y base de datos',
+                link='config.system_info'),
+    ]),
+]
+
+FIELDS = {f.key: f for _, _, _, sections in SEGMENTS for s in sections for f in s.fields}
+SECTIONS = {s.key: (seg_key, s) for seg_key, _, _, sections in SEGMENTS for s in sections}
+
+
+def _convert(field, raw):
+    if raw is None:
+        return field.default
+    if field.type == 'bool':
+        return str(raw).strip().lower() in ('1', 'true', 'yes', 'si', 'sí', 'on')
+    if field.type == 'int':
+        try:
+            value = int(str(raw).strip())
+        except ValueError:
+            return field.default
+        if field.min is not None:
+            value = max(field.min, value)
+        if field.max is not None:
+            value = min(field.max, value)
+        return value
+    return raw
+
+
+def cfg(key, default=None):
+    """Valor tipado de una configuración (con su valor por defecto del esquema)."""
+    from app.models.setting import Setting
+    field = FIELDS.get(key)
+    try:
+        raw = Setting.get(key)
+    except Exception:
+        raw = None
+    if field is None:
+        return raw if raw is not None else default
+    if raw in (None, '') and field.type not in ('text', 'textarea'):
+        return field.default if default is None else default
+    if raw is None:
+        return field.default if default is None else default
+    return _convert(field, raw)
+
+
+def is_set(key):
+    from app.models.setting import Setting
+    try:
+        return Setting.get(key) is not None
+    except Exception:
+        return False

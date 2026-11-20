@@ -247,6 +247,12 @@
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top" aria-label="Navegación principal">
     <div class="container-fluid">
+        {% if current_user.is_authenticated %}
+        <button class="btn btn-outline-light btn-sm me-2" type="button" id="samiSidebarToggle" title="Menú"
+                data-bs-toggle="offcanvas" data-bs-target="#samiSidebar" aria-controls="samiSidebar">
+            <i class="fas fa-bars"></i>
+        </button>
+        {% endif %}
         <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('dashboard.index') }}">
             {% if company_logo %}
                 <img src="{{ url_for('static', filename=company_logo) }}" alt="Logo" height="34">
@@ -265,272 +271,6 @@
             <ul class="navbar-nav ms-auto align-items-lg-center">
 
                 {% if current_user.is_authenticated %}
-
-                    <!-- ==================== 1. CONFIGURACIONES ==================== -->
-                    {% if current_user.role == 'admin' %}
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="configDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-sliders-h me-1"></i> Configuraciones
-                        </a>
-                        <ul class="dropdown-menu" aria-labelledby="configDropdown">
-                            <li><a class="dropdown-item" href="{{ url_for('settings.index') }}">
-                                <i class="fas fa-cog me-2"></i> Configuración del sistema
-                            </a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ url_for('admin.users') }}">
-                                <i class="fas fa-users me-2"></i> Usuarios
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('admin.areas') }}">
-                                <i class="fas fa-map-marker-alt me-2"></i> Áreas
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('auth.ldap_test') }}">
-                                <i class="fas fa-network-wired me-2"></i> Inicio de sesión (LDAP)
-                            </a></li>
-                        </ul>
-                    </li>
-                    {% endif %}
-
-
-                    <!-- ==================== 2. MÓDULOS ==================== -->
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="modulosDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-th-large me-1"></i> Módulos
-                        </a>
-                        <ul class="dropdown-menu" aria-labelledby="modulosDropdown">
-                            <!-- Operaciones -->
-                            <li class="dropdown-header">Operaciones</li>
-                            <li><a class="dropdown-item" href="{{ url_for('line_stops.list_stops') }}">
-                                <i class="fas fa-stop-circle me-2"></i> Paros de Línea
-                            </a></li>
-
-                            <li><hr class="dropdown-divider"></li>
-
-                            <!-- Minutas (con submenú colapsable) -->
-                            <li class="dropdown-header">Minutas</li>
-                            <li>
-                                <button class="dropdown-item submenu-toggle" type="button"
-                                        data-bs-toggle="collapse" data-bs-target="#minutasSubmenu"
-                                        aria-expanded="false" aria-controls="minutasSubmenu">
-                                    <span><i class="fas fa-comments me-2"></i>Minutas</span>
-                                    <i class="fas fa-chevron-down chevron"></i>
-                                </button>
-                            </li>
-                            <li class="w-100">
-                                <div class="collapse submenu-collapse" id="minutasSubmenu">
-                                    <a class="dropdown-item" href="{{ url_for('minutes.list_minutes') }}">
-                                        <i class="fas fa-list me-2"></i> Todas las minutas
-                                    </a>
-                                    <a class="dropdown-item" href="{{ url_for('minutes.my_minutes') }}">
-                                        <i class="fas fa-user me-2"></i> Mis minutas
-                                    </a>
-                                    <a class="dropdown-item" href="{{ url_for('minutes.pending_minutes') }}">
-                                        <i class="fas fa-clock me-2"></i> Mis pendientes
-                                        {% if minutes_pending_tasks > 0 %}
-                                        <span class="badge bg-secondary rounded-pill ms-1">{{ minutes_pending_tasks }}</span>
-                                        {% endif %}
-                                    </a>
-                                    <a class="dropdown-item" href="{{ url_for('minutes.deleted_minutes') }}">
-                                        <i class="fas fa-trash-alt me-2"></i> Eliminadas
-                                    </a>
-                                    <hr class="dropdown-divider">
-                                    <a class="dropdown-item" href="{{ url_for('minutes.create') }}">
-                                        <i class="fas fa-plus me-2"></i> Nueva minuta
-                                    </a>
-                                </div>
-                            </li>
-                        </ul>
-                    </li>
-
-
-                    <!-- ==================== 3. MANTENIMIENTO ==================== -->
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="maintenanceDropdown" role="button"
-                           data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-tools me-1"></i> Mantenimiento
-                        </a>
-                        <ul class="dropdown-menu menu-section" aria-labelledby="maintenanceDropdown" data-bs-auto-close="outside">
-                            <li class="dropdown-header">Órdenes</li>
-                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders') }}">
-                                <i class="fas fa-clipboard-list me-2"></i> Órdenes de trabajo
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('incidents.index') }}">
-                                <i class="fas fa-exclamation-triangle me-2"></i> Incidencias
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('incidents.create') }}">
-                                <i class="fas fa-bullhorn me-2"></i> Reportar incidencia
-                            </a></li>
-
-                            <li><hr class="dropdown-divider"></li>
-                            <li class="dropdown-header">Seguridad</li>
-                            <li><a class="dropdown-item" href="{{ url_for('safety.procedures') }}">
-                                <i class="fas fa-hard-hat me-2"></i> Procedimientos (LOTO)
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('safety.lockouts') }}">
-                                <i class="fas fa-lock me-2"></i> Registro de bloqueos
-                            </a></li>
-
-                            <li><hr class="dropdown-divider"></li>
-
-                            <li class="dropdown-header">Preventivos</li>
-                            <li>
-                                <button class="dropdown-item submenu-toggle" type="button"
-                                        data-bs-toggle="collapse" data-bs-target="#preventiveSubmenu"
-                                        aria-expanded="false" aria-controls="preventiveSubmenu">
-                                    <span><i class="fas fa-calendar-check me-2"></i>Preventivos</span>
-                                    <i class="fas fa-chevron-down chevron"></i>
-                                </button>
-                            </li>
-                            <li class="w-100">
-                                <div class="collapse submenu-collapse" id="preventiveSubmenu">
-
-                                    <a class="dropdown-item" href="{{ url_for('preventive.dashboard') }}">Actividades por equipo</a>
-                                    <a class="dropdown-item" href="{{ url_for('preventive.groups_list') }}">Administrar actividades</a>
-                                    <a class="dropdown-item" href="{{ url_for('preventive.catalog') }}">Actividades estándar</a>
-                                    <a class="dropdown-item" href="{{ url_for('preventive.calendar') }}">Calendario</a>
-                                </div>
-                            </li>
-
-                            <li><hr class="dropdown-divider"></li>
-
-                            <li class="dropdown-header">Servicios externos</li>
-                            <li><a class="dropdown-item" href="{{ url_for('external_services.list_services') }}">
-                                <i class="fas fa-truck me-2"></i> Servicios externos
-                            </a></li>
-
-                            <li><hr class="dropdown-divider"></li>
-
-                            <li class="dropdown-header">Autónomo</li>
-                            <li>
-                                <button class="dropdown-item submenu-toggle" type="button"
-                                        data-bs-toggle="collapse" data-bs-target="#autonomousSubmenu"
-                                        aria-expanded="false" aria-controls="autonomousSubmenu">
-                                    <span><i class="fas fa-broom me-2"></i>Autónomo</span>
-                                    <i class="fas fa-chevron-down chevron"></i>
-                                </button>
-                            </li>
-                            <li class="w-100">
-                                <div class="collapse submenu-collapse" id="autonomousSubmenu">
-                                    <a class="dropdown-item" href="{{ url_for('autonomous.pending') }}">Pendientes</a>
-                                    <a class="dropdown-item" href="{{ url_for('autonomous.activities') }}">Gestionar actividades</a>
-                                    <a class="dropdown-item" href="{{ url_for('autonomous.history') }}">Historial</a>
-                                    <a class="dropdown-item" href="{{ url_for('autonomous.activity_create') }}">Nueva actividad</a>
-                                </div>
-                            </li>
-                        </ul>
-                    </li>
-
-                      <!-- ==================== ROADMAP (SOLO ADMIN) ==================== -->
-                    {% if current_user.role == 'admin' %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('roadmap.index') }}">
-                            <i class="fas fa-road me-1"></i> Roadmap
-                        </a>
-                    </li>
-                    {% endif %}
-                    <!-- ==================== 4. EQUIPOS ==================== -->
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="equipmentDropdown" role="button"
-                           data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-microchip me-1"></i> Equipos
-                        </a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="{{ url_for('equipment.list_equipment') }}">
-                                <i class="fas fa-microchip me-2"></i> Gestión de equipos
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('criticality.index') }}">
-                                <i class="fas fa-chart-line me-2"></i> Criticidad de equipos
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('qr.scan') }}">
-                                <i class="fas fa-camera me-2"></i> Escanear QR
-                            </a></li>
-                            {% if current_user.role in ['admin', 'supervisor'] %}
-                            <li><a class="dropdown-item" href="{{ url_for('qr.labels') }}">
-                                <i class="fas fa-qrcode me-2"></i> Códigos QR / etiquetas
-                            </a></li>
-                            {% endif %}
-                            <li><a class="dropdown-item" href="{{ url_for('documents.index') }}">
-                                <i class="fas fa-archive me-2"></i> Documentación
-                            </a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ url_for('ram_dashboard.index') }}">
-                                <i class="fas fa-chart-simple me-2"></i> Dashboard RAM
-                            </a></li>
-                        </ul>
-                    </li>
-
-                    <!-- ==================== 5. INVENTARIO ==================== -->
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="inventoryDropdown" role="button"
-                           data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-boxes me-1"></i> Inventario
-                        </a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.inventory') }}">
-                                <i class="fas fa-eye me-2"></i> Ver existencias
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('consumables.index') }}">
-                                <i class="fas fa-oil-can me-2"></i> Consumibles
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('consumables.report') }}">
-                                <i class="fas fa-chart-bar me-2"></i> Reporte de consumo
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('tools.index') }}">
-                                <i class="fas fa-wrench me-2"></i> Herramientas
-                            </a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.create') }}">
-                                <i class="fas fa-plus me-2"></i> Nueva refacción
-                            </a></li>
-
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.add_movement', part_id=0) }}">
-                                <i class="fas fa-arrow-right me-2"></i> Nuevo movimiento
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.assign_activity') }}">
-                                <i class="fas fa-link me-2"></i> Asignar a actividades
-                            </a></li>
-
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.movements_list') }}">
-                                <i class="fas fa-history me-2"></i> Historial movimientos
-                            </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.transfer') }}">
-                                <i class="fas fa-exchange-alt me-2"></i> Transferencias
-                            </a></li>
-
-                            <!-- 🔥 NUEVO ENLACE: MAPA DE UBICACIONES -->
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.location_map') }}">
-                                <i class="fas fa-sitemap me-2"></i> Mapa de ubicaciones
-                            </a></li>
-
-                             <!-- 🔥 NUEVO ENLACE: ADMINISTRAR UBICACIONES -->
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.locations_admin') }}">
-                                <i class="fas fa-warehouse me-2"></i> Administrar ubicaciones
-                            </a></li>
-
-
-                            <li><a class="dropdown-item" href="{{ url_for('spare_parts.help') }}">
-                                <i class="fas fa-question-circle me-2"></i> Ayuda
-                            </a></li>
-                        </ul>
-                    </li>
-
-                    <!-- ==================== 6. CONFIGURACIÓN PDF ==================== -->
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="pdfConfigDropdown" role="button"
-                           data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="fas fa-file-pdf me-1"></i> Configuración PDF
-                        </a>
-                        <ul class="dropdown-menu">
-                            {% if current_user.role == 'admin' and pdf_templates %}
-                                {% for tpl in pdf_templates %}
-                                    <li><a class="dropdown-item" href="{{ url_for('reports.config', template_key=tpl.key) }}">
-                                        <i class="fas fa-file-pdf me-2"></i> {{ tpl.name }}
-                                    </a></li>
-                                {% endfor %}
-                            {% else %}
-                                <li><span class="dropdown-item-text text-muted">No hay plantillas disponibles</span></li>
-                            {% endif %}
-                        </ul>
-                    </li>
 
                     <!-- ==================== 7. NOTIFICACIONES ==================== -->
                     <li class="nav-item dropdown">
@@ -640,7 +380,7 @@
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
                             <li><span class="dropdown-item-text text-muted">
-                                <i class="fas fa-id-card me-2"></i>Rol: {{ current_user.role }}
+                                <i class="fas fa-id-card me-2"></i>Perfil: {{ current_profile.name if current_profile else current_user.role }}
                             </span></li>
                             <li><span class="dropdown-item-text text-muted">
                                 <i class="fas fa-envelope me-2"></i>{{ current_user.email or 'Sin correo' }}
@@ -696,7 +436,9 @@
     {% endif %}
 </div>
 
-<main class="container content-wrap">
+<div class="sami-layout {{ 'sami-collapsed' if ui_sidebar_collapsed }}">
+{% if current_user.is_authenticated %}{% include '_sidebar.html' %}{% endif %}
+<main class="container-fluid content-wrap sami-main">
     <!-- Mensajes Flash -->
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -712,6 +454,7 @@
     <!-- Bloque principal de cada página -->
     {% block content %}{% endblock %}
 </main>
+</div>
 
 <!-- Modal de carga -->
 <div id="loadingModal" class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">

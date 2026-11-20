@@ -21,6 +21,16 @@ CATEGORIES = ['Mecánica', 'Eléctrica', 'Neumática / Hidráulica', 'Seguridad'
 OPEN_STATUSES = ('new', 'review')
 
 
+def categories():
+    """Categorías configurables (Configuración › Operación › Incidencias)."""
+    try:
+        from app.core.settings_schema import cfg
+        items = [c.strip() for c in (cfg('incidents.categories') or '').splitlines() if c.strip()]
+        return items or CATEGORIES
+    except Exception:
+        return CATEGORIES
+
+
 class Incident(db.Model):
     __tablename__ = 'incidents'
 

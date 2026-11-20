@@ -59,12 +59,10 @@ class LdapSettings:
 
     @classmethod
     def load(cls):
-        role_groups = []
-        for chunk in _env('LDAP_ROLE_GROUPS').split(';'):
-            if ':' in chunk:
-                role, group = (x.strip() for x in chunk.split(':', 1))
-                if role in VALID_ROLES and group:
-                    role_groups.append((role, group))
+        db_settings = cls._from_database()
+        if db_settings is not None:
+            return db_settings
+        role_groups = cls.parse_role_groups(_env('LDAP_ROLE_GROUPS'))
         default_role = _env('LDAP_DEFAULT_ROLE', 'tecnico')
         return cls(
             enabled=_env_bool('LDAP_ENABLED'),
@@ -76,11 +74,47 @@ class LdapSettings:
             timeout=int(_env('LDAP_TIMEOUT', '5') or 5),
             allowed_group=_env('LDAP_ALLOWED_GROUP'),
             role_groups=role_groups,
-            default_role=default_role if default_role in VALID_ROLES else 'tecnico',
+            default_role=default_role or 'tecnico',
             auto_create=_env_bool('LDAP_AUTO_CREATE', True),
             sync_roles=_env_bool('LDAP_SYNC_ROLES', True),
             local_fallback=_env('LDAP_LOCAL_FALLBACK', 'admin').lower(),
         )
+
+    @staticmethod
+    def parse_role_groups(text):
+        """'perfil:Grupo' separados por ';' o salto de línea. El perfil puede ser personalizado."""
+        result = []
+        for chunk in (text or '').replace(';', chr(10)).splitlines():
+            if ':' in chunk:
+                key, group = (x.strip() for x in chunk.split(':', 1))
+                if key and group:
+                    result.append((key, group))
+        return result
+
+    @classmethod
+    def _from_database(cls):
+        """Si se configuró LDAP desde el Centro de configuración, esos valores mandan."""
+        try:
+            from app.core.settings_schema import cfg, is_set
+            if not is_set('ldap.enabled'):
+                return None
+            return cls(
+                enabled=cfg('ldap.enabled'),
+                servers=[x.strip() for x in (cfg('ldap.server') or '').split(',') if x.strip()],
+                base_dn=cfg('ldap.base_dn') or '',
+                upn_suffix=(cfg('ldap.upn_suffix') or '').lstrip('@'),
+                netbios=cfg('ldap.netbios') or '',
+                use_ssl=cfg('ldap.use_ssl'),
+                timeout=cfg('ldap.timeout'),
+                allowed_group=cfg('ldap.allowed_group') or '',
+                role_groups=cls.parse_role_groups(cfg('ldap.role_groups')),
+                default_role=cfg('ldap.default_profile') or 'tecnico',
+                auto_create=cfg('ldap.auto_create'),
+                sync_roles=cfg('ldap.sync_roles'),
+                local_fallback=(cfg('ldap.local_fallback') or 'admin').lower(),
+            )
+        except Exception:
+            return None
 
 
 @dataclass
@@ -222,18 +256,31 @@ def provision_user(result, settings=None):
     if email_taken.first():
         email = f'{result.username}+{secrets.token_hex(3)}@{settings.upn_suffix or "ldap.local"}'
 
+    from app.core.access import assign_profile
+    from app.core.models import Profile
+
+    def profile_for(key):
+        profile = Profile.query.filter_by(key=key, is_active=True).first() if key else None
+        return profile or Profile.query.filter_by(key='tecnico').first()
+
     if not user:
         if not settings.auto_create:
             return None
+        target = profile_for(result.role or settings.default_role)
         user = User(username=result.username, email=email,
                     password_hash=LDAP_HASH_PREFIX + secrets.token_hex(16),
-                    role=result.role or settings.default_role, is_active=True)
+                    role=target.base_role if target else (result.role or 'tecnico'), is_active=True)
         db.session.add(user)
+        db.session.flush()
+        if target:
+            assign_profile(user, target)
         created = True
     else:
         created = False
         if result.role and settings.sync_roles:
-            user.role = result.role
+            target = profile_for(result.role)
+            if target:
+                assign_profile(user, target)
     user.full_name = result.full_name or user.full_name
     if result.email:
         user.email = email

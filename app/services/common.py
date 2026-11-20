@@ -52,6 +52,13 @@ def save_upload(file_storage, *subdirs, allowed=DOC_EXT):
         raise UploadError('No se seleccionó archivo.')
     original = file_storage.filename
     ext = original.rsplit('.', 1)[-1].lower() if '.' in original else ''
+    if allowed is DOC_EXT:
+        try:
+            from app.core.settings_schema import cfg
+            configured = {e.strip().lower().lstrip('.') for e in (cfg('files.allowed_extensions') or '').split()}
+            allowed = configured or DOC_EXT
+        except Exception:
+            pass
     if allowed and ext not in allowed:
         raise UploadError(f'Tipo de archivo no permitido: .{ext or "?"}')
     safe = secure_filename(original) or f'archivo.{ext}'

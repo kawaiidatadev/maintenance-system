@@ -1,0 +1,6 @@
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small mb-2">
+        <li class="breadcrumb-item"><a href="{{ url_for('config.index') }}">Configuración</a></li>
+        {% for label in crumbs %}<li class="breadcrumb-item {{ 'active' if loop.last }}">{{ label }}</li>{% endfor %}
+    </ol>
+</nav>

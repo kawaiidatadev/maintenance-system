@@ -211,7 +211,9 @@ def import_workbook(file_storage, user_id):
             db.session.rollback()
             errors.append(f'Fila {line_no}: {exc.__class__.__name__}')
             continue
-        warehouse = str(data.get('almacen') or 'General').strip()[:50] or 'General'
+        from app.core.settings_schema import cfg
+        default_wh = cfg('inventory.default_warehouse') or 'General'
+        warehouse = str(data.get('almacen') or default_wh).strip()[:50] or default_wh
         stock = InventoryStock.query.filter_by(spare_part_id=part.id, warehouse=warehouse).first()
         if not stock:
             stock = InventoryStock(spare_part_id=part.id, warehouse=warehouse, current_stock=0)

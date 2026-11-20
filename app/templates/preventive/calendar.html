@@ -1,277 +1,457 @@
 {% extends "base.html" %}
+{% block title %}Planificador de mantenimiento{% endblock %}
 {% block content %}
-<!-- Panel de filtros -->
-<div class="card mb-3">
-    <div class="card-header bg-light">
-        <i class="fas fa-filter"></i> Filtrar tareas
-        <button class="btn btn-sm btn-outline-secondary float-end" id="clearFiltersBtn">Limpiar filtros</button>
+{% set pc = planner_config() %}
+<style>
+    .planner-hero{background:linear-gradient(135deg,#1f4e78 0%,#2c7da0 55%,#38b2ac 100%);color:#fff;border-radius:1rem;padding:1.25rem 1.5rem;position:relative;overflow:hidden}
+    .planner-hero:after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.08)}
+    .planner-hero h2{font-weight:700;letter-spacing:.2px}
+    .kpi-card{border:0;border-radius:.9rem;box-shadow:0 2px 10px rgba(0,0,0,.06);transition:transform .15s}
+    .kpi-card:hover{transform:translateY(-2px)}
+    .kpi-card .kpi-value{font-size:2rem;font-weight:700;line-height:1}
+    .kpi-card .kpi-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.2rem}
+    .ring{--p:0;width:64px;height:64px;border-radius:50%;background:conic-gradient(#198754 calc(var(--p)*1%),#e9ecef 0);display:flex;align-items:center;justify-content:center}
+    .ring span{background:#fff;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem}
+    .view-pills .nav-link{border-radius:2rem;padding:.35rem .9rem}
+    .layer-chip{border:1px solid #dee2e6;border-radius:2rem;padding:.25rem .75rem;cursor:pointer;user-select:none;font-size:.85rem;background:#fff;display:inline-flex;align-items:center;gap:.4rem;transition:all .15s}
+    .layer-chip .dot{width:.7rem;height:.7rem;border-radius:50%}
+    .layer-chip.off{opacity:.45;text-decoration:line-through}
+    .planner-card{border:0;border-radius:1rem;box-shadow:0 2px 14px rgba(0,0,0,.06)}
+    #fc .fc-event{border-radius:6px;padding:1px 4px;font-size:.78rem;cursor:pointer}
+    #fc .sami-projected{opacity:.75;border-style:dashed!important}
+    #fc .fc-daygrid-day.fc-day-today{background:rgba(44,125,160,.08)}
+    #fc .fc-toolbar-title{font-size:1.25rem;font-weight:600;text-transform:capitalize}
+    .tl-wrap{overflow:auto;max-height:70vh}
+    .tl-table{border-collapse:separate;border-spacing:3px;min-width:100%}
+    .tl-table th{position:sticky;top:0;background:#fff;z-index:2;font-size:.72rem;font-weight:600;text-align:center;white-space:nowrap;padding:4px}
+    .tl-table th.current{color:#1f4e78}
+    .tl-table td.eq{position:sticky;left:0;background:#fff;z-index:1;white-space:nowrap;font-size:.82rem;padding:4px 8px;min-width:200px}
+    .tl-cell{width:46px;height:34px;border-radius:8px;text-align:center;font-weight:700;font-size:.8rem;cursor:pointer;transition:transform .1s}
+    .tl-cell:hover{transform:scale(1.08)}
+    .tl-cell.empty{background:#f4f6f8;cursor:default}
+    .heat-grid{display:grid;grid-template-rows:repeat(7,18px);grid-auto-flow:column;grid-auto-columns:18px;gap:4px}
+    .heat-day{border-radius:4px;cursor:pointer;position:relative}
+    .heat-day.over{outline:2px solid #dc3545;outline-offset:-2px}
+    .heat-legend span{display:inline-block;width:18px;height:12px;border-radius:3px;margin:0 2px;vertical-align:middle}
+    .legend-dot{display:inline-block;width:.75rem;height:.75rem;border-radius:3px;margin-right:.35rem;vertical-align:-1px}
+    .offcanvas .detail-row{display:flex;justify-content:space-between;border-bottom:1px dashed #e5e7eb;padding:.4rem 0;font-size:.9rem}
+    @media print{.no-print,nav,.navbar,#sidebar,.sidebar,footer{display:none!important}.planner-card{box-shadow:none}#fc{font-size:.7rem}}
+</style>
+
+<div class="planner-hero mb-3 no-print-bg">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 position-relative" style="z-index:1">
+        <div>
+            <h2 class="mb-1"><i class="fas fa-calendar-alt me-2"></i>Planificador de mantenimiento</h2>
+            <div class="opacity-75">Preventivos por equipo, proyección de frecuencias, órdenes e incidencias en un solo lugar.
+                {% if pc.can_drag %}<strong>Arrastra un preventivo para reprogramarlo.</strong>{% endif %}</div>
+        </div>
+        <div class="d-flex gap-2 no-print">
+            <button class="btn btn-light btn-sm" id="btnToday"><i class="fas fa-crosshairs me-1"></i>Hoy</button>
+            <a class="btn btn-light btn-sm" href="{{ url_for('preventive.calendar_ics') }}" title="Importar en Outlook / Google Calendar"><i class="fas fa-calendar-plus me-1"></i>Exportar .ics</a>
+            <button class="btn btn-light btn-sm" onclick="window.print()"><i class="fas fa-print me-1"></i>Imprimir</button>
+        </div>
     </div>
+</div>
+
+<!-- KPIs -->
+<div class="row g-3 mb-3" id="kpis">
+    <div class="col-6 col-lg-3"><div class="card kpi-card h-100"><div class="card-body d-flex align-items-center gap-3">
+        <div class="kpi-icon bg-danger bg-opacity-10 text-danger"><i class="fas fa-exclamation-circle"></i></div>
+        <div><div class="kpi-value text-danger" id="kpiOverdue">–</div><div class="small text-muted">Vencidos</div></div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card kpi-card h-100"><div class="card-body d-flex align-items-center gap-3">
+        <div class="kpi-icon bg-warning bg-opacity-10 text-warning"><i class="fas fa-calendar-week"></i></div>
+        <div><div class="kpi-value" id="kpiWeek">–</div><div class="small text-muted">Esta semana</div></div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card kpi-card h-100"><div class="card-body d-flex align-items-center gap-3">
+        <div class="kpi-icon bg-primary bg-opacity-10 text-primary"><i class="fas fa-forward"></i></div>
+        <div><div class="kpi-value" id="kpi30">–</div><div class="small text-muted">Próximos 30 días</div></div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card kpi-card h-100"><div class="card-body d-flex align-items-center gap-3">
+        <div class="ring" id="kpiRing"><span id="kpiCompliance">–</span></div>
+        <div><div class="fw-semibold">Cumplimiento</div><div class="small text-muted" id="kpiComplianceSub">últimos 30 días</div></div></div></div></div>
+</div>
+
+<!-- Barra de control -->
+<div class="card planner-card mb-3 no-print">
+    <div class="card-body py-2">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <ul class="nav nav-pills view-pills gap-1" id="viewTabs">
+                <li class="nav-item"><a class="nav-link" href="#" data-view="dayGridMonth"><i class="fas fa-th me-1"></i>Mes</a></li>
+                <li class="nav-item"><a class="nav-link" href="#" data-view="timeGridWeek"><i class="fas fa-columns me-1"></i>Semana</a></li>
+                <li class="nav-item"><a class="nav-link" href="#" data-view="listMonth"><i class="fas fa-list me-1"></i>Agenda</a></li>
+                <li class="nav-item"><a class="nav-link" href="#" data-view="timeline"><i class="fas fa-stream me-1"></i>Línea de tiempo</a></li>
+                <li class="nav-item"><a class="nav-link" href="#" data-view="heatmap"><i class="fas fa-fire me-1"></i>Mapa de carga</a></li>
+            </ul>
+            <div class="ms-lg-auto d-flex flex-wrap gap-2" id="layers">
+                <span class="layer-chip" data-layer="preventive"><span class="dot" style="background:{{ pc.colors.ok }}"></span>Preventivos</span>
+                <span class="layer-chip" data-layer="projected"><span class="dot" style="background:{{ pc.colors.projected }}"></span>Proyección</span>
+                {% if pc.show_work_orders %}<span class="layer-chip" data-layer="work_orders"><span class="dot" style="background:{{ pc.colors.work_order }}"></span>Órdenes</span>{% endif %}
+                {% if pc.show_incidents %}<span class="layer-chip" data-layer="incidents"><span class="dot" style="background:{{ pc.colors.incident }}"></span>Incidencias</span>{% endif %}
+            </div>
+        </div>
+        <div class="row g-2">
+            <div class="col-md-3"><input type="search" id="fSearch" class="form-control form-control-sm" placeholder="Buscar equipo, grupo, folio…"></div>
+            <div class="col-6 col-md-2"><select id="fEquipment" class="form-select form-select-sm"><option value="">Todos los equipos</option>{% for eq in equipments %}<option value="{{ eq.id }}">{{ eq.code }} · {{ eq.name }}</option>{% endfor %}</select></div>
+            <div class="col-6 col-md-2"><select id="fGroup" class="form-select form-select-sm"><option value="">Todos los grupos</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></div>
+            <div class="col-6 col-md-2"><select id="fResponsible" class="form-select form-select-sm"><option value="">Cualquier responsable</option><option value="specialized">Especializado</option><option value="external">Externo</option></select></div>
+            <div class="col-6 col-md-2"><select id="fStatus" class="form-select form-select-sm"><option value="">Todos los estados</option><option value="overdue">Vencidos</option><option value="soon">Próximos</option><option value="ok">En plazo</option></select></div>
+            <div class="col-md-1"><button class="btn btn-sm btn-outline-secondary w-100" id="btnClear" title="Limpiar filtros"><i class="fas fa-eraser"></i></button></div>
+        </div>
+    </div>
+</div>
+
+<div class="card planner-card mb-3">
     <div class="card-body">
-        <div class="row g-3">
-            <div class="col-md-3">
-                <label class="form-label">Equipo</label>
-                <select id="filterEquipment" class="form-select">
-                    <option value="">Todos</option>
-                    {% for eq in equipments %}
-                    <option value="{{ eq.id }}">{{ eq.name }} ({{ eq.code }})</option>
-                    {% endfor %}
-                </select>
+        <div id="fc"></div>
+        <div id="timelineView" class="d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                <div class="fw-semibold"><i class="fas fa-stream me-1"></i>Línea de tiempo por equipo · <span id="tlWeeks"></span> semanas</div>
+                <div class="small text-muted">Cada celda es una semana; el número indica actividades. Haz clic para ver el detalle.</div>
             </div>
-            <div class="col-md-3">
-                <label class="form-label">Responsable</label>
-                <select id="filterResponsible" class="form-select">
-                    <option value="">Todos</option>
-                    <option value="specialized">Especializado</option>
-                    <option value="external">Externo</option>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Frecuencia</label>
-                <select id="filterFrequency" class="form-select">
-                    <option value="">Todas</option>
-                    <option value="days">Diaria</option>
-                    <option value="weeks">Semanal</option>
-                    <option value="months">Mensual</option>
-                    <option value="years">Anual</option>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">Estado</label>
-                <select id="filterStatus" class="form-select">
-                    <option value="">Todos</option>
-                    <option value="overdue">Vencida</option>
-                    <option value="due_soon">Próxima</option>
-                    <option value="ok">En plazo</option>
-                </select>
-            </div>
+            <div class="tl-wrap"><table class="tl-table" id="tlTable"></table></div>
         </div>
-    </div>
-</div>
-
-<div class="card">
-    <div class="card-header bg-primary text-white">
-        <h4><i class="fas fa-calendar-alt"></i> Calendario de Mantenimiento Preventivo</h4>
-    </div>
-    <div class="card-body">
-        <div id="calendar" style="min-height: 500px;"></div>
-    </div>
-</div>
-
-<!-- Modal para detalles y acciones -->
-<div class="modal fade" id="eventModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header bg-info text-white">
-                <h5 class="modal-title">Detalle del mantenimiento</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <div id="heatmapView" class="d-none">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div class="fw-semibold"><i class="fas fa-fire me-1"></i>Carga de trabajo · próximos 90 días <span class="badge bg-light text-dark border ms-1">capacidad <span id="hmCap"></span>/día</span></div>
+                <div class="small heat-legend">Menos <span style="background:#ebedf0"></span><span style="background:#c6e48b"></span><span style="background:#7bc96f"></span><span style="background:#f0a500"></span><span style="background:#dc3545"></span> Sobrecarga</div>
             </div>
-            <div class="modal-body" id="modalBody"></div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
-                <a href="#" id="modalExecuteBtn" class="btn btn-success">Ejecutar ahora</a>
-                <button type="button" id="modalPostponeBtn" class="btn btn-warning">Reprogramar</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal para reprogramación -->
-<div class="modal fade" id="postponeModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header bg-warning">
-                <h5 class="modal-title">Reprogramar mantenimiento</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <form id="postponeForm">
-                <div class="modal-body">
-                    <input type="hidden" name="schedule_id" id="postponeScheduleId">
-                    <div class="mb-3">
-                        <label class="form-label">Días a posponer</label>
-                        <input type="number" name="days" class="form-control" value="7" min="1" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Motivo</label>
-                        <textarea name="reason" class="form-control" rows="2" placeholder="Ej: Por falta de insumos"></textarea>
-                    </div>
+            <div class="d-flex gap-3 flex-wrap align-items-start">
+                <div class="d-flex flex-column justify-content-between small text-muted" style="height:150px;padding-top:2px">
+                    <span>Lun</span><span>Mié</span><span>Vie</span><span>Dom</span>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary">Guardar reprogramación</button>
+                <div class="overflow-auto"><div class="heat-grid" id="heatGrid"></div></div>
+                <div class="ms-auto" style="min-width:220px">
+                    <ul class="list-group list-group-flush small" id="hmStats"></ul>
                 </div>
-            </form>
+            </div>
+            <div class="mt-3 small" id="hmDayDetail"></div>
         </div>
     </div>
 </div>
 
-<link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/locales/es.js"></script>
+<div class="d-flex flex-wrap gap-3 small text-muted mb-4 no-print">
+    <span><span class="legend-dot" style="background:{{ pc.colors.overdue }}"></span>Vencido</span>
+    <span><span class="legend-dot" style="background:{{ pc.colors.soon }}"></span>Próximo (dentro de tolerancia)</span>
+    <span><span class="legend-dot" style="background:{{ pc.colors.ok }}"></span>En plazo</span>
+    <span><span class="legend-dot" style="background:{{ pc.colors.projected }};border:1px dashed #555"></span>Proyección por frecuencia</span>
+    <span><span class="legend-dot" style="background:{{ pc.colors.work_order }}"></span>Orden correctiva</span>
+    <span><span class="legend-dot" style="background:{{ pc.colors.incident }}"></span>Incidencia</span>
+</div>
 
+<!-- Detalle -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="detailPanel" style="width:420px">
+    <div class="offcanvas-header border-bottom">
+        <div><div class="small text-muted" id="dType"></div><h5 class="offcanvas-title mb-0" id="dTitle"></h5></div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+    </div>
+    <div class="offcanvas-body" id="dBody"></div>
+</div>
+
+<!-- Motivo de reprogramación -->
+<div class="modal fade" id="reasonModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title"><i class="fas fa-calendar-alt me-2"></i>Reprogramar</h5></div>
+        <div class="modal-body">
+            <p class="mb-2" id="reasonText"></p>
+            <label class="form-label">Motivo {% if pc.require_reason %}<span class="text-danger">*</span>{% endif %}</label>
+            <input type="text" id="reasonInput" class="form-control" maxlength="300" placeholder="Ej.: paro programado de línea">
+            <div class="text-danger small mt-2 d-none" id="reasonError"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline-secondary" id="reasonCancel">Cancelar</button>
+            <button class="btn btn-primary" id="reasonOk">Reprogramar</button>
+        </div>
+    </div></div>
+</div>
+
+<script src="{{ url_for('static', filename='vendor/fullcalendar.index.global.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/fullcalendar.es.global.min.js') }}"></script>
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    var calendarEl = document.getElementById('calendar');
-    if (!calendarEl) {
-        console.error('No se encontró el elemento #calendar');
-        return;
-    }
+document.addEventListener('DOMContentLoaded', function () {
+    const CFG = {{ pc|tojson }};
+    const URLS = {
+        feed: "{{ url_for('preventive.calendar_feed') }}",
+        kpis: "{{ url_for('preventive.calendar_kpis') }}",
+        timeline: "{{ url_for('preventive.calendar_timeline') }}",
+        heatmap: "{{ url_for('preventive.calendar_heatmap') }}",
+        reschedule: "{{ url_for('preventive.calendar_reschedule') }}"
+    };
+    const STATUS_TXT = {overdue: 'Vencida', soon: 'Próxima', ok: 'En plazo', projected: 'Proyectada'};
+    const layers = new Set(['preventive', 'projected', 'work_orders', 'incidents']);
+    let currentView = CFG.default_view || 'dayGridMonth';
+    let timelineData = null, heatmapData = null;
 
-    // Variables globales
-    var currentGroupId = null;
-    var currentEquipmentId = null;
-    var currentScheduleId = null;
-
-    // ============================================
-    // FILTROS DINÁMICOS
-    // ============================================
-    const filterEquipment = document.getElementById('filterEquipment');
-    const filterResponsible = document.getElementById('filterResponsible');
-    const filterFrequency = document.getElementById('filterFrequency');
-    const filterStatus = document.getElementById('filterStatus');
-    const clearFiltersBtn = document.getElementById('clearFiltersBtn');
-
-    function getFilterParams() {
-        return {
-            equipment_id: filterEquipment.value || '',
-            responsible: filterResponsible.value || '',
-            freq_type: filterFrequency.value || '',
-            status: filterStatus.value || ''
-        };
-    }
-
-    function refreshCalendar() {
-        calendar.refetchEvents();
-    }
-
-    // Event listeners para los filtros
-    filterEquipment.addEventListener('change', refreshCalendar);
-    filterResponsible.addEventListener('change', refreshCalendar);
-    filterFrequency.addEventListener('change', refreshCalendar);
-    filterStatus.addEventListener('change', refreshCalendar);
-
-    clearFiltersBtn.addEventListener('click', function() {
-        filterEquipment.value = '';
-        filterResponsible.value = '';
-        filterFrequency.value = '';
-        filterStatus.value = '';
-        refreshCalendar();
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    const fmt = iso => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
+    const filters = () => ({
+        q: $('fSearch').value.trim().toLowerCase(), eq: $('fEquipment').value, group: $('fGroup').value,
+        resp: $('fResponsible').value, status: $('fStatus').value
     });
 
-    var calendar = new FullCalendar.Calendar(calendarEl, {
-        initialView: 'dayGridMonth',
-        locale: 'es',
-        headerToolbar: {
-            left: 'prev,next today',
-            center: 'title',
-            right: 'dayGridMonth,timeGridWeek,timeGridDay'
-        },
-        buttonText: {
-            today: 'Hoy',
-            month: 'Mes',
-            week: 'Semana',
-            day: 'Día'
-        },
-        events: function(info, successCallback, failureCallback) {
-            const startParam = info.start.toISOString();
-            const endParam = info.end.toISOString();
-            const filters = getFilterParams();
+    function passes(p) {
+        const f = filters();
+        if (f.eq && String(p.equipment_id) !== f.eq) return false;
+        if (p.type === 'preventive') {
+            if (f.group && String(p.group_id) !== f.group) return false;
+            if (f.resp && p.responsible_role !== f.resp) return false;
+            if (f.status && p.status !== f.status) return false;
+        } else if (f.group || f.resp || f.status) {
+            return false;
+        }
+        if (f.q) {
+            const hay = [p.equipment_code, p.equipment_name, p.group_name, p.number, p.description, p.responsible].join(' ').toLowerCase();
+            if (!hay.includes(f.q)) return false;
+        }
+        return true;
+    }
 
-            // Construir URL con filtros
-            const url = new URL('/preventive/calendar/events', window.location.origin);
-            url.searchParams.append('start', startParam);
-            url.searchParams.append('end', endParam);
-            if (filters.equipment_id) url.searchParams.append('equipment_id', filters.equipment_id);
-            if (filters.responsible) url.searchParams.append('responsible', filters.responsible);
-            if (filters.freq_type) url.searchParams.append('freq_type', filters.freq_type);
-            if (filters.status) url.searchParams.append('status', filters.status);
+    // ---------------- KPIs ----------------
+    function loadKpis() {
+        fetch(URLS.kpis).then(r => r.json()).then(k => {
+            $('kpiOverdue').textContent = k.overdue;
+            $('kpiWeek').textContent = k.this_week;
+            $('kpi30').textContent = k.next_30;
+            const ring = $('kpiRing');
+            if (k.compliance === null) { $('kpiCompliance').textContent = '—'; ring.style.setProperty('--p', 0); }
+            else {
+                $('kpiCompliance').textContent = k.compliance + '%';
+                ring.style.setProperty('--p', k.compliance);
+                ring.style.background = `conic-gradient(${k.compliance >= 90 ? '#198754' : k.compliance >= 70 ? '#f0a500' : '#dc3545'} ${k.compliance}%, #e9ecef 0)`;
+            }
+            $('kpiComplianceSub').textContent = k.executions_30 ? `${k.on_time_30} de ${k.executions_30} a tiempo · 30 días` : 'sin ejecuciones en 30 días';
+        });
+    }
 
-            fetch(url)
-                .then(response => response.json())
-                .then(data => {
-                    successCallback(data);
+    // ---------------- FullCalendar ----------------
+    const calendar = new FullCalendar.Calendar($('fc'), {
+        locale: 'es', firstDay: CFG.week_start, height: 'auto', dayMaxEvents: 4, nowIndicator: true,
+        initialView: ['dayGridMonth', 'timeGridWeek', 'listMonth'].includes(currentView) ? currentView : 'dayGridMonth',
+        headerToolbar: {left: 'prev,next', center: 'title', right: ''},
+        editable: CFG.can_drag, eventStartEditable: CFG.can_drag, eventDurationEditable: false,
+        allDayText: 'Día', noEventsContent: 'Sin actividades con estos filtros',
+        events: function (info, ok, fail) {
+            const params = new URLSearchParams({start: info.startStr.slice(0, 10), end: info.endStr.slice(0, 10), layers: [...layers].join(',')});
+            fetch(URLS.feed + '?' + params).then(r => r.json()).then(evs => ok(evs.filter(e => passes(e.extendedProps)))).catch(fail);
+        },
+        eventDidMount: function (arg) {
+            const p = arg.event.extendedProps;
+            arg.el.title = p.type === 'preventive'
+                ? `${p.equipment_code} · ${p.group_name}\n${STATUS_TXT[p.event_status] || ''} · ${p.frequency}\nResponsable: ${p.responsible}`
+                : `${arg.event.title}\n${p.status_text || ''}`;
+        },
+        eventClick: function (arg) { arg.jsEvent.preventDefault(); showDetail(arg.event.extendedProps, arg.event.startStr); },
+        eventAllow: (span, ev) => CFG.can_drag && ev.extendedProps.type === 'preventive' && !ev.extendedProps.projected,
+        eventDrop: function (arg) {
+            const p = arg.event.extendedProps;
+            const newDate = arg.event.startStr.slice(0, 10);
+            askReason(`${p.equipment_code} · ${p.group_name}: ${fmt(arg.oldEvent.startStr.slice(0, 10))} → <strong>${fmt(newDate)}</strong>`)
+                .then(reason => fetch(URLS.reschedule, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({schedule_id: p.schedule_id, new_date: newDate, reason: reason})}))
+                .then(r => r.json().then(j => ({ok: r.ok, j})))
+                .then(({ok, j}) => {
+                    if (!ok || !j.ok) throw new Error(j.message || 'No se pudo reprogramar');
+                    toast('Reprogramado para ' + fmt(newDate), 'success');
+                    refreshAll();
                 })
-                .catch(error => {
-                    console.error('Error cargando eventos:', error);
-                    failureCallback(error);
-                });
-        },
-        eventClick: function(info) {
-            var props = info.event.extendedProps;
-            currentGroupId = props.group_id;
-            currentEquipmentId = props.equipment_id;
-
-            // Obtener schedule_id
-            fetch(`{{ url_for('preventive.get_schedule_id') }}?group_id=${currentGroupId}&equipment_id=${currentEquipmentId}`)
-                .then(res => res.json())
-                .then(data => {
-                    currentScheduleId = data.schedule_id;
-                    document.getElementById('postponeScheduleId').value = currentScheduleId;
-                });
-
-            // Llenar modal
-            var modalBody = document.getElementById('modalBody');
-            modalBody.innerHTML = `
-                <dl class="row">
-                    <dt class="col-sm-4">Grupo</dt><dd class="col-sm-8">${props.group_name || '-'}</dd>
-                    <dt class="col-sm-4">Equipo</dt><dd class="col-sm-8">${props.equipment_name} (${props.equipment_code})</dd>
-                    <dt class="col-sm-4">Responsable</dt><dd class="col-sm-8">${props.responsible_role || '-'}</dd>
-                    <dt class="col-sm-4">Frecuencia</dt><dd class="col-sm-8">${props.frequency || '-'}</dd>
-                    <dt class="col-sm-4">Próxima fecha</dt><dd class="col-sm-8">${info.event.start ? info.event.start.toLocaleDateString() : '-'}</dd>
-                    <dt class="col-sm-4">Estado</dt><dd class="col-sm-8"><span class="badge ${props.days_left < 0 ? 'bg-danger' : (props.days_left <= 7 ? 'bg-warning' : 'bg-success')} text-dark">${props.status || '-'}</span></dd>
-                </dl>
-            `;
-
-            var executeBtn = document.getElementById('modalExecuteBtn');
-            executeBtn.href = "{{ url_for('preventive.execute_group_for_equipment', group_id=111111, equipment_id=222222) }}".replace('111111', currentGroupId).replace('222222', currentEquipmentId);
-
-            var modal = new bootstrap.Modal(document.getElementById('eventModal'));
-            modal.show();
+                .catch(err => { arg.revert(); if (err && err.message !== 'cancel') toast(err.message, 'danger'); });
         }
     });
-
     calendar.render();
-    console.log('Calendario renderizado correctamente');
 
-    // Botón refrescar (opcional)
-    var refreshBtn = document.getElementById('refreshBtn');
-    if (refreshBtn) {
-        refreshBtn.addEventListener('click', function() {
-            calendar.refetchEvents();
+    // ---------------- Vistas ----------------
+    function setView(view) {
+        currentView = view;
+        document.querySelectorAll('#viewTabs .nav-link').forEach(a => a.classList.toggle('active', a.dataset.view === view));
+        const own = view === 'timeline' || view === 'heatmap';
+        $('fc').classList.toggle('d-none', own);
+        $('timelineView').classList.toggle('d-none', view !== 'timeline');
+        $('heatmapView').classList.toggle('d-none', view !== 'heatmap');
+        if (!own) { calendar.changeView(view); calendar.updateSize(); }
+        if (view === 'timeline') loadTimeline();
+        if (view === 'heatmap') loadHeatmap();
+    }
+    document.querySelectorAll('#viewTabs .nav-link').forEach(a => a.addEventListener('click', e => { e.preventDefault(); setView(a.dataset.view); }));
+    $('btnToday').addEventListener('click', () => { if (['timeline', 'heatmap'].includes(currentView)) setView('dayGridMonth'); calendar.today(); });
+
+    // ---------------- Línea de tiempo ----------------
+    function loadTimeline(force) {
+        if (timelineData && !force) return renderTimeline();
+        fetch(URLS.timeline).then(r => r.json()).then(d => { timelineData = d; renderTimeline(); });
+    }
+    function renderTimeline() {
+        const d = timelineData, f = filters();
+        $('tlWeeks').textContent = d.columns.length;
+        let html = '<thead><tr><th class="text-start">Equipo</th>' +
+            d.columns.map(c => `<th class="${c.current ? 'current' : ''}">S${c.iso_week}<br><span class="text-muted fw-normal">${c.label}</span></th>`).join('') + '</tr></thead><tbody>';
+        const rows = d.rows.filter(r => {
+            if (f.eq && String(r.equipment_id) !== f.eq) return false;
+            if (f.group && !r.groups.map(String).includes(f.group)) return false;
+            if (f.resp && !r.responsibles.includes(f.resp)) return false;
+            if (f.status && !r.statuses.includes(f.status)) return false;
+            if (f.q && !(r.equipment_code + ' ' + r.equipment_name + ' ' + r.cells.flatMap(c => c.items.map(i => i.group_name)).join(' ')).toLowerCase().includes(f.q)) return false;
+            return true;
+        });
+        rows.forEach((r, ri) => {
+            html += `<tr><td class="eq"><strong>${esc(r.equipment_code)}</strong> <span class="text-muted">${esc(r.equipment_name)}</span></td>`;
+            r.cells.forEach((c, ci) => {
+                if (!c.count) { html += '<td><div class="tl-cell empty"></div></td>'; return; }
+                const color = d.colors[c.status] || '#adb5bd';
+                const dark = c.status === 'soon' || c.status === 'projected';
+                html += `<td><div class="tl-cell" data-r="${ri}" data-c="${ci}" style="background:${color};color:${dark ? '#1b1b1b' : '#fff'}" title="${c.items.map(i => esc(i.group_name) + ' · ' + fmt(i.date)).join('\n')}">${c.count}</div></td>`;
+            });
+            html += '</tr>';
+        });
+        if (!rows.length) html += `<tr><td colspan="${d.columns.length + 1}" class="text-center text-muted py-4">Sin equipos con estos filtros</td></tr>`;
+        $('tlTable').innerHTML = html + '</tbody>';
+        $('tlTable').querySelectorAll('.tl-cell[data-r]').forEach(el => el.addEventListener('click', () => {
+            const cell = rows[+el.dataset.r].cells[+el.dataset.c];
+            const row = rows[+el.dataset.r];
+            const first = cell.items.find(i => !i.projected) || cell.items[0];
+            openScheduleFromFeed(first.schedule_id, first.date, row, cell);
+        }));
+    }
+    function openScheduleFromFeed(scheduleId, day, row, cell) {
+        const params = new URLSearchParams({start: day, end: day, layers: 'preventive,projected'});
+        fetch(URLS.feed + '?' + params).then(r => r.json()).then(evs => {
+            const ev = evs.find(e => e.extendedProps.schedule_id === scheduleId);
+            if (ev) showDetail(ev.extendedProps, day, cell);
         });
     }
-});
 
-// Reprogramación
-document.getElementById('postponeForm').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    const formData = new FormData(this);
-    const scheduleId = formData.get('schedule_id');
-    if (!scheduleId) {
-        alert('Error: no se pudo identificar el schedule');
-        return;
+    // ---------------- Mapa de carga ----------------
+    function loadHeatmap(force) {
+        if (heatmapData && !force) return renderHeatmap();
+        fetch(URLS.heatmap).then(r => r.json()).then(d => { heatmapData = d; renderHeatmap(); });
     }
-    try {
-        const response = await fetch(`/preventive/postpone/${scheduleId}`, {
-            method: 'POST',
-            body: formData
+    function heatColor(day, cap) {
+        if (!day.count) return '#ebedf0';
+        const r = day.count / cap;
+        if (r > 1) return '#dc3545';
+        if (r > 0.75) return '#f0a500';
+        if (r > 0.4) return '#7bc96f';
+        return '#c6e48b';
+    }
+    function renderHeatmap() {
+        const d = heatmapData;
+        $('hmCap').textContent = d.capacity;
+        const lead = d.days.length ? d.days[0].weekday : 0;   // 0 = lunes
+        let html = '';
+        for (let i = 0; i < lead; i++) html += '<div></div>';
+        d.days.forEach((day, i) => {
+            html += `<div class="heat-day ${day.over ? 'over' : ''}" data-i="${i}" style="background:${heatColor(day, d.capacity)}" title="${fmt(day.date)}: ${day.count} actividad(es)"></div>`;
         });
-        if (response.ok) {
-            alert('Mantenimiento reprogramado correctamente');
-            bootstrap.Modal.getInstance(document.getElementById('postponeModal')).hide();
-            bootstrap.Modal.getInstance(document.getElementById('eventModal')).hide();
-            location.reload();
+        $('heatGrid').innerHTML = html;
+        $('heatGrid').querySelectorAll('.heat-day').forEach(el => el.addEventListener('click', () => {
+            const day = d.days[+el.dataset.i];
+            $('hmDayDetail').innerHTML = `<i class="fas fa-calendar-day me-1"></i><strong>${fmt(day.date)}</strong>: ${day.count} actividad(es) de ${d.capacity} de capacidad ${day.over ? '<span class="badge bg-danger ms-1">sobrecarga</span>' : ''} · <a href="#" id="hmGo">ver en el calendario</a>`;
+            $('hmGo').addEventListener('click', e => { e.preventDefault(); setView('timeGridWeek'); calendar.gotoDate(day.date); });
+        }));
+        const peak = d.peak ? `${fmt(d.peak.date)} (${d.peak.count})` : '—';
+        $('hmStats').innerHTML = `
+            <li class="list-group-item d-flex justify-content-between"><span>Actividades en 90 días</span><strong>${d.total}</strong></li>
+            <li class="list-group-item d-flex justify-content-between"><span>Vencidas (cargadas hoy)</span><strong class="text-danger">${d.overdue}</strong></li>
+            <li class="list-group-item d-flex justify-content-between"><span>Días con sobrecarga</span><strong>${d.over_capacity_days}</strong></li>
+            <li class="list-group-item d-flex justify-content-between"><span>Día pico</span><strong>${peak}</strong></li>`;
+    }
+
+    // ---------------- Detalle ----------------
+    const panel = new bootstrap.Offcanvas($('detailPanel'));
+    function row(label, value) { return `<div class="detail-row"><span class="text-muted">${label}</span><span class="text-end">${value}</span></div>`; }
+    function showDetail(p, day, cell) {
+        let body = '';
+        if (p.type === 'preventive') {
+            const st = p.projected ? 'projected' : p.status;
+            $('dType').innerHTML = `<span class="badge" style="background:${CFG.colors[st]}">${STATUS_TXT[st]}</span> Preventivo`;
+            $('dTitle').textContent = `${p.equipment_code} · ${p.group_name}`;
+            body += row('Equipo', esc(p.equipment_name)) + row('Ubicación', esc(p.location || '—')) +
+                row('Frecuencia', esc(p.frequency)) + row('Tolerancia', p.tolerance + ' días') +
+                row('Responsable', esc(p.responsible)) + row('Última ejecución', p.last_execution || '—') +
+                row('Próxima fecha', fmt(p.next_due) + ` <span class="text-muted">(${p.days_left} d)</span>`) +
+                (p.projected ? row('Esta ocurrencia', fmt(day.slice(0, 10)) + ' <span class="badge bg-light text-dark border">proyectada</span>') : '') +
+                (p.requires_shutdown ? row('Requiere paro', '<span class="badge bg-warning text-dark">Sí</span>') : '') +
+                (p.postponed ? row('Reprogramado', esc(p.postpone_reason)) : '');
+            if (cell && cell.items.length > 1) {
+                body += '<div class="mt-3 small fw-semibold">En esta semana</div><ul class="small mb-0">' +
+                    cell.items.map(i => `<li>${esc(i.group_name)} · ${fmt(i.date)}${i.projected ? ' (proyectada)' : ''}</li>`).join('') + '</ul>';
+            }
+            body += `<div class="d-grid gap-2 mt-4">
+                <a class="btn btn-success" href="${p.urls.execute}"><i class="fas fa-play me-1"></i>Ejecutar</a>
+                <div class="btn-group">
+                    ${CFG.can_drag ? `<a class="btn btn-outline-primary" href="${p.urls.reschedule_group}"><i class="fas fa-calendar-alt me-1"></i>Reprogramar grupo</a>` : ''}
+                    <a class="btn btn-outline-secondary" href="${p.urls.history}"><i class="fas fa-history me-1"></i>Historial</a>
+                </div>
+                <a class="btn btn-outline-dark" href="${p.urls.equipment}"><i class="fas fa-microchip me-1"></i>Ver equipo</a></div>`;
         } else {
-            alert('Error al reprogramar');
+            const isWo = p.type === 'work_order';
+            $('dType').innerHTML = `<span class="badge" style="background:${isWo ? CFG.colors.work_order : CFG.colors.incident}">${isWo ? 'Orden correctiva' : 'Incidencia'}</span>`;
+            $('dTitle').textContent = `${p.number} · ${p.equipment_code || ''}`;
+            body += row('Equipo', esc(p.equipment_name || p.equipment_code || '—')) + row('Estado', esc(p.status_text)) +
+                (isWo ? row('Asignada a', esc(p.assigned)) : row('Prioridad', esc(p.priority))) +
+                `<p class="small mt-3" style="white-space:pre-wrap">${esc(p.description)}</p>` +
+                `<div class="d-grid mt-3"><a class="btn btn-primary" href="${p.urls.view}">Abrir</a></div>`;
         }
-    } catch (error) {
-        console.error('Error:', error);
-        alert('Error de red al reprogramar');
+        $('dBody').innerHTML = body;
+        panel.show();
     }
-});
 
-document.getElementById('modalPostponeBtn').addEventListener('click', function() {
-    bootstrap.Modal.getInstance(document.getElementById('eventModal')).hide();
-    new bootstrap.Modal(document.getElementById('postponeModal')).show();
+    // ---------------- Motivo (modal) ----------------
+    const modal = new bootstrap.Modal($('reasonModal'), {backdrop: 'static'});
+    function askReason(text) {
+        return new Promise((resolve, reject) => {
+            $('reasonText').innerHTML = text;
+            $('reasonInput').value = '';
+            $('reasonError').classList.add('d-none');
+            const ok = () => {
+                const v = $('reasonInput').value.trim();
+                if (CFG.require_reason && !v) { $('reasonError').textContent = 'El motivo es obligatorio.'; $('reasonError').classList.remove('d-none'); return; }
+                cleanup(); modal.hide(); resolve(v);
+            };
+            const cancel = () => { cleanup(); modal.hide(); reject(new Error('cancel')); };
+            const key = e => { if (e.key === 'Enter') ok(); };
+            function cleanup() {
+                $('reasonOk').removeEventListener('click', ok); $('reasonCancel').removeEventListener('click', cancel);
+                $('reasonInput').removeEventListener('keydown', key);
+            }
+            $('reasonOk').addEventListener('click', ok); $('reasonCancel').addEventListener('click', cancel);
+            $('reasonInput').addEventListener('keydown', key);
+            modal.show(); setTimeout(() => $('reasonInput').focus(), 300);
+        });
+    }
+
+    function toast(msg, type) {
+        const el = document.createElement('div');
+        el.className = `alert alert-${type} position-fixed bottom-0 end-0 m-3 shadow`;
+        el.style.zIndex = 2000;
+        el.textContent = msg;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3500);
+    }
+
+    // ---------------- Capas y filtros ----------------
+    document.querySelectorAll('.layer-chip').forEach(chip => chip.addEventListener('click', () => {
+        const l = chip.dataset.layer;
+        if (layers.has(l)) { layers.delete(l); chip.classList.add('off'); } else { layers.add(l); chip.classList.remove('off'); }
+        calendar.refetchEvents();
+    }));
+    function applyFilters() {
+        calendar.refetchEvents();
+        if (currentView === 'timeline' && timelineData) renderTimeline();
+    }
+    ['fEquipment', 'fGroup', 'fResponsible', 'fStatus'].forEach(id => $(id).addEventListener('change', applyFilters));
+    let t; $('fSearch').addEventListener('input', () => { clearTimeout(t); t = setTimeout(applyFilters, 250); });
+    $('btnClear').addEventListener('click', () => {
+        ['fSearch', 'fEquipment', 'fGroup', 'fResponsible', 'fStatus'].forEach(id => $(id).value = '');
+        applyFilters();
+    });
+
+    function refreshAll() {
+        calendar.refetchEvents(); loadKpis();
+        timelineData = null; heatmapData = null;
+        if (currentView === 'timeline') loadTimeline(true);
+        if (currentView === 'heatmap') loadHeatmap(true);
+    }
+
+    loadKpis();
+    setView(currentView);
 });
 </script>
 {% endblock %}

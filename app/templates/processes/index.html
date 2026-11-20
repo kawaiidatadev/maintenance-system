@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Flujos de proceso{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-project-diagram me-2"></i>Flujos de proceso</h2>
+</div>
+<p class="text-muted mb-4">Guías interactivas paso a paso. Elige un flujo; en los que trabajan sobre un registro (una incidencia, una OT, un equipo…) verás en qué paso va y qué falta.</p>
+
+<div class="row g-3">
+{% for c in cards %}
+    {% set f = c.flow %}
+    <div class="col-md-6 col-xl-4">
+        <a href="{{ url_for('processes.flow', key=f.key) }}" class="card h-100 text-decoration-none text-reset shadow-sm process-card">
+            <div class="card-body">
+                <div class="d-flex align-items-center mb-2">
+                    <span class="process-icon me-3"><i class="fas {{ f.icon }}"></i></span>
+                    <div>
+                        <h5 class="mb-0">{{ f.title }}</h5>
+                        <small class="text-muted">{{ c.count }} pasos{% if f.record %} · sobre {{ f.record_label|lower }}{% endif %}</small>
+                    </div>
+                </div>
+                <p class="small text-muted mb-3">{{ f.description }}</p>
+                <div class="d-flex gap-1 mb-2">
+                    {% for s in f.steps %}
+                        {% set st = c.summary.steps[loop.index0].state if c.summary else 'pending' %}
+                        <span class="process-dot {{ st }}" title="{{ s.title }}"></span>
+                    {% endfor %}
+                </div>
+                {% if c.summary %}
+                <div class="progress" style="height:6px"><div class="progress-bar bg-success" style="width: {{ c.summary.progress }}%"></div></div>
+                <small class="text-muted">{{ c.summary.completed }}/{{ c.summary.total }} completados</small>
+                {% else %}
+                <small class="text-primary"><i class="fas fa-mouse-pointer me-1"></i>Selecciona un registro para ver su avance</small>
+                {% endif %}
+            </div>
+        </a>
+    </div>
+{% endfor %}
+</div>
+
+<style>
+.process-card { transition: transform .15s ease, box-shadow .15s ease; }
+.process-card:hover { transform: translateY(-3px); box-shadow: 0 .5rem 1rem rgba(0,0,0,.12) !important; }
+.process-icon { width: 48px; height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--bs-primary-bg-subtle, #e7f1ff); color: var(--bs-primary, #0d6efd); font-size: 1.4rem; }
+.process-dot { flex: 1; height: 6px; border-radius: 3px; background: #dee2e6; }
+.process-dot.done { background: #198754; }
+.process-dot.skipped { background: #adb5bd; }
+.process-dot.current { background: #ffc107; }
+</style>
+{% endblock %}

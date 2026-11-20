@@ -34,16 +34,19 @@ def add_attachments(incident, files, user_id):
 
 
 def create_incident(data, files, user):
+    from app.core.settings_schema import cfg
     title = (data.get('title') or '').strip()
     if not title:
         raise IncidentError('El título es obligatorio.')
+    if cfg('incidents.require_photo') and not any(f and f.filename for f in (files or [])):
+        raise IncidentError('Adjunta al menos una foto o evidencia.')
     equipment_id = data.get('equipment_id')
     incident = Incident(
         number=Incident.generate_number(),
         title=title[:200],
         description=(data.get('description') or '').strip(),
         category=data.get('category') or 'Otro',
-        priority=data.get('priority') if data.get('priority') in PRIORITY_TO_TEXT else 'medium',
+        priority=data.get('priority') if data.get('priority') in PRIORITY_TO_TEXT else cfg('incidents.default_priority'),
         equipment_id=int(equipment_id) if str(equipment_id or '').isdigit() else None,
         location=(data.get('location') or '').strip()[:200] or None,
         affects_production=bool(data.get('affects_production')),
@@ -51,7 +54,7 @@ def create_incident(data, files, user):
         reported_by_id=user.id,
         status='new',
     )
-    if incident.safety_risk and incident.priority in ('low', 'medium'):
+    if cfg('incidents.safety_escalates') and incident.safety_risk and incident.priority in ('low', 'medium'):
         incident.priority = 'high'
     db.session.add(incident)
     db.session.flush()
