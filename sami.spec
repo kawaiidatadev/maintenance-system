@@ -1,0 +1,40 @@
+# -*- mode: python ; coding: utf-8 -*-
+# PyInstaller: SAMI.exe (carpeta, sin consola). Construir con build_installer.ps1
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
+
+hidden = (collect_submodules('app') + collect_submodules('waitress') + collect_submodules('ldap3')
+          + collect_submodules('pymysql') + collect_submodules('apscheduler')
+          + ['sqlalchemy.dialects.sqlite', 'sqlalchemy.dialects.mysql', 'logging.handlers', 'config'])
+
+datas = [
+    ('app/templates', 'app/templates'),
+    ('app/static', 'app/static'),
+    ('app/roadmap/templates', 'app/roadmap/templates'),
+    ('logo.ico', '.'),
+]
+datas += collect_data_files('barcode')
+datas += collect_data_files('fpdf')
+datas += collect_data_files('certifi')
+datas += collect_data_files('tzdata')
+datas += collect_data_files('pytz')
+datas += copy_metadata('APScheduler')
+
+a = Analysis(
+    ['sami_server.py'],
+    pathex=['.'],
+    binaries=[],
+    datas=datas,
+    hiddenimports=hidden,
+    excludes=['tkinter', 'pytest', 'IPython', 'matplotlib', 'pandas', 'scipy', 'weasyprint', 'PyQt5', 'PySide6'],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz, a.scripts, [],
+    exclude_binaries=True,
+    name='SAMI',
+    icon='logo.ico',
+    console=False,
+    upx=False,
+)
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name='SAMI')

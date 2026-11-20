@@ -12,6 +12,7 @@ from app.models.pdf_template import PDFTemplate
 from app.models.pdf_template_config import PDFTemplateConfig
 from app.services.pdf_registry import PDFRegistry
 from app.utils import format_datetime
+from app.storage import upload_dir, static_path
 
 
 # ============================================================
@@ -129,7 +130,7 @@ class WorkOrderPDF(FPDF):
 
         # Logo centrado
         if self.config.use_company_logo and self.company_logo:
-            logo_path = os.path.join(current_app.root_path, 'static', self.company_logo)
+            logo_path = static_path(self.company_logo)
             if os.path.exists(logo_path):
                 try:
                     from PIL import Image, ImageEnhance
@@ -295,7 +296,7 @@ class WorkOrderPDF(FPDF):
 
         x_left = 20
         if self.config.header_left_img:
-            img_path = os.path.join(current_app.root_path, 'static', self.config.header_left_img)
+            img_path = static_path(self.config.header_left_img)
             if os.path.exists(img_path):
                 img_width = getattr(self.config, 'header_left_img_width', 25)
                 self.image(img_path, x=x_left, y=self.get_y(), w=img_width)
@@ -306,7 +307,7 @@ class WorkOrderPDF(FPDF):
 
         x_center = self.w / 2
         if self.config.header_center_img:
-            img_path = os.path.join(current_app.root_path, 'static', self.config.header_center_img)
+            img_path = static_path(self.config.header_center_img)
             if os.path.exists(img_path):
                 img_width = getattr(self.config, 'header_center_img_width', 30)
                 self.image(img_path, x=x_center - img_width / 2, y=15, w=img_width)
@@ -317,7 +318,7 @@ class WorkOrderPDF(FPDF):
 
         x_right = self.w - 20
         if self.config.header_right_img:
-            img_path = os.path.join(current_app.root_path, 'static', self.config.header_right_img)
+            img_path = static_path(self.config.header_right_img)
             if os.path.exists(img_path):
                 img_width = getattr(self.config, 'header_right_img_width', 25)
                 self.image(img_path, x=x_right - img_width, y=15, w=img_width)
@@ -355,7 +356,7 @@ class WorkOrderPDF(FPDF):
         x_right = self.w - 20
 
         if self.config.footer_left_img:
-            img_path = os.path.join(current_app.root_path, 'static', self.config.footer_left_img)
+            img_path = static_path(self.config.footer_left_img)
             if os.path.exists(img_path):
                 img_width = getattr(self.config, 'footer_left_img_width', 20)
                 self.image(img_path, x=x_left, y=self.get_y(), w=img_width)
@@ -366,7 +367,7 @@ class WorkOrderPDF(FPDF):
             self.multi_cell(55, 4, normalize(self.config.footer_left), 0, 'L')
 
         if self.config.footer_center_img:
-            img_path = os.path.join(current_app.root_path, 'static', self.config.footer_center_img)
+            img_path = static_path(self.config.footer_center_img)
             if os.path.exists(img_path):
                 img_width = getattr(self.config, 'footer_center_img_width', 25)
                 self.image(img_path, x=x_center - img_width / 2, y=self.get_y(), w=img_width)
@@ -377,7 +378,7 @@ class WorkOrderPDF(FPDF):
             self.multi_cell(80, 4, normalize(self.config.footer_center), 0, 'C')
 
         if self.config.footer_right_img:
-            img_path = os.path.join(current_app.root_path, 'static', self.config.footer_right_img)
+            img_path = static_path(self.config.footer_right_img)
             if os.path.exists(img_path):
                 img_width = getattr(self.config, 'footer_right_img_width', 20)
                 self.image(img_path, x=x_right - img_width, y=self.get_y(), w=img_width)
@@ -610,7 +611,7 @@ def generate_work_order_pdf(work_order):
 
     equipment_name = work_order.equipment.name if work_order.equipment else "sin_equipo"
     safe_name = sanitize_filename(equipment_name)
-    base_dir = os.path.join(current_app.root_path, 'static', 'uploads', 'reports', safe_name)
+    base_dir = upload_dir( 'reports', safe_name)
     ensure_dir(base_dir)
 
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Reportar incidencia{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+<div class="col-lg-7">
+<h2 class="mb-3"><i class="fas fa-bullhorn me-2 text-danger"></i>Reportar incidencia</h2>
+<p class="text-muted">Cualquier persona puede reportar. Mantenimiento la revisará y, si procede, la convertirá en orden de trabajo.</p>
+
+<form method="POST" enctype="multipart/form-data" class="card card-body">
+    <div class="mb-3">
+        <label class="form-label fw-semibold">¿Qué pasa? <span class="text-danger">*</span></label>
+        <input type="text" name="title" class="form-control form-control-lg" required maxlength="200" placeholder="Ej.: Fuga de aire en cilindro de prensa 3" autofocus>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">Detalles</label>
+        <textarea name="description" class="form-control" rows="3" placeholder="Desde cuándo, qué se observa, ruido, olor…"></textarea>
+    </div>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label">Equipo</label>
+            <select name="equipment_id" class="form-select">
+                <option value="">— No sé / no está registrado —</option>
+                {% for eq in equipments %}<option value="{{ eq.id }}" {{ 'selected' if selected_equipment == eq.id }}>{{ eq.code }} - {{ eq.name }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Ubicación (si no hay equipo)</label>
+            <input type="text" name="location" class="form-control" maxlength="200" placeholder="Línea, área, pasillo…">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Categoría</label>
+            <select name="category" class="form-select">
+                {% for c in categories %}<option>{{ c }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label">Prioridad</label>
+            <select name="priority" class="form-select">
+                {% for key, (label, cls, rank) in priorities.items() %}<option value="{{ key }}" {{ 'selected' if key == 'medium' }}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-4 my-3">
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="affects_production" value="1" id="ap"><label class="form-check-label" for="ap">Afecta producción</label></div>
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="safety_risk" value="1" id="sr"><label class="form-check-label text-danger" for="sr">Riesgo para la seguridad</label></div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label"><i class="fas fa-camera me-1"></i>Fotos / evidencia</label>
+        <input type="file" name="photos" class="form-control" accept="image/*,application/pdf,video/*" capture="environment" multiple>
+        <div class="form-text">Desde el celular abre la cámara directamente.</div>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-danger btn-lg flex-grow-1"><i class="fas fa-paper-plane me-1"></i>Enviar reporte</button>
+        <a href="{{ url_for('incidents.index') }}" class="btn btn-outline-secondary btn-lg">Cancelar</a>
+    </div>
+</form>
+</div>
+</div>
+{% endblock %}

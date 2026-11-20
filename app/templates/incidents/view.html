@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}{{ incident.number }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1">{{ incident.number }} · {{ incident.title }}</h2>
+        <span class="badge bg-{{ incident.status_class }} fs-6">{{ incident.status_label }}</span>
+        <span class="badge bg-{{ incident.priority_class }} fs-6">Prioridad {{ incident.priority_label }}</span>
+        {% if incident.safety_risk %}<span class="badge bg-danger fs-6"><i class="fas fa-hard-hat me-1"></i>Riesgo de seguridad</span>{% endif %}
+        {% if incident.affects_production %}<span class="badge bg-warning text-dark fs-6"><i class="fas fa-industry me-1"></i>Afecta producción</span>{% endif %}
+    </div>
+    <a href="{{ url_for('incidents.index') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Incidencias</a>
+</div>
+
+<div class="row g-3">
+<div class="col-lg-8">
+    <div class="card mb-3">
+        <div class="card-body">
+            <dl class="row mb-0">
+                <dt class="col-sm-3">Equipo</dt>
+                <dd class="col-sm-9">{% if incident.equipment %}<a href="{{ url_for('equipment.view_equipment', id=incident.equipment.id) }}">{{ incident.equipment.code }} - {{ incident.equipment.name }}</a>{% else %}—{% endif %}</dd>
+                <dt class="col-sm-3">Ubicación</dt><dd class="col-sm-9">{{ incident.location or '—' }}</dd>
+                <dt class="col-sm-3">Categoría</dt><dd class="col-sm-9">{{ incident.category }}</dd>
+                <dt class="col-sm-3">Reportó</dt><dd class="col-sm-9">{{ incident.reported_by.username if incident.reported_by else '—' }} · {{ format_datetime(incident.created_at) }}</dd>
+                {% if incident.work_order %}
+                <dt class="col-sm-3">Orden de trabajo</dt>
+                <dd class="col-sm-9"><a href="{{ url_for('work_orders.view_order', id=incident.work_order.id) }}" class="fw-semibold">{{ incident.work_order.number }}</a> ({{ incident.work_order.status }})</dd>
+                {% endif %}
+                {% if incident.resolution %}
+                <dt class="col-sm-3">Resolución</dt><dd class="col-sm-9">{{ incident.resolution }}</dd>
+                {% endif %}
+            </dl>
+            {% if incident.description %}<hr><p class="mb-0" style="white-space:pre-wrap">{{ incident.description }}</p>{% endif %}
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header fw-semibold"><i class="fas fa-paperclip me-1"></i>Evidencias</div>
+        <div class="card-body">
+            <div class="d-flex flex-wrap gap-2">
+            {% for att in incident.attachments %}
+                {% if att.mime_type and att.mime_type.startswith('image') %}
+                <a href="{{ url_for('static', filename=att.file_path) }}" target="_blank"><img src="{{ url_for('static', filename=att.file_path) }}" class="rounded border" style="height:110px;object-fit:cover" alt="{{ att.original_name }}"></a>
+                {% else %}
+                <a href="{{ url_for('static', filename=att.file_path) }}" target="_blank" class="btn btn-outline-secondary btn-sm"><i class="fas fa-file me-1"></i>{{ att.original_name }}</a>
+                {% endif %}
+            {% else %}
+                <span class="text-muted">Sin evidencias.</span>
+            {% endfor %}
+            </div>
+            {% if can_manage or incident.reported_by_id == current_user.id %}
+            <form method="POST" action="{{ url_for('incidents.attach', id=incident.id) }}" enctype="multipart/form-data" class="row g-2 mt-2">
+                <div class="col-md-5"><input type="file" name="photos" class="form-control form-control-sm" multiple accept="image/*,application/pdf,video/*" capture="environment"></div>
+                <div class="col-md-5"><input type="text" name="comment" class="form-control form-control-sm" placeholder="Comentario (opcional)"></div>
+                <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100">Agregar</button></div>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header fw-semibold"><i class="fas fa-history me-1"></i>Historial</div>
+        <ul class="list-group list-group-flush">
+        {% for h in incident.history %}
+            <li class="list-group-item small">
+                <span class="text-muted">{{ format_datetime(h.created_at) }}</span> · <strong>{{ h.user.username if h.user else 'Sistema' }}</strong> · {{ h.action_label }}
+                {% if h.from_status or h.to_status %}<span class="text-muted">({{ statuses.get(h.from_status, (h.from_status or '—',))[0] }} → {{ statuses.get(h.to_status, (h.to_status or '—',))[0] }})</span>{% endif %}
+                {% if h.work_order %} · <a href="{{ url_for('work_orders.view_order', id=h.work_order.id) }}">{{ h.work_order.number }}</a>{% endif %}
+                {% if h.notes %}<div>{{ h.notes }}</div>{% endif %}
+            </li>
+        {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<div class="col-lg-4">
+{% if can_manage %}
+    {% if incident.is_open %}
+    <div class="card border-success mb-3">
+        <div class="card-header bg-success text-white fw-semibold"><i class="fas fa-tools me-1"></i>Convertir a orden de trabajo</div>
+        <form method="POST" action="{{ url_for('incidents.convert', id=incident.id) }}" class="card-body">
+            <label class="form-label small">Asignar a (opcional)</label>
+            <select name="assigned_to_id" class="form-select form-select-sm mb-2">
+                <option value="">— Sin asignar —</option>
+                {% for u in technicians %}<option value="{{ u.id }}">{{ u.full_name or u.username }} ({{ u.role_display }})</option>{% endfor %}
+            </select>
+            <textarea name="notes" class="form-control form-control-sm mb-2" rows="2" placeholder="Indicaciones para el técnico"></textarea>
+            <button class="btn btn-success w-100" onclick="return confirm('¿Crear la OT a partir de esta incidencia?')">Crear OT</button>
+        </form>
+    </div>
+    {% endif %}
+
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">Estado</div>
+        <form method="POST" action="{{ url_for('incidents.change_status', id=incident.id) }}" class="card-body">
+            <select name="status" class="form-select form-select-sm mb-2" required>
+                {% if incident.status == 'new' %}<option value="review">En revisión</option>{% endif %}
+                {% if incident.status == 'review' %}<option value="new">Regresar a Nueva</option>{% endif %}
+                {% if incident.is_open %}<option value="closed">Cerrar (resuelta sin OT)</option><option value="discarded">Descartar</option>{% endif %}
+                {% if incident.status in ('closed', 'discarded') %}<option value="review">Reabrir</option>{% endif %}
+            </select>
+            <textarea name="notes" class="form-control form-control-sm mb-2" rows="2" placeholder="Resolución / motivo (obligatorio al cerrar o descartar)"></textarea>
+            <button class="btn btn-outline-primary w-100 btn-sm" {{ 'disabled' if incident.status == 'converted' }}>Aplicar</button>
+            {% if incident.status == 'converted' %}<div class="form-text">Para regresarla, usa "Regresar a incidencia" en la OT (sólo si no se ha iniciado).</div>{% endif %}
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header fw-semibold">Clasificación</div>
+        <form method="POST" action="{{ url_for('incidents.update', id=incident.id) }}" class="card-body">
+            <label class="form-label small">Prioridad</label>
+            <select name="priority" class="form-select form-select-sm mb-2">
+                {% for key, (label, cls, rank) in priorities.items() %}<option value="{{ key }}" {{ 'selected' if incident.priority == key }}>{{ label }}</option>{% endfor %}
+            </select>
+            <label class="form-label small">Categoría</label>
+            <select name="category" class="form-select form-select-sm mb-2">
+                {% for c in categories %}<option {{ 'selected' if incident.category == c }}>{{ c }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-outline-secondary w-100 btn-sm">Guardar</button>
+        </form>
+    </div>
+{% else %}
+    <div class="alert alert-light border">Mantenimiento revisará tu reporte. Recibirás seguimiento aquí.</div>
+{% endif %}
+</div>
+</div>
+{% endblock %}

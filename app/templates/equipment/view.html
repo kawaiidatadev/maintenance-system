@@ -660,6 +660,15 @@
                             <i class="fas fa-edit"></i> Editar equipo
                         </a>
                         {% endif %}
+                        <a href="{{ url_for('qr.equipment_qr', equipment_id=equipment.id) }}" class="btn btn-outline-dark">
+                            <i class="fas fa-qrcode"></i> QR
+                        </a>
+                        <a href="{{ url_for('documents.equipment_documents', equipment_id=equipment.id) }}" class="btn btn-outline-secondary">
+                            <i class="fas fa-folder-open"></i> Documentos
+                        </a>
+                        <a href="{{ url_for('incidents.create', equipment_id=equipment.id) }}" class="btn btn-outline-danger">
+                            <i class="fas fa-bullhorn"></i> Incidencia
+                        </a>
                         <a href="{{ url_for('work_orders.create_order') }}?equipment_id={{ equipment.id }}" class="btn btn-primary">
                             <i class="fas fa-plus"></i> Nueva OT
                         </a>

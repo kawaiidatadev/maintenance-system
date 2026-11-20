@@ -15,6 +15,7 @@ import os
 from werkzeug.utils import secure_filename
 from flask import current_app
 from app.utils.file_utils import ensure_dir
+from app.storage import upload_dir
 
 ALLOWED_EXTENSIONS = {'pdf', 'jpg', 'jpeg', 'png', 'gif', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'zip'}
 
@@ -409,7 +410,7 @@ def save_attachment(file, entity_type, entity_id, user_id, description=''):
     original_name = secure_filename(file.filename)
     timestamp = datetime.utcnow().strftime('%Y%m%d_%H%M%S')
     stored_name = f"{entity_type}_{entity_id}_{timestamp}_{original_name}"
-    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'minutes')
+    upload_folder = upload_dir( 'minutes')
     ensure_dir(upload_folder)
     filepath = os.path.join(upload_folder, stored_name)
     file.save(filepath)

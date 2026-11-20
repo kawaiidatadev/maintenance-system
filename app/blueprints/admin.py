@@ -9,6 +9,7 @@ from app.models.user import User
 from app.models.areas import Area
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
+from app.storage import upload_dir, static_path
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -216,9 +217,13 @@ def edit_user(id):
 
         # Cambiar contraseña si se proporciona
         new_password = request.form.get('password')
+        from app.services.ldap_auth import is_ldap_account
         if new_password and new_password.strip():
-            user.password_hash = generate_password_hash(new_password)
-            flash('Contraseña actualizada', 'info')
+            if is_ldap_account(user):
+                flash('Este usuario entra con su cuenta de dominio; la contraseña se cambia en Active Directory.', 'warning')
+            else:
+                user.password_hash = generate_password_hash(new_password)
+                flash('Contraseña actualizada', 'info')
 
         # Guardar correo alternativo
         new_alternative_email = form_data['alternative_email']
@@ -530,6 +535,10 @@ def profile():
         # 2. CAMBIAR CONTRASEÑA
         # ============================================
         new_password = request.form.get('new_password')
+        from app.services.ldap_auth import is_ldap_account
+        if new_password and is_ldap_account(user):
+            flash('Tu contraseña es la de tu cuenta de red; cámbiala en Windows (Ctrl+Alt+Supr).', 'warning')
+            new_password = None
         if new_password:
             confirm_password = request.form.get('confirm_password')
             if new_password != confirm_password:
@@ -561,7 +570,7 @@ def profile():
 
                     # Eliminar foto anterior si existe
                     if user.profile_picture:
-                        old_path = os.path.join(current_app.root_path, 'static', user.profile_picture)
+                        old_path = static_path(user.profile_picture)
                         if os.path.exists(old_path):
                             try:
                                 os.remove(old_path)
@@ -570,7 +579,7 @@ def profile():
 
                     # Guardar nueva foto
                     filename = secure_filename(f"profile_{user.id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}")
-                    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'profiles')
+                    upload_folder = upload_dir( 'profiles')
                     os.makedirs(upload_folder, exist_ok=True)
                     file_path = os.path.join(upload_folder, filename)
                     file.save(file_path)

@@ -29,10 +29,13 @@ def update_stock_after_movement(spare_part_id, quantity, movement_type, warehous
     Actualiza el stock actual después de un movimiento.
     Retorna True si se pudo actualizar, False si hay stock insuficiente.
     """
+    from decimal import Decimal
+    quantity = Decimal(str(quantity))
     if quantity <= 0:
         return True
 
     stock = get_or_create_stock(spare_part_id, warehouse)
+    stock.current_stock = Decimal(str(stock.current_stock or 0))
 
     if movement_type == 'in':
         stock.current_stock += quantity
@@ -66,9 +69,10 @@ def register_movement(spare_part_id, quantity, movement_type, warehouse, referen
 
     # Para salidas, validar stock disponible ANTES de crear el movimiento
     if movement_type == 'out':
+        from decimal import Decimal
         stock = get_or_create_stock(spare_part_id, warehouse)
         print(f"   Stock actual en warehouse '{warehouse}': {stock.current_stock}")
-        if stock.current_stock < quantity:
+        if Decimal(str(stock.current_stock or 0)) < Decimal(str(quantity)):
             print(f"   ❌ Stock insuficiente: requiere {quantity}, disponible {stock.current_stock}")
             return False
 
@@ -150,12 +154,13 @@ def check_stock_availability(spare_part_id, quantity, warehouse=None):
 
     if warehouse:
         stock = InventoryStock.query.filter_by(spare_part_id=spare_part_id, warehouse=warehouse).first()
-    else:
-        stock = InventoryStock.query.filter_by(spare_part_id=spare_part_id).first()
+        if not stock:
+            return False, 0
+        return float(stock.current_stock or 0) >= float(quantity), float(stock.current_stock or 0)
 
-    if not stock:
-        return False, 0
-    return stock.current_stock >= quantity, stock.current_stock
+    # Sin almacén: disponibilidad total sumando todos los almacenes
+    total = sum(float(s.current_stock or 0) for s in InventoryStock.query.filter_by(spare_part_id=spare_part_id).all())
+    return total >= float(quantity), total
 
 
 # ============================================================

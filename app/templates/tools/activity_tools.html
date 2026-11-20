@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Herramientas de actividad{% endblock %}
+{% block content %}
+<h2 class="mb-1"><i class="fas fa-wrench me-2"></i>Herramientas requeridas</h2>
+<p class="text-muted">Actividad: <strong>{{ activity.name }}</strong>{% if activity.group %} · Grupo {{ activity.group.name }}{% endif %}</p>
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card">
+            <ul class="list-group list-group-flush">
+            {% for link in activity.tool_links %}
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <span><strong>{{ link.tool.code }}</strong> {{ link.tool.name }} · {{ link.quantity }} pza {% if link.notes %}<span class="text-muted small">— {{ link.notes }}</span>{% endif %}</span>
+                    <form method="POST" action="{{ url_for('tools.unlink', link_id=link.id) }}"><button class="btn btn-sm btn-outline-danger"><i class="fas fa-times"></i></button></form>
+                </li>
+            {% else %}<li class="list-group-item text-muted">Sin herramientas vinculadas.</li>{% endfor %}
+            </ul>
+        </div>
+        {% if activity.group %}<a href="{{ url_for('preventive.group_activities', group_id=activity.group.id) }}" class="btn btn-link px-0 mt-2"><i class="fas fa-arrow-left me-1"></i>Volver a las actividades del grupo</a>{% endif %}
+    </div>
+    <div class="col-lg-5">
+        <form method="POST" class="card card-body">
+            <label class="form-label fw-semibold">Agregar herramienta</label>
+            <select name="tool_id" class="form-select mb-2" required>
+                <option value="">Selecciona…</option>
+                {% for t in tools %}<option value="{{ t.id }}">{{ t.code }} - {{ t.name }}</option>{% endfor %}
+            </select>
+            <div class="row g-2 mb-2">
+                <div class="col-4"><input type="number" name="quantity" min="1" value="1" class="form-control" title="Cantidad"></div>
+                <div class="col-8"><input name="notes" class="form-control" placeholder="Nota (medida, torque…)"></div>
+            </div>
+            <button class="btn btn-primary">Vincular</button>
+            {% if not tools %}<div class="form-text">No hay herramientas en el catálogo. <a href="{{ url_for('tools.create') }}">Registrar</a></div>{% endif %}
+        </form>
+    </div>
+</div>
+{% endblock %}

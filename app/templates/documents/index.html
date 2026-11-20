@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Documentación{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-archive me-2"></i>Archivo de documentación</h2>
+    <div class="d-flex gap-2 flex-wrap">
+        {% if can_manage %}
+        <form method="POST" action="{{ url_for('documents.generate_all_plans') }}" onsubmit="return confirm('¿Generar/actualizar el plan de mantenimiento de todos los equipos con preventivos?')">
+            <button class="btn btn-outline-success"><i class="fas fa-magic me-1"></i>Generar planes</button>
+        </form>
+        <a href="{{ url_for('documents.bulk_upload') }}" class="btn btn-outline-primary"><i class="fas fa-upload me-1"></i>Carga masiva</a>
+        {% endif %}
+        <a href="{{ url_for('documents.create') }}" class="btn btn-primary"><i class="fas fa-plus me-1"></i>Nuevo documento</a>
+    </div>
+</div>
+
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md">
+        <a href="{{ url_for('documents.index') }}" class="card text-decoration-none h-100 {{ 'border-primary' if not current_section }}"><div class="card-body text-center py-2"><i class="fas fa-layer-group fa-lg"></i><div class="small">Todo</div></div></a>
+    </div>
+    {% for key, (label, icon) in sections.items() %}
+    <div class="col-6 col-md">
+        <a href="{{ url_for('documents.index', section=key) }}" class="card text-decoration-none h-100 {{ 'border-primary' if current_section == key }}"><div class="card-body text-center py-2"><i class="fas {{ icon }} fa-lg"></i><div class="small">{{ label }} <span class="badge bg-light text-dark">{{ counts[key] }}</span></div></div></a>
+    </div>
+    {% endfor %}
+</div>
+
+<form class="row g-2 mb-3" method="get">
+    {% if current_section %}<input type="hidden" name="section" value="{{ current_section }}">{% endif %}
+    <div class="col-md-5"><input type="search" name="q" class="form-control" placeholder="Buscar por título, código, etiqueta…" value="{{ request.args.get('q','') }}"></div>
+    <div class="col-md-3"><select name="equipment_id" class="form-select"><option value="">Cualquier equipo</option>{% for e in equipments %}<option value="{{ e.id }}" {{ 'selected' if request.args.get('equipment_id')|int == e.id }}>{{ e.code }} - {{ e.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><select name="area_id" class="form-select"><option value="">Cualquier área</option>{% for a in areas %}<option value="{{ a.id }}" {{ 'selected' if request.args.get('area_id')|int == a.id }}>{{ a.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><button class="btn btn-outline-primary w-100"><i class="fas fa-search"></i></button></div>
+</form>
+
+<div class="card"><div class="table-responsive">
+<table class="table table-hover align-middle mb-0">
+    <thead class="table-light"><tr><th>Documento</th><th>Sección</th><th>Vínculos</th><th>Versión</th><th>Actualizado</th><th></th></tr></thead>
+    <tbody>
+    {% for d in documents %}
+    <tr>
+        <td><a href="{{ url_for('documents.view', id=d.id) }}" class="fw-semibold">{{ d.title }}</a>
+            {% if d.code %}<span class="text-muted small">· {{ d.code }}</span>{% endif %}
+            {% if d.is_generated %}<span class="badge bg-success">auto</span>{% endif %}
+            <div>{% for t in d.tag_list %}<span class="badge bg-light text-dark border me-1">{{ t }}</span>{% endfor %}</div></td>
+        <td><i class="fas {{ d.section_icon }} me-1"></i>{{ d.section_label }}</td>
+        <td class="small">{% for l in d.links[:3] %}<div>{{ l.target_label }}</div>{% endfor %}{% if d.links|length > 3 %}<div class="text-muted">+{{ d.links|length - 3 }}</div>{% endif %}</td>
+        <td>v{{ d.current.version if d.current else '—' }}</td>
+        <td class="small text-muted">{{ format_datetime(d.updated_at) }}</td>
+        <td>{% if d.current %}<a href="{{ url_for('documents.download', version_id=d.current.id) }}" class="btn btn-sm btn-outline-secondary" title="Descargar"><i class="fas fa-download"></i></a>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td colspan="6" class="text-center text-muted py-4">No hay documentos con estos filtros.</td></tr>{% endfor %}
+    </tbody>
+</table>
+</div></div>
+{% endblock %}

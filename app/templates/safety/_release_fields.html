@@ -1,0 +1,20 @@
+{# Campos de retiro de candados reutilizados en checklist preventivo, OT y liberación manual. Requiere `lockout`. #}
+{% set needs_photo = lockout.procedures|selectattr('requires_photo_after')|list %}
+<div class="border border-success rounded p-3 bg-light">
+    <h6 class="text-success mb-2"><i class="fas fa-lock-open me-1"></i>Retiro de bloqueo (#{{ lockout.id }})</h6>
+    {% for proc in lockout.procedures %}{% for step in proc.release_step_list %}
+    <div class="form-check small">
+        <input class="form-check-input" type="checkbox" id="rs{{ proc.id }}_{{ loop.index0 }}" required>
+        <label class="form-check-label" for="rs{{ proc.id }}_{{ loop.index0 }}">{{ step }}</label>
+    </div>
+    {% endfor %}{% endfor %}
+    <div class="mt-2">
+        <label class="form-label small fw-semibold"><i class="fas fa-camera me-1"></i>Foto del retiro de candados/etiquetas {% if needs_photo %}<span class="text-danger">*</span>{% endif %}</label>
+        <input type="file" name="release_photos" class="form-control form-control-sm" accept="image/*" capture="environment" multiple {{ 'required' if needs_photo }}>
+    </div>
+    <div class="mt-2">
+        <label class="form-label small">Evidencias adicionales (opcional)</label>
+        <input type="file" name="extra_photos" class="form-control form-control-sm" accept="image/*" multiple>
+    </div>
+    <input name="release_notes" class="form-control form-control-sm mt-2" placeholder="Notas de retiro">
+</div>

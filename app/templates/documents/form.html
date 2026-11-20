@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Nuevo documento{% endblock %}
+{% block content %}
+<h2 class="mb-3"><i class="fas fa-file-upload me-2"></i>Archivar documento</h2>
+<form method="POST" enctype="multipart/form-data" class="card card-body">
+    <div class="row g-3">
+        <div class="col-md-8"><label class="form-label">Título *</label><input name="title" class="form-control" required maxlength="250"></div>
+        <div class="col-md-4"><label class="form-label">Código (opcional, único)</label><input name="code" class="form-control" maxlength="60" placeholder="PRO-MTTO-001"></div>
+        <div class="col-md-4"><label class="form-label">Sección</label><select name="section" class="form-select">{% for k,(l,i) in sections.items() %}<option value="{{ k }}" {{ 'selected' if preset.section == k }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="form-label">Área</label><select name="area_id" class="form-select"><option value="">—</option>{% for a in areas %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="form-label">Etiquetas (separadas por coma)</label><input name="tags" class="form-control" placeholder="eléctrico, diagrama, prensa"></div>
+        <div class="col-12"><label class="form-label">Descripción</label><textarea name="description" class="form-control" rows="2"></textarea></div>
+        <div class="col-md-8"><label class="form-label">Archivo * (PDF, Office, imagen escaneada, DWG…)</label><input type="file" name="file" class="form-control" required></div>
+        <div class="col-md-4"><label class="form-label">Nota de versión</label><input name="notes" class="form-control" placeholder="Versión inicial"></div>
+    </div>
+    <hr>
+    {% include 'documents/_link_fields.html' %}
+    <div class="mt-3 d-flex gap-2">
+        <button class="btn btn-primary"><i class="fas fa-save me-1"></i>Archivar</button>
+        <a href="{{ url_for('documents.index') }}" class="btn btn-outline-secondary">Cancelar</a>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Herramientas{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-wrench me-2"></i>Herramientas</h2>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('tools.my_loans') }}" class="btn btn-outline-secondary"><i class="fas fa-hand-holding me-1"></i>Mis préstamos</a>
+        {% if can_manage %}<a href="{{ url_for('tools.create') }}" class="btn btn-primary"><i class="fas fa-plus me-1"></i>Nueva herramienta</a>{% endif %}
+    </div>
+</div>
+<form class="row g-2 mb-3" method="get">
+    <div class="col-md-5"><input type="search" name="q" class="form-control" placeholder="Código, nombre, marca, ubicación…" value="{{ request.args.get('q','') }}"></div>
+    <div class="col-md-3"><select name="category" class="form-select"><option value="">Todas las categorías</option>{% for c in categories %}<option {{ 'selected' if request.args.get('category') == c }}>{{ c }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><select name="status" class="form-select"><option value="">Todos los estados</option>{% for k,(l,c) in statuses.items() %}<option value="{{ k }}" {{ 'selected' if request.args.get('status') == k }}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-1"><button class="btn btn-outline-primary w-100"><i class="fas fa-filter"></i></button></div>
+</form>
+<div class="row g-3">
+{% for t in tools %}
+    <div class="col-sm-6 col-lg-4 col-xl-3">
+        <div class="card h-100 shadow-sm">
+            {% if t.photo_path %}<img src="{{ url_for('static', filename=t.photo_path) }}" class="card-img-top" style="height:150px;object-fit:cover" alt="{{ t.name }}">
+            {% else %}<div class="bg-light d-flex align-items-center justify-content-center" style="height:150px"><i class="fas fa-tools fa-3x text-muted"></i></div>{% endif %}
+            <div class="card-body">
+                <div class="small text-muted">{{ t.code }} · {{ t.category }}</div>
+                <h6 class="card-title mb-1"><a href="{{ url_for('tools.view', id=t.id) }}" class="stretched-link text-decoration-none">{{ t.name }}</a></h6>
+                <span class="badge bg-{{ t.status_class }}">{{ t.status_label }}</span>
+                <span class="badge bg-light text-dark border">{{ t.available_quantity }}/{{ t.quantity }} disp.</span>
+                {% if t.calibration_overdue %}<span class="badge bg-danger">Calibración vencida</span>{% endif %}
+                {% if t.location %}<div class="small text-muted mt-1"><i class="fas fa-map-marker-alt me-1"></i>{{ t.location }}</div>{% endif %}
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="col-12"><div class="alert alert-light border">No hay herramientas registradas{% if can_manage %} — <a href="{{ url_for('tools.create') }}">registra la primera</a>{% endif %}.</div></div>
+{% endfor %}
+</div>
+{% endblock %}

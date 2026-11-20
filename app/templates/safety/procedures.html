@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Seguridad · Procedimientos{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-hard-hat me-2 text-warning"></i>Procedimientos de seguridad</h2>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('safety.lockouts', status='applied') }}" class="btn btn-outline-danger"><i class="fas fa-lock me-1"></i>Bloqueos activos <span class="badge bg-danger">{{ open_count }}</span></a>
+        {% if can_manage %}<a href="{{ url_for('safety.procedure_create') }}" class="btn btn-primary"><i class="fas fa-plus me-1"></i>Nuevo procedimiento</a>{% endif %}
+    </div>
+</div>
+<div class="alert alert-warning small">
+    Un procedimiento asociado a un <strong>grupo preventivo, actividad, equipo u OT</strong> se vuelve obligatorio:
+    el técnico debe confirmar cada paso y subir foto de candados/etiquetas antes de iniciar, y foto del retiro al terminar.
+</div>
+<div class="card">
+    <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>Código</th><th>Nombre</th><th>Tipo</th><th>Pasos</th><th>Evidencia</th><th>Asociado a</th><th></th></tr></thead>
+        <tbody>
+        {% for p in procedures %}
+        <tr class="{{ 'text-muted' if not p.is_active }}">
+            <td class="fw-semibold">{{ p.code }}</td>
+            <td><a href="{{ url_for('safety.procedure_view', id=p.id) }}">{{ p.name }}</a>{% if not p.is_active %} <span class="badge bg-secondary">inactivo</span>{% endif %}</td>
+            <td>{{ p.procedure_type }}</td>
+            <td>{{ p.step_list|length }}</td>
+            <td>{% if p.requires_photo_before %}<span class="badge bg-info">antes</span>{% endif %} {% if p.requires_photo_after %}<span class="badge bg-info">después</span>{% endif %}</td>
+            <td>{{ p.links|length }}</td>
+            <td>{% if can_manage %}<a href="{{ url_for('safety.procedure_edit', id=p.id) }}" class="btn btn-sm btn-outline-warning"><i class="fas fa-edit"></i></a>{% endif %}</td>
+        </tr>
+        {% else %}<tr><td colspan="7" class="text-center text-muted">Sin procedimientos.</td></tr>{% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endblock %}

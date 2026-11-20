@@ -1,0 +1,16 @@
+<div class="row g-2">
+    <div class="col-md-12">
+        <label class="form-label small">Equipos relacionados</label>
+        <select name="equipment_ids" class="form-select select2" multiple>
+            {% for e in equipments %}<option value="{{ e.id }}" {{ 'selected' if preset and preset.equipment_id == e.id }}>{{ e.code }} - {{ e.name }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small">Grupo preventivo</label>
+        <select name="group_id" class="form-select"><option value="">—</option>{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label small">Actividad</label>
+        <select name="activity_id" class="form-select"><option value="">—</option>{% for a in activities %}<option value="{{ a.id }}">{{ a.name }}{% if a.group %} ({{ a.group.name }}){% endif %}</option>{% endfor %}</select>
+    </div>
+</div>

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ tool.code }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1">{{ tool.code }} · {{ tool.name }}</h2>
+        <span class="badge bg-{{ tool.status_class }}">{{ tool.status_label }}</span>
+        <span class="badge bg-light text-dark border">{{ tool.available_quantity }}/{{ tool.quantity }} disponibles</span>
+        {% if tool.calibration_overdue %}<span class="badge bg-danger">Calibración vencida</span>{% endif %}
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('tools.index') }}" class="btn btn-outline-secondary">Catálogo</a>
+        {% if can_manage %}<a href="{{ url_for('tools.edit', id=tool.id) }}" class="btn btn-warning"><i class="fas fa-edit me-1"></i>Editar</a>{% endif %}
+    </div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card mb-3">
+            {% if tool.photo_path %}<img src="{{ url_for('static', filename=tool.photo_path) }}" class="card-img-top" alt="{{ tool.name }}">{% endif %}
+            <div class="card-body small">
+                <p>{{ tool.description or 'Sin descripción.' }}</p>
+                <dl class="row mb-0">
+                    <dt class="col-5">Categoría</dt><dd class="col-7">{{ tool.category }}</dd>
+                    <dt class="col-5">Marca / modelo</dt><dd class="col-7">{{ tool.brand or '—' }} {{ tool.model or '' }}</dd>
+                    <dt class="col-5">Serie</dt><dd class="col-7">{{ tool.serial_number or '—' }}</dd>
+                    <dt class="col-5">Ubicación</dt><dd class="col-7">{{ tool.location or '—' }}</dd>
+                    {% if tool.requires_calibration %}<dt class="col-5">Calibración</dt><dd class="col-7">{{ format_date(tool.calibration_due) if tool.calibration_due else 'sin fecha' }}</dd>{% endif %}
+                </dl>
+            </div>
+        </div>
+        {% if tool.available_quantity > 0 %}
+        <form method="POST" action="{{ url_for('tools.checkout', id=tool.id) }}" class="card card-body">
+            <label class="form-label fw-semibold">Tomar en préstamo</label>
+            <div class="input-group mb-2">
+                <input type="number" name="quantity" min="1" max="{{ tool.available_quantity }}" value="1" class="form-control">
+                <button class="btn btn-success">Registrar</button>
+            </div>
+            <input name="notes" class="form-control form-control-sm" placeholder="Para qué / OT (opcional)">
+        </form>
+        {% endif %}
+        {% if can_manage and tool.is_active %}
+        <form method="POST" action="{{ url_for('tools.retire', id=tool.id) }}" class="mt-2" onsubmit="return confirm('¿Dar de baja esta herramienta?')">
+            <button class="btn btn-outline-danger btn-sm w-100">Dar de baja</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="col-lg-8">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold">Actividades que la requieren</div>
+            <ul class="list-group list-group-flush">
+            {% for link in tool.activity_links %}
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <span>{{ link.activity.name }} <span class="text-muted small">({{ link.activity.group.name if link.activity.group else 'sin grupo' }}) · {{ link.quantity }} pza</span></span>
+                    {% if can_manage %}<form method="POST" action="{{ url_for('tools.unlink', link_id=link.id) }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-sm btn-link text-danger"><i class="fas fa-times"></i></button></form>{% endif %}
+                </li>
+            {% else %}
+                <li class="list-group-item text-muted">Aún no está vinculada a actividades.</li>
+            {% endfor %}
+            </ul>
+            {% if can_manage and activities %}
+            <div class="card-footer">
+                <form method="POST" action="{{ url_for('tools.activity_tools', activity_id=0) }}" id="linkForm" class="row g-2">
+                    <input type="hidden" name="tool_id" value="{{ tool.id }}">
+                    <input type="hidden" name="next" value="{{ request.path }}">
+                    <div class="col-md-8"><select class="form-select form-select-sm" id="actSel" required><option value="">Vincular a actividad…</option>{% for a in activities %}<option value="{{ a.id }}">{{ a.name }}{% if a.group %} — {{ a.group.name }}{% endif %}</option>{% endfor %}</select></div>
+                    <div class="col-md-2"><input type="number" name="quantity" min="1" value="1" class="form-control form-control-sm"></div>
+                    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Vincular</button></div>
+                </form>
+                <script>
+                document.getElementById('linkForm').addEventListener('submit', function (e) {
+                    const id = document.getElementById('actSel').value;
+                    if (!id) { e.preventDefault(); return; }
+                    this.action = this.action.replace(/\/activity\/0$/, '/activity/' + id);
+                });
+                </script>
+            </div>
+            {% endif %}
+        </div>
+        <div class="card">
+            <div class="card-header fw-semibold">Registro de uso</div>
+            <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead class="table-light"><tr><th>Fecha</th><th>Usuario</th><th>Tipo</th><th>OT</th><th>Notas</th><th></th></tr></thead>
+                <tbody>
+                {% for u in tool.usages[:100] %}
+                <tr>
+                    <td class="small">{{ format_datetime(u.created_at) }}</td>
+                    <td>{{ u.user.username if u.user else '—' }}</td>
+                    <td>{{ u.type_label }}{% if u.usage_type == 'checkout' %} ({{ u.quantity }}){% endif %}</td>
+                    <td>{% if u.work_order %}<a href="{{ url_for('work_orders.view_order', id=u.work_order.id) }}">{{ u.work_order.number }}</a>{% endif %}</td>
+                    <td class="small">{{ u.notes or '' }}{% if u.returned_at %}<div class="text-success">Devuelta {{ format_datetime(u.returned_at) }} · {{ u.returned_condition }}</div>{% endif %}</td>
+                    <td>{% if u.usage_type == 'checkout' and not u.returned_at and (u.user_id == current_user.id or can_manage) %}
+                        <form method="POST" action="{{ url_for('tools.checkin', usage_id=u.id) }}" class="d-flex gap-1">
+                            <select name="condition" class="form-select form-select-sm"><option>OK</option><option>Dañada</option></select>
+                            <button class="btn btn-sm btn-outline-success">Devolver</button>
+                        </form>{% endif %}</td>
+                </tr>
+                {% else %}<tr><td colspan="6" class="text-muted text-center">Sin registros.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

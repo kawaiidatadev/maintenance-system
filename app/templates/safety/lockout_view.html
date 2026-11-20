@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Bloqueo #{{ lockout.id }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1">Bloqueo #{{ lockout.id }} {% if lockout.status == 'applied' %}<span class="badge bg-danger">ACTIVO</span>{% else %}<span class="badge bg-success">Liberado</span>{% endif %}</h2>
+        <div class="text-muted">{{ lockout.equipment.code ~ ' - ' ~ lockout.equipment.name if lockout.equipment else '' }} · {{ lockout.user.username if lockout.user else '' }}</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('safety.lockouts') }}" class="btn btn-outline-secondary">Registro</a>
+        {% if lockout.status == 'applied' %}<a href="{{ url_for('safety.lockout_release', id=lockout.id) }}" class="btn btn-success"><i class="fas fa-lock-open me-1"></i>Liberar</a>{% endif %}
+    </div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card mb-3"><div class="card-body small">
+            <dl class="row mb-0">
+                <dt class="col-5">Bloqueo</dt><dd class="col-7">{{ format_datetime(lockout.applied_at) }}</dd>
+                <dt class="col-5">Liberación</dt><dd class="col-7">{{ format_datetime(lockout.released_at) if lockout.released_at else '—' }}</dd>
+                <dt class="col-5">Duración</dt><dd class="col-7">{{ lockout.duration_minutes }} min</dd>
+                <dt class="col-5">Candados / tarjetas</dt><dd class="col-7">{{ lockout.lock_numbers or '—' }}</dd>
+                {% if lockout.work_order %}<dt class="col-5">OT</dt><dd class="col-7"><a href="{{ url_for('work_orders.view_order', id=lockout.work_order.id) }}">{{ lockout.work_order.number }}</a></dd>{% endif %}
+                <dt class="col-5">Notas</dt><dd class="col-7">{{ lockout.notes or '—' }}</dd>
+                <dt class="col-5">Notas de retiro</dt><dd class="col-7">{{ lockout.release_notes or '—' }}</dd>
+            </dl>
+        </div></div>
+        {% for proc in lockout.procedures %}
+        <div class="card mb-3"><div class="card-header small fw-semibold">{{ proc.code }} · {{ proc.name }}</div>
+            <ul class="list-group list-group-flush small">
+            {% for step in proc.step_list %}
+                {% set ok = lockout.confirmed.get(proc.id ~ ':' ~ loop.index0) %}
+                <li class="list-group-item"><i class="fas {{ 'fa-check-square text-success' if ok else 'fa-square text-muted' }} me-1"></i>{{ step }}</li>
+            {% endfor %}
+            </ul></div>
+        {% endfor %}
+    </div>
+    <div class="col-lg-7">
+        {% for phase, label in [('before', 'Evidencia de bloqueo'), ('after', 'Evidencia de retiro'), ('extra', 'Evidencias adicionales')] %}
+        <div class="card mb-3"><div class="card-header fw-semibold">{{ label }}</div><div class="card-body d-flex flex-wrap gap-2">
+            {% for e in lockout.evidences_for(phase) %}
+            <a href="{{ url_for('static', filename=e.file_path) }}" target="_blank"><img src="{{ url_for('static', filename=e.file_path) }}" class="rounded border" style="height:140px;object-fit:cover" alt="{{ e.original_name }}"></a>
+            {% else %}<span class="text-muted small">Sin fotos.</span>{% endfor %}
+        </div></div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

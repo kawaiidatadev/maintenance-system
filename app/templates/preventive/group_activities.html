@@ -126,6 +126,11 @@
                            title="Asignar refacciones a esta actividad">
                             <i class="fas fa-cogs"></i> Refacciones
                         </a>
+                        <!-- HERRAMIENTAS (roadmap) -->
+                        <a href="{{ url_for('tools.activity_tools', activity_id=act.id) }}"
+                           class="btn btn-outline-info" title="Herramientas requeridas">
+                            <i class="fas fa-wrench"></i> Herramientas{% if act.tool_links %} <span class="badge bg-info">{{ act.tool_links|length }}</span>{% endif %}
+                        </a>
                         <!-- ELIMINAR -->
                         <form method="POST" action="{{ url_for('preventive.group_activity_delete', activity_id=act.id) }}" style="display:inline;">
                             <button class="btn btn-outline-danger" onclick="return confirm('¿Eliminar esta actividad?')" title="Eliminar actividad">
@@ -294,8 +299,8 @@
         const stdId = window.selectedStdId;
         console.log(`[EVENT] Botón "Agregar desde catálogo" clickeado. stdId: ${stdId}`);
         if (stdId) {
-            const url = "{{ url_for('preventive.group_activity_add_from_catalog', group_id=group.id, std_id=0) }}";
-            const finalUrl = url.replace('0', stdId);
+            const url = "{{ url_for('preventive.group_activity_add_from_catalog', group_id=group.id, std_id=999999) }}";
+            const finalUrl = url.replace('999999', stdId);
             console.log(`[NAV] Redirigiendo a: ${finalUrl}`);
             window.location.href = finalUrl;
         } else {

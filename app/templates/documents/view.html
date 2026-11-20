@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.title }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas {{ doc.section_icon }} me-2"></i>{{ doc.title }}</h2>
+        <div class="text-muted">{{ doc.code or 'Sin código' }} · {{ doc.section_label }}{% if doc.area %} · {{ doc.area.name }}{% endif %}
+            {% if doc.is_generated %}<span class="badge bg-success">generado automáticamente</span>{% endif %}
+            {% if not doc.is_active %}<span class="badge bg-secondary">retirado</span>{% endif %}</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('documents.index') }}" class="btn btn-outline-secondary">Archivo</a>
+        {% if doc.current %}
+        <a href="{{ url_for('documents.download', version_id=doc.current.id, inline=1) }}" target="_blank" class="btn btn-outline-primary"><i class="fas fa-eye me-1"></i>Ver</a>
+        <a href="{{ url_for('documents.download', version_id=doc.current.id) }}" class="btn btn-primary"><i class="fas fa-download me-1"></i>Descargar v{{ doc.current.version }}</a>
+        {% endif %}
+    </div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-7">
+        {% if doc.description %}<p>{{ doc.description }}</p>{% endif %}
+        <div class="mb-3">{% for t in doc.tag_list %}<span class="badge bg-light text-dark border me-1">{{ t }}</span>{% endfor %}</div>
+        <div class="card mb-3">
+            <div class="card-header fw-semibold"><i class="fas fa-code-branch me-1"></i>Versiones</div>
+            <div class="table-responsive"><table class="table table-sm mb-0">
+                <thead class="table-light"><tr><th>v</th><th>Archivo</th><th>Nota</th><th>Subió</th><th>Fecha</th><th></th></tr></thead>
+                <tbody>
+                {% for v in doc.versions %}
+                <tr class="{{ 'table-success' if loop.first }}">
+                    <td>{{ v.version }}</td><td class="small">{{ v.original_name }} <span class="text-muted">({{ ((v.file_size or 0) / 1024)|round(1) }} KB)</span></td>
+                    <td class="small">{{ v.notes or '' }}</td><td>{{ v.uploaded_by.username if v.uploaded_by else '—' }}</td>
+                    <td class="small">{{ format_datetime(v.uploaded_at) }}</td>
+                    <td><a href="{{ url_for('documents.download', version_id=v.id) }}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-download"></i></a></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table></div>
+            {% if current_user.role in ['admin', 'supervisor', 'tecnico'] %}
+            <div class="card-footer">
+                <form method="POST" action="{{ url_for('documents.new_version', id=doc.id) }}" enctype="multipart/form-data" class="row g-2">
+                    <div class="col-md-6"><input type="file" name="file" class="form-control form-control-sm" required></div>
+                    <div class="col-md-4"><input name="notes" class="form-control form-control-sm" placeholder="¿Qué cambió?"></div>
+                    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Nueva versión</button></div>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold"><i class="fas fa-link me-1"></i>Vinculado a</div>
+            <ul class="list-group list-group-flush">
+            {% for l in doc.links %}
+                <li class="list-group-item d-flex justify-content-between small">{{ l.target_label }}
+                    {% if can_manage %}<form method="POST" action="{{ url_for('documents.delete_link', link_id=l.id) }}"><button class="btn btn-link btn-sm text-danger p-0"><i class="fas fa-times"></i></button></form>{% endif %}</li>
+            {% else %}<li class="list-group-item text-muted small">Sin vínculos.</li>{% endfor %}
+            </ul>
+            {% if can_manage %}
+            <form method="POST" action="{{ url_for('documents.add_link', id=doc.id) }}" class="card-footer">
+                {% set preset = {} %}
+                {% include 'documents/_link_fields.html' %}
+                <button class="btn btn-sm btn-outline-primary mt-2">Agregar vínculo</button>
+            </form>
+            {% endif %}
+        </div>
+        {% if can_manage %}
+        <div class="card">
+            <div class="card-header fw-semibold">Datos</div>
+            <form method="POST" action="{{ url_for('documents.edit', id=doc.id) }}" class="card-body">
+                <input name="title" class="form-control form-control-sm mb-2" value="{{ doc.title }}" required>
+                <input name="code" class="form-control form-control-sm mb-2" value="{{ doc.code or '' }}" placeholder="Código">
+                <select name="section" class="form-select form-select-sm mb-2">{% for k,(l,i) in sections.items() %}<option value="{{ k }}" {{ 'selected' if doc.section == k }}>{{ l }}</option>{% endfor %}</select>
+                <select name="area_id" class="form-select form-select-sm mb-2"><option value="">Sin área</option>{% for a in areas %}<option value="{{ a.id }}" {{ 'selected' if doc.area_id == a.id }}>{{ a.name }}</option>{% endfor %}</select>
+                <input name="tags" class="form-control form-control-sm mb-2" value="{{ doc.tags or '' }}" placeholder="Etiquetas">
+                <textarea name="description" class="form-control form-control-sm mb-2" rows="2">{{ doc.description or '' }}</textarea>
+                <button class="btn btn-sm btn-outline-secondary w-100">Guardar</button>
+            </form>
+            <form method="POST" action="{{ url_for('documents.archive', id=doc.id) }}" class="card-footer" onsubmit="return confirm('¿Retirar este documento del archivo?')">
+                <button class="btn btn-sm btn-outline-danger w-100">Retirar del archivo</button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -48,6 +48,7 @@ def list_equipment():
 
 
 from app.services.ram_service import calculate_ram_indicators
+from app.storage import upload_dir
 
 
 @equipment_bp.route('/<int:id>')
@@ -299,7 +300,7 @@ def upload_photo(id):
     if file and allowed_file(file.filename):
         filename = secure_filename(f"{equipment.code}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg")
 
-        upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'equipment')
+        upload_folder = upload_dir( 'equipment')
         os.makedirs(upload_folder, exist_ok=True)
 
         file_path = os.path.join(upload_folder, filename)
@@ -317,8 +318,10 @@ def upload_photo(id):
 @equipment_bp.route('/tree')
 @login_required
 def tree_view():
-    roots = Equipment.query.filter_by(parent_id=None).order_by(Equipment.code).all()
-    return render_template('equipment/tree.html', roots=roots)
+    from app.models.system import System
+    systems = System.query.order_by(System.code).all()
+    orphans = Equipment.query.filter(Equipment.system_id.is_(None)).order_by(Equipment.code).all()
+    return render_template('equipment/tree.html', systems=systems, orphans=orphans)
 
 
 @equipment_bp.route('/reading_history/<int:id>')

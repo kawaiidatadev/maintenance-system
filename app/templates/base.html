@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>Sistema de Mantenimiento</title>
+    <title>{% block title %}{{ company_name or 'SAMI' }}{% endblock %} · SAMI</title>
 
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
@@ -283,6 +283,9 @@
                             <li><a class="dropdown-item" href="{{ url_for('admin.areas') }}">
                                 <i class="fas fa-map-marker-alt me-2"></i> Áreas
                             </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('auth.ldap_test') }}">
+                                <i class="fas fa-network-wired me-2"></i> Inicio de sesión (LDAP)
+                            </a></li>
                         </ul>
                     </li>
                     {% endif %}
@@ -349,6 +352,21 @@
                             <li class="dropdown-header">Órdenes</li>
                             <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders') }}">
                                 <i class="fas fa-clipboard-list me-2"></i> Órdenes de trabajo
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('incidents.index') }}">
+                                <i class="fas fa-exclamation-triangle me-2"></i> Incidencias
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('incidents.create') }}">
+                                <i class="fas fa-bullhorn me-2"></i> Reportar incidencia
+                            </a></li>
+
+                            <li><hr class="dropdown-divider"></li>
+                            <li class="dropdown-header">Seguridad</li>
+                            <li><a class="dropdown-item" href="{{ url_for('safety.procedures') }}">
+                                <i class="fas fa-hard-hat me-2"></i> Procedimientos (LOTO)
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('safety.lockouts') }}">
+                                <i class="fas fa-lock me-2"></i> Registro de bloqueos
                             </a></li>
 
                             <li><hr class="dropdown-divider"></li>
@@ -422,6 +440,17 @@
                             <li><a class="dropdown-item" href="{{ url_for('criticality.index') }}">
                                 <i class="fas fa-chart-line me-2"></i> Criticidad de equipos
                             </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('qr.scan') }}">
+                                <i class="fas fa-camera me-2"></i> Escanear QR
+                            </a></li>
+                            {% if current_user.role in ['admin', 'supervisor'] %}
+                            <li><a class="dropdown-item" href="{{ url_for('qr.labels') }}">
+                                <i class="fas fa-qrcode me-2"></i> Códigos QR / etiquetas
+                            </a></li>
+                            {% endif %}
+                            <li><a class="dropdown-item" href="{{ url_for('documents.index') }}">
+                                <i class="fas fa-archive me-2"></i> Documentación
+                            </a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('ram_dashboard.index') }}">
                                 <i class="fas fa-chart-simple me-2"></i> Dashboard RAM
@@ -439,6 +468,16 @@
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.inventory') }}">
                                 <i class="fas fa-eye me-2"></i> Ver existencias
                             </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('consumables.index') }}">
+                                <i class="fas fa-oil-can me-2"></i> Consumibles
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('consumables.report') }}">
+                                <i class="fas fa-chart-bar me-2"></i> Reporte de consumo
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('tools.index') }}">
+                                <i class="fas fa-wrench me-2"></i> Herramientas
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item" href="{{ url_for('spare_parts.create') }}">
                                 <i class="fas fa-plus me-2"></i> Nueva refacción
                             </a></li>

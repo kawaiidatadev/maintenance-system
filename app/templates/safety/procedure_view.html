@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{{ proc.code }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1">{{ proc.code }} · {{ proc.name }}</h2>
+        <span class="badge bg-warning text-dark">{{ proc.procedure_type }}</span>
+        {% if not proc.is_active %}<span class="badge bg-secondary">Inactivo</span>{% endif %}
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('safety.procedures') }}" class="btn btn-outline-secondary">Procedimientos</a>
+        {% if can_manage %}<a href="{{ url_for('safety.procedure_edit', id=proc.id) }}" class="btn btn-warning"><i class="fas fa-edit me-1"></i>Editar</a>{% endif %}
+    </div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-7">
+        {% if proc.description %}<p>{{ proc.description }}</p>{% endif %}
+        {% if proc.document %}<p><i class="fas fa-file-pdf me-1 text-danger"></i>Documento oficial: <a href="{{ url_for('documents.view', id=proc.document.id) }}">{{ proc.document.title }}</a></p>{% endif %}
+        <div class="row g-3 mb-3">
+            <div class="col-md-6"><div class="card h-100"><div class="card-header fw-semibold"><i class="fas fa-bolt me-1"></i>Energías</div><ul class="list-group list-group-flush small">{% for e in proc.energy_list %}<li class="list-group-item">{{ e }}</li>{% else %}<li class="list-group-item text-muted">—</li>{% endfor %}</ul></div></div>
+            <div class="col-md-6"><div class="card h-100"><div class="card-header fw-semibold"><i class="fas fa-user-shield me-1"></i>EPP</div><ul class="list-group list-group-flush small">{% for e in proc.ppe_list %}<li class="list-group-item">{{ e }}</li>{% else %}<li class="list-group-item text-muted">—</li>{% endfor %}</ul></div></div>
+        </div>
+        <div class="card mb-3"><div class="card-header fw-semibold bg-danger text-white"><i class="fas fa-lock me-1"></i>Bloqueo</div>
+            <ol class="list-group list-group-numbered list-group-flush">{% for s in proc.step_list %}<li class="list-group-item">{{ s }}</li>{% endfor %}</ol></div>
+        <div class="card"><div class="card-header fw-semibold bg-success text-white"><i class="fas fa-lock-open me-1"></i>Retiro</div>
+            <ol class="list-group list-group-numbered list-group-flush">{% for s in proc.release_step_list %}<li class="list-group-item">{{ s }}</li>{% else %}<li class="list-group-item text-muted">Sin pasos de retiro definidos.</li>{% endfor %}</ol></div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header fw-semibold">Obligatorio en…</div>
+            <ul class="list-group list-group-flush">
+            {% for link in proc.links %}
+                <li class="list-group-item d-flex justify-content-between align-items-center small">
+                    {{ link.target_label }}
+                    {% if can_manage %}<form method="POST" action="{{ url_for('safety.link_delete', link_id=link.id) }}"><button class="btn btn-sm btn-link text-danger p-0"><i class="fas fa-times"></i></button></form>{% endif %}
+                </li>
+            {% else %}<li class="list-group-item text-muted small">Aún no está asociado.</li>{% endfor %}
+            </ul>
+            {% if can_manage %}
+            <div class="card-footer">
+                {% for target, label, items in [('group', 'Grupo preventivo', groups), ('activity', 'Actividad', activities), ('equipment', 'Equipo (aplica también a correctivos)', equipments)] %}
+                <form method="POST" action="{{ url_for('safety.procedure_link', id=proc.id) }}" class="input-group input-group-sm mb-2">
+                    <input type="hidden" name="target" value="{{ target }}">
+                    <select name="target_id" class="form-select" required>
+                        <option value="">{{ label }}…</option>
+                        {% for it in items %}<option value="{{ it.id }}">{{ it.code ~ ' - ' if it.code is defined and target == 'equipment' else '' }}{{ it.name }}</option>{% endfor %}
+                    </select>
+                    <button class="btn btn-outline-primary">Asociar</button>
+                </form>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

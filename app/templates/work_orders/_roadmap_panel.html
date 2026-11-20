@@ -1,0 +1,44 @@
+{# Panel de incidencia de origen, seguridad LOTO y regreso a incidencia (roadmap 2026) #}
+{% if source_incident %}
+<div class="alert alert-warning py-2 small">
+    <i class="fas fa-exclamation-triangle me-1"></i>Esta OT proviene de la incidencia
+    <a href="{{ url_for('incidents.view', id=source_incident.id) }}" class="fw-semibold">{{ source_incident.number }}</a> — {{ source_incident.title }}
+</div>
+{% endif %}
+
+{% if safety_ctx and (safety_ctx.procedures or safety_ctx.lockouts or current_user.role in ['admin', 'supervisor']) %}
+<div class="card border-danger mb-3">
+    <div class="card-header bg-danger bg-opacity-10 fw-semibold small"><i class="fas fa-hard-hat me-1"></i>Seguridad</div>
+    <div class="card-body py-2 small">
+        {% for p in safety_ctx.procedures %}
+            <div><i class="fas fa-lock me-1 text-danger"></i>Obligatorio: <a href="{{ url_for('safety.procedure_view', id=p.id) }}">{{ p.code }} · {{ p.name }}</a></div>
+        {% else %}
+            <div class="text-muted">Sin procedimientos de bloqueo obligatorios.</div>
+        {% endfor %}
+        {% for l in safety_ctx.lockouts %}
+            <div class="mt-1"><a href="{{ url_for('safety.lockout_view', id=l.id) }}">Bloqueo #{{ l.id }}</a> · {{ l.user.username if l.user else '' }} ·
+                {% if l.status == 'applied' %}<span class="badge bg-danger">ACTIVO</span>{% else %}<span class="badge bg-success">liberado {{ format_datetime(l.released_at) }}</span>{% endif %}</div>
+        {% endfor %}
+        {% if current_user.role in ['admin', 'supervisor'] and order.status in ['open', 'assigned'] and safety_ctx.all_procedures %}
+        <form method="POST" action="{{ url_for('safety.work_order_procedure', order_id=order.id) }}" class="input-group input-group-sm mt-2" style="max-width:520px">
+            <select name="procedure_id" class="form-select" required>
+                <option value="">Requerir procedimiento…</option>
+                {% for p in safety_ctx.all_procedures %}<option value="{{ p.id }}">{{ p.code }} · {{ p.name }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-outline-danger">Requerir</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+{% if can_revert_to_incident and current_user.role in ['admin', 'supervisor'] %}
+<details class="mb-3">
+    <summary class="small text-muted">Regresar esta OT a incidencia…</summary>
+    <form method="POST" action="{{ url_for('incidents.from_work_order', order_id=order.id) }}" class="input-group input-group-sm mt-2" style="max-width:620px"
+          onsubmit="return confirm('La OT se cancelará y la incidencia quedará en revisión. ¿Continuar?')">
+        <input name="notes" class="form-control" placeholder="Motivo (obligatorio)" required>
+        <button class="btn btn-outline-warning">Regresar a incidencia</button>
+    </form>
+</details>
+{% endif %}

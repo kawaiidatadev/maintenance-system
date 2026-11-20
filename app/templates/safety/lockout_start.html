@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Bloqueo de seguridad{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-8">
+<h2 class="mb-1"><i class="fas fa-lock me-2 text-danger"></i>Bloqueo y etiquetado</h2>
+<p class="text-muted">{{ label }}{% if equipment %} · Equipo <strong>{{ equipment.code }} - {{ equipment.name }}</strong>{% endif %}</p>
+<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-1"></i>No inicies el trabajo hasta completar todos los pasos. La evidencia queda registrada a tu nombre.</div>
+
+<form method="POST" enctype="multipart/form-data">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    {% for proc in procedures %}
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">{{ proc.code }} · {{ proc.name }}
+            {% if proc.document %}<a class="small ms-2" target="_blank" href="{{ url_for('documents.view', id=proc.document.id) }}">ver documento</a>{% endif %}</div>
+        <div class="card-body">
+            {% if proc.ppe_list %}<p class="small mb-2"><strong>EPP:</strong> {{ proc.ppe_list|join(', ') }}</p>{% endif %}
+            {% if proc.energy_list %}<p class="small mb-3"><strong>Energías a aislar:</strong> {{ proc.energy_list|join(', ') }}</p>{% endif %}
+            {% for step in proc.step_list %}
+            <div class="form-check mb-2 p-2 border rounded">
+                <input class="form-check-input ms-0 me-2 step-check" type="checkbox" name="step_{{ proc.id }}_{{ loop.index0 }}" value="1" id="s{{ proc.id }}_{{ loop.index0 }}" required>
+                <label class="form-check-label" for="s{{ proc.id }}_{{ loop.index0 }}"><strong>{{ loop.index }}.</strong> {{ step }}</label>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label fw-semibold"><i class="fas fa-camera me-1"></i>Foto(s) de candados y etiquetas colocados {% if procedures|selectattr('requires_photo_before')|list %}<span class="text-danger">*</span>{% endif %}</label>
+                <input type="file" name="photos_before" class="form-control" accept="image/*" capture="environment" multiple {{ 'required' if procedures|selectattr('requires_photo_before')|list }}>
+            </div>
+            <div class="row g-2">
+                <div class="col-md-6"><input name="lock_numbers" class="form-control" placeholder="No. de candado(s) / tarjeta(s)"></div>
+                <div class="col-md-6"><input name="notes" class="form-control" placeholder="Observaciones"></div>
+            </div>
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-danger btn-lg flex-grow-1"><i class="fas fa-lock me-1"></i>Confirmar bloqueo</button>
+        <a href="{{ next_url }}" class="btn btn-outline-secondary btn-lg">Cancelar</a>
+    </div>
+</form>
+</div></div>
+{% endblock %}

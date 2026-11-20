@@ -1,0 +1,250 @@
+"""Autenticación contra el LDAP / Active Directory de la empresa.
+
+Configuración (sami.env o variables de entorno):
+
+    LDAP_ENABLED=true
+    LDAP_SERVER=ldap://Stardust.Idear.local      # varios separados por coma (failover)
+    LDAP_BASE_DN=DC=Idear,DC=local
+    LDAP_UPN_SUFFIX=idear.local                  # usuario@idear.local para el bind
+    LDAP_NETBIOS_DOMAIN=IDEAR                    # acepta IDEAR\\usuario en el login
+    LDAP_USE_SSL=false                           # true para ldaps:// (puerto 636)
+    LDAP_TIMEOUT=5
+    LDAP_ALLOWED_GROUP=                          # CN de un grupo: sólo sus miembros entran (vacío = todos)
+    LDAP_ROLE_GROUPS=admin:SAMI-Admins;supervisor:SAMI-Supervisores;manager:SAMI-Gerentes
+    LDAP_DEFAULT_ROLE=tecnico
+    LDAP_AUTO_CREATE=true                        # crea el usuario en SAMI al primer inicio de sesión
+    LDAP_SYNC_ROLES=true                         # actualiza el rol en cada inicio según los grupos
+    LDAP_LOCAL_FALLBACK=admin                    # admin | all | none — cuentas locales permitidas
+
+Las cuentas creadas desde LDAP guardan un hash inutilizable con prefijo ``ldap$``;
+su contraseña vive sólo en el directorio.
+"""
+import logging
+import os
+import secrets
+from dataclasses import dataclass, field
+
+logger = logging.getLogger(__name__)
+
+LDAP_HASH_PREFIX = 'ldap$'
+VALID_ROLES = ('admin', 'supervisor', 'manager', 'line_leader', 'tecnico', 'viewer')
+
+
+def _env(name, default=''):
+    return (os.environ.get(name) or default).strip()
+
+
+def _env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'si', 'sí', 'on')
+
+
+@dataclass
+class LdapSettings:
+    enabled: bool = False
+    servers: list = field(default_factory=list)
+    base_dn: str = ''
+    upn_suffix: str = ''
+    netbios: str = ''
+    use_ssl: bool = False
+    timeout: int = 5
+    allowed_group: str = ''
+    role_groups: list = field(default_factory=list)  # [(role, group_cn)]
+    default_role: str = 'tecnico'
+    auto_create: bool = True
+    sync_roles: bool = True
+    local_fallback: str = 'admin'
+
+    @classmethod
+    def load(cls):
+        role_groups = []
+        for chunk in _env('LDAP_ROLE_GROUPS').split(';'):
+            if ':' in chunk:
+                role, group = (x.strip() for x in chunk.split(':', 1))
+                if role in VALID_ROLES and group:
+                    role_groups.append((role, group))
+        default_role = _env('LDAP_DEFAULT_ROLE', 'tecnico')
+        return cls(
+            enabled=_env_bool('LDAP_ENABLED'),
+            servers=[s.strip() for s in _env('LDAP_SERVER').split(',') if s.strip()],
+            base_dn=_env('LDAP_BASE_DN'),
+            upn_suffix=_env('LDAP_UPN_SUFFIX').lstrip('@'),
+            netbios=_env('LDAP_NETBIOS_DOMAIN'),
+            use_ssl=_env_bool('LDAP_USE_SSL'),
+            timeout=int(_env('LDAP_TIMEOUT', '5') or 5),
+            allowed_group=_env('LDAP_ALLOWED_GROUP'),
+            role_groups=role_groups,
+            default_role=default_role if default_role in VALID_ROLES else 'tecnico',
+            auto_create=_env_bool('LDAP_AUTO_CREATE', True),
+            sync_roles=_env_bool('LDAP_SYNC_ROLES', True),
+            local_fallback=_env('LDAP_LOCAL_FALLBACK', 'admin').lower(),
+        )
+
+
+@dataclass
+class LdapResult:
+    status: str                 # ok | invalid | unavailable | forbidden | disabled
+    message: str = ''
+    username: str = ''
+    full_name: str = ''
+    email: str = ''
+    department: str = ''
+    phone: str = ''
+    mobile: str = ''
+    groups: list = field(default_factory=list)
+    role: str = ''
+
+
+def normalize_username(raw, settings=None):
+    """'IDEAR\\juan', 'juan@idear.local' o 'Juan ' -> 'juan'."""
+    name = (raw or '').strip()
+    if '\\' in name:
+        name = name.split('\\', 1)[1]
+    if '@' in name:
+        name = name.split('@', 1)[0]
+    return name.lower()
+
+
+def _cn(dn):
+    first = (dn or '').split(',', 1)[0]
+    return first[3:] if first.upper().startswith('CN=') else first
+
+
+def _role_for(groups, settings):
+    names = {_cn(g).lower() for g in groups} | {g.lower() for g in groups}
+    for role, group in settings.role_groups:  # el orden define la prioridad
+        if group.lower() in names:
+            return role
+    return None
+
+
+def authenticate(raw_username, password, settings=None):
+    """Valida usuario/contraseña con un bind al directorio y lee sus atributos."""
+    settings = settings or LdapSettings.load()
+    if not settings.enabled or not settings.servers:
+        return LdapResult('disabled', 'LDAP desactivado')
+    username = normalize_username(raw_username, settings)
+    if not username or not password:
+        return LdapResult('invalid', 'Usuario o contraseña vacíos')
+
+    from ldap3 import ALL_ATTRIBUTES, NTLM, SIMPLE, Connection, Server, ServerPool, FIRST  # noqa: F401
+    from ldap3.core.exceptions import LDAPBindError, LDAPException, LDAPSocketOpenError
+    from ldap3.utils.conv import escape_filter_chars
+
+    servers = [Server(s, use_ssl=settings.use_ssl or s.lower().startswith('ldaps://'),
+                      connect_timeout=settings.timeout) for s in settings.servers]
+    pool = ServerPool(servers, FIRST, active=True, exhaust=True)
+    bind_user = f'{username}@{settings.upn_suffix}' if settings.upn_suffix else username
+
+    try:
+        conn = Connection(pool, user=bind_user, password=password, authentication=SIMPLE,
+                          receive_timeout=settings.timeout, raise_exceptions=True, read_only=True)
+        conn.bind()
+    except LDAPBindError:
+        return LdapResult('invalid', 'Usuario o contraseña incorrectos', username=username)
+    except (LDAPSocketOpenError, LDAPException) as exc:
+        logger.warning('LDAP no disponible: %s', exc)
+        return LdapResult('unavailable', f'No se pudo contactar al directorio: {exc}', username=username)
+
+    result = LdapResult('ok', username=username)
+    try:
+        if settings.base_dn:
+            conn.search(settings.base_dn,
+                        f'(&(objectClass=user)(sAMAccountName={escape_filter_chars(username)}))',
+                        attributes=['displayName', 'mail', 'department', 'telephoneNumber', 'mobile',
+                                    'memberOf', 'userPrincipalName'])
+            if conn.entries:
+                entry = conn.entries[0]
+
+                def val(attr):
+                    try:
+                        value = entry[attr].value
+                    except Exception:
+                        return ''
+                    if isinstance(value, list):
+                        return value
+                    return str(value) if value is not None else ''
+
+                result.full_name = val('displayName') or username
+                result.email = val('mail') or ''
+                result.department = val('department') or ''
+                result.phone = val('telephoneNumber') or ''
+                result.mobile = val('mobile') or ''
+                groups = val('memberOf') or []
+                result.groups = groups if isinstance(groups, list) else [groups]
+    finally:
+        try:
+            conn.unbind()
+        except Exception:
+            pass
+
+    if settings.allowed_group:
+        allowed = settings.allowed_group.lower()
+        if allowed not in {_cn(g).lower() for g in result.groups} | {g.lower() for g in result.groups}:
+            result.status = 'forbidden'
+            result.message = f'Tu cuenta no pertenece al grupo autorizado ({settings.allowed_group}).'
+            return result
+    result.role = _role_for(result.groups, settings) or ''
+    return result
+
+
+def is_ldap_account(user):
+    return bool(user and (user.password_hash or '').startswith(LDAP_HASH_PREFIX))
+
+
+def local_login_allowed(user, settings=None):
+    settings = settings or LdapSettings.load()
+    if not settings.enabled:
+        return True
+    if is_ldap_account(user):
+        return False
+    if settings.local_fallback == 'all':
+        return True
+    if settings.local_fallback == 'admin':
+        return user.role == 'admin'
+    return False
+
+
+def provision_user(result, settings=None):
+    """Crea o actualiza el usuario local a partir de los datos del directorio."""
+    from sqlalchemy import func
+    from app import db
+    from app.models.user import User
+
+    settings = settings or LdapSettings.load()
+    user = User.query.filter(func.lower(User.username) == result.username).first()
+    email = (result.email or f'{result.username}@{settings.upn_suffix or "ldap.local"}').lower()
+    email_taken = User.query.filter(func.lower(User.email) == email)
+    if user:
+        email_taken = email_taken.filter(User.id != user.id)
+    if email_taken.first():
+        email = f'{result.username}+{secrets.token_hex(3)}@{settings.upn_suffix or "ldap.local"}'
+
+    if not user:
+        if not settings.auto_create:
+            return None
+        user = User(username=result.username, email=email,
+                    password_hash=LDAP_HASH_PREFIX + secrets.token_hex(16),
+                    role=result.role or settings.default_role, is_active=True)
+        db.session.add(user)
+        created = True
+    else:
+        created = False
+        if result.role and settings.sync_roles:
+            user.role = result.role
+    user.full_name = result.full_name or user.full_name
+    if result.email:
+        user.email = email
+    user.department = result.department or user.department
+    user.phone = result.phone or user.phone
+    user.mobile_phone = result.mobile or user.mobile_phone
+    db.session.commit()
+    if created:
+        try:
+            from app.services import seed_data
+            seed_data.seed_user_preferences(user.id)
+        except Exception:
+            db.session.rollback()
+    return user

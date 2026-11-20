@@ -8,7 +8,7 @@
                 <h4><i class="fas fa-check-circle"></i> Completar OT: {{ order.number }}</h4>
             </div>
             <div class="card-body">
-                <form method="POST" class="block-on-submit" id="completeForm">
+                <form method="POST" class="block-on-submit" id="completeForm" enctype="multipart/form-data">
                     <!-- ========== CAMPOS EXISTENTES (sin cambios) ========== -->
                     <div class="row">
                         <div class="col-md-6 mb-3">
@@ -72,6 +72,7 @@
                     <input type="hidden" name="consumptions" id="consumptions-input" value="[]">
                     <hr>
 
+                    {% if lockout %}<div class="mb-3">{% include 'safety/_release_fields.html' %}</div>{% endif %}
                     <button type="submit" class="btn btn-success">Completar OT</button>
                     <a href="{{ url_for('work_orders.view_order', id=order.id) }}" class="btn btn-secondary">Cancelar</a>
                 </form>

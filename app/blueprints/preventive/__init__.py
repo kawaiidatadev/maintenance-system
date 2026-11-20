@@ -10,3 +10,4 @@ from . import responsibles
 
 # Importar las nuevas rutas de schedule (para edición de fechas y histórico)
 from app.blueprints.preventive import schedule_routes
+from app.blueprints.preventive import reschedule  # noqa: E402,F401

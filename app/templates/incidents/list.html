@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Incidencias{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-exclamation-triangle me-2 text-warning"></i>Incidencias</h2>
+    <a href="{{ url_for('incidents.create') }}" class="btn btn-danger"><i class="fas fa-plus me-1"></i>Reportar incidencia</a>
+</div>
+
+<ul class="nav nav-pills mb-3 flex-wrap gap-1">
+    <li class="nav-item"><a class="nav-link {{ 'active' if current_status == 'open' }}" href="{{ url_for('incidents.index', status='open') }}">Abiertas <span class="badge bg-light text-dark">{{ counts['new'] + counts['review'] }}</span></a></li>
+    {% for key, (label, cls) in statuses.items() %}
+    <li class="nav-item"><a class="nav-link {{ 'active' if current_status == key }}" href="{{ url_for('incidents.index', status=key) }}">{{ label }} <span class="badge bg-light text-dark">{{ counts[key] }}</span></a></li>
+    {% endfor %}
+    <li class="nav-item"><a class="nav-link {{ 'active' if current_status == 'all' }}" href="{{ url_for('incidents.index', status='all') }}">Todas</a></li>
+</ul>
+
+<form class="row g-2 mb-3" method="get">
+    <input type="hidden" name="status" value="{{ current_status }}">
+    <div class="col-md-4"><input type="search" name="q" class="form-control" placeholder="Buscar folio, título, ubicación…" value="{{ request.args.get('q', '') }}"></div>
+    <div class="col-md-3">
+        <select name="priority" class="form-select">
+            <option value="">Todas las prioridades</option>
+            {% for key, (label, cls, rank) in priorities.items() %}<option value="{{ key }}" {{ 'selected' if request.args.get('priority') == key }}>{{ label }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-md-3">
+        <select name="equipment_id" class="form-select">
+            <option value="">Todos los equipos</option>
+            {% for eq in equipments %}<option value="{{ eq.id }}" {{ 'selected' if request.args.get('equipment_id')|int == eq.id }}>{{ eq.code }} - {{ eq.name }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+        <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="mine" value="1" id="mine" {{ 'checked' if request.args.get('mine') }}><label class="form-check-label" for="mine">Mías</label></div>
+        <button class="btn btn-outline-primary ms-auto"><i class="fas fa-filter"></i></button>
+    </div>
+</form>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Folio</th><th>Título</th><th>Equipo / ubicación</th><th>Prioridad</th><th>Estado</th><th>Reportó</th><th>Fecha</th></tr>
+            </thead>
+            <tbody>
+            {% for inc in incidents %}
+                <tr onclick="location.href='{{ url_for('incidents.view', id=inc.id) }}'" style="cursor:pointer">
+                    <td class="fw-semibold">{{ inc.number }}</td>
+                    <td>{{ inc.title }}
+                        {% if inc.safety_risk %}<span class="badge bg-danger ms-1" title="Riesgo de seguridad"><i class="fas fa-hard-hat"></i></span>{% endif %}
+                        {% if inc.affects_production %}<span class="badge bg-warning text-dark ms-1" title="Afecta producción"><i class="fas fa-industry"></i></span>{% endif %}
+                    </td>
+                    <td>{{ inc.equipment.code if inc.equipment else (inc.location or '—') }}</td>
+                    <td><span class="badge bg-{{ inc.priority_class }}">{{ inc.priority_label }}</span></td>
+                    <td><span class="badge bg-{{ inc.status_class }}">{{ inc.status_label }}</span>
+                        {% if inc.work_order %}<small class="text-muted d-block">{{ inc.work_order.number }}</small>{% endif %}</td>
+                    <td>{{ inc.reported_by.username if inc.reported_by else '—' }}</td>
+                    <td class="small text-muted">{{ format_datetime(inc.created_at) }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="7" class="text-center text-muted py-4">No hay incidencias con estos filtros.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

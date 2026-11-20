@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Procedimiento de seguridad{% endblock %}
+{% block content %}
+<h2 class="mb-3"><i class="fas fa-hard-hat me-2"></i>{{ 'Editar ' ~ proc.code if proc.id else 'Nuevo procedimiento de seguridad' }}</h2>
+<form method="POST" class="card card-body">
+    <div class="row g-3">
+        <div class="col-md-3"><label class="form-label">Código *</label><input name="code" class="form-control" required value="{{ proc.code or '' }}"></div>
+        <div class="col-md-6"><label class="form-label">Nombre *</label><input name="name" class="form-control" required value="{{ proc.name or '' }}"></div>
+        <div class="col-md-3"><label class="form-label">Tipo</label><select name="procedure_type" class="form-select">{% for t in types %}<option {{ 'selected' if proc.procedure_type == t }}>{{ t }}</option>{% endfor %}</select></div>
+        <div class="col-12"><label class="form-label">Descripción / alcance</label><textarea name="description" class="form-control" rows="2">{{ proc.description or '' }}</textarea></div>
+        <div class="col-md-6"><label class="form-label">Fuentes de energía (una por línea)</label><textarea name="energy_sources" class="form-control" rows="4">{{ proc.energy_sources or '' }}</textarea></div>
+        <div class="col-md-6"><label class="form-label">EPP requerido (uno por línea)</label><textarea name="required_ppe" class="form-control" rows="4">{{ proc.required_ppe or '' }}</textarea></div>
+        <div class="col-md-6"><label class="form-label">Pasos de bloqueo * (uno por línea; el técnico confirma cada uno)</label><textarea name="steps" class="form-control" rows="8" required>{{ proc.steps or '' }}</textarea></div>
+        <div class="col-md-6"><label class="form-label">Pasos de retiro / liberación (uno por línea)</label><textarea name="release_steps" class="form-control" rows="8">{{ proc.release_steps or '' }}</textarea></div>
+        <div class="col-md-6">
+            <label class="form-label">Documento oficial (Documentación)</label>
+            <select name="document_id" class="form-select">
+                <option value="">— Ninguno —</option>
+                {% for d in documents %}<option value="{{ d.id }}" {{ 'selected' if proc.document_id == d.id }}>{{ d.code or '' }} {{ d.title }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-6 d-flex flex-wrap gap-4 align-items-end">
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="requires_photo_before" value="1" id="pb" {{ 'checked' if proc.requires_photo_before }}><label class="form-check-label" for="pb">Foto obligatoria al bloquear</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="requires_photo_after" value="1" id="pa" {{ 'checked' if proc.requires_photo_after }}><label class="form-check-label" for="pa">Foto obligatoria al retirar</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="is_active" value="1" id="ia" {{ 'checked' if proc.is_active }}><label class="form-check-label" for="ia">Activo</label></div>
+        </div>
+    </div>
+    <div class="mt-3 d-flex gap-2">
+        <button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button>
+        <a href="{{ url_for('safety.procedure_view', id=proc.id) if proc.id else url_for('safety.procedures') }}" class="btn btn-outline-secondary">Cancelar</a>
+    </div>
+</form>
+{% endblock %}

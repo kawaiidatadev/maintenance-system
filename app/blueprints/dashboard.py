@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, jsonify
+from flask import Blueprint, render_template, jsonify, flash, redirect, url_for
 from flask_login import login_required, current_user
 from app import db
 from app.models.work_order import WorkOrder
@@ -148,16 +148,9 @@ def index():
         total_groups = FrequencyGroup.query.filter_by(is_active=True).count()
 
         today = datetime.utcnow().date()
-        overdue_groups = 0
-        for group in FrequencyGroup.query.filter_by(is_active=True).all():
-            try:
-                schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
-                if schedule and schedule.next_due_date:
-                    if schedule.next_due_date.date() < today:
-                        overdue_groups += 1
-            except Exception as e:
-                logger.warning(f"Error procesando grupo {group.id}: {str(e)}")
-                continue
+        from app.services import schedule_service
+        overdue_groups = len({s.group_id for s in schedule_service.active_schedules_query().all()
+                              if s.next_due_date.date() < today})
 
         # === KPIs según rol ===
         if current_user.role in ['admin', 'supervisor']:
@@ -182,14 +175,15 @@ def index():
             # ============================================================
             # Tiempo de respuesta = start_date - created_at (solo correctivas no canceladas)
             try:
-                response_seconds = func.timestampdiff(text('SECOND'), WorkOrder.created_at, WorkOrder.start_date)
-                avg_response_seconds_result = db.session.query(
-                    func.avg(response_seconds)
-                ).filter(
+                # Promedio calculado en Python: portable entre MySQL y SQLite
+                pairs = db.session.query(WorkOrder.created_at, WorkOrder.start_date).filter(
                     WorkOrder.start_date.isnot(None),
+                    WorkOrder.created_at.isnot(None),
                     WorkOrder.work_type == 'corrective',
                     WorkOrder.status != 'cancelled'
-                ).scalar()
+                ).all()
+                deltas = [(b - a).total_seconds() for a, b in pairs]
+                avg_response_seconds_result = (sum(deltas) / len(deltas)) if deltas else None
 
                 if avg_response_seconds_result is not None:
                     avg_response_days = safe_float(avg_response_seconds_result) / 86400.0
@@ -201,14 +195,15 @@ def index():
 
             # Tiempo de completado = completion_date - created_at (solo correctivas no canceladas)
             try:
-                completion_seconds = func.timestampdiff(text('SECOND'), WorkOrder.created_at, WorkOrder.completion_date)
-                avg_completion_seconds_result = db.session.query(
-                    func.avg(completion_seconds)
-                ).filter(
+                # Promedio calculado en Python: portable entre MySQL y SQLite
+                pairs = db.session.query(WorkOrder.created_at, WorkOrder.completion_date).filter(
                     WorkOrder.completion_date.isnot(None),
+                    WorkOrder.created_at.isnot(None),
                     WorkOrder.work_type == 'corrective',
                     WorkOrder.status != 'cancelled'
-                ).scalar()
+                ).all()
+                deltas = [(b - a).total_seconds() for a, b in pairs]
+                avg_completion_seconds_result = (sum(deltas) / len(deltas)) if deltas else None
 
                 if avg_completion_seconds_result is not None:
                     avg_completion_days = safe_float(avg_completion_seconds_result) / 86400.0
@@ -378,23 +373,19 @@ def index():
         # ============================================================
         # GRUPOS PREVENTIVOS PRÓXIMOS (sin cambios)
         # ============================================================
-        upcoming_groups = []
-        for group in FrequencyGroup.query.filter_by(is_active=True).all():
-            try:
-                schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
-                if schedule and schedule.next_due_date:
-                    days_left = (schedule.next_due_date.date() - today).days
-                    if days_left <= 7:
-                        upcoming_groups.append({
-                            'name': group.name,
-                            'equipment_count': len(group.equipments),
-                            'next_date': schedule.next_due_date,
-                            'days_left': days_left
-                        })
-            except Exception as e:
-                logger.warning(f"Error procesando grupo {group.id}: {str(e)}")
+        from app.services import schedule_service
+        upcoming_by_group = {}
+        for schedule in schedule_service.active_schedules_query().all():
+            days_left = (schedule.next_due_date.date() - today).days
+            if days_left > 7:
                 continue
-
+            entry = upcoming_by_group.setdefault(schedule.group_id, {
+                'name': schedule.group.name, 'equipment_count': 0,
+                'next_date': schedule.next_due_date, 'days_left': days_left})
+            entry['equipment_count'] += 1
+            if schedule.next_due_date < entry['next_date']:
+                entry['next_date'], entry['days_left'] = schedule.next_due_date, days_left
+        upcoming_groups = list(upcoming_by_group.values())
         upcoming_groups.sort(key=lambda x: x['next_date'])
         upcoming_groups = upcoming_groups[:5]
 

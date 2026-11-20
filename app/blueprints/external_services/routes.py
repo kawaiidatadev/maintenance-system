@@ -17,6 +17,7 @@ from flask import current_app, send_from_directory
 from app.models.work_order import WorkOrder
 from app.models.equipment import Equipment
 from datetime import datetime
+from app.storage import static_path
 
 
 @external_services_bp.route('/')
@@ -408,7 +409,7 @@ def download_document(doc_id):
     directory = os.path.dirname(doc.file_path)
     filename = os.path.basename(doc.file_path)
     return send_from_directory(
-        os.path.join(current_app.root_path, 'static', directory),
+        static_path(directory),
         filename,
         as_attachment=True,
         download_name=doc.original_filename
@@ -422,7 +423,7 @@ def delete_document(doc_id):
     if current_user.role != 'admin' and doc.uploaded_by_id != current_user.id:
         flash('No tienes permiso para eliminar este documento.', 'danger')
         return redirect(request.referrer or url_for('external_services.list_services'))
-    full_path = os.path.join(current_app.root_path, 'static', doc.file_path)
+    full_path = static_path(doc.file_path)
     if os.path.exists(full_path):
         os.remove(full_path)
     db.session.delete(doc)

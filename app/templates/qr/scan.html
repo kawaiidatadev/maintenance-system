@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Escanear QR{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-6">
+<h2 class="mb-1"><i class="fas fa-qrcode me-2"></i>Escanear QR del equipo</h2>
+{% if equipment %}<p class="text-muted">Se requiere el QR de <strong>{{ equipment.code }} - {{ equipment.name }}</strong> para comprobar que estás en sitio.</p>{% endif %}
+
+<div class="alert alert-info small">
+    <strong>Opción 1 (recomendada):</strong> abre la <strong>cámara del teléfono</strong> y apunta a la etiqueta del equipo; toca el enlace que aparece.
+    <br><strong>Opción 2:</strong> usa el escáner de abajo.
+</div>
+
+<div class="card mb-3">
+    <div class="card-body text-center">
+        <video id="video" playsinline class="w-100 rounded bg-dark d-none" style="max-height:340px"></video>
+        <canvas id="canvas" class="d-none"></canvas>
+        <div class="d-flex flex-wrap gap-2 justify-content-center mt-2">
+            <button type="button" id="startCam" class="btn btn-primary"><i class="fas fa-video me-1"></i>Usar cámara</button>
+            <label class="btn btn-outline-primary mb-0"><i class="fas fa-camera me-1"></i>Tomar foto del QR
+                <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+            </label>
+        </div>
+        <div id="status" class="small text-muted mt-2"></div>
+    </div>
+</div>
+</div></div>
+
+<script src="{{ url_for('static', filename='vendor/jsQR.min.js') }}"></script>
+<script>
+(function () {
+    const statusEl = document.getElementById('status');
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    let stream = null, done = false;
+
+    function say(msg, cls) { statusEl.className = 'small mt-2 ' + (cls || 'text-muted'); statusEl.textContent = msg; }
+
+    async function send(code) {
+        if (done) return; done = true;
+        say('Validando código…');
+        try {
+            const res = await fetch("{{ url_for('qr.verify') }}", {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: code, equipment_id: {{ equipment.id if equipment else 'null' }}, next: {{ next_url|tojson }} })
+            });
+            const data = await res.json();
+            if (data.ok) { say('✔ Presencia confirmada en ' + data.equipment, 'text-success fw-semibold'); stop(); location.href = data.redirect; }
+            else { say(data.message || 'Código inválido', 'text-danger'); done = false; }
+        } catch (e) { say('Error de red: ' + e, 'text-danger'); done = false; }
+    }
+
+    function decode(width, height) {
+        const img = ctx.getImageData(0, 0, width, height);
+        const code = jsQR(img.data, width, height, { inversionAttempts: 'attemptBoth' });
+        return code ? code.data : null;
+    }
+
+    function tick() {
+        if (!stream || done) return;
+        if (video.readyState === video.HAVE_ENOUGH_DATA) {
+            canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const code = decode(canvas.width, canvas.height);
+            if (code) { send(code); return; }
+        }
+        requestAnimationFrame(tick);
+    }
+
+    function stop() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+
+    document.getElementById('startCam').addEventListener('click', async () => {
+        if (!window.isSecureContext || !navigator.mediaDevices) {
+            say('El navegador sólo permite la cámara en vivo con HTTPS. Usa "Tomar foto del QR" o la cámara del teléfono.', 'text-warning');
+            return;
+        }
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            video.srcObject = stream; video.classList.remove('d-none'); await video.play();
+            say('Apunta al código QR…'); requestAnimationFrame(tick);
+        } catch (e) { say('No se pudo abrir la cámara: ' + e.message, 'text-danger'); }
+    });
+
+    document.getElementById('photo').addEventListener('change', (ev) => {
+        const file = ev.target.files[0]; if (!file) return;
+        const img = new Image();
+        img.onload = () => {
+            const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+            canvas.width = img.width * scale; canvas.height = img.height * scale;
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const code = decode(canvas.width, canvas.height);
+            if (code) send(code); else say('No se detectó un QR en la foto. Acércate y vuelve a intentar.', 'text-danger');
+        };
+        img.src = URL.createObjectURL(file);
+    });
+})();
+</script>
+{% endblock %}

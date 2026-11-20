@@ -24,14 +24,9 @@ try:
 
     c = CurrencyRates()
     cc = CurrencyCodes()
-    # Probar una llamada simple para verificar conectividad
-    try:
-        test_rate = c.get_rate('USD', 'EUR')
-        logger.info(f"✅ forex-python disponible. Tasa de prueba USD→EUR: {test_rate}")
-        FOREX_AVAILABLE = True
-    except Exception as e:
-        logger.error(f"❌ forex-python importado pero falló la prueba de conexión: {e}")
-        FOREX_AVAILABLE = False
+    # Sin llamada de prueba al importar: en planta sin internet bloqueaba el arranque.
+    # Cada consulta de tipo de cambio ya maneja sus propios errores.
+    FOREX_AVAILABLE = True
 except ImportError as e:
     logger.error(f"❌ forex-python no instalado: {e}. Ejecuta: pip install forex-python")
 

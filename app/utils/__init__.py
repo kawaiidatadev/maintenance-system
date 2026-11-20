@@ -2,12 +2,18 @@
 
 from datetime import datetime, date
 import pytz
-from app.models.setting import Setting
+
+
+def _setting(key, default=None):
+    # Importación diferida: importar app.models aquí causaba un ciclo
+    # app.utils -> app.models -> app.blueprints -> ... -> email_dispatcher -> app.utils
+    from app.models.setting import Setting
+    return Setting.get(key, default)
 
 
 def get_timezone():
     """Retorna la zona horaria configurada en el sistema."""
-    tz_str = Setting.get('timezone', 'America/Mexico_City')
+    tz_str = _setting('timezone', 'America/Mexico_City')
     try:
         return pytz.timezone(tz_str)
     except:
@@ -65,14 +71,14 @@ def format_date(dt, format_str=None):
     # Si es date (sin hora), formatear sin zona horaria
     if isinstance(dt, date) and not isinstance(dt, datetime):
         if format_str is None:
-            format_str = Setting.get('date_format')
+            format_str = _setting('date_format')
             if not format_str:
                 format_str = '%d/%m/%Y'
         return dt.strftime(format_str)
 
     # Es datetime, aplicar zona horaria
     if format_str is None:
-        format_str = Setting.get('date_format')
+        format_str = _setting('date_format')
         if not format_str:
             format_str = '%d/%m/%Y'
 
@@ -96,7 +102,7 @@ def format_datetime(dt, format_str=None):
         dt = datetime.combine(dt, datetime.min.time())
 
     if format_str is None:
-        format_str = Setting.get('datetime_format')
+        format_str = _setting('datetime_format')
         if not format_str:
             format_str = '%d/%m/%Y %H:%M'
 

@@ -8,146 +8,70 @@ from app.models.work_order import WorkOrder
 from app.models.equipment import Equipment
 from app.models.user import User
 from app.models.setting import Setting
-from datetime import datetime, timedelta
+from app.services import schedule_service
+from collections import Counter
+from datetime import datetime
 import logging
-from app.utils import format_date, format_datetime, time_ago
+from app.utils import format_date
 
 logger = logging.getLogger(__name__)
 
 
 # ============================================================
-# DASHBOARD Y TAREAS
+# DASHBOARD Y TAREAS (un registro por equipo)
 # ============================================================
 
 @preventive_bp.route('/')
 @login_required
 def dashboard():
-    """
-    Dashboard de actividades preventivas - ULTRA MEGA FORZADO
-    Técnicas aplicadas:
-    1. Expire all antes de consultar
-    2. Refresh forzado de cada objeto
-    3. Logging de depuración
-    4. Múltiples fallbacks para obtener la fecha
-    5. Inyección de timestamp para evitar caché
-    """
-    # 🔥 TÉCNICA 1: EXPIRAR TODA LA CACHÉ DE LA SESIÓN
-    db.session.expire_all()
-
-    # 🔥 TÉCNICA 2: LOGGING DE DEPURACIÓN
-    logger.info("=" * 60)
-    logger.info("🔍 DASHBOARD - INICIANDO CARGA DE DATOS")
-    logger.info(f"🔍 Hora actual: {datetime.utcnow()}")
-
-    groups = FrequencyGroup.query.filter_by(is_active=True).all()
+    """Actividades preventivas por equipo: cada equipo tiene su propio programa."""
+    schedule_service.sync_all_groups()
     tasks = []
-
-    logger.info(f"🔍 Grupos encontrados: {len(groups)}")
-
-    for group in groups:
-        # Verificar permisos
-        if group.assigned_to_id and group.assigned_to_id != current_user.id and current_user.role not in ['admin',
-                                                                                                          'supervisor']:
-            continue
-
-        # 🔥 TÉCNICA 3: OBTENER Y REFRESCAR EL SCHEDULE
-        schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
-
-        if not schedule or not schedule.next_due_date:
-            continue
-
-        # 🔥 TÉCNICA 4: REFRESH FORZADO DEL OBJETO
-        try:
-            db.session.refresh(schedule)
-            # 🔥 TÉCNICA 5: REFRESH CON EXPIRACIÓN
-            db.session.expire(schedule)
-            # 🔥 TÉCNICA 6: REFRESH NUEVAMENTE DESPUÉS DE EXPIRE
-            db.session.refresh(schedule)
-        except Exception as e:
-            logger.error(f"❌ Error al refrescar schedule {schedule.id}: {e}")
-            # Si falla el refresh, hacer una consulta nueva
-            schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
-            if not schedule:
-                continue
-
-        days_left = (schedule.next_due_date.date() - datetime.utcnow().date()).days
-
-        # 🔥 TÉCNICA 7: OBTENER LA FECHA CON MÚLTIPLES FALLBACKS
-        last_execution = schedule.last_execution_date
-        if not last_execution:
-            # Intentar obtener del histórico más reciente
-            from app.models.preventive_schedule import ScheduleHistory
-            last_history = ScheduleHistory.query.filter_by(
-                schedule_id=schedule.id
-            ).order_by(ScheduleHistory.changed_at.desc()).first()
-            if last_history and last_history.new_last_execution_date:
-                last_execution = last_history.new_last_execution_date
-                logger.info(f"🔍 Schedule {schedule.id}: Fecha obtenida del histórico: {last_execution}")
-
-        # 🔥 TÉCNICA 8: LOGGING DE DEPURACIÓN
-        logger.info(f"🔍 Grupo: {group.name} - Schedule ID: {schedule.id}")
-        logger.info(f"🔍   → last_execution_date (BD): {schedule.last_execution_date}")
-        logger.info(f"🔍   → last_execution (variable): {last_execution}")
-        logger.info(f"🔍   → next_due_date: {schedule.next_due_date}")
-        logger.info(f"🔍   → days_left: {days_left}")
-
-        for equipment in group.equipments:
-            # 🔥 TÉCNICA 9: PASAR LA FECHA CORRECTA EN EL DICCIONARIO
-            task_data = {
-                'group': group,
-                'equipment': equipment,
-                'schedule': schedule,
-                # 🔥 CLAVE: usar la fecha obtenida
-                'last_execution_date': last_execution,
-                'days_left': days_left,
-                'next_date': schedule.next_due_date,
-                'status_class': 'danger' if days_left < 0 else 'warning' if days_left <= group.tolerance_days else 'success',
-                'status_text': 'Vencida' if days_left < 0 else 'Próxima' if days_left <= group.tolerance_days else 'En plazo',
-                # 🔥 TÉCNICA 10: INYECTAR TIMESTAMP PARA FORZAR ACTUALIZACIÓN
-                '_timestamp': datetime.utcnow().isoformat()
-            }
-            tasks.append(task_data)
-
-    # 🔥 TÉCNICA 11: ORDENAR Y LOGGING FINAL
-    tasks.sort(key=lambda x: x['next_date'])
-
-    logger.info(f"🔍 Total de tareas procesadas: {len(tasks)}")
-    if tasks:
-        logger.info(f"🔍 Primera tarea: {tasks[0]['group'].name} - {tasks[0]['last_execution_date']}")
-    logger.info("=" * 60)
-
+    for schedule in schedule_service.visible_schedules(current_user):
+        days_left, status_class, status_text = schedule_service.status_for(schedule)
+        tasks.append({
+            'group': schedule.group,
+            'equipment': schedule.equipment,
+            'schedule': schedule,
+            'last_execution_date': schedule.last_execution_date,
+            'days_left': days_left,
+            'next_date': schedule.next_due_date,
+            'status_class': status_class,
+            'status_text': status_text,
+        })
     return render_template('preventive/dashboard.html', tasks=tasks, _timestamp=datetime.utcnow().timestamp())
 
 
 @preventive_bp.route('/tasks')
 @login_required
 def tasks():
-    """Lista todas las tareas preventivas programadas con información completa"""
-    from app.models.preventive_schedule import PreventiveSchedule
+    """Lista todas las tareas preventivas programadas (por equipo)."""
+    schedule_service.sync_all_groups()
+    return render_template('preventive/tasks.html', tasks=schedule_service.visible_schedules(current_user))
 
-    # 🔥 FORZAR EXPIRACIÓN DE CACHÉ
-    db.session.expire_all()
 
-    tasks = PreventiveSchedule.query.filter(
-        PreventiveSchedule.next_due_date.isnot(None)
-    ).order_by(PreventiveSchedule.next_due_date.asc()).all()
+# ============================================================
+# EJECUCIÓN DE UN GRUPO EN UN EQUIPO
+# ============================================================
 
-    filtered_tasks = []
-    for task in tasks:
-        if task.group and task.equipment:
-            if task.group.assigned_to_id and task.group.assigned_to_id != current_user.id and current_user.role not in [
-                'admin', 'supervisor']:
-                continue
-            # 🔥 FORZAR REFRESH
-            db.session.refresh(task)
-            filtered_tasks.append(task)
-
-    return render_template('preventive/tasks.html', tasks=filtered_tasks)
+def _next_preventive_number():
+    last_order = WorkOrder.query.order_by(WorkOrder.id.desc()).first()
+    next_id = (last_order.id + 1) if last_order else 1
+    number = f"PRE-G{next_id:04d}"
+    while WorkOrder.query.filter_by(number=number).first():
+        next_id += 1
+        number = f"PRE-G{next_id:04d}"
+    return number
 
 
 @preventive_bp.route('/execute-group/<int:group_id>/<int:equipment_id>', methods=['GET', 'POST'])
 @login_required
 def execute_group_for_equipment(group_id, equipment_id):
+    from app.blueprints.qr.services import presence_redirect
+    from app.blueprints.safety import services as safety
+    from app.blueprints.tools import services as tools_service
+    from app.blueprints.consumables import services as consumption
+
     group = FrequencyGroup.query.get_or_404(group_id)
     equipment = Equipment.query.get_or_404(equipment_id)
 
@@ -155,31 +79,39 @@ def execute_group_for_equipment(group_id, equipment_id):
         flash('Este equipo no está asociado a este grupo.', 'danger')
         return redirect(url_for('preventive.tasks'))
 
-    if group.assigned_to_id and group.assigned_to_id != current_user.id and current_user.role not in ['admin',
-                                                                                                      'supervisor']:
+    if not schedule_service.user_can_see(group, current_user):
         flash('No tienes permiso para ejecutar este grupo.', 'danger')
         return redirect(url_for('preventive.tasks'))
 
-    if request.method == 'GET':
-        activities = [act for act in group.activities if act.is_active]
+    # Llave de ejecución: presencia física comprobada por QR (si está activada)
+    qr_redirect = presence_redirect(equipment, next_url=request.url)
+    if qr_redirect:
+        return qr_redirect
 
-        # ============================================
-        # PRECARGAR DATOS DE STOCK DE REFACCIONES
-        # ============================================
+    activities = [act for act in group.activities if act.is_active]
+    procedures = safety.procedures_for_group(group, activities, equipment)
+    context_key = safety.preventive_key(group.id, equipment.id)
+    lockout = safety.open_lockout('preventive', context_key, current_user.id) if procedures else None
+
+    # Seguridad: LOTO aplicado con evidencia antes de iniciar
+    if procedures and not lockout:
+        flash('Antes de iniciar debes aplicar el procedimiento de seguridad (bloqueo/etiquetado) con evidencia.', 'warning')
+        return redirect(url_for('safety.lockout_start', context_type='preventive', context_key=context_key,
+                                next=request.url))
+
+    schedule = schedule_service.get_schedule(group, equipment.id)
+    db.session.commit()
+
+    if request.method == 'GET':
         from app.blueprints.spare_parts.models import InventoryStock, SparePart
 
-        # Recopilar todos los spare_part_ids involucrados en las actividades del grupo
-        spare_part_ids = set()
-        for act in activities:
-            for link in act.spare_parts_links:
-                spare_part_ids.add(link.spare_part_id)
-
+        spare_part_ids = {link.spare_part_id for act in activities for link in act.spare_parts_links}
         stock_data = {}
         for sp_id in spare_part_ids:
-            part = SparePart.query.get(sp_id)
-            stock = InventoryStock.query.filter_by(spare_part_id=sp_id).first()
+            part = db.session.get(SparePart, sp_id)
+            stocks = InventoryStock.query.filter_by(spare_part_id=sp_id).all()
             stock_data[sp_id] = {
-                'current_stock': stock.current_stock if stock else 0,
+                'current_stock': sum(float(s.current_stock or 0) for s in stocks),
                 'is_active': part.is_active if part else False,
                 'unit': part.unit if part else 'pieza',
                 'name': part.name if part else 'Desconocido',
@@ -190,139 +122,102 @@ def execute_group_for_equipment(group_id, equipment_id):
                                group=group,
                                equipment=equipment,
                                activities=activities,
-                               stock_data=stock_data)
+                               stock_data=stock_data,
+                               schedule=schedule,
+                               required_tools=tools_service.tools_for_activities(activities),
+                               lockout=lockout,
+                               procedures=procedures)
 
     # =========================
     # POST: procesar checklist
     # =========================
     completed_ids = request.form.getlist('completed_activities')
     general_notes = request.form.get('general_notes', '')
-    total_duration_seconds = int(request.form.get('total_duration', 0))
+    try:
+        total_duration_seconds = int(request.form.get('total_duration', 0) or 0)
+    except ValueError:
+        total_duration_seconds = 0
 
-    # =========================
-    # Construcción de measurements (sin guardar nada aún)
-    # =========================
+    # Seguridad: evidencia de retiro de candados obligatoria
+    if lockout:
+        missing = safety.release_requirements_missing(lockout, request.files)
+        if missing:
+            flash(missing, 'danger')
+            return redirect(request.url)
+
     measurements = {}
-    for act in group.activities:
+    for act in activities:
         act_id = str(act.id)
-        completed = act_id in completed_ids
-
-        dur_key = f'duration_{act.id}'
-        duration_seconds = int(request.form.get(dur_key, 0)) if dur_key in request.form else 0
-
-        measurement_key = f'measurement_{act.id}'
-        unit_key = f'unit_{act.id}'
-        measured_value = request.form.get(measurement_key, '').strip()
-        unit = request.form.get(unit_key, '').strip()
-
+        try:
+            duration_seconds = int(request.form.get(f'duration_{act.id}', 0) or 0)
+        except ValueError:
+            duration_seconds = 0
         measurements[act_id] = {
             'name': act.name,
-            'completed': completed,
+            'completed': act_id in completed_ids,
             'duration_seconds': duration_seconds,
-            'measured_value': measured_value if measured_value else '',
-            'unit': unit if unit else ''
+            'measured_value': request.form.get(f'measurement_{act.id}', '').strip(),
+            'unit': request.form.get(f'unit_{act.id}', '').strip()
         }
 
-    # =========================
-    # Acumular cantidades requeridas de refacciones (solo actividades completadas)
-    # =========================
+    # Refacciones / consumibles requeridos (sólo actividades completadas)
     from app.blueprints.spare_parts.services import check_stock_availability
     from app.blueprints.spare_parts.models import SparePart
 
+    completed_acts = [act for act in activities if str(act.id) in completed_ids]
     required_parts = {}
-    for act in group.activities:
-        if str(act.id) in completed_ids:
-            if hasattr(act, 'spare_parts_links') and act.spare_parts_links.count() > 0:
-                for asp in act.spare_parts_links:
-                    part_id = asp.spare_part_id
-                    qty_key = f'consumed_qty_{part_id}'
-                    if qty_key in request.form:
-                        try:
-                            qty = int(request.form.get(qty_key, 0))
-                            if qty > 0:
-                                required_parts[part_id] = required_parts.get(part_id, 0) + qty
-                        except ValueError:
-                            flash(f'Cantidad inválida para la refacción', 'danger')
-                            return redirect(request.url)
+    for act in completed_acts:
+        for asp in act.spare_parts_links:
+            qty_key = f'consumed_qty_{asp.spare_part_id}'
+            if qty_key in request.form and asp.spare_part_id not in required_parts:
+                try:
+                    qty = float(request.form.get(qty_key, 0) or 0)
+                except ValueError:
+                    flash('Cantidad inválida para la refacción', 'danger')
+                    return redirect(request.url)
+                if qty > 0:
+                    required_parts[asp.spare_part_id] = qty
 
-    # =========================
-    # VALIDAR STOCK (solo si hay refacciones requeridas)
-    # =========================
     insufficient = []
     for part_id, total_qty in required_parts.items():
-        part = SparePart.query.get(part_id)
+        part = db.session.get(SparePart, part_id)
         if not part or not part.is_active:
             insufficient.append(f"Refacción {part.code if part else 'ID ' + str(part_id)} está inactiva o no existe")
         else:
             available, current = check_stock_availability(part_id, total_qty)
             if not available:
                 insufficient.append(f"{part.code} - requiere {total_qty}, disponible {current}")
-
     if insufficient:
         flash(f"No se puede completar el mantenimiento: {', '.join(insufficient)}", 'danger')
         return redirect(request.url)
 
-    # =========================
-    # Obtener o crear schedule (DESPUÉS de validar stock)
-    # =========================
-    schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
-    if not schedule:
-        schedule = PreventiveSchedule(
-            group_id=group.id,
-            equipment_id=None,
-            next_due_date=datetime.utcnow(),
-            status='pending'
-        )
-        db.session.add(schedule)
-        db.session.commit()
-
-
-    # =========================
-    # Metadata del measurements
-    # =========================
     measurements['_metadata'] = {
         'group_name': group.name,
         'freq_value': group.freq_value,
         'freq_type': group.freq_type,
         'freq_display': group.frequency_suggested,
-        'scheduled_date': format_date(schedule.next_due_date) if schedule and schedule.next_due_date else 'N/A',
+        'scheduled_date': format_date(schedule.next_due_date) if schedule.next_due_date else 'N/A',
         'total_duration_seconds': total_duration_seconds,
         'total_duration_minutes': round(total_duration_seconds / 60, 2) if total_duration_seconds > 0 else 0
     }
 
-    # =========================
-    # Generar número de OT
-    # =========================
-    last_order = WorkOrder.query.order_by(WorkOrder.id.desc()).first()
-    next_id = (last_order.id + 1) if last_order else 1
-    order_number = f"PRE-G{next_id:04d}"
-
-    # =========================
-    # Descripción
-    # =========================
-    completed_activities_names = [
-        act.name for act in group.activities if str(act.id) in completed_ids
-    ]
-
+    completed_names = [act.name for act in completed_acts]
     description = (
         f"Mantenimiento preventivo programado - Grupo: {group.name}\n"
         f"Equipo: {equipment.code} - {equipment.name}\n"
         f"Ejecutado por: {current_user.username}\n\n"
-        f"Actividades realizadas: {', '.join(completed_activities_names) if completed_activities_names else 'Ninguna'}\n"
+        f"Actividades realizadas: {', '.join(completed_names) if completed_names else 'Ninguna'}\n"
         f"Observaciones: {general_notes}\n"
         f"Tiempo total: {total_duration_seconds // 60} minutos"
     )
 
     now = datetime.utcnow()
-
-    # =========================
-    # Crear OT
-    # =========================
     work_order = WorkOrder(
-        number=order_number,
+        number=_next_preventive_number(),
         equipment_id=equipment.id,
         problem_description=description,
         created_by_id=current_user.id,
+        assigned_to_id=current_user.id,
         status='completed',
         needs_equipment_registration=False,
         work_type='preventive',
@@ -335,11 +230,8 @@ def execute_group_for_equipment(group_id, equipment_id):
         resolution_summary=general_notes
     )
     db.session.add(work_order)
-    db.session.commit()
+    db.session.flush()
 
-    # =========================
-    # Log de ejecución
-    # =========================
     from app.models.preventive_execution_log import PreventiveExecutionLog
     log = PreventiveExecutionLog(
         group_id=group.id,
@@ -349,87 +241,68 @@ def execute_group_for_equipment(group_id, equipment_id):
         work_order_id=work_order.id,
         notes=general_notes,
         duration_minutes=total_duration_seconds // 60,
-        completed_activities=len(completed_ids),
-        total_activities=len([act for act in group.activities if act.is_active])
+        completed_activities=len(completed_acts),
+        total_activities=len(activities)
     )
     db.session.add(log)
+    db.session.flush()
+
+    # Sólo se reprograma el equipo ejecutado (no el resto del grupo)
+    schedule_service.register_execution(schedule, current_user.id, executed_at=now, notes=general_notes)
     db.session.commit()
 
-    # =========================
-    # CONSUMIR REFACCIONES (un solo movimiento por refacción)
-    # =========================
-    from app.blueprints.spare_parts.services import consume_spare_part
+    # Consumo de refacciones + detalle por actividad para reportes
     for part_id, total_qty in required_parts.items():
-        part = SparePart.query.get(part_id)
-        reference = f"Preventivo {group.name}"
-        consume_spare_part(
-            spare_part_id=part_id,
-            quantity=total_qty,
-            warehouse='General',
-            reference=reference,
-            preventive_execution_log_id=log.id,
-            performed_by_id=current_user.id
-        )
-        print(f"✅ Consumido {total_qty} de {part.name} ({part.code})")
+        consumption.consume_from_any(part_id, total_qty, f"Preventivo {group.name} / {equipment.code}",
+                                     current_user.id, preventive_execution_log_id=log.id)
+        consumption.record_distributed(part_id, total_qty, completed_acts, current_user.id,
+                                       execution_log_id=log.id, work_order_id=work_order.id,
+                                       equipment_id=equipment.id)
 
-    # =========================
-    # ACTUALIZAR SCHEDULE CON last_execution_date
-    # =========================
-    schedule.last_execution_date = now
-    schedule.next_due_date = schedule.compute_next_due(schedule.last_execution_date)
-    schedule.status = 'done'
+    # Herramientas confirmadas por el técnico
+    tools_service.record_usage_from_form(request.form, current_user.id, work_order_id=work_order.id,
+                                         execution_log_id=log.id)
+
+    # Liberación LOTO con evidencia
+    if lockout:
+        safety.release_lockout(lockout, request.files, current_user.id, request.form.get('release_notes'),
+                               work_order_id=work_order.id)
+
     db.session.commit()
 
-    # 🔥 FORZAR REFRESH DESPUÉS DEL COMMIT
-    db.session.refresh(schedule)
-
-    # =========================
-    # Generar PDF
-    # =========================
+    # PDF
     from app.services.pdf_generator import generate_work_order_pdf
     from app.models.work_order_report import WorkOrderReport
+    pdf_info = None
     try:
         pdf_info = generate_work_order_pdf(work_order)
-        report = WorkOrderReport(
+        db.session.add(WorkOrderReport(
             work_order_id=work_order.id,
             file_path=pdf_info['file_path'],
             filename=pdf_info['filename'],
             file_size=pdf_info['file_size']
-        )
-        db.session.add(report)
+        ))
         db.session.commit()
         flash('Mantenimiento preventivo completado y PDF generado correctamente.', 'success')
     except Exception as e:
+        db.session.rollback()
+        current_app.logger.exception(f"Error generando PDF para OT {work_order.id}")
         flash(f'Mantenimiento completado pero hubo un error al generar el PDF: {str(e)}', 'warning')
-        print(f"ERROR generando PDF para OT {work_order.id}: {e}")
 
-    # =========================
-    # NOTIFICACIONES (campanario y correo)
-    # =========================
-    from app.models.notification_rule import NotificationRule
-    from app.notifications_helper import create_notification
-    rule = NotificationRule.query.filter_by(event_type='preventive_executed', is_active=True).first()
-    if rule and rule.target_roles:
-        roles = rule.target_roles.split(',')
-        users = User.query.filter(User.role.in_(roles)).all()
-        for user in users:
-            create_notification(
-                user_id=user.id,
-                title=f"✅ Mantenimiento preventivo completado",
-                message=f"Se completó el mantenimiento '{group.name}' en el equipo {equipment.code}. OT: {work_order.number}",
-                event_type='preventive_executed',
-                related_id=work_order.id,
-                link=url_for('work_orders.view_order', id=work_order.id, _external=True)
-            )
+    # Notificaciones
+    from app.services.common import notify_roles, rule_roles
+    roles = rule_roles('preventive_executed', '')
+    if roles:
+        notify_roles(roles, "✅ Mantenimiento preventivo completado",
+                     f"Se completó '{group.name}' en el equipo {equipment.code}. OT: {work_order.number}",
+                     'preventive_executed', related_id=work_order.id, endpoint='work_orders.view_order',
+                     id=work_order.id)
 
-    if Setting.get('brevo_enabled') == 'true':
+    if Setting.get('brevo_enabled') == 'true' and pdf_info:
         from app.email_dispatcher import send_preventive_completed_email
         try:
-            success = send_preventive_completed_email(work_order, pdf_info['absolute_path'])
-            if success:
-                print("✅ Correo preventivo enviado")
-            else:
-                flash('Mantenimiento completado, pero no se pudo enviar el correo (error de conexión o límite diario).',
+            if not send_preventive_completed_email(work_order, pdf_info['absolute_path']):
+                flash('Mantenimiento completado, pero no se pudo enviar el correo (conexión o límite diario).',
                       'warning')
         except Exception as e:
             flash(f'Mantenimiento completado pero hubo un error al enviar el correo: {str(e)}', 'warning')
@@ -441,50 +314,27 @@ def execute_group_for_equipment(group_id, equipment_id):
 @login_required
 def postpone(schedule_id):
     schedule = PreventiveSchedule.query.get_or_404(schedule_id)
-    days = int(request.form.get('days', 7))
+    if not schedule_service.user_can_see(schedule.group, current_user):
+        flash('No tienes permiso para reprogramar este mantenimiento.', 'danger')
+        return redirect(url_for('preventive.dashboard'))
+    try:
+        days = int(request.form.get('days', 7))
+    except ValueError:
+        days = 7
     reason = request.form.get('reason', '')
 
-    if schedule.next_due_date:
-        schedule.next_due_date += timedelta(days=days)
-        schedule.is_postponed = True
-        schedule.postpone_reason = reason
-        schedule.postponed_by_id = current_user.id
+    if schedule_service.reschedule(schedule, current_user.id, shift_days=days, reason=reason):
         db.session.commit()
         flash(f'Actividad reprogramada para {format_date(schedule.next_due_date)}', 'info')
-
-    # NOTIFICACIÓN EN TIEMPO REAL (reprogramación)
-    from app.models.notification_rule import NotificationRule
-    from app.notifications_helper import create_notification
-
-    rule = NotificationRule.query.filter_by(event_type='preventive_rescheduled', is_active=True).first()
-    if rule and rule.target_roles:
-        roles = rule.target_roles.split(',')
-        users = User.query.filter(User.role.in_(roles)).all()
-        group = FrequencyGroup.query.get(schedule.group_id)
-        for user in users:
-            create_notification(
-                user_id=user.id,
-                title=f"📅 Mantenimiento reprogramado",
-                message=f"El mantenimiento del grupo {group.name if group else 'N/A'} fue reprogramado para {format_date(schedule.next_due_date)}. Motivo: {reason or 'No especificado'}",
-                event_type='preventive_rescheduled',
-                related_id=schedule.group_id,
-                link=url_for('preventive.tasks', _external=True)
-            )
-
+        schedule_service.notify_rescheduled([schedule], reason, actor_id=current_user.id)
     return redirect(url_for('preventive.dashboard'))
 
 
 @preventive_bp.route('/api/stats')
 @login_required
 def api_stats():
-    from sqlalchemy import func
-    monthly = db.session.query(
-        func.date_format(PreventiveSchedule.next_due_date, '%Y-%m').label('month'),
-        func.count(PreventiveSchedule.id).label('count')
-    ).filter(PreventiveSchedule.next_due_date.isnot(None)).group_by('month').all()
-    return jsonify({
-        'monthly': [{'month': m[0], 'count': m[1]} for m in monthly]
-    })
+    counts = Counter(s.next_due_date.strftime('%Y-%m') for s in schedule_service.active_schedules_query().all())
+    return jsonify({'monthly': [{'month': m, 'count': c} for m, c in sorted(counts.items())]})
 
 
 @preventive_bp.route('/calendar')
@@ -503,80 +353,62 @@ def calendar_events():
     if not start_str or not end_str:
         return jsonify([])
 
-    start_date = datetime.fromisoformat(start_str)
-    end_date = datetime.fromisoformat(end_str)
+    start_date = datetime.fromisoformat(start_str[:19]).date()
+    end_date = datetime.fromisoformat(end_str[:19]).date()
 
     equipment_id = request.args.get('equipment_id', type=int)
     responsible = request.args.get('responsible')
     freq_type = request.args.get('freq_type')
     status_filter = request.args.get('status')
 
-    groups_query = FrequencyGroup.query.filter_by(is_active=True)
-
-    if responsible:
-        groups_query = groups_query.filter_by(responsible_role=responsible)
-
-    if freq_type:
-        groups_query = groups_query.filter_by(freq_type=freq_type)
-
-    groups = groups_query.all()
     events = []
-
-    for group in groups:
-        schedule = PreventiveSchedule.query.filter_by(group_id=group.id).first()
-        if not schedule or not schedule.next_due_date:
-            continue
-        db.session.refresh(schedule)
-
+    for schedule in schedule_service.visible_schedules(current_user):
+        group, equipment = schedule.group, schedule.equipment
         next_date = schedule.next_due_date
-        if next_date.date() < start_date.date() or next_date.date() > end_date.date():
+        if not (start_date <= next_date.date() <= end_date):
+            continue
+        if equipment_id and equipment.id != equipment_id:
+            continue
+        if responsible and group.responsible_role != responsible:
+            continue
+        if freq_type and group.freq_type != freq_type:
             continue
 
-        for equipment in group.equipments:
-            if equipment_id and equipment.id != equipment_id:
-                continue
+        days_left, _, status_text = schedule_service.status_for(schedule)
+        if status_filter == 'overdue' and days_left >= 0:
+            continue
+        if status_filter == 'due_soon' and (days_left < 0 or days_left > group.tolerance_days):
+            continue
+        if status_filter == 'ok' and days_left <= group.tolerance_days:
+            continue
 
-            days_left = (next_date.date() - datetime.utcnow().date()).days
+        if days_left < 0:
+            color, text_color = '#dc3545', 'white'
+        elif days_left <= group.tolerance_days:
+            color, text_color = '#ffc107', 'black'
+        else:
+            color, text_color = '#28a745', 'white'
 
-            if status_filter:
-                if status_filter == 'overdue' and days_left >= 0:
-                    continue
-                elif status_filter == 'due_soon' and (days_left <= 0 or days_left > group.tolerance_days):
-                    continue
-                elif status_filter == 'ok' and (days_left < 0 or days_left <= group.tolerance_days):
-                    continue
-
-            if days_left < 0:
-                color = '#dc3545'
-                text_color = 'white'
-            elif days_left <= group.tolerance_days:
-                color = '#ffc107'
-                text_color = 'black'
-            else:
-                color = '#28a745'
-                text_color = 'white'
-
-            events.append({
-                'id': f"{group.id}_{equipment.id}",
-                'title': f"{group.name} - {equipment.code}",
-                'start': next_date.isoformat(),
-                'allDay': True,
-                'color': color,
-                'textColor': text_color,
-                'extendedProps': {
-                    'group_id': group.id,
-                    'equipment_id': equipment.id,
-                    'group_name': group.name,
-                    'equipment_name': equipment.name,
-                    'equipment_code': equipment.code,
-                    'responsible_role': group.responsible_role_es,
-                    'frequency': group.frequency_suggested,
-                    'days_left': days_left,
-                    'status': 'Vencida' if days_left < 0 else (
-                        'Próxima' if days_left <= group.tolerance_days else 'En plazo')
-                }
-            })
-
+        events.append({
+            'id': f"{group.id}_{equipment.id}",
+            'title': f"{group.name} - {equipment.code}",
+            'start': next_date.isoformat(),
+            'allDay': True,
+            'color': color,
+            'textColor': text_color,
+            'extendedProps': {
+                'group_id': group.id,
+                'equipment_id': equipment.id,
+                'schedule_id': schedule.id,
+                'group_name': group.name,
+                'equipment_name': equipment.name,
+                'equipment_code': equipment.code,
+                'responsible_role': group.responsible_role_es,
+                'frequency': group.frequency_suggested,
+                'days_left': days_left,
+                'status': status_text,
+            }
+        })
     return jsonify(events)
 
 
@@ -584,10 +416,14 @@ def calendar_events():
 @login_required
 def get_schedule_id():
     group_id = request.args.get('group_id', type=int)
+    equipment_id = request.args.get('equipment_id', type=int)
     if not group_id:
         return jsonify({'error': 'group_id required'}), 400
-    schedule = PreventiveSchedule.query.filter_by(group_id=group_id).first()
-    if schedule:
-        db.session.refresh(schedule)
-        return jsonify({'schedule_id': schedule.id})
-    return jsonify({'schedule_id': None})
+    group = FrequencyGroup.query.get_or_404(group_id)
+    if equipment_id:
+        schedule = schedule_service.get_schedule(group, equipment_id)
+        db.session.commit()
+    else:
+        schedule = schedule_service.active_schedules_query().filter(
+            PreventiveSchedule.group_id == group_id).order_by(PreventiveSchedule.next_due_date).first()
+    return jsonify({'schedule_id': schedule.id if schedule else None})

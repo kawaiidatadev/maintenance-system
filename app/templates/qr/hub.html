@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ equipment.code }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-microchip me-2"></i>{{ equipment.code }} · {{ equipment.name }}</h2>
+        <div class="text-muted">{{ equipment.location or '' }}</div>
+        {% if present %}<span class="badge bg-success mt-1"><i class="fas fa-check me-1"></i>Presencia confirmada por QR (válida {{ minutes }} min)</span>{% endif %}
+    </div>
+    <a href="{{ url_for('equipment.view_equipment', id=equipment.id) }}" class="btn btn-outline-secondary">Ficha del equipo</a>
+</div>
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold"><i class="fas fa-calendar-check me-1"></i>Mantenimientos preventivos</div>
+            <ul class="list-group list-group-flush">
+            {% for s, days_left, cls, text in rows %}
+                <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span><strong>{{ s.group.name }}</strong> <span class="text-muted small">· {{ s.group.frequency_suggested }}</span><br>
+                        <span class="badge bg-{{ cls }}">{{ text }}</span> <span class="small">{{ format_date(s.next_due_date) }}</span></span>
+                    <a href="{{ url_for('preventive.execute_group_for_equipment', group_id=s.group_id, equipment_id=equipment.id) }}" class="btn btn-success"><i class="fas fa-play me-1"></i>Ejecutar</a>
+                </li>
+            {% else %}<li class="list-group-item text-muted">Sin preventivos asignados a este equipo.</li>{% endfor %}
+            </ul>
+        </div>
+        <div class="card">
+            <div class="card-header fw-semibold"><i class="fas fa-clipboard-list me-1"></i>Órdenes abiertas</div>
+            <ul class="list-group list-group-flush">
+            {% for o in orders %}
+                <a href="{{ url_for('work_orders.view_order', id=o.id) }}" class="list-group-item list-group-item-action">{{ o.number }} · {{ (o.problem_description or '')[:80] }} <span class="badge bg-secondary">{{ o.status }}</span></a>
+            {% else %}<li class="list-group-item text-muted">Sin órdenes abiertas.</li>{% endfor %}
+            </ul>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <a href="{{ url_for('incidents.create', equipment_id=equipment.id) }}" class="btn btn-danger btn-lg w-100 mb-3"><i class="fas fa-bullhorn me-1"></i>Reportar incidencia en este equipo</a>
+        <div class="card">
+            <div class="card-header fw-semibold d-flex justify-content-between"><span><i class="fas fa-folder-open me-1"></i>Documentos</span>
+                <a href="{{ url_for('documents.equipment_documents', equipment_id=equipment.id) }}" class="small">ver todo</a></div>
+            <ul class="list-group list-group-flush">
+            {% for d in documents %}
+                <a href="{{ url_for('documents.view', id=d.id) }}" class="list-group-item list-group-item-action small"><i class="fas {{ d.section_icon }} me-1"></i>{{ d.title }}</a>
+            {% else %}<li class="list-group-item text-muted small">Sin documentos.</li>{% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

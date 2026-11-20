@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Bloqueos LOTO{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-lock me-2"></i>Registro de bloqueos</h2>
+    <div class="btn-group">
+        <a class="btn btn-outline-secondary {{ 'active' if not request.args.get('status') }}" href="{{ url_for('safety.lockouts') }}">Todos</a>
+        <a class="btn btn-outline-danger {{ 'active' if request.args.get('status') == 'applied' }}" href="{{ url_for('safety.lockouts', status='applied') }}">Activos</a>
+        <a class="btn btn-outline-success {{ 'active' if request.args.get('status') == 'released' }}" href="{{ url_for('safety.lockouts', status='released') }}">Liberados</a>
+    </div>
+</div>
+<div class="card"><div class="table-responsive">
+<table class="table table-hover align-middle mb-0">
+    <thead class="table-light"><tr><th>#</th><th>Equipo</th><th>Trabajo</th><th>Técnico</th><th>Bloqueo</th><th>Liberación</th><th>Duración</th><th>Fotos</th></tr></thead>
+    <tbody>
+    {% for l in lockouts %}
+    <tr onclick="location.href='{{ url_for('safety.lockout_view', id=l.id) }}'" style="cursor:pointer">
+        <td>{{ l.id }}</td>
+        <td>{{ l.equipment.code if l.equipment else '—' }}</td>
+        <td>{{ 'Preventivo' if l.context_type == 'preventive' else 'Correctivo' }}{% if l.work_order %} · {{ l.work_order.number }}{% endif %}</td>
+        <td>{{ l.user.username if l.user else '—' }}</td>
+        <td class="small">{{ format_datetime(l.applied_at) }}</td>
+        <td class="small">{% if l.released_at %}{{ format_datetime(l.released_at) }}{% else %}<span class="badge bg-danger">ACTIVO</span>{% endif %}</td>
+        <td>{{ l.duration_minutes }} min</td>
+        <td>{{ l.evidences|length }}</td>
+    </tr>
+    {% else %}<tr><td colspan="8" class="text-center text-muted">Sin registros.</td></tr>{% endfor %}
+    </tbody>
+</table>
+</div></div>
+{% endblock %}

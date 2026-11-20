@@ -7,7 +7,42 @@
         <h6>{{ equipment.name }} ({{ equipment.code }})</h6>
     </div>
     <div class="card-body">
-        <form method="POST" id="checklistForm" class="block-on-submit">
+        <form method="POST" id="checklistForm" class="block-on-submit" enctype="multipart/form-data">
+            {% if lockout %}
+            <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span><i class="fas fa-lock me-1"></i>Bloqueo LOTO activo desde {{ format_datetime(lockout.applied_at) }}
+                    {% if lockout.lock_numbers %}· candados {{ lockout.lock_numbers }}{% endif %}</span>
+                <a href="{{ url_for('safety.lockout_view', id=lockout.id) }}" target="_blank" class="btn btn-sm btn-light">Ver evidencia</a>
+            </div>
+            {% endif %}
+
+            {% if required_tools and (required_tools.tools or required_tools.legacy) %}
+            <div class="card border-info mb-3">
+                <div class="card-header bg-info bg-opacity-25 fw-semibold"><i class="fas fa-wrench me-1"></i>Herramientas requeridas — confirma que las tienes</div>
+                <ul class="list-group list-group-flush">
+                {% for item in required_tools.tools %}
+                    <li class="list-group-item d-flex align-items-center gap-3 flex-wrap">
+                        <input type="hidden" name="required_tool_ids" value="{{ item.tool.id }}">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" name="tool_ok_{{ item.tool.id }}" value="1" id="tool{{ item.tool.id }}">
+                            <label class="form-check-label" for="tool{{ item.tool.id }}">
+                                {% if item.tool.photo_path %}<img src="{{ url_for('static', filename=item.tool.photo_path) }}" class="rounded me-1" style="height:32px;width:32px;object-fit:cover" alt="">{% endif %}
+                                <strong>{{ item.tool.code }}</strong> {{ item.tool.name }} ×{{ item.quantity }}
+                            </label>
+                        </div>
+                        <span class="small text-muted">{{ item.activities|join(', ') }}{% if item.tool.location %} · {{ item.tool.location }}{% endif %}</span>
+                        {% if item.tool.available_quantity < item.quantity %}<span class="badge bg-warning text-dark">disponibles: {{ item.tool.available_quantity }}</span>{% endif %}
+                        {% if item.tool.calibration_overdue %}<span class="badge bg-danger">calibración vencida</span>{% endif %}
+                        <input name="tool_note_{{ item.tool.id }}" class="form-control form-control-sm ms-auto" style="max-width:220px" placeholder="Nota (opcional)">
+                    </li>
+                {% endfor %}
+                {% for text in required_tools.legacy %}
+                    <li class="list-group-item small text-muted"><i class="fas fa-angle-right me-1"></i>{{ text }}</li>
+                {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+
             <!-- Documentos del grupo -->
             {% if group.documents.count() > 0 %}
             <div class="alert alert-info">
@@ -131,6 +166,10 @@
                 <label class="form-label fw-bold">Comentarios generales</label>
                 <textarea name="general_notes" class="form-control" rows="3" placeholder="Observaciones adicionales, incidencias, etc."></textarea>
             </div>
+
+            {% if lockout %}
+            <div class="mb-3">{% include 'safety/_release_fields.html' %}</div>
+            {% endif %}
 
             <input type="hidden" name="total_duration" id="total_duration" value="0">
             <input type="hidden" name="start_time" id="start_time" value="">

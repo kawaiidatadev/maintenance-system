@@ -33,6 +33,7 @@ from flask_login import current_user
 from flask_login import login_required
 
 from . import minutes_bp
+from app.storage import static_path
 
 
 def admin_or_creator_required(f):
@@ -576,7 +577,7 @@ def download_attachment(attachment_id):
             flash('No tienes permiso para descargar este archivo.', 'danger')
             return redirect(url_for('minutes.list_minutes'))
 
-    file_path = os.path.join(current_app.root_path, 'static', att.file_path)
+    file_path = static_path(att.file_path)
     if not os.path.exists(file_path):
         flash('El archivo ya no existe en el servidor.', 'danger')
         return redirect(url_for('minutes.view_minute', minute_id=minute.id))

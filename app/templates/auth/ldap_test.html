@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Diagnóstico LDAP{% endblock %}
+{% block content %}
+<h2 class="mb-3"><i class="fas fa-network-wired me-2"></i>Inicio de sesión con LDAP / Active Directory</h2>
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold">Configuración vigente <span class="small text-muted">(sami.env)</span></div>
+            <ul class="list-group list-group-flush small">
+                <li class="list-group-item">Estado: {% if settings.enabled %}<span class="badge bg-success">Activo</span>{% else %}<span class="badge bg-secondary">Desactivado</span>{% endif %}</li>
+                <li class="list-group-item">Servidor(es): <code>{{ settings.servers|join(', ') or '—' }}</code></li>
+                <li class="list-group-item">Base DN: <code>{{ settings.base_dn or '—' }}</code></li>
+                <li class="list-group-item">Sufijo UPN: <code>{{ settings.upn_suffix or '—' }}</code> · Dominio: <code>{{ settings.netbios or '—' }}</code></li>
+                <li class="list-group-item">SSL: {{ 'Sí' if settings.use_ssl else 'No' }} · Timeout: {{ settings.timeout }} s</li>
+                <li class="list-group-item">Grupo autorizado: <code>{{ settings.allowed_group or 'todos los usuarios del dominio' }}</code></li>
+                <li class="list-group-item">Roles por grupo:
+                    {% for role, group in settings.role_groups %}<div><code>{{ group }}</code> → {{ role }}</div>{% else %}<span class="text-muted">sin mapeo</span>{% endfor %}
+                    <div>Por defecto → {{ settings.default_role }}</div></li>
+                <li class="list-group-item">Alta automática: {{ 'Sí' if settings.auto_create else 'No' }} · Sincronizar roles: {{ 'Sí' if settings.sync_roles else 'No' }}</li>
+                <li class="list-group-item">Cuentas locales permitidas: <code>{{ settings.local_fallback }}</code></li>
+            </ul>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <form method="POST" class="card card-body mb-3">
+            <label class="form-label fw-semibold">Probar credenciales</label>
+            <div class="row g-2">
+                <div class="col-md-5"><input name="username" class="form-control" placeholder="usuario" required></div>
+                <div class="col-md-5"><input type="password" name="password" class="form-control" placeholder="contraseña" required></div>
+                <div class="col-md-2"><button class="btn btn-primary w-100">Probar</button></div>
+            </div>
+            <div class="form-text">No inicia sesión ni guarda la contraseña; sólo valida contra el directorio.</div>
+        </form>
+        {% if result %}
+        <div class="card border-{{ 'success' if result.status == 'ok' else 'danger' }}">
+            <div class="card-body small">
+                <p class="mb-2"><strong>Resultado:</strong> {{ result.status }} {{ result.message }}</p>
+                {% if result.status in ('ok', 'forbidden') %}
+                <dl class="row mb-0">
+                    <dt class="col-4">Usuario</dt><dd class="col-8">{{ result.username }}</dd>
+                    <dt class="col-4">Nombre</dt><dd class="col-8">{{ result.full_name or '—' }}</dd>
+                    <dt class="col-4">Correo</dt><dd class="col-8">{{ result.email or '—' }}</dd>
+                    <dt class="col-4">Departamento</dt><dd class="col-8">{{ result.department or '—' }}</dd>
+                    <dt class="col-4">Rol en SAMI</dt><dd class="col-8">{{ result.role or settings.default_role ~ ' (por defecto)' }}</dd>
+                    <dt class="col-4">Grupos</dt><dd class="col-8">{% for g in result.groups %}<div><code>{{ g }}</code></div>{% else %}—{% endfor %}</dd>
+                </dl>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

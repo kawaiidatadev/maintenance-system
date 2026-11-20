@@ -13,6 +13,7 @@ from datetime import datetime
 from werkzeug.utils import secure_filename
 from app.models.pdf_template import PDFTemplate
 from app.models.pdf_template_config import PDFTemplateConfig
+from app.storage import upload_dir, static_path
 
 reports_bp = Blueprint('reports', __name__, url_prefix='/reports')
 
@@ -111,7 +112,7 @@ def config_template(template_id):
                 # Si hay solicitud de eliminar imagen
                 if request.form.get(f'remove_{img_field}'):
                     if getattr(config, img_field):
-                        old_path = os.path.join(current_app.root_path, 'static', getattr(config, img_field))
+                        old_path = static_path(getattr(config, img_field))
                         if os.path.exists(old_path):
                             os.remove(old_path)
                         setattr(config, img_field, None)
@@ -123,13 +124,13 @@ def config_template(template_id):
                         if ext in {'png', 'jpg', 'jpeg', 'gif', 'svg'}:
                             filename = secure_filename(
                                 f"{section}_{col}_{template.name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}")
-                            upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'reports_config')
+                            upload_folder = upload_dir( 'reports_config')
                             ensure_dir(upload_folder)
                             filepath = os.path.join(upload_folder, filename)
                             file.save(filepath)
                             old = getattr(config, img_field)
                             if old:
-                                old_path = os.path.join(current_app.root_path, 'static', old)
+                                old_path = static_path(old)
                                 if os.path.exists(old_path):
                                     os.remove(old_path)
                             setattr(config, img_field, f'uploads/reports_config/{filename}')
@@ -181,7 +182,7 @@ def config(template_key):
                 if request.form.get(f'remove_{img_field}'):
                     old_path = getattr(config, img_field)
                     if old_path:
-                        full_old = os.path.join(current_app.root_path, 'static', old_path)
+                        full_old = static_path(old_path)
                         if os.path.exists(full_old):
                             os.remove(full_old)
                         setattr(config, img_field, None)
@@ -194,14 +195,14 @@ def config(template_key):
                         if ext in {'png', 'jpg', 'jpeg', 'gif', 'svg'}:
                             filename = secure_filename(
                                 f"{section}_{col}_{template_key}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}")
-                            upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'pdf_config')
+                            upload_folder = upload_dir( 'pdf_config')
                             ensure_dir(upload_folder)
                             filepath = os.path.join(upload_folder, filename)
                             file.save(filepath)
                             # Eliminar imagen anterior si existe
                             old = getattr(config, img_field)
                             if old:
-                                full_old = os.path.join(current_app.root_path, 'static', old)
+                                full_old = static_path(old)
                                 if os.path.exists(full_old):
                                     os.remove(full_old)
                             setattr(config, img_field, f'uploads/pdf_config/{filename}')
@@ -282,15 +283,15 @@ def index():
         query = query.filter(WorkOrder.equipment_id == equipment_id)
     if wo_id:
         query = query.filter(WorkOrderReport.work_order_id == wo_id)
-        if from_date:
-            query = query.filter(WorkOrderReport.created_at >= from_date)
-        if to_date:
-            query = query.filter(WorkOrderReport.created_at <= to_date)
+    if from_date:
+        query = query.filter(WorkOrderReport.created_at >= from_date)
+    if to_date:
+        query = query.filter(WorkOrderReport.created_at <= f'{to_date} 23:59:59')
 
-        reports = query.order_by(WorkOrderReport.created_at.desc()).all()
-        equipments = Equipment.query.all()
+    reports = query.order_by(WorkOrderReport.created_at.desc()).all()
+    equipments = Equipment.query.order_by(Equipment.code).all()
 
-        return render_template('reports/index.html', reports=reports, equipments=equipments)
+    return render_template('reports/index.html', reports=reports, equipments=equipments)
 
 
     # ------------------ Descarga de PDF ------------------
@@ -302,7 +303,7 @@ def download(report_id):
         flash('No tienes permiso para descargar este reporte', 'danger')
         return redirect(url_for('reports.index'))
 
-    full_path = os.path.join(current_app.root_path, 'static', report.file_path)
+    full_path = static_path(report.file_path)
     directory = os.path.dirname(full_path)
     filename = os.path.basename(full_path)
     return send_from_directory(directory, filename, as_attachment=True)

@@ -9,7 +9,7 @@ from decimal import Decimal
 from app import db
 from app.blueprints.spare_parts.forms import SparePartForm
 from app.blueprints.spare_parts.models import ActivitySparePart, EquipmentSparePart, InventoryStock, SparePart, \
-    SparePartDocument, SparePartMovement
+    SparePartDocument, SparePartMovement, StockAlert
 from app.models.equipment import Equipment
 from app.models.preventive_activity import PreventiveActivity
 from app.models.system import System
@@ -22,6 +22,7 @@ from .services import get_or_create_stock, register_movement, transfer_stock
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
 from flask import current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
+from app.storage import upload_dir, static_path
 
 # ============================================================
 # FUNCIONES AUXILIARES DE SEGURIDAD
@@ -71,7 +72,7 @@ def save_uploaded_file(file, part_id):
         return None
     ext = file.filename.rsplit('.', 1)[1].lower()
     filename = f"spare_{part_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}"
-    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'spare_parts')
+    upload_folder = upload_dir( 'spare_parts')
     os.makedirs(upload_folder, exist_ok=True)
     filepath = os.path.join(upload_folder, filename)
     file.save(filepath)
@@ -357,8 +358,8 @@ def edit(id):
             # 4. CUARTO: Actualizar imagen (si se subió nueva)
             # ============================================
             if form.image.data:
-                if part.image_path and os.path.exists(os.path.join(current_app.root_path, 'static', part.image_path)):
-                    os.remove(os.path.join(current_app.root_path, 'static', part.image_path))
+                if part.image_path and os.path.exists(static_path(part.image_path)):
+                    os.remove(static_path(part.image_path))
                 image_path = save_uploaded_file(form.image.data, part.id)
                 if image_path:
                     part.image_path = image_path
@@ -770,7 +771,7 @@ def upload_document(id):
     original_name = secure_filename(file.filename)
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     stored_name = f"{part.id}_{timestamp}_{original_name}"
-    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'spare_part_docs')
+    upload_folder = upload_dir( 'spare_part_docs')
     os.makedirs(upload_folder, exist_ok=True)
     filepath = os.path.join(upload_folder, stored_name)
     file.save(filepath)
@@ -794,7 +795,7 @@ def upload_document(id):
 @login_required
 def download_document(doc_id):
     doc = SparePartDocument.query.get_or_404(doc_id)
-    full_path = os.path.join(current_app.root_path, 'static', doc.file_path)
+    full_path = static_path(doc.file_path)
     directory = os.path.dirname(full_path)
     filename = os.path.basename(full_path)
     return send_from_directory(directory, filename, as_attachment=True, download_name=doc.filename)
@@ -806,7 +807,7 @@ def download_document(doc_id):
 def delete_document(doc_id):
     doc = SparePartDocument.query.get_or_404(doc_id)
     part_id = doc.spare_part_id
-    full_path = os.path.join(current_app.root_path, 'static', doc.file_path)
+    full_path = static_path(doc.file_path)
     if os.path.exists(full_path):
         os.remove(full_path)
     db.session.delete(doc)
@@ -1448,14 +1449,17 @@ def api_inventory_stats():
     total_stock = db.session.query(func.sum(InventoryStock.current_stock)).scalar() or 0
     active_alerts = StockAlert.query.filter_by(resolved_at=None).count()
     today = datetime.utcnow().date()
+    start_today = datetime.combine(today, datetime.min.time())
     movements_today = SparePartMovement.query.filter(
-        func.date(SparePartMovement.created_at) == today
+        SparePartMovement.created_at >= start_today,
+        SparePartMovement.created_at < start_today + timedelta(days=1)
     ).count()
     critical_stock = InventoryStock.query.filter(
         InventoryStock.current_stock <= InventoryStock.minimum_stock
     ).count()
-    total_locations = db.session.query(
-        func.count(func.distinct(InventoryStock.warehouse, InventoryStock.location_shelf))
+    # COUNT(DISTINCT a, b) sólo existe en MySQL: contar sobre una subconsulta DISTINCT es portable
+    total_locations = db.session.query(func.count()).select_from(
+        db.session.query(InventoryStock.warehouse, InventoryStock.location_shelf).distinct().subquery()
     ).scalar() or 0
 
     return jsonify({

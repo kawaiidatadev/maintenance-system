@@ -12,6 +12,7 @@ from app.models.preventive_schedule import PreventiveSchedule
 from app.blueprints.line_stops.models import LineStop, LineStopStatus
 from app.notifications_helper import create_notification
 from flask import url_for
+from app.utils import format_date
 
 # Importar funciones de otros módulos
 from app.blueprints.spare_parts.services import check_stock_alerts
@@ -21,10 +22,21 @@ from app.blueprints.line_stops.alert_evaluator import evaluate_custom_alerts
 
 def run_with_context(app, func):
     """
-    Ejecuta una función dentro del contexto de Flask
+    Ejecuta una función dentro de un contexto de petición simulado para que
+    url_for(_external=True) funcione sin SERVER_NAME fijo (usa BASE_URL).
+    Un error en un job se registra y no detiene el scheduler.
     """
-    with app.app_context():
-        func()
+    base_url = app.config.get('BASE_URL') or 'http://localhost:5000'
+    with app.test_request_context('/', base_url=base_url):
+        try:
+            func()
+        except Exception:
+            app.logger.exception(f"Error en job programado {getattr(func, '__name__', func)}")
+            try:
+                from app import db
+                db.session.rollback()
+            except Exception:
+                pass
 
 
 def check_overdue_orders():
@@ -159,90 +171,40 @@ def check_preventive_tasks():
         is_active=True
     ).first()
 
-    schedules = PreventiveSchedule.query.filter(
-        PreventiveSchedule.next_due_date.isnot(None)
-    ).all()
+    from app.services import schedule_service
+    for schedule in schedule_service.active_schedules_query().all():
+        group, equipment = schedule.group, schedule.equipment
+        days_left = (schedule.next_due_date.date() - today).days
 
-    for schedule in schedules:
-
-        group = FrequencyGroup.query.get(schedule.group_id)
-
-        if not group or not group.is_active:
-            continue
-
-        days_left = (
-            schedule.next_due_date.date() - today
-        ).days
-
-        # ============================================
-        # PRÓXIMO A VENCER
-        # ============================================
-
-        if due_soon_rule and due_soon_rule.threshold_value:
-
-            threshold_days = int(
-                due_soon_rule.threshold_value
-            )
-
-            if 0 < days_left <= threshold_days:
-
-                target_roles = (
-                    due_soon_rule.target_roles.split(',')
-                    if due_soon_rule.target_roles
-                    else ['tecnico', 'supervisor']
-                )
-
-                users = User.query.filter(
-                    User.role.in_(target_roles)
-                ).all()
-
-                for equipment in group.equipments:
-
-                    for user in users:
-
-                        create_notification(
-                            user_id=user.id,
-                            title=f"📋 Mantenimiento programado: {group.name}",
-                            message=f"El mantenimiento '{group.name}' para el equipo {equipment.code} está programado para el {format_date(schedule.next_due_date)} (en {days_left} días).",
-                            event_type='preventive_due_soon',
-                            related_id=group.id,
-                            link=url_for(
-                                'preventive.tasks',
-                                _external=True
-                            )
-                        )
-
-        # ============================================
-        # VENCIDO
-        # ============================================
-
-        if overdue_rule and days_left < 0:
-
-            target_roles = (
-                overdue_rule.target_roles.split(',')
-                if overdue_rule.target_roles
-                else ['supervisor', 'admin']
-            )
-
-            users = User.query.filter(
-                User.role.in_(target_roles)
-            ).all()
-
-            for equipment in group.equipments:
-
-                for user in users:
-
+        if due_soon_rule and due_soon_rule.threshold_value is not None:
+            threshold_days = int(due_soon_rule.threshold_value)
+            if 0 <= days_left <= threshold_days:
+                target_roles = (due_soon_rule.target_roles.split(',')
+                                if due_soon_rule.target_roles else ['tecnico', 'supervisor'])
+                for user in User.query.filter(User.role.in_(target_roles), User.is_active.is_(True)).all():
                     create_notification(
                         user_id=user.id,
-                        title=f"⚠️ Mantenimiento vencido: {group.name}",
-                        message=f"El mantenimiento '{group.name}' para el equipo {equipment.code} venció el {format_date(schedule.next_due_date)}.",
-                        event_type='preventive_overdue',
-                        related_id=group.id,
-                        link=url_for(
-                            'preventive.tasks',
-                            _external=True
-                        )
+                        title=f"📋 Mantenimiento programado: {group.name}",
+                        message=f"'{group.name}' para el equipo {equipment.code} está programado para el "
+                                f"{format_date(schedule.next_due_date)} (en {days_left} días).",
+                        event_type='preventive_due_soon',
+                        related_id=schedule.id,
+                        link=url_for('preventive.dashboard', _external=True)
                     )
+
+        if overdue_rule and days_left < 0:
+            target_roles = (overdue_rule.target_roles.split(',')
+                            if overdue_rule.target_roles else ['supervisor', 'admin'])
+            for user in User.query.filter(User.role.in_(target_roles), User.is_active.is_(True)).all():
+                create_notification(
+                    user_id=user.id,
+                    title=f"⚠️ Mantenimiento vencido: {group.name}",
+                    message=f"'{group.name}' para el equipo {equipment.code} venció el "
+                            f"{format_date(schedule.next_due_date)}.",
+                    event_type='preventive_overdue',
+                    related_id=schedule.id,
+                    link=url_for('preventive.dashboard', _external=True)
+                )
 
 
 def scheduled_update_operating_hours():

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Mis préstamos{% endblock %}
+{% block content %}
+<h2 class="mb-3"><i class="fas fa-hand-holding me-2"></i>Herramientas en mi poder</h2>
+<div class="card">
+    <ul class="list-group list-group-flush">
+    {% for u in loans %}
+        <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><a href="{{ url_for('tools.view', id=u.tool.id) }}"><strong>{{ u.tool.code }}</strong> {{ u.tool.name }}</a> · {{ u.quantity }} pza · desde {{ format_datetime(u.created_at) }}</span>
+            <form method="POST" action="{{ url_for('tools.checkin', usage_id=u.id) }}" class="d-flex gap-1">
+                <select name="condition" class="form-select form-select-sm"><option>OK</option><option>Dañada</option></select>
+                <button class="btn btn-sm btn-success">Devolver</button>
+            </form>
+        </li>
+    {% else %}<li class="list-group-item text-muted">No tienes herramientas en préstamo.</li>{% endfor %}
+    </ul>
+</div>
+{% endblock %}

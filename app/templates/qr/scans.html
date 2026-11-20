@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Bitácora QR{% endblock %}
+{% block content %}
+<h2 class="mb-3"><i class="fas fa-history me-2"></i>Bitácora de escaneos QR</h2>
+<div class="card"><div class="table-responsive">
+<table class="table table-sm table-hover mb-0">
+    <thead class="table-light"><tr><th>Fecha</th><th>Usuario</th><th>Equipo</th><th>Resultado</th><th>Origen</th><th>IP</th></tr></thead>
+    <tbody>
+    {% for l in logs %}
+    <tr class="{{ '' if l.valid else 'table-danger' }}">
+        <td class="small">{{ format_datetime(l.scanned_at) }}</td>
+        <td>{{ l.user.username if l.user else '—' }}</td>
+        <td>{{ l.equipment.code if l.equipment else '—' }}</td>
+        <td>{{ 'Válido' if l.valid else 'Inválido / revocado' }}</td>
+        <td class="small">{{ 'Cámara del teléfono' if l.source == 'camera_app' else 'Escáner web' }}</td>
+        <td class="small text-muted">{{ l.ip_address }}</td>
+    </tr>
+    {% else %}<tr><td colspan="6" class="text-center text-muted">Sin escaneos.</td></tr>{% endfor %}
+    </tbody>
+</table>
+</div></div>
+{% endblock %}

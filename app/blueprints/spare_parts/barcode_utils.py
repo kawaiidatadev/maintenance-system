@@ -6,6 +6,7 @@ import qrcode
 import barcode
 from barcode.writer import ImageWriter
 from flask import current_app
+from app.storage import upload_dir
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,7 @@ def generate_barcode_and_qr(part, force=False):
             logger.info(f"♻️ Códigos ya existen para {part.code}, saltando generación.")
             return part.barcode_image, part.qr_image
 
-        upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'barcodes')
+        upload_folder = upload_dir( 'barcodes')
         os.makedirs(upload_folder, exist_ok=True)
         logger.info(f"📁 Directorio de códigos: {upload_folder}")
 

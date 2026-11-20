@@ -13,6 +13,7 @@ from datetime import datetime, date
 from werkzeug.utils import secure_filename
 from app.models.activation_code import ActivationCode
 from app.models.currency import Currency
+from app.storage import upload_dir
 
 settings_bp = Blueprint('settings', __name__, url_prefix='/settings')
 
@@ -442,7 +443,7 @@ def upload_logo():
         return redirect(url_for('settings.index'))
 
     filename = secure_filename(f"logo_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}")
-    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'logo')
+    upload_folder = upload_dir( 'logo')
     os.makedirs(upload_folder, exist_ok=True)
 
     filepath = os.path.join(upload_folder, filename)

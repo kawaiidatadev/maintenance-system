@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Carga masiva de documentos{% endblock %}
+{% block content %}
+<h2 class="mb-1"><i class="fas fa-upload me-2"></i>Carga masiva</h2>
+<p class="text-muted">Para migrar la documentación existente: cada archivo se archiva como un documento (título = nombre del archivo). Luego puedes ajustar datos y vínculos desde su ficha.</p>
+<form method="POST" enctype="multipart/form-data" class="card card-body">
+    <div class="row g-3">
+        <div class="col-md-12"><label class="form-label">Archivos *</label><input type="file" name="files" class="form-control" multiple required></div>
+        <div class="col-md-4"><label class="form-label">Sección</label><select name="section" class="form-select">{% for k,(l,i) in sections.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="form-label">Área</label><select name="area_id" class="form-select"><option value="">—</option>{% for a in areas %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="form-label">Etiquetas comunes</label><input name="tags" class="form-control"></div>
+    </div>
+    <hr>
+    {% set preset = {} %}
+    {% include 'documents/_link_fields.html' %}
+    <button class="btn btn-primary mt-3"><i class="fas fa-cloud-upload-alt me-1"></i>Subir</button>
+</form>
+{% endblock %}

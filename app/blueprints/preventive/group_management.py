@@ -24,6 +24,7 @@ from flask import current_app
 from app.decorators import check_limit
 from app.services.license_service import LicenseService
 from flask import render_template, flash, redirect, url_for, request, jsonify
+from app.storage import upload_dir, static_path
 
 # ============================================================
 # ADMINISTRACIÓN DE GRUPOS
@@ -264,25 +265,9 @@ def group_create():
         else:
             flash('✅ Grupo creado exitosamente (sin copia)', 'success')
 
-        # Crear schedule
-        today = datetime.utcnow()
-        if group.freq_type == 'days':
-            next_date = today + timedelta(days=group.freq_value)
-        elif group.freq_type == 'weeks':
-            next_date = today + timedelta(weeks=group.freq_value)
-        elif group.freq_type == 'months':
-            next_date = today + relativedelta(months=group.freq_value)
-        else:
-            next_date = today + relativedelta(years=group.freq_value)
-
-        schedule = PreventiveSchedule(
-            group_id=group.id,
-            equipment_id=None,
-            next_due_date=next_date,
-            status='pending'
-        )
-        db.session.add(schedule)
-        db.session.commit()
+        # Un programa (schedule) por cada equipo del grupo
+        from app.services import schedule_service
+        schedule_service.sync_group_schedules(group)
 
         LicenseService.increment_count('preventive_groups')
 
@@ -349,6 +334,8 @@ def group_edit(group_id):
             group.equipments = []
 
         db.session.commit()
+        from app.services import schedule_service
+        schedule_service.sync_group_schedules(group)
         flash(f'Grupo "{group.name}" actualizado correctamente.', 'success')
         return redirect(url_for('preventive.groups_list'))
 
@@ -445,7 +432,7 @@ def group_upload_doc(group_id):
         return redirect(url_for('preventive.group_activities', group_id=group.id))
 
     filename = secure_filename(f"group_{group.id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}")
-    upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'frequency_docs')
+    upload_folder = upload_dir( 'frequency_docs')
     ensure_dir(upload_folder)
     filepath = os.path.join(upload_folder, filename)
     file.save(filepath)
@@ -471,7 +458,7 @@ def group_upload_doc(group_id):
 def group_delete_doc(doc_id):
     doc = GroupDocument.query.get_or_404(doc_id)
     group_id = doc.group_id
-    file_path = os.path.join(current_app.root_path, 'static', doc.file_path)
+    file_path = static_path(doc.file_path)
     if os.path.exists(file_path):
         os.remove(file_path)
     db.session.delete(doc)

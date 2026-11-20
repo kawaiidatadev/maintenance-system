@@ -19,6 +19,7 @@ from app.decorators import check_limit
 from app.services.license_service import LicenseService
 from app.utils.work_order_utils import generate_work_order_number
 from app.services.pdf_generator import generate_work_order_pdf
+from app.storage import static_path
 
 
 # ============================================================
@@ -206,10 +207,25 @@ def view_order(id):
                     esp.stock_locations = stocks
                     esp.total_stock = sum(safe_float(s.current_stock) for s in stocks)
 
+        from app.blueprints.safety import services as safety
+        from app.blueprints.safety.models import SafetyLockout, SafetyProcedure
+        from app.blueprints.incidents.models import Incident
+        from app.blueprints.incidents.services import can_revert
+        safety_ctx = {
+            'procedures': safety.procedures_for_work_order(order),
+            'lockouts': SafetyLockout.query.filter(
+                (SafetyLockout.work_order_id == order.id) |
+                ((SafetyLockout.context_type == 'work_order') & (SafetyLockout.context_key == str(order.id)))
+            ).order_by(SafetyLockout.applied_at.desc()).all(),
+            'all_procedures': SafetyProcedure.query.filter_by(is_active=True).order_by(SafetyProcedure.code).all(),
+        }
         return render_template('work_orders/view.html',
                                order=order,
                                equipment_spare_parts=equipment_spare_parts,
-                               spare_part_movements=spare_part_movements)
+                               spare_part_movements=spare_part_movements,
+                               safety_ctx=safety_ctx,
+                               source_incident=Incident.query.filter_by(work_order_id=order.id).first(),
+                               can_revert_to_incident=can_revert(order))
     except Exception as e:
         current_app.logger.error(f"Error en view_order para ID {id}: {str(e)}")
         flash('Ocurrió un error al cargar la orden. Por favor, intente nuevamente.', 'danger')
@@ -339,6 +355,13 @@ def start_order(id):
             flash('No puedes iniciar esta OT', 'danger')
             return redirect(url_for('work_orders.list_orders'))
 
+        # Seguridad: si la OT/equipo tiene procedimientos LOTO, exigir bloqueo con evidencia
+        from app.blueprints.safety import services as safety
+        if safety.procedures_for_work_order(order) and not safety.open_lockout('work_order', str(order.id), current_user.id):
+            flash('Antes de iniciar aplica el procedimiento de bloqueo/etiquetado con evidencia.', 'warning')
+            return redirect(url_for('safety.lockout_start', context_type='work_order', context_key=str(order.id),
+                                    next=url_for('work_orders.view_order', id=order.id)))
+
         order.status = 'in_progress'
         order.start_date = datetime.utcnow()
 
@@ -378,7 +401,15 @@ def complete_order(id):
                 esp.stock_locations = stocks
                 esp.total_stock = sum(safe_float(s.current_stock) for s in stocks)
 
+        from app.blueprints.safety import services as safety
+        lockout = safety.open_lockout('work_order', str(order.id))
+
         if request.method == 'POST':
+            if lockout:
+                missing = safety.release_requirements_missing(lockout, request.files)
+                if missing:
+                    flash(missing, 'danger')
+                    return redirect(request.url)
             order.status = 'completed'
             order.completion_date = datetime.utcnow()
             order.resolution = request.form.get('resolution')
@@ -458,6 +489,10 @@ def complete_order(id):
                     )
                     if success:
                         part = SparePart.query.get(spare_part_id)
+                        from app.blueprints.consumables.services import record_distributed
+                        record_distributed(spare_part_id, quantity, [], current_user.id, work_order_id=order.id,
+                                           equipment_id=order.equipment_id, work_type='corrective')
+                        db.session.commit()
                         flash(f'✅ Consumido {quantity} de {part.name} desde {stock_record.warehouse}', 'info')
                     else:
                         part = SparePart.query.get(spare_part_id)
@@ -474,12 +509,18 @@ def complete_order(id):
                         link=url_for('work_orders.view_order', id=order.id, _external=True)
                     )
 
+            if lockout:
+                safety.release_lockout(lockout, request.files, current_user.id, request.form.get('release_notes'),
+                                       work_order_id=order.id)
+                db.session.commit()
+
             flash(f'OT {order.number} completada', 'success')
             return redirect(url_for('work_orders.view_order', id=order.id))
 
         return render_template('work_orders/complete.html',
                                order=order,
-                               equipment_spare_parts=equipment_spare_parts)
+                               equipment_spare_parts=equipment_spare_parts,
+                               lockout=lockout)
     except Exception as e:
         current_app.logger.error(f"Error en complete_order para ID {id}: {str(e)}")
         flash('Ocurrió un error al completar la orden. Por favor, intente nuevamente.', 'danger')
@@ -567,7 +608,7 @@ def close_order(id):
                     'file_path': existing_report.file_path,
                     'filename': existing_report.filename,
                     'file_size': existing_report.file_size,
-                    'absolute_path': os.path.join(current_app.root_path, 'static', existing_report.file_path)
+                    'absolute_path': static_path(existing_report.file_path)
                 }
                 flash(f'OT {order.number} cerrada. Reporte PDF ya existente.', 'info')
                 pdf_generated = True
@@ -673,7 +714,7 @@ def resend_email(id):
             flash('No se encontró el reporte PDF asociado a esta orden.', 'danger')
             return redirect(url_for('work_orders.view_order', id=order.id))
 
-        pdf_path = os.path.join(current_app.root_path, 'static', report.file_path)
+        pdf_path = static_path(report.file_path)
         if not os.path.exists(pdf_path):
             flash('El archivo PDF no existe en el servidor.', 'danger')
             return redirect(url_for('work_orders.view_order', id=order.id))

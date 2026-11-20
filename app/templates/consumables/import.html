@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Importar consumibles{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-8">
+<h2 class="mb-3"><i class="fas fa-file-excel me-2 text-success"></i>Alta masiva de consumibles y refacciones</h2>
+<ol class="mb-3">
+    <li>Descarga la <a href="{{ url_for('consumables.import_template') }}">plantilla de Excel</a>.</li>
+    <li>Llena una fila por artículo (código y nombre obligatorios).</li>
+    <li>Sube el archivo. Los códigos existentes se actualizan; el stock inicial sólo se registra para artículos nuevos (como movimiento de entrada auditable).</li>
+</ol>
+<form method="POST" enctype="multipart/form-data" class="card card-body">
+    <input type="file" name="file" class="form-control mb-3" accept=".xlsx,.xlsm" required>
+    <button class="btn btn-success"><i class="fas fa-upload me-1"></i>Importar</button>
+</form>
+<p class="small text-muted mt-3">Columnas reconocidas: {% for c in columns %}<code>{{ c }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>
+</div></div>
+{% endblock %}

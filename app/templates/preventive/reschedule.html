@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Reprogramar · {{ group.name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0"><i class="fas fa-calendar-alt me-2"></i>Reprogramar mantenimiento</h2>
+        <div class="text-muted">{{ group.name }} · {{ group.frequency_suggested }} · tolerancia {{ group.tolerance_days }} días</div>
+    </div>
+    <a href="{{ url_for('preventive.groups_list') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Grupos</a>
+</div>
+
+<div class="alert alert-info small">
+    Cada equipo del grupo tiene su <strong>propio programa</strong>: ejecutar un equipo sólo recalcula su próxima fecha.
+    Usa la reprogramación masiva cuando quieras mover varios equipos juntos. Todos los cambios quedan en el histórico.
+</div>
+
+{% if not rows %}
+<div class="alert alert-warning">Este grupo no tiene equipos asignados.</div>
+{% else %}
+<form method="POST" id="rescheduleForm">
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">Equipos del grupo</div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width:36px"><input type="checkbox" class="form-check-input" id="checkAll" checked></th>
+                        <th>Equipo</th>
+                        <th>Última ejecución</th>
+                        <th>Próxima fecha</th>
+                        <th>Estado</th>
+                        <th style="width:190px">Nueva fecha (individual)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for s, days_left, cls, text in rows %}
+                    <tr>
+                        <td><input type="checkbox" class="form-check-input eq-check" name="equipment_ids" value="{{ s.equipment_id }}" checked></td>
+                        <td><strong>{{ s.equipment.code }}</strong> <span class="text-muted">{{ s.equipment.name }}</span></td>
+                        <td>{{ format_date(s.last_execution_date) if s.last_execution_date else '—' }}</td>
+                        <td>{{ format_date(s.next_due_date) }}{% if s.is_postponed %} <span class="badge bg-secondary" title="{{ s.postpone_reason }}">reprogramado</span>{% endif %}</td>
+                        <td><span class="badge bg-{{ cls }}">{{ text }} ({{ days_left }} d)</span></td>
+                        <td><input type="date" class="form-control form-control-sm" name="date_{{ s.id }}"></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Motivo <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" name="reason" required maxlength="300" placeholder="Ej.: paro programado de línea, falta de refacción…">
+            </div>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <button type="submit" name="mode" value="individual" class="btn btn-outline-primary w-100">
+                        <i class="fas fa-user-clock me-1"></i>Aplicar fechas individuales
+                    </button>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small mb-1">Fecha única para los seleccionados</label>
+                    <div class="input-group">
+                        <input type="date" class="form-control" name="new_date">
+                        <button type="submit" name="mode" value="bulk_date" class="btn btn-primary">Masiva</button>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small mb-1">Desplazar seleccionados (días, negativo adelanta)</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="shift_days" value="7">
+                        <button type="submit" name="mode" value="bulk_shift" class="btn btn-primary">Desplazar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+{% endif %}
+
+<div class="card">
+    <div class="card-header fw-semibold"><i class="fas fa-history me-1"></i>Últimos cambios</div>
+    <ul class="list-group list-group-flush small">
+    {% for h in history %}
+        <li class="list-group-item">
+            <span class="text-muted">{{ format_datetime(h.changed_at) }}</span> · <strong>{{ h.changed_by_name }}</strong>
+            · {{ h.schedule.equipment.code if h.schedule and h.schedule.equipment else '' }} · {{ h.change_summary }}
+            {% if h.notes %}<div class="text-muted">{{ h.notes }}</div>{% endif %}
+        </li>
+    {% else %}
+        <li class="list-group-item text-muted">Sin cambios registrados.</li>
+    {% endfor %}
+    </ul>
+</div>
+
+<script>
+document.getElementById('checkAll')?.addEventListener('change', e => {
+    document.querySelectorAll('.eq-check').forEach(c => c.checked = e.target.checked);
+});
+</script>
+{% endblock %}

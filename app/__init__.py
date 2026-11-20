@@ -1,7 +1,22 @@
-from flask import Flask, redirect, url_for
+import sys
+
+# Los mensajes de consola usan emojis/acentos: en Windows (cp1252) un print podía
+# tumbar la aplicación. Forzamos UTF-8 tolerante en stdout/stderr si existen.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        if _stream is not None and hasattr(_stream, 'reconfigure'):
+            _stream.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+
+from flask import Flask, redirect, url_for, send_from_directory
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_login import LoginManager, current_user
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 import json
 
@@ -11,8 +26,47 @@ migrate = Migrate()
 login_manager = LoginManager()
 
 
+@event.listens_for(Engine, 'connect')
+def _sqlite_pragmas(dbapi_connection, connection_record):
+    """Integridad referencial y concurrencia razonable en SQLite."""
+    module = type(dbapi_connection).__module__
+    if 'sqlite' not in module:
+        return
+    cursor = dbapi_connection.cursor()
+    cursor.execute('PRAGMA foreign_keys=ON')
+    cursor.execute('PRAGMA journal_mode=WAL')
+    cursor.execute('PRAGMA synchronous=NORMAL')
+    cursor.close()
+
+
+class SamiFlask(Flask):
+    """Sirve /static/uploads/* desde UPLOAD_FOLDER (escribible) en lugar del paquete."""
+
+    def send_static_file(self, filename):
+        normalized = filename.replace('\\', '/')
+        if normalized.startswith('uploads/'):
+            return send_from_directory(self.config['UPLOAD_FOLDER'], normalized[len('uploads/'):])
+        return super().send_static_file(filename)
+
+
+def _configure_logging(app):
+    log_dir = app.config.get('LOG_FOLDER')
+    if not log_dir or app.testing:
+        return
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+        handler = RotatingFileHandler(os.path.join(log_dir, 'sami.log'), maxBytes=2_000_000,
+                                      backupCount=5, encoding='utf-8')
+        handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s [%(name)s] %(message)s'))
+        handler.setLevel(logging.INFO)
+        app.logger.addHandler(handler)
+        app.logger.setLevel(logging.INFO)
+    except OSError:
+        pass
+
+
 def create_app(config_class=None):
-    app = Flask(__name__)
+    app = SamiFlask(__name__)
     print("Sistema de Asistencia al Mantenimiento Industrial (SAMI)")
     # Configurar la aplicación usando la clase pasada o por defecto
     if config_class:
@@ -21,6 +75,9 @@ def create_app(config_class=None):
         from config import config
         env = os.environ.get('FLASK_ENV', 'development')
         app.config.from_object(config.get(env, config['default']))
+
+    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    _configure_logging(app)
 
     @app.context_processor
     def license_context():
@@ -110,6 +167,13 @@ def create_app(config_class=None):
     from app.blueprints.ram_dashboard import ram_dashboard_bp
     from app.blueprints.external_services import external_services_bp
     from app.roadmap import bp as roadmap_bp
+    # Módulos del roadmap 2026
+    from app.blueprints.incidents import incidents_bp
+    from app.blueprints.tools import tools_bp
+    from app.blueprints.safety import safety_bp
+    from app.blueprints.documents import documents_bp
+    from app.blueprints.qr import qr_bp
+    from app.blueprints.consumables import consumables_bp
 
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -130,6 +194,12 @@ def create_app(config_class=None):
     app.register_blueprint(ram_dashboard_bp)
     app.register_blueprint(external_services_bp)
     app.register_blueprint(roadmap_bp)
+    app.register_blueprint(incidents_bp)
+    app.register_blueprint(tools_bp)
+    app.register_blueprint(safety_bp)
+    app.register_blueprint(documents_bp)
+    app.register_blueprint(qr_bp)
+    app.register_blueprint(consumables_bp)
 
     # ============================================
     # REGISTRAR COMANDOS CLI
@@ -164,6 +234,22 @@ def create_app(config_class=None):
     # deben cargarse en el diccionario _templates de PDFRegistry.
     # ============================================================
     with app.app_context():
+        # Crear tablas faltantes (no altera tablas existentes). En SQLite es
+        # la forma de inicializar una instalación nueva; en MySQL agrega las
+        # tablas de los módulos nuevos sin tocar datos.
+        if os.environ.get('DB_AUTO_CREATE', '1') != '0':
+            try:
+                from app.services.bootstrap import ensure_schema, seed_new_rules
+                ensure_schema()
+                seed_new_rules()
+                from app.blueprints.safety.services import seed_default_procedure
+                seed_default_procedure()
+                from app.services.schedule_service import sync_all_groups
+                sync_all_groups()
+            except Exception as e:
+                app.logger.error(f"Error creando/verificando el esquema: {e}")
+                print(f"⚠️ Error creando/verificando el esquema: {e}")
+
         try:
             from app.services.pdf_registry import register_pdf_types
             register_pdf_types()
@@ -182,11 +268,11 @@ def create_app(config_class=None):
     # ============================================================
     # INICIAR SCHEDULER SOLO SI NO ESTAMOS EN MODO DEBUG
     # ============================================================
-    if not app.debug:
+    if app.config.get('SCHEDULER_ENABLED', True) and not app.testing and not app.debug:
         scheduler = start_scheduler(app)
         app.scheduler = scheduler
     else:
-        print("ℹ️ Modo DEBUG activo. Scheduler DESACTIVADO para desarrollo.")
+        print("ℹ️ Scheduler desactivado (debug/pruebas o SCHEDULER_ENABLED=0).")
         app.scheduler = None
 
     # ============================================

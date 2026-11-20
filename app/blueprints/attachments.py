@@ -6,6 +6,7 @@ from app.models.work_order import WorkOrder
 import os
 from werkzeug.utils import secure_filename
 from datetime import datetime
+from app.storage import upload_dir, static_path
 
 attachments_bp = Blueprint('attachments', __name__, url_prefix='/attachments')
 
@@ -44,7 +45,7 @@ def upload_file(order_id):
         filename = secure_filename(f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{original_filename}")
 
         # Crear carpeta por OT
-        upload_folder = os.path.join(current_app.config['UPLOAD_FOLDER'], f'ot_{order_id}')
+        upload_folder = upload_dir( f'ot_{order_id}')
         os.makedirs(upload_folder, exist_ok=True)
 
         file_path = os.path.join(upload_folder, filename)
@@ -83,7 +84,7 @@ def delete_file(id):
         return redirect(url_for('work_orders.view_order', id=work_order_id))
 
     # Eliminar archivo físico
-    file_path = os.path.join(current_app.root_path, 'static', attachment.file_path)
+    file_path = static_path(attachment.file_path)
     if os.path.exists(file_path):
         os.remove(file_path)
 
@@ -110,7 +111,7 @@ def download_file(id):
     filename = os.path.basename(attachment.file_path)
 
     return send_from_directory(
-        os.path.join(current_app.root_path, 'static', directory),
+        static_path(directory),
         filename,
         as_attachment=True,
         download_name=attachment.original_filename

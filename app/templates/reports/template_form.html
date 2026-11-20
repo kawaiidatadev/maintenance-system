@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Nueva plantilla{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-6">
+<h2 class="mb-3">Nueva plantilla de reporte</h2>
+<form method="POST" class="card card-body">
+    <label class="form-label">Nombre visible *</label>
+    <input name="display_name" class="form-control mb-2" required>
+    <label class="form-label">Clave interna *</label>
+    <input name="name" class="form-control mb-2" required placeholder="inventario_mensual">
+    <label class="form-label">Descripción</label>
+    <textarea name="description" class="form-control mb-3" rows="2"></textarea>
+    <div class="d-flex gap-2"><button class="btn btn-primary">Crear</button><a href="{{ url_for('reports.list_templates') }}" class="btn btn-outline-secondary">Cancelar</a></div>
+</form>
+</div></div>
+{% endblock %}

@@ -1,98 +1,144 @@
+"""
+Configuración central de SAMI (Sistema de Asistencia al Mantenimiento Industrial).
+
+Orden de carga de variables:
+  1. <SAMI_DATA_DIR>/sami.env   (instalación en Windows: C:\\ProgramData\\SAMI\\sami.env)
+  2. .env.local                 (desarrollo)
+  3. .env                       (desarrollo / docker)
+
+Motor de base de datos:
+  - DATABASE_URL explícita (cualquier URL de SQLAlchemy), o
+  - DB_ENGINE=sqlite  -> archivo <DATA_DIR>/sami.db   (modo autocontenido, por defecto en el instalador)
+  - DB_ENGINE=mysql   -> DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME
+"""
 import os
+import sys
+from urllib.parse import quote_plus
+
 from dotenv import load_dotenv
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+IS_FROZEN = getattr(sys, 'frozen', False)
+
+
+def _default_data_dir():
+    if IS_FROZEN:
+        root = os.environ.get('PROGRAMDATA') or os.path.expanduser('~')
+        return os.path.join(root, 'SAMI')
+    return BASE_DIR
+
+
+DATA_DIR = os.path.abspath(os.environ.get('SAMI_DATA_DIR') or _default_data_dir())
 
 # ============================================================
 # CARGA DE VARIABLES DE ENTORNO
 # ============================================================
-load_dotenv('.env.local')
-load_dotenv('.env', override=False)
+load_dotenv(os.path.join(DATA_DIR, 'sami.env'), override=False)
+if not IS_FROZEN:
+    load_dotenv(os.path.join(BASE_DIR, '.env.local'), override=False)
+    load_dotenv(os.path.join(BASE_DIR, '.env'), override=False)
+
+
+def _env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('1', 'true', 'yes', 'si', 'sí', 'on')
+
+
+def build_database_uri(db_name=None):
+    explicit = os.environ.get('DATABASE_URL')
+    if explicit and not db_name:
+        return explicit
+
+    engine = os.environ.get('DB_ENGINE', 'sqlite' if IS_FROZEN else 'mysql').lower()
+    if engine == 'sqlite':
+        filename = (db_name or os.environ.get('DB_NAME') or 'sami') + '.db'
+        path = os.path.join(DATA_DIR, filename)
+        return 'sqlite:///' + path.replace('\\', '/')
+
+    user = os.environ.get('DB_USER', 'root')
+    password = quote_plus(os.environ.get('DB_PASSWORD', ''))
+    host = os.environ.get('DB_HOST', 'localhost')
+    port = os.environ.get('DB_PORT', '3306')
+    name = db_name or os.environ.get('DB_NAME', 'maintenance_db')
+    return f'mysql+pymysql://{user}:{password}@{host}:{port}/{name}?charset=utf8mb4'
+
+
+def build_engine_options(uri):
+    if uri.startswith('sqlite'):
+        return {
+            'pool_pre_ping': True,
+            'connect_args': {'check_same_thread': False, 'timeout': 30},
+        }
+    return {
+        'pool_pre_ping': True,
+        'pool_recycle': 3600,
+        'pool_size': 10,
+        'max_overflow': 20,
+    }
 
 
 # ============================================================
 # CONFIGURACIÓN
 # ============================================================
 class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY') or 'clave-segura'
+    SECRET_KEY = os.environ.get('SECRET_KEY') or 'cambia-esta-clave-en-sami.env'
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-    # ============================================================
-    # CONFIGURACIÓN DE POOL DE CONEXIONES (SOLUCIONA ERROR 2013)
-    # ============================================================
-    SQLALCHEMY_ENGINE_OPTIONS = {
-        'pool_pre_ping': True,
-        'pool_recycle': 3600,
-        'pool_size': 10,
-        'max_overflow': 20
-    }
-
-    UPLOAD_FOLDER = os.path.join(
-        os.path.dirname(__file__),
-        'app',
-        'static',
-        'uploads'
+    DATA_DIR = DATA_DIR
+    # Todos los archivos subidos/generados viven aquí (escribible por el usuario)
+    UPLOAD_FOLDER = os.environ.get('UPLOAD_FOLDER') or (
+        os.path.join(DATA_DIR, 'uploads') if IS_FROZEN
+        else os.path.join(BASE_DIR, 'app', 'static', 'uploads')
     )
+    LOG_FOLDER = os.path.join(DATA_DIR, 'logs')
 
-    MAX_CONTENT_LENGTH = 16 * 1024 * 1024
+    MAX_CONTENT_LENGTH = int(os.environ.get('MAX_UPLOAD_MB', '32')) * 1024 * 1024
 
-    DB_HOST = os.environ.get('DB_HOST', 'localhost')
-    DB_PORT = os.environ.get('DB_PORT', '3306')
-    DB_USER = os.environ.get('DB_USER', 'root')
-    DB_PASSWORD = os.environ.get('DB_PASSWORD', '')
-    DB_NAME = os.environ.get('DB_NAME', 'maintenance_db')
-
-    SQLALCHEMY_DATABASE_URI = (
-        f'mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}'
-    )
+    SQLALCHEMY_DATABASE_URI = build_database_uri()
+    SQLALCHEMY_ENGINE_OPTIONS = build_engine_options(SQLALCHEMY_DATABASE_URI)
 
     # ============================================
-    # 🔥 IMPORTANTE PARA APSCHEDULER + url_for
+    # URLs (APScheduler + url_for(_external=True))
     # ============================================
-    # SERVER_NAME debe ser la IP o dominio donde corre la app
-    SERVER_NAME = os.environ.get('SERVER_NAME', '10.2.0.62:5000')
+    # SERVER_NAME sólo si se define explícitamente: fijarlo rompe el acceso
+    # por IPs/nombres distintos (localhost vs IP de red).
+    SERVER_NAME = os.environ.get('SERVER_NAME') or None
     PREFERRED_URL_SCHEME = os.environ.get('PREFERRED_URL_SCHEME', 'http')
+    BASE_URL = os.environ.get('BASE_URL', 'http://localhost:5000')
 
-    # ============================================
-    # URL BASE PARA NOTIFICACIONES (enlaces externos)
-    # ============================================
-    BASE_URL = os.environ.get('BASE_URL', 'http://10.2.0.62:5000')
+    # Validez de un escaneo QR como "presencia física" en el equipo
+    QR_SCAN_VALID_MINUTES = int(os.environ.get('QR_SCAN_VALID_MINUTES', '60'))
 
     # MercadoPago
     MERCADOPAGO_PAYMENT_LINK = os.environ.get('MERCADOPAGO_PAYMENT_LINK', 'https://mpago.li/12sPvqp')
     LICENSE_PRICE = 15000
 
+    # Scheduler de alertas
+    SCHEDULER_ENABLED = _env_bool('SCHEDULER_ENABLED', True)
+
 
 class DevelopmentConfig(Config):
     """Configuración para desarrollo"""
-    SERVER_NAME = os.environ.get('SERVER_NAME', '10.2.0.62:5000')
-    BASE_URL = os.environ.get('BASE_URL', 'http://10.2.0.62:5000')
 
 
 class TestingConfig(Config):
-    """Configuración para pruebas"""
-    DB_NAME = 'maintenance_db_test'
-    SQLALCHEMY_DATABASE_URI = (
-        f'mysql+pymysql://'
-        f'{Config.DB_USER}:{Config.DB_PASSWORD}@'
-        f'{Config.DB_HOST}:{Config.DB_PORT}/{DB_NAME}'
-    )
+    """Configuración para pruebas (SQLite en memoria)"""
+    TESTING = True
+    SQLALCHEMY_DATABASE_URI = 'sqlite://'
+    SQLALCHEMY_ENGINE_OPTIONS = {'connect_args': {'check_same_thread': False}}
+    SCHEDULER_ENABLED = False
+    SERVER_NAME = None
 
 
 class ProductionConfig(Config):
     """Configuración para producción"""
-    DB_NAME = os.environ.get('DB_NAME', 'maintenance_db')
-    SQLALCHEMY_DATABASE_URI = (
-        f'mysql+pymysql://'
-        f'{Config.DB_USER}:{Config.DB_PASSWORD}@'
-        f'{Config.DB_HOST}:{Config.DB_PORT}/{DB_NAME}'
-    )
-    SERVER_NAME = os.environ.get('SERVER_NAME', 'tudominio.com')
-    PREFERRED_URL_SCHEME = os.environ.get('PREFERRED_URL_SCHEME', 'https')
-    BASE_URL = os.environ.get('BASE_URL', 'https://tudominio.com')
 
 
 config = {
     'development': DevelopmentConfig,
     'testing': TestingConfig,
     'production': ProductionConfig,
-    'default': DevelopmentConfig
+    'default': DevelopmentConfig,
 }

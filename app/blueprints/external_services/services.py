@@ -15,6 +15,7 @@ from app.models.pdf_template_config import PDFTemplateConfig
 from app.models.setting import Setting
 from app.models.currency import Currency, ExchangeRate
 from app.utils.currency_utils import get_system_base_currency, fetch_and_save_rate
+from app.storage import upload_dir, static_path
 
 
 # ============================================
@@ -450,7 +451,7 @@ def save_document(service, file, doc_type, description):
     original_filename = file.filename
     ext = original_filename.rsplit('.', 1)[1].lower()
     safe_filename = secure_filename(f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{original_filename}")
-    upload_folder = os.path.join(current_app.config['UPLOAD_FOLDER'], f'external_{service.id}')
+    upload_folder = upload_dir( f'external_{service.id}')
     os.makedirs(upload_folder, exist_ok=True)
     file_path = os.path.join(upload_folder, safe_filename)
     file.save(file_path)
@@ -518,7 +519,7 @@ def hard_delete_external_service(service, ot_action='keep_ot'):
             from app.models.work_order_report import WorkOrderReport
             reports = WorkOrderReport.query.filter_by(work_order_id=work_order.id).all()
             for report in reports:
-                full_path = os.path.join(current_app.root_path, 'static', report.file_path)
+                full_path = static_path(report.file_path)
                 if os.path.exists(full_path):
                     try:
                         os.remove(full_path)
@@ -541,10 +542,10 @@ def hard_delete_external_service(service, ot_action='keep_ot'):
 
     # Eliminar documentos
     documents = service.documents
-    upload_folder = os.path.join(current_app.root_path, 'static', f'uploads/external_{service.id}')
+    upload_folder = upload_dir(f'external_{service.id}')
 
     for doc in documents:
-        full_path = os.path.join(current_app.root_path, 'static', doc.file_path)
+        full_path = static_path(doc.file_path)
         if os.path.exists(full_path):
             try:
                 os.remove(full_path)

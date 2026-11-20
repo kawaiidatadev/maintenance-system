@@ -201,7 +201,7 @@ document.addEventListener('DOMContentLoaded', function() {
             currentEquipmentId = props.equipment_id;
 
             // Obtener schedule_id
-            fetch(`/preventive/get-schedule-id?group_id=${currentGroupId}`)
+            fetch(`{{ url_for('preventive.get_schedule_id') }}?group_id=${currentGroupId}&equipment_id=${currentEquipmentId}`)
                 .then(res => res.json())
                 .then(data => {
                     currentScheduleId = data.schedule_id;
@@ -222,7 +222,7 @@ document.addEventListener('DOMContentLoaded', function() {
             `;
 
             var executeBtn = document.getElementById('modalExecuteBtn');
-            executeBtn.href = "{{ url_for('preventive.execute_group_for_equipment', group_id=0, equipment_id=0) }}".replace('0', currentGroupId).replace('0', currentEquipmentId);
+            executeBtn.href = "{{ url_for('preventive.execute_group_for_equipment', group_id=111111, equipment_id=222222) }}".replace('111111', currentGroupId).replace('222222', currentEquipmentId);
 
             var modal = new bootstrap.Modal(document.getElementById('eventModal'));
             modal.show();
