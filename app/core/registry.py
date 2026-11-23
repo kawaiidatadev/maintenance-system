@@ -56,6 +56,8 @@ MODULES = [
     Module('external_services', 'Servicios externos', 'fa-truck', 'mantenimiento', ('external_services',)),
     Module('processes', 'Flujos de proceso', 'fa-project-diagram', 'mantenimiento', ('processes',), ('ver',),
            'Guías interactivas paso a paso'),
+    Module('workflows', 'Aprobaciones (flujos de trabajo)', 'fa-check-double', 'mantenimiento', ('workflows',),
+           ('ver', 'aprobar', 'configurar'), 'Liberación y aprobaciones por niveles, estatus tipo SAP'),
     Module('equipment', 'Equipos', 'fa-microchip', 'activos', ('equipment', 'criticality', 'qr'),
            description='Equipos, criticidad y códigos QR'),
     Module('spare_parts', 'Inventario', 'fa-boxes', 'activos', ('spare_parts', 'consumables'),
@@ -70,7 +72,7 @@ MODULES = [
     Module('ram', 'Confiabilidad (RAM)', 'fa-heartbeat', 'analisis', ('ram_dashboard',), ('ver', 'exportar')),
     Module('roadmap', 'Roadmap', 'fa-road', 'analisis', ('roadmap',)),
     Module('notifications', 'Notificaciones', 'fa-bell', 'sistema', ('notifications',), ('ver', 'editar', 'configurar')),
-    Module('settings', 'Configuración', 'fa-sliders-h', 'sistema', ('settings', 'admin', 'config'),
+    Module('settings', 'Configuración', 'fa-sliders-h', 'sistema', ('settings', 'admin', 'config', 'environments'),
            ('ver', 'editar', 'configurar'), 'Centro de configuración, usuarios, perfiles y datos'),
 ]
 

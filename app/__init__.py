@@ -186,6 +186,14 @@ def create_app(config_class=None):
         from app.blueprints.informes import informes_bp
     except ImportError:  # módulo opcional
         informes_bp = None
+    try:
+        from app.blueprints.workflows import workflows_bp
+    except ImportError:  # módulo opcional
+        workflows_bp = None
+    try:
+        from app.blueprints.environments import environments_bp
+    except ImportError:  # módulo opcional
+        environments_bp = None
 
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -217,6 +225,10 @@ def create_app(config_class=None):
         app.register_blueprint(processes_bp)
     if informes_bp is not None:
         app.register_blueprint(informes_bp)
+    if workflows_bp is not None:
+        app.register_blueprint(workflows_bp)
+    if environments_bp is not None:
+        app.register_blueprint(environments_bp)
 
     # Control de acceso por perfiles (módulo × acción) y menú jerárquico
     from app.core import access

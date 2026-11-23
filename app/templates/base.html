@@ -241,6 +241,7 @@
             }
         }
     </style>
+    {% include '_theme_head.html' %}
 </head>
 
 <body>
@@ -272,6 +273,8 @@
 
                 {% if current_user.is_authenticated %}
 
+                    {% include '_env_selector.html' %}
+                    {% include '_theme_toggle.html' %}
                     <!-- ==================== 7. NOTIFICACIONES ==================== -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle position-relative" href="#" id="notificationsDropdown" role="button"
@@ -402,6 +405,7 @@
         </div>
     </div>
 </nav>
+{% include '_env_banner.html' %}
 
 <!-- ============================================ -->
 <!-- BANNER DE ADVERTENCIA DE LICENCIA             -->

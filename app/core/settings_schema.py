@@ -132,6 +132,8 @@ SEGMENTS = [
         ], link='qr.labels'),
         Section('notificaciones', 'Notificaciones y correo', 'fa-envelope', 'Reglas, destinatarios y Brevo',
                 link='settings.index'),
+        Section('flujos', 'Flujos de trabajo y aprobaciones', 'fa-check-double',
+                'Estrategias de liberación por tipo de documento, monto y prioridad', link='workflows.definitions'),
     ]),
     ('activos', 'Activos e inventario', 'fa-boxes', [
         Section('inventario', 'Inventario', 'fa-warehouse', 'Existencias y consumos', [
@@ -194,6 +196,8 @@ SEGMENTS = [
                 [Field('reset.enabled', 'Habilitar la función de restablecer', 'bool', False,
                        help='Control de doble paso: debe activarse aquí antes de poder usarse.')],
                 link='config.reset', danger=True),
+        Section('entornos', 'Entornos y bases de datos', 'fa-database',
+                'Producción, Pruebas y Capacitación: cambiar, copiar datos y estado', link='environments.index'),
         Section('sistema', 'Información del sistema', 'fa-info-circle', 'Versión, rutas y base de datos',
                 link='config.system_info'),
     ]),
