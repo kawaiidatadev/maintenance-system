@@ -40,7 +40,7 @@ Pruebas: `.\.venv\Scripts\python -m pytest tests -q`
 powershell -ExecutionPolicy Bypass -File .\build_installer.ps1 -Version 2.0.0
 ```
 
-Genera `_build\installer\SAMI_Setup_<versión>.exe` (no requiere Python ni Docker en el equipo destino).
+Genera `_build\installer\SAMI_Setup_<versión>.exe`: **no requiere administrador, TI, Python ni Docker**. Modo recomendado "Equipo de producción": cada PC ejecuta SAMI en `localhost` y todas comparten la base en `\mercury\Mtto_Prod\SAMI` (folios seguros, PC líder para tareas, arranque coordinado).
 Ver [docs/MANUAL_INSTALACION.md](docs/MANUAL_INSTALACION.md).
 
 ## Estructura

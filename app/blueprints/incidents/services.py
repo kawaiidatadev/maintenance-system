@@ -56,8 +56,8 @@ def create_incident(data, files, user):
     )
     if cfg('incidents.safety_escalates') and incident.safety_risk and incident.priority in ('low', 'medium'):
         incident.priority = 'high'
-    db.session.add(incident)
-    db.session.flush()
+    from app.services.folios import insert_with_folio
+    insert_with_folio(incident, 'number', Incident.generate_number)
     add_attachments(incident, files, user.id)
     log(incident, user.id, 'created', to_status='new')
     db.session.commit()
@@ -132,8 +132,9 @@ def convert_to_work_order(incident, user, assigned_to_id=None, notes=None):
     if assigned_to_id:
         order.assigned_to_id = assigned_to_id
         order.assigned_at = datetime.utcnow()
-    db.session.add(order)
-    db.session.flush()
+    from app.services.folios import insert_with_folio
+    insert_with_folio(order, 'number', generate_work_order_number)
+    incident = db.session.get(Incident, incident.id)  # recargar por si hubo reintento
 
     # Copiar evidencias a la OT como adjuntos (mismo archivo físico)
     from app.models.attachment import Attachment
@@ -196,8 +197,9 @@ def work_order_to_incident(order, user, notes=None):
                             description=order.problem_description, category='Otro', priority='medium',
                             equipment_id=order.equipment_id, location=order.temporary_location,
                             reported_by_id=order.created_by_id or user.id, status='review')
-        db.session.add(incident)
-        db.session.flush()
+        from app.services.folios import insert_with_folio
+        insert_with_folio(incident, 'number', Incident.generate_number)
+        order = db.session.get(WorkOrder, order.id)
         log(incident, user.id, 'from_work_order', notes=notes, to_status='review', work_order_id=order.id)
 
     order.status = 'cancelled'

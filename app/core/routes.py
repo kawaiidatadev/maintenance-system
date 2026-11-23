@@ -526,5 +526,13 @@ def system_info():
         'journal': os.environ.get('SAMI_SQLITE_JOURNAL'), 'backups': backup_service.backup_dir(),
         'scheduler': bool(getattr(current_app, 'scheduler', None)),
         'tables': backup_service._table_counts(),
+        'leader': None, 'integrity': None,
     }
+    from app.core.locks import leader_info
+    info['leader'] = leader_info()
+    if info['engine'] == 'sqlite' and request.args.get('check') == '1':
+        try:
+            info['integrity'] = db.session.execute(db.text('PRAGMA quick_check')).scalar()
+        except Exception as exc:
+            info['integrity'] = f'Error: {exc}'
     return render_template('config/system.html', info=info)

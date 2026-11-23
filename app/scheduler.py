@@ -29,6 +29,10 @@ def run_with_context(app, func):
     base_url = app.config.get('BASE_URL') or 'http://localhost:5000'
     with app.test_request_context('/', base_url=base_url):
         try:
+            # Con varias PCs sobre la misma carpeta de datos sólo la "líder" ejecuta tareas
+            from app.core.locks import is_leader
+            if not is_leader():
+                return
             func()
         except Exception:
             app.logger.exception(f"Error en job programado {getattr(func, '__name__', func)}")

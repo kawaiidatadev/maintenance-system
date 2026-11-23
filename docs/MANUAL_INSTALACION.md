@@ -1,97 +1,84 @@
 # SAMI · Manual de instalación (Windows)
 
-## 1. Cómo funciona en la red
+**No se necesita TI ni permisos de administrador.** Basta con que los usuarios puedan guardar archivos en
+la carpeta compartida de mantenimiento (`\\mercury\Mtto_Prod`).
+
+## 1. Cómo funciona (modo "Equipo de producción", recomendado)
 
 ```
- PCs, celulares, tabletas                 Servidor SAMI (1 equipo)                 \\mercury\Mtto_Prod\SAMI
- (sólo navegador)        ── http:5000 ──▶  SAMI.exe (tarea "SAMI Servidor") ──SMB──▶  sami.db · uploads · respaldos
+ PC 1  SAMI.exe ─┐
+ PC 2  SAMI.exe ─┼──► \\mercury\Mtto_Prod\SAMI   (sami.db · uploads · respaldos · sami_shared.env)
+ …     SAMI.exe ─┘
+ cada PC abre http://localhost:5000 en su navegador
 ```
 
-- Los usuarios **no necesitan acceso a la carpeta de red**: entran por el navegador a
-  `http://<servidor>:5000`. Sólo la **cuenta del servicio** lee/escribe en `\\mercury\Mtto_Prod`.
-- La base de datos la abre **un único proceso** (el servidor SAMI), por eso SQLite sobre la carpeta
-  compartida es seguro: SAMI usa el modo de diario `DELETE` (no WAL) cuando detecta una ruta de red.
+- SAMI se instala **en la carpeta del usuario** (sin administrador) y arranca solo al iniciar sesión en
+  Windows (carpeta de Inicio). Escucha sólo en la propia PC: **no necesita regla de firewall**.
+- Todas las PCs comparten la **misma base de datos y archivos** en la carpeta de red: lo que registra una
+  PC lo ven las demás al instante.
+- Para que 20 equipos convivan sobre un mismo archivo, SAMI:
+  - usa conexiones cortas y el modo de diario compatible con carpetas de red;
+  - asigna folios (INC-, OT-) sin choques aunque dos PCs guarden al mismo tiempo;
+  - elige automáticamente **una sola PC "líder"** para alertas y respaldos (si se apaga, otra toma su lugar);
+  - coordina el arranque para que no inicialicen la base todas a la vez.
+- El login usa la **cuenta de Windows** (LDAP del dominio IDEAR); no hace falta que TI cree grupos: los
+  perfiles se asignan dentro de SAMI.
 
-### Recomendación
+> Limitación: en este modo no hay un servidor central, así que los **celulares** no pueden entrar. El
+> escaneo de QR funciona con la cámara/webcam de la PC (en `localhost` el navegador sí permite la cámara).
+> Si más adelante se quiere acceso desde celulares, instala una PC en modo **Servidor para la red**.
 
-| Escenario | Recomendación |
-|---|---|
-| `mercury` es un servidor Windows | Instalar SAMI **en mercury** como Servidor, con datos en `D:\Mtto_Prod\SAMI` (local, más rápido) y compartir la carpeta para respaldos. Usuarios: `http://mercury:5000`. |
-| `mercury` es un NAS / sólo almacena archivos | Instalar SAMI en una PC o VM siempre encendida, datos en `\\mercury\Mtto_Prod\SAMI`, tarea con cuenta de servicio de dominio (`IDEAR\svc_sami`) con permiso de **modificar** en esa carpeta. |
-| Muchos usuarios simultáneos (>40) o varias plantas | Igual que arriba pero con MySQL/MariaDB (ver §6). |
+## 2. Primera PC
 
-Pide a TI un nombre DNS fácil (p. ej. `sami.idear.local`) que apunte al servidor y un permiso de firewall
-para el puerto 5000.
+1. Ejecuta `SAMI_Setup_2.2.0.exe` (doble clic, **sin** "ejecutar como administrador").
+2. Elige **Equipo de producción**.
+3. **Carpeta de datos**: `\\mercury\Mtto_Prod\SAMI` (el instalador comprueba que puedas escribir).
+4. **Administrador de SAMI**: usuario y contraseña (mín. 8). Es la cuenta local de respaldo.
+5. **Inicio de sesión**: deja activada la cuenta de Windows (datos de IDEAR ya prellenados). Los grupos
+   de AD son opcionales; déjalos vacíos.
+6. Termina: SAMI abre el navegador. Entra con el administrador y ve a
+   **Mantenimiento › Flujos de proceso › Puesta en marcha**.
 
-## 2. Instalar el servidor
+## 3. Las demás PCs (≈ 1 minuto cada una)
 
-Ejecuta `SAMI_Setup_2.x.exe` como administrador → **Servidor**:
+Mismo instalador → **Equipo de producción** → misma carpeta `\\mercury\Mtto_Prod\SAMI`.
+El instalador detecta la base existente y **sólo se une** (no pide administrador ni LDAP otra vez).
 
-1. **Administrador local de respaldo** (mín. 8 caracteres): para la primera configuración y por si el dominio no responde.
-2. **Puerto**: 5000.
-3. **Ubicación de los datos**: por defecto `\\mercury\Mtto_Prod\SAMI`. El instalador prueba que pueda escribir.
-4. **Cuenta del servicio**: `IDEAR\svc_sami` y su contraseña (recomendado si los datos están en red).
-   Vacío = cuenta SYSTEM (sólo sirve si TI dio permiso a la cuenta de equipo `PC$` en la carpeta).
-5. **LDAP / Active Directory**: prellenado para IDEAR (`ldap://Stardust.Idear.local`, `DC=Idear,DC=local`,
-   sufijo `idear.local`, dominio `IDEAR`, grupos `SAMI-Admins` y `SAMI-Supervisores`).
-6. Marca **Permitir el acceso desde otras computadoras** (regla de firewall).
-
-Queda la tarea **"SAMI Servidor"** que arranca con Windows aunque nadie inicie sesión.
-
-## 3. Instalar en las PCs de los usuarios (opcional)
-
-Mismo instalador → **Cliente** → dirección del servidor (`http://mercury:5000`). Sólo crea el acceso
-directo. Celulares y tabletas: abrir la misma dirección en el navegador.
+Cada persona entra con su usuario y contraseña de Windows; el administrador le asigna el perfil en
+**Configuración › Usuarios** (por defecto entra como *Técnico*).
 
 ## 4. Dónde queda cada cosa
 
 | Ruta | Contenido |
 |---|---|
-| `C:\Program Files\SAMI\` | Programa |
-| `C:\ProgramData\SAMI\sami.env` | Configuración base (puerto, ruta de datos, LDAP inicial) |
-| `C:\ProgramData\SAMI\logs\` | Bitácoras del servidor |
-| `\\mercury\Mtto_Prod\SAMI\sami.db` | Base de datos |
+| `%LOCALAPPDATA%\Programs\SAMI\` | Programa (por usuario) |
+| `%LOCALAPPDATA%\SAMI\sami.env` | Configuración de esta PC (puerto, carpeta de datos) |
+| `%LOCALAPPDATA%\SAMI\logs\` | Bitácoras de esta PC |
+| `\\mercury\Mtto_Prod\SAMI\sami.db` | Base de datos compartida |
+| `\\mercury\Mtto_Prod\SAMI\sami_shared.env` | Configuración común (clave, LDAP) |
 | `\\mercury\Mtto_Prod\SAMI\uploads\` | Fotos, evidencias, documentos, PDFs |
 | `\\mercury\Mtto_Prod\SAMI\respaldos\` | Respaldos automáticos y manuales |
+| `\\mercury\Mtto_Prod\SAMI\locks\` | Coordinación entre PCs (no borrar con SAMI abierto) |
 
-## 5. Primeros pasos dentro de SAMI
+## 5. Otros modos del instalador
 
-Abre **Mantenimiento › Flujos de proceso › Puesta en marcha**: es una guía paso a paso (empresa, LDAP,
-perfiles, equipos, grupos, LOTO, consumibles, etiquetas QR, respaldos) que marca lo que ya está listo.
+- **Servidor para la red**: una PC atiende a todas (y a celulares) en `http://<pc>:5000`. Sin
+  administrador funciona igual pero Windows puede bloquear las conexiones entrantes; con administrador el
+  instalador crea la tarea de arranque y la regla de firewall.
+- **Acceso directo**: sólo crea el ícono hacia un servidor existente.
 
-Todo lo demás se ajusta en **Sistema › Centro de configuración**:
-usuarios, perfiles y matriz de permisos, LDAP, sesiones y bloqueo por intentos, incidencias, preventivos,
-calendario, QR, inventario, herramientas, archivos, LOTO, formato de PDF, respaldos, restablecer a cero
-y bitácora de auditoría.
+## 6. Respaldos y restablecer a cero
 
-## 6. MySQL en lugar de SQLite (opcional)
+- **Automático** diario (02:00 por defecto) en `respaldos\`, lo hace la PC líder. Retención configurable.
+- **Manual / restaurar / descargar**: Configuración › Datos › Respaldos (restaurar pide código y contraseña).
+- **Restablecer a cero**: Configuración › Datos › Restablecer a cero (3 niveles, con respaldo previo,
+  habilitación previa, código, frase y contraseña).
+- **Integridad**: Configuración › Datos › Información del sistema › *Verificar ahora*.
 
-En `C:\ProgramData\SAMI\sami.env`:
+## 7. Problemas comunes
 
-```
-DB_ENGINE=mysql
-DB_HOST=servidor-mysql
-DB_PORT=3306
-DB_USER=sami
-DB_PASSWORD=********
-DB_NAME=sami
-```
-
-Reinicia la tarea. Las tablas se crean solas. Los respaldos guardan una exportación completa en JSON.
-
-## 7. Respaldos y restablecer a cero
-
-- **Automático**: diario a la hora configurada (por defecto 02:00), con retención configurable.
-- **Manual / restaurar / descargar**: Configuración › Datos › Respaldos. Restaurar exige código de un
-  solo uso y tu contraseña, y antes respalda el estado actual.
-- **Restablecer a cero**: Configuración › Datos › Restablecer a cero. Tres niveles (movimientos, datos
-  operativos, fábrica). Requiere administrador, habilitarlo antes (se deshabilita solo tras usarlo),
-  respaldo automático previo, código de un solo uso, frase de confirmación y contraseña.
-
-## 8. Operación
-
-```
-schtasks /End /TN "SAMI Servidor"      (detener)
-schtasks /Run /TN "SAMI Servidor"      (iniciar)
-"C:\Program Files\SAMI\SAMI.exe" --check   (diagnóstico: BD en uso y usuarios)
-```
+| Síntoma | Solución |
+|---|---|
+| "El puerto 5000 lo está usando otra aplicación" | Cambia `PORT` en `%LOCALAPPDATA%\SAMI\sami.env` (p. ej. 5050) |
+| No abre / no hay red | SAMI necesita llegar a `\\mercury\Mtto_Prod`; revisa que la carpeta abra en el Explorador |
+| Diagnóstico | `"%LOCALAPPDATA%\Programs\SAMI\SAMI.exe" --check` muestra la base en uso y los usuarios |

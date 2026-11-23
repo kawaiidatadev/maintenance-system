@@ -22,10 +22,17 @@ IS_FROZEN = getattr(sys, 'frozen', False)
 
 
 def _default_local_dir():
-    if IS_FROZEN:
-        root = os.environ.get('PROGRAMDATA') or os.path.expanduser('~')
-        return os.path.join(root, 'SAMI')
-    return BASE_DIR
+    """Instalación para todos (admin): %PROGRAMDATA%/SAMI. Instalación por usuario (sin admin):
+    %LOCALAPPDATA%/SAMI. Se usa la que tenga sami.env."""
+    if not IS_FROZEN:
+        return BASE_DIR
+    machine = os.path.join(os.environ.get('PROGRAMDATA') or os.path.expanduser('~'), 'SAMI')
+    user = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'SAMI')
+    if os.path.exists(os.path.join(user, 'sami.env')):
+        return user
+    if os.path.exists(os.path.join(machine, 'sami.env')):
+        return machine
+    return user
 
 
 # Carpeta LOCAL: configuración (sami.env) y bitácoras. Siempre en el equipo servidor.
@@ -45,6 +52,13 @@ if not IS_FROZEN:
 DATA_DIR = os.environ.get('SAMI_DATA_DIR') or LOCAL_DIR
 if not DATA_DIR.startswith(('\\', '//')):
     DATA_DIR = os.path.abspath(DATA_DIR)
+
+# Configuración COMPARTIDA por todas las PCs que usan la misma carpeta de datos
+# (clave secreta, LDAP…). La escribe el primer equipo instalado; lo local tiene prioridad.
+try:
+    load_dotenv(os.path.join(DATA_DIR, 'sami_shared.env'), override=False)
+except OSError:
+    pass
 
 
 def is_network_path(path):
@@ -98,10 +112,16 @@ def build_database_uri(db_name=None):
 
 def build_engine_options(uri):
     if uri.startswith('sqlite'):
-        return {
+        options = {
             'pool_pre_ping': True,
             'connect_args': {'check_same_thread': False, 'timeout': 30},
         }
+        if is_network_path(DATA_DIR):
+            # Varias PCs comparten el archivo: no retener conexiones (ni bloqueos) entre peticiones
+            from sqlalchemy.pool import NullPool
+            options['poolclass'] = NullPool
+            options.pop('pool_pre_ping')
+        return options
     return {
         'pool_pre_ping': True,
         'pool_recycle': 3600,

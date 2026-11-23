@@ -17,11 +17,31 @@ import webbrowser
 
 
 def _data_dir():
-    """Carpeta local (sami.env y logs). Los datos pueden vivir en otra ruta (SAMI_DATA_DIR)."""
-    root = os.environ.get('SAMI_LOCAL_DIR') or os.path.join(os.environ.get('PROGRAMDATA', os.path.expanduser('~')), 'SAMI')
+    """Carpeta local (sami.env y logs). Los datos pueden vivir en otra ruta (SAMI_DATA_DIR).
+
+    Instalación por usuario (sin admin): %LOCALAPPDATA%/SAMI; para todos: %PROGRAMDATA%/SAMI.
+    """
+    root = os.environ.get('SAMI_LOCAL_DIR')
+    if not root:
+        user = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'SAMI')
+        machine = os.path.join(os.environ.get('PROGRAMDATA') or os.path.expanduser('~'), 'SAMI')
+        if os.path.exists(os.path.join(user, 'sami.env')) or not os.path.exists(os.path.join(machine, 'sami.env')):
+            root = user
+        else:
+            root = machine
     os.makedirs(root, exist_ok=True)
     os.environ.setdefault('SAMI_LOCAL_DIR', root)
     return root
+
+
+def _is_sami(port):
+    """¿El puerto lo ocupa SAMI (cabecera Server: SAMI de waitress) u otra aplicación?"""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f'http://127.0.0.1:{port}/auth/login', timeout=3) as resp:
+            return 'SAMI' in (resp.headers.get('Server') or '')
+    except Exception:
+        return False
 
 
 def _redirect_output(data_dir):
@@ -98,7 +118,8 @@ def cmd_serve():
     from app import create_app
     from config import config
     app = create_app(config['production'])
-    host = os.environ.get('HOST', '0.0.0.0')
+    # Modo "equipo de producción": 127.0.0.1 (sólo esta PC, no requiere regla de firewall)
+    host = os.environ.get('HOST', '127.0.0.1')
     threads = int(os.environ.get('WAITRESS_THREADS', '8'))
     print(f'SAMI escuchando en http://{host}:{port} (hilos={threads})')
     serve(app, host=host, port=port, threads=threads, ident='SAMI', channel_timeout=120,
@@ -106,9 +127,21 @@ def cmd_serve():
     return 0
 
 
+def _alert(message):
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0, message, 'SAMI', 0x30)
+    except Exception:
+        print(message)
+
+
 def cmd_open():
     port = _port()
     url = f'http://localhost:{port}'
+    if _is_listening(port) and not _is_sami(port):
+        _alert(f'El puerto {port} lo está usando otra aplicación.\n'
+               f'Cambia PORT en {os.path.join(os.environ.get("SAMI_LOCAL_DIR", ""), "sami.env")} y vuelve a abrir SAMI.')
+        return 1
     if not _is_listening(port):
         # Intentar la tarea programada; si no, iniciar el servidor como proceso propio
         subprocess.run(['schtasks', '/Run', '/TN', 'SAMI Servidor'], capture_output=True,

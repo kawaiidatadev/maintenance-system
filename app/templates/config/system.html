@@ -16,6 +16,8 @@
                 <dt class="col-5">Respaldos</dt><dd class="col-7 text-break"><code>{{ info.backups }}</code></dd>
                 <dt class="col-5">Configuración local</dt><dd class="col-7 text-break"><code>{{ info.local_dir }}</code></dd>
                 <dt class="col-5">Tareas programadas</dt><dd class="col-7">{{ 'Activas' if info.scheduler else 'Inactivas en este proceso' }}</dd>
+                <dt class="col-5">PC que ejecuta tareas</dt><dd class="col-7">{% if info.leader %}{{ info.leader.host }} {% if info.leader.is_me %}<span class="badge bg-primary">esta PC</span>{% endif %} <span class="text-muted">· latido hace {{ info.leader.age_seconds }} s</span>{% if not info.leader.active %} <span class="badge bg-warning text-dark">sin latido</span>{% endif %}{% else %}—{% endif %}</dd>
+                {% if info.engine == 'sqlite' %}<dt class="col-5">Integridad de la base</dt><dd class="col-7">{% if info.integrity %}<span class="badge bg-{{ 'success' if info.integrity == 'ok' else 'danger' }}">{{ info.integrity }}</span>{% else %}<a href="{{ url_for('config.system_info', check=1) }}">Verificar ahora</a>{% endif %}</dd>{% endif %}
                 {% if info.disk %}<dt class="col-5">Espacio libre</dt><dd class="col-7">{{ (info.disk.free / 1073741824)|round(1) }} GB de {{ (info.disk.total / 1073741824)|round(1) }} GB</dd>{% endif %}
             </dl>
         </div></div>

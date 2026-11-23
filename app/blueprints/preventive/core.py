@@ -237,8 +237,8 @@ def execute_group_for_equipment(group_id, equipment_id):
         closed_at=now,
         resolution_summary=general_notes
     )
-    db.session.add(work_order)
-    db.session.flush()
+    from app.services.folios import insert_with_folio
+    insert_with_folio(work_order, 'number', _next_preventive_number)
 
     from app.models.preventive_execution_log import PreventiveExecutionLog
     log = PreventiveExecutionLog(

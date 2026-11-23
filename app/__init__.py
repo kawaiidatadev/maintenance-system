@@ -271,7 +271,10 @@ def create_app(config_class=None):
         # la forma de inicializar una instalación nueva; en MySQL agrega las
         # tablas de los módulos nuevos sin tocar datos.
         if os.environ.get('DB_AUTO_CREATE', '1') != '0':
+            from app.core.locks import file_lock
             try:
+              # Varias PCs pueden arrancar a la vez contra la misma carpeta de datos
+              with file_lock('init', timeout=90):
                 from app.services.bootstrap import ensure_schema, seed_new_rules
                 ensure_schema()
                 seed_new_rules()

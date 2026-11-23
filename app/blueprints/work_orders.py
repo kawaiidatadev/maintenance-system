@@ -162,8 +162,9 @@ def create_order():
             work_order.parts_used = request.form.get('parts_used') or None
             work_order.downtime_hours = safe_float(request.form.get('downtime_hours'))
 
-            db.session.add(work_order)
-            db.session.commit()
+            from app.services.folios import insert_with_folio
+            insert_with_folio(work_order, 'number', generate_work_order_number, commit=True)
+            number = work_order.number
 
             LicenseService.increment_count('work_orders')
 
