@@ -644,7 +644,7 @@ def close_order(id):
             flash('No se pudo generar el reporte PDF. Por favor, contacte al administrador.', 'danger')
             return redirect(url_for('work_orders.view_order', id=order.id))
 
-        if Setting.get('brevo_enabled') == 'true' and order.work_type == 'corrective' and pdf_generated:
+        if __import__('app.services.mailer', fromlist=['x']).mail_enabled() and order.work_type == 'corrective' and pdf_generated:
             try:
                 success = send_work_order_closed_email(order, pdf_info['absolute_path'])
                 if success:
@@ -664,7 +664,7 @@ def close_order(id):
                 order.email_failed_at = datetime.utcnow()
                 db.session.commit()
 
-        elif Setting.get('brevo_enabled') == 'true' and order.work_type == 'preventive' and pdf_generated:
+        elif __import__('app.services.mailer', fromlist=['x']).mail_enabled() and order.work_type == 'preventive' and pdf_generated:
             try:
                 success = send_preventive_completed_email(order, pdf_info['absolute_path'])
                 if success:

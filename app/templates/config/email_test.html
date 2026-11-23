@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Correo electrónico{% endblock %}
+{% block content %}
+{% set crumbs = ['Mantenimiento', 'Correo electrónico'] %}{% include 'config/_crumbs.html' %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-envelope-open-text me-2"></i>Correo electrónico</h2>
+    <a href="{{ url_for('config.section', key='correo') }}" class="btn btn-outline-primary"><i class="fas fa-cog me-1"></i>Configurar</a>
+</div>
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header fw-semibold">Proveedor activo</div>
+            <div class="card-body">
+                <p class="fs-5 mb-2">
+                    {% if provider == 'smtp' %}<span class="badge bg-success">SMTP de la empresa</span>
+                    {% elif provider == 'brevo' %}<span class="badge bg-info text-dark">Brevo</span>
+                    {% else %}<span class="badge bg-secondary">Desactivado</span>{% endif %}
+                </p>
+                {% if provider == 'smtp' %}
+                <dl class="row small mb-0">
+                    <dt class="col-5">Servidor</dt><dd class="col-7"><code>{{ smtp.host or '—' }}:{{ smtp.port }}</code></dd>
+                    <dt class="col-5">Cifrado</dt><dd class="col-7">{{ {'starttls': 'STARTTLS', 'ssl': 'SSL/TLS', 'none': 'Sin cifrado'}.get(smtp.security, smtp.security) }}{% if not smtp.verify_cert %} <span class="badge bg-warning text-dark">sin verificar certificado</span>{% endif %}</dd>
+                    <dt class="col-5">Usuario</dt><dd class="col-7">{{ smtp.username or 'sin autenticación (relay)' }}</dd>
+                    <dt class="col-5">Contraseña</dt><dd class="col-7">{{ 'guardada (cifrada)' if smtp.password else '—' }}</dd>
+                    <dt class="col-5">Remitente</dt><dd class="col-7">{{ smtp.from_name }} &lt;{{ smtp.from_email or '—' }}&gt;</dd>
+                    {% if smtp.reply_to %}<dt class="col-5">Responder a</dt><dd class="col-7">{{ smtp.reply_to }}</dd>{% endif %}
+                </dl>
+                {% elif provider == 'brevo' %}
+                <p class="small mb-0">Remitente: {{ sender or '—' }}. Configuración en <a href="{{ url_for('settings.index') }}">Notificaciones, reglas y Brevo</a>. Límite diario del plan de Brevo aplicable.</p>
+                {% else %}
+                <p class="small mb-0">No se envían correos; las notificaciones siguen apareciendo dentro de SAMI.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        {% if has_perm('settings', 'configurar') %}
+        <form method="POST" class="card card-body mb-3">
+            <h6 class="fw-semibold">Enviar correo de prueba</h6>
+            <div class="input-group">
+                <input type="email" name="to" class="form-control" value="{{ default_to }}" placeholder="correo@empresa.com" required>
+                <button class="btn btn-primary" {{ 'disabled' if provider == 'disabled' }}><i class="fas fa-paper-plane me-1"></i>Enviar</button>
+            </div>
+            <div class="form-text">Usa el proveedor activo y la configuración guardada.</div>
+        </form>
+        {% endif %}
+        <div class="card"><div class="card-body small">
+            <div class="fw-semibold mb-1">Valores típicos</div>
+            <table class="table table-sm mb-2">
+                <thead><tr><th>Servidor de la empresa</th><th>Servidor</th><th>Puerto</th><th>Cifrado</th></tr></thead>
+                <tbody>
+                    <tr><td>Microsoft 365 / Outlook</td><td><code>smtp.office365.com</code></td><td>587</td><td>STARTTLS</td></tr>
+                    <tr><td>Exchange local (relay)</td><td><em>servidor de TI</em></td><td>25</td><td>Ninguno / STARTTLS</td></tr>
+                    <tr><td>Gmail / Google Workspace</td><td><code>smtp.gmail.com</code></td><td>587</td><td>STARTTLS</td></tr>
+                </tbody>
+            </table>
+            En Microsoft 365 la cuenta remitente necesita "SMTP AUTH" habilitado (lo activa TI en el centro de administración). Una alternativa sin contraseña es un <em>conector de relay</em> en Exchange que autorice la IP del equipo.
+        </div></div>
+    </div>
+</div>
+{% endblock %}

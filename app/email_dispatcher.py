@@ -4,6 +4,7 @@ import base64
 import os
 from flask import render_template, url_for
 from app.models.setting import Setting
+from app.services import mailer  # SMTP de la empresa / Brevo / desactivado
 from app.models.user_email_override import UserEmailOverride
 from app.models.notification_rule import NotificationRule
 from app.models.user import User
@@ -105,18 +106,18 @@ def send_email_with_attachment(to_email, subject, template, context, attachment_
 
     init_counter()
 
-    if Setting.get('brevo_enabled') != 'true':
+    if not mailer.mail_enabled():
         print("❌ Brevo deshabilitado")
         return False
 
     today_count = get_today_count()
-    if today_count >= BREVO_DAILY_LIMIT:
+    if mailer.limit_reached(today_count, BREVO_DAILY_LIMIT):
         print(f"⚠️ Límite diario de {BREVO_DAILY_LIMIT} correos alcanzado")
         return False
 
-    api_key = Setting.get('brevo_api_key')
-    from_email = Setting.get('brevo_from_email')
-    from_name = Setting.get('brevo_from_name', 'Sistema de Mantenimiento')
+    api_key = mailer.credential()
+    from_email = mailer.sender_email()
+    from_name = mailer.sender_name()
 
     if not api_key or not from_email:
         print("❌ Faltan API key o correo remitente")
@@ -154,7 +155,7 @@ def send_email_with_attachment(to_email, subject, template, context, attachment_
     url = "https://api.brevo.com/v3/smtp/email"
 
     try:
-        response = requests.post(url, json=payload, headers=headers, timeout=60)
+        response = mailer.post(url, json=payload, headers=headers, timeout=60)
         if response.status_code == 201:
             increment_today_count()
             print(f"✅ Correo enviado a {to_email}")
@@ -177,18 +178,18 @@ def send_email_with_attachment_to_multiple(to_emails, subject, template, context
 
     init_counter()
 
-    if Setting.get('brevo_enabled') != 'true':
+    if not mailer.mail_enabled():
         print("❌ Brevo deshabilitado")
         return False
 
     today_count = get_today_count()
-    if today_count >= BREVO_DAILY_LIMIT:
+    if mailer.limit_reached(today_count, BREVO_DAILY_LIMIT):
         print(f"⚠️ Límite diario de {BREVO_DAILY_LIMIT} correos alcanzado")
         return False
 
-    api_key = Setting.get('brevo_api_key')
-    from_email = Setting.get('brevo_from_email')
-    from_name = Setting.get('brevo_from_name', 'Sistema de Mantenimiento')
+    api_key = mailer.credential()
+    from_email = mailer.sender_email()
+    from_name = mailer.sender_name()
 
     if not api_key or not from_email:
         print("❌ Faltan API key o correo remitente")
@@ -235,7 +236,7 @@ def send_email_with_attachment_to_multiple(to_emails, subject, template, context
     for attempt in range(max_retries):
         try:
             print(f"📡 Intento {attempt + 1} de enviar correo a {len(to_emails)} destinatarios...")
-            response = requests.post(url, json=payload, headers=headers, timeout=60)
+            response = mailer.post(url, json=payload, headers=headers, timeout=60)
 
             if response.status_code == 201:
                 increment_today_count()
@@ -281,19 +282,19 @@ def send_email(to_emails, subject, body, template_name=None, template_data=None,
     print("📧 INICIO DE ENVÍO DE CORREO")
     print("=" * 60)
     init_counter()
-    enabled = Setting.get('brevo_enabled', 'false').lower() == 'true'
+    enabled = mailer.mail_enabled()
     if not enabled:
         print("❌ Brevo deshabilitado")
         return False
 
     today_count = get_today_count()
-    if today_count >= BREVO_DAILY_LIMIT:
+    if mailer.limit_reached(today_count, BREVO_DAILY_LIMIT):
         print(f"⚠️ Límite diario de {BREVO_DAILY_LIMIT} correos alcanzado")
         return False
 
-    api_key = Setting.get('brevo_api_key')
-    from_email = Setting.get('brevo_from_email')
-    from_name = Setting.get('brevo_from_name', 'Sistema de Mantenimiento')
+    api_key = mailer.credential()
+    from_email = mailer.sender_email()
+    from_name = mailer.sender_name()
 
     if not api_key or not from_email:
         print("❌ Faltan API key o correo remitente")
@@ -351,7 +352,7 @@ def send_email(to_emails, subject, body, template_name=None, template_data=None,
     max_retries = 3
     for attempt in range(max_retries):
         try:
-            r = requests.post(url, json=data, headers=headers, timeout=30)
+            r = mailer.post(url, json=data, headers=headers, timeout=30)
             if r.status_code == 201:
                 increment_today_count()
                 remaining = BREVO_DAILY_LIMIT - get_today_count()
@@ -373,12 +374,12 @@ def send_email(to_emails, subject, body, template_name=None, template_data=None,
 
 def send_work_order_closed_email(work_order, pdf_path):
     """Envía correo con el PDF adjunto cuando se cierra una OT correctiva"""
-    if Setting.get('brevo_enabled') != 'true':
+    if not mailer.mail_enabled():
         return False
 
-    api_key = Setting.get('brevo_api_key')
-    from_email = Setting.get('brevo_from_email')
-    from_name = Setting.get('brevo_from_name', 'Sistema de Mantenimiento')
+    api_key = mailer.credential()
+    from_email = mailer.sender_email()
+    from_name = mailer.sender_name()
     central_email = Setting.get('central_notification_email')
 
     if central_email:
@@ -427,7 +428,7 @@ def send_work_order_closed_email(work_order, pdf_path):
     url = "https://api.brevo.com/v3/smtp/email"
 
     try:
-        response = requests.post(url, json=payload, headers=headers, timeout=60)
+        response = mailer.post(url, json=payload, headers=headers, timeout=60)
         if response.status_code == 201:
             increment_today_count()
             return True
@@ -519,18 +520,18 @@ def send_email_to_multiple_recipients(to_emails, subject, template, context, cc_
 
     init_counter()
 
-    if Setting.get('brevo_enabled') != 'true':
+    if not mailer.mail_enabled():
         print("❌ Brevo deshabilitado")
         return False
 
     today_count = get_today_count()
-    if today_count >= BREVO_DAILY_LIMIT:
+    if mailer.limit_reached(today_count, BREVO_DAILY_LIMIT):
         print(f"⚠️ Límite diario de {BREVO_DAILY_LIMIT} correos alcanzado")
         return False
 
-    api_key = Setting.get('brevo_api_key')
-    from_email = Setting.get('brevo_from_email')
-    from_name = Setting.get('brevo_from_name', 'Sistema de Mantenimiento')
+    api_key = mailer.credential()
+    from_email = mailer.sender_email()
+    from_name = mailer.sender_name()
 
     if not api_key or not from_email:
         print("❌ Faltan API key o correo remitente")
@@ -585,7 +586,7 @@ def send_email_to_multiple_recipients(to_emails, subject, template, context, cc_
         try:
             print(
                 f"📡 Intento {attempt + 1} de enviar correo a {len(to_list)} destinatarios (TO) + {len(cc_list)} (CC)...")
-            response = requests.post(url, json=payload, headers=headers, timeout=60)
+            response = mailer.post(url, json=payload, headers=headers, timeout=60)
 
             if response.status_code == 201:
                 increment_today_count()

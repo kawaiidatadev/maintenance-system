@@ -229,7 +229,7 @@ def send_bulk_email(users, subject, template, context, event_type, force_send_al
         to_emails = [email_recipients.pop(0)]
         print(f"📧 No hay correo central, usando '{to_emails[0]}' como destinatario principal (To)")
 
-    if Setting.get('brevo_enabled') != 'true':
+    if not __import__('app.services.mailer', fromlist=['x']).mail_enabled():
         print(f"ℹ️ Brevo no está habilitado, no se envió correo para '{event_type}'")
         return False
 
@@ -286,7 +286,7 @@ def notify_users(users, event_type, title_template, message_template, link, rela
         email = get_user_email(user)
         if email:
             recipients.append(email)
-    if recipients and Setting.get('brevo_enabled') == 'true' and rule:
+    if recipients and __import__('app.services.mailer', fromlist=['x']).mail_enabled() and rule:
         any_pref = UserNotificationPreference.query.filter_by(rule_id=rule.id).first()
         if any_pref and any_pref.channel_email:
             context = {

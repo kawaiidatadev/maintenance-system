@@ -65,3 +65,8 @@ installer/sami.iss Inno Setup (Servidor / Cliente)
 docs/              manual de instalación y decisiones
 tests/             pruebas automáticas
 ```
+
+## Correo
+
+Envío por el SMTP de la empresa (Microsoft 365 / Exchange) o Brevo, seleccionable en
+Configuración › Correo electrónico; ver `docs/MANUAL_INSTALACION.md` §6.1.

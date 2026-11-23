@@ -306,7 +306,7 @@ def execute_group_for_equipment(group_id, equipment_id):
                      'preventive_executed', related_id=work_order.id, endpoint='work_orders.view_order',
                      id=work_order.id)
 
-    if Setting.get('brevo_enabled') == 'true' and pdf_info:
+    if __import__('app.services.mailer', fromlist=['x']).mail_enabled() and pdf_info:
         from app.email_dispatcher import send_preventive_completed_email
         try:
             if not send_preventive_completed_email(work_order, pdf_info['absolute_path']):

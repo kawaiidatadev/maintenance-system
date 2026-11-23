@@ -139,6 +139,7 @@ MENU = [
             I('Inicio', 'fa-th-large', 'config.index', 'settings'),
             I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
             I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),
+            I('Correo electrónico', 'fa-envelope-open-text', 'config.email_test', 'settings'),
             I('Tasas de cambio', 'fa-exchange-alt', 'config.exchange_rates', 'settings'),
             I('Entornos y bases de datos', 'fa-database', 'environments.index', 'settings', 'configurar'),
             I('Respaldos', 'fa-history', 'config.backups', 'settings', 'configurar'),

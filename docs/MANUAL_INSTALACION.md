@@ -75,6 +75,25 @@ Cada persona entra con su usuario y contraseña de Windows; el administrador le 
   habilitación previa, código, frase y contraseña).
 - **Integridad**: Configuración › Datos › Información del sistema › *Verificar ahora*.
 
+## 6.1 Correo electrónico (Outlook / Exchange de la empresa)
+
+SAMI puede mandar correos (OT cerradas, preventivos, paros de línea, alertas) con el **servidor de correo
+de la empresa**. Brevo queda como opción y se puede desactivar.
+
+1. Centro de configuración › **Correo electrónico** (o la sección *Correo electrónico (SMTP / Outlook)*).
+2. *Proveedor* = **SMTP**. Valores típicos:
+
+| Servidor | Host | Puerto | Seguridad | Usuario / contraseña |
+|---|---|---|---|---|
+| Microsoft 365 (Outlook en la nube) | `smtp.office365.com` | 587 | STARTTLS | buzón y su contraseña (TI debe permitir *SMTP AUTH* en ese buzón) |
+| Exchange local / relay interno | el que indique TI | 25 | ninguna | normalmente vacío (relay por IP) |
+
+3. Guarda y usa **Enviar correo de prueba**. Si falla, la pantalla muestra el motivo en español.
+
+- La contraseña se guarda **cifrada** en la base; dejar el campo vacío conserva la actual.
+- Con *Proveedor* = **Desactivado** no se envía nada (los avisos quedan en el sistema).
+- Instalaciones que ya usaban Brevo siguen funcionando igual hasta que cambies el proveedor.
+
 ## 7. Problemas comunes
 
 | Síntoma | Solución |

@@ -96,8 +96,11 @@ def section(key):
                         flash(f'"{field.label}" debe estar entre {field.min} y {field.max}.', 'danger')
                         return redirect(request.url)
                     value = str(number)
-                if field.type == 'password' and not value:
-                    continue
+                if field.type == 'password':
+                    if not value:
+                        continue  # vacío = conservar la contraseña guardada
+                    from app.services.mailer import encrypt_secret
+                    value = encrypt_secret(value)
             old = Setting.get(field.key)
             if old != value:
                 Setting.set(field.key, value)
@@ -541,3 +544,27 @@ def system_info():
 
 
 from app.core import rates_routes  # noqa: E402,F401  (tasas de cambio)
+
+
+@config_bp.route('/email-test', methods=['GET', 'POST'])
+@login_required
+def email_test():
+    """Estado del proveedor de correo y envío de un correo de prueba."""
+    require('ver')
+    from app.services import mailer
+    result = None
+    if request.method == 'POST':
+        require('configurar')
+        to = (request.form.get('to') or '').strip()
+        if '@' not in to:
+            flash('Escribe un correo válido para la prueba.', 'danger')
+        else:
+            ok, message = mailer.send_test(to)
+            audit('settings', 'Correo de prueba', f'{to}: {"OK" if ok else message}'[:500])
+            flash(message, 'success' if ok else 'danger')
+            result = ok
+    cfg_view = mailer.smtp_settings()
+    cfg_view['password'] = '••••••' if cfg_view['password'] else ''
+    return render_template('config/email_test.html', provider=mailer.provider(), providers=dict(mailer.PROVIDERS),
+                           smtp=cfg_view, sender=mailer.sender_email(), result=result,
+                           default_to=current_user.email or '')
