@@ -33,7 +33,8 @@ def _sqlite_pragmas(dbapi_connection, connection_record):
     if 'sqlite' not in module:
         return
     cursor = dbapi_connection.cursor()
-    cursor.execute('PRAGMA foreign_keys=ON')
+    # SAMI_SQLITE_FK=0 sólo durante migraciones masivas (orden de carga libre)
+    cursor.execute('PRAGMA foreign_keys=' + ('OFF' if os.environ.get('SAMI_SQLITE_FK') == '0' else 'ON'))
     # WAL sólo en disco local; en carpeta de red (\\mercury\...) se usa DELETE (ver config.py)
     journal = os.environ.get('SAMI_SQLITE_JOURNAL', 'WAL').upper()
     cursor.execute(f"PRAGMA journal_mode={'WAL' if journal == 'WAL' else 'DELETE'}")
