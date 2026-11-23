@@ -373,6 +373,8 @@ def format_amount_advanced(amount, currency_code=None, exchange_rate_to_base=Non
     if conversion_mode == 'current':
         logger.info("📊 [format_amount_advanced] Modo CURRENT: convirtiendo con tasa actual")
         converted = convert_amount(amount, from_curr, target_currency)
+        if converted is None:  # sin tasa: moneda original, nunca 1:1
+            return f"{format_amount(amount, currency=from_curr)} (sin tasa)"
         return format_amount(converted, currency=target_currency)
 
     # Fallback
@@ -457,6 +459,8 @@ def format_amount_for_user(amount, from_currency_code=None, user_currency=None):
     logger.info(f"🔄 [format_amount_for_user] Intentando conversión: {amount} {from_currency.code} → {user_currency.code}")
     try:
         converted = convert_amount(amount, from_currency, user_currency)
+        if converted is None:  # sin tasa: mostrar en la moneda original, nunca 1:1
+            return f"{format_amount(amount, currency=from_currency)} (sin tasa)"
         logger.info(f"✅ [format_amount_for_user] Conversión exitosa: {converted} {user_currency.code}")
         result = format_amount(converted, currency=user_currency)
         logger.info(f"✅ [format_amount_for_user] RESULTADO FINAL: {result}")

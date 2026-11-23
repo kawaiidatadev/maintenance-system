@@ -97,10 +97,11 @@ def report():
         wb = Workbook()
         ws = wb.active
         ws.title = 'Resumen'
-        ws.append(['Agrupación', 'Eventos', 'Cantidad total', 'Costo estimado', 'Detalle'])
+        from app.services.money import base_code
+        ws.append(['Agrupación', 'Eventos', 'Cantidad total', f'Costo estimado ({base_code()})', 'Detalle', 'Notas'])
         for r in rows:
             ws.append([r['key'], r['events'], r['quantity'], round(r['cost'], 2),
-                       '; '.join(f'{n}: {q:g} {u}' for n, q, u in r['parts'])])
+                       '; '.join(f'{n}: {q:g} {u}' for n, q, u in r['parts']), r.get('cost_note', '')])
         det = wb.create_sheet('Detalle')
         det.append(['Fecha', 'Código', 'Artículo', 'Cantidad', 'Unidad', 'Actividad', 'Grupo', 'Equipo', 'OT', 'Tipo', 'Usuario'])
         for c in records:
@@ -115,7 +116,10 @@ def report():
         name = f"consumo_{f['date_from']:%Y%m%d}_{f['date_to']:%Y%m%d}.xlsx"
         return send_file(buf, download_name=name, as_attachment=True,
                          mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    totals = {'quantity': sum(r['quantity'] for r in rows), 'cost': sum(r['cost'] for r in rows),
-              'records': len(records)}
+    from app.services.money import base_code, fmt
+    overall = services.report_total(records)
+    totals = {'quantity': sum(r['quantity'] for r in rows), 'cost': float(overall.amount),
+              'cost_formatted': fmt(overall.amount, base_code()), 'note': overall.note(),
+              'records': len(records), 'currency': base_code()}
     return render_template('consumables/report.html', rows=rows, filters=f, totals=totals,
                            equipments=Equipment.query.order_by(Equipment.code).all())

@@ -126,19 +126,8 @@ class ExternalServicePDF(WorkOrderPDF):
         if not user_currency:
             user_currency = get_user_currency()
 
-        # ✅ Convertir costos a float de forma segura
-        cost_value = safe_float(objeto.cost)
-        currency_code = getattr(objeto, 'currency_code', 'MXN') or 'MXN'
-
-        # Formatear costo con la moneda del usuario
-        if cost_value > 0:
-            costo_formateado = format_amount_for_user(
-                cost_value,
-                from_currency_code=currency_code,
-                user_currency=user_currency
-            )
-        else:
-            costo_formateado = ''
+        # Costo en la moneda del servicio + equivalente en moneda base a la fecha de la transacción
+        costo_formateado = _service_cost_text(objeto) if safe_float(objeto.cost) > 0 else ''
 
         # ✅ Obtener nombre del equipo de forma segura
         equipment_text = ''
@@ -218,51 +207,25 @@ class ExternalServicePDF(WorkOrderPDF):
             self._draw_wrapped_paragraph(safe_str(work_order.problem_description))
 
     def _draw_financial_summary(self, objeto):
-        """Dibuja un resumen financiero adicional."""
-        # Obtener moneda del usuario
-        user_currency = None
-        if current_user and current_user.is_authenticated:
-            pref = getattr(current_user, 'currency_preference', None)
-            if pref and hasattr(pref, 'currency') and pref.currency:
-                user_currency = pref.currency
-        if not user_currency:
-            user_currency = get_user_currency()
-
-        # ✅ Convertir costos a float de forma segura
-        cost = safe_float(objeto.cost)
-        currency_code = getattr(objeto, 'currency_code', 'MXN') or 'MXN'
-
-        if cost > 0:
-            self.section_title('Resumen financiero')
-            costo_formateado = format_amount_for_user(
-                cost,
-                from_currency_code=currency_code,
-                user_currency=user_currency
-            )
-            self._draw_wrapped_paragraph(
-                f'Costo total del servicio: {costo_formateado}'
-            )
-
-            # ✅ Calcular IVA con safe_float
-            iva = cost * safe_float(0.16)
-            iva_formateado = format_amount_for_user(
-                iva,
-                from_currency_code=currency_code,
-                user_currency=user_currency
-            )
-            self._draw_wrapped_paragraph(
-                f'IVA (16%): {iva_formateado}'
-            )
-
-            total_con_iva = cost + iva
-            total_formateado = format_amount_for_user(
-                total_con_iva,
-                from_currency_code=currency_code,
-                user_currency=user_currency
-            )
-            self._draw_wrapped_paragraph(
-                f'Total con IVA: {total_formateado}'
-            )
+        """Resumen financiero en la moneda del servicio y su equivalente en moneda base
+        (tasa de la fecha del servicio; nunca se suman ni convierten monedas sin tasa)."""
+        from decimal import Decimal
+        from app.services import money
+        cost = money.D(objeto.cost, Decimal(0))
+        if cost <= 0:
+            return
+        code = getattr(objeto, 'currency_code', None) or money.base_code()
+        when = objeto.start_date or (objeto.created_at.date() if objeto.created_at else None)
+        self.section_title('Resumen financiero')
+        iva = (cost * Decimal('0.16')).quantize(Decimal('0.01'))
+        for label, value in (('Costo total del servicio', cost), ('IVA (16%)', iva), ('Total con IVA', cost + iva)):
+            conv = money.to_base(value, code, when, stored_rate=objeto.exchange_rate_to_base)
+            # '≈' no existe en las fuentes base del PDF (latin-1)
+            self._draw_wrapped_paragraph(f'{label}: {money.fmt_conversion(conv)}'.replace('≈', '~'))
+        conv = money.to_base(cost, code, when, stored_rate=objeto.exchange_rate_to_base)
+        if conv.ok and conv.method != 'same':
+            self._draw_wrapped_paragraph(f'Tipo de cambio aplicado: {conv.label} {conv.rate:.4f}'
+                                         + (f' ({conv.rate_date:%d/%m/%Y})' if conv.rate_date else ''))
 
     # ============================================================
     # MÉTODO DE TABLA DE 3 COLUMNAS (mejorado)
@@ -346,3 +309,17 @@ class ExternalServicePDF(WorkOrderPDF):
         for line in lines:
             self.cell(max_width, 6, normalize(line), 0, 1)
         self.ln(2)
+
+
+def _service_cost_text(objeto):
+    """'US$1,000.00 (≈ $18,500.00 · tasa 18.5000)' usando la tasa de la fecha del servicio."""
+    from app.services import money
+    code = getattr(objeto, 'currency_code', None) or money.base_code()
+    when = objeto.start_date or (objeto.created_at.date() if objeto.created_at else None)
+    conv = money.to_base(objeto.cost, code, when, stored_rate=objeto.exchange_rate_to_base)
+    if not conv.ok:
+        return f'{money.fmt(objeto.cost, code)} (sin tasa de cambio a {conv.to_code})'
+    if conv.method == 'same':
+        return money.fmt(objeto.cost, code)
+    return f'{money.fmt(objeto.cost, code)} (= {money.fmt(conv.amount, conv.to_code)} · tasa {conv.rate:.4f})'
+

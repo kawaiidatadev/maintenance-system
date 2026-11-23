@@ -65,7 +65,7 @@
                     <tr>
                         <th>Costo total</th>
                         <td>
-                            {{ format_amount_for_user(service.cost, service.currency_code) if service.cost else 'N/A' }}
+                            {% include 'external_services/_cost_cell.html' %}
                         </td>
                     </tr>
                     <tr>
@@ -121,79 +121,7 @@
             </div>
         </div>
 
-        <!-- ============================================================
-             🔥 SECCIÓN: ORDEN DE TRABAJO ASOCIADA (MEJORADA)
-             ============================================================ -->
-        <div class="card shadow-sm mb-3 {% if service.work_order %}border-info{% else %}border-secondary{% endif %}">
-            <div class="card-header {% if service.work_order %}bg-info text-white{% else %}bg-secondary text-white{% endif %}">
-                <h5 class="mb-0"><i class="fas fa-clipboard-list me-2"></i> Orden de trabajo asociada</h5>
-            </div>
-            <div class="card-body">
-                {% if service.work_order %}
-                    <div class="row">
-                        <div class="col-md-8">
-                            <p><strong><i class="fas fa-hashtag me-1"></i> OT:</strong>
-                                <a href="{{ url_for('work_orders.view_order', id=service.work_order.id) }}" class="fw-bold">
-                                    {{ service.work_order.number }}
-                                </a>
-                            </p>
-                            <p><strong><i class="fas fa-microchip me-1"></i> Equipo:</strong>
-                                {{ service.work_order.equipment.name if service.work_order.equipment else 'Sin equipo' }}
-                            </p>
-                            <p><strong><i class="fas fa-info-circle me-1"></i> Estado:</strong>
-                                <span class="badge bg-{% if service.work_order.status == 'closed' %}success{% elif service.work_order.status == 'completed' %}info{% elif service.work_order.status == 'in_progress' %}warning{% else %}secondary{% endif %}">
-                                    {{ service.work_order.status|capitalize }}
-                                </span>
-                            </p>
-                            <p><strong><i class="fas fa-calendar me-1"></i> Fecha de cierre:</strong>
-                                {{ format_datetime(service.work_order.closed_at) if service.work_order.closed_at else 'No cerrada' }}
-                            </p>
-                        </div>
-                        <div class="col-md-4 text-end">
-                            <!-- Badge indicando cómo se vinculó -->
-                            {% if service.work_order_generated %}
-                                <span class="badge bg-success d-block mb-2 p-2">
-                                    <i class="fas fa-robot me-1"></i> Generada automáticamente
-                                </span>
-                            {% else %}
-                                <span class="badge bg-info d-block mb-2 p-2">
-                                    <i class="fas fa-link me-1"></i> Vinculada manualmente
-                                </span>
-                            {% endif %}
-                            <!-- Botón para ir a la OT -->
-                            <a href="{{ url_for('work_orders.view_order', id=service.work_order.id) }}" class="btn btn-primary btn-sm w-100">
-                                <i class="fas fa-external-link-alt me-1"></i> Ver OT
-                            </a>
-                            <!-- Si la OT está cerrada, mostrar badge adicional -->
-                            {% if service.work_order.status == 'closed' %}
-                                <span class="badge bg-secondary d-block mt-2 p-2">
-                                    <i class="fas fa-check-circle me-1"></i> OT cerrada
-                                </span>
-                            {% endif %}
-                        </div>
-                    </div>
-                    <!-- Nota si la OT fue creada por este servicio -->
-                    {% if service.work_order and service.work_order.external_service_id == service.id %}
-                        <div class="alert alert-light border mt-2 mb-0">
-                            <small>
-                                <i class="fas fa-info-circle text-info me-1"></i>
-                                Esta OT fue generada a partir de este servicio externo.
-                            </small>
-                        </div>
-                    {% endif %}
-                {% else %}
-                    <div class="text-center py-3">
-                        <i class="fas fa-link fa-3x text-muted mb-2 d-block"></i>
-                        <p class="text-muted">No hay OT asociada a este servicio.</p>
-                        {% if service.status == 'en_proceso' and not service.is_deleted %}
-                            <a href="{{ url_for('external_services.finalize', id=service.id) }}" class="btn btn-sm btn-success">
-                                <i class="fas fa-check-circle me-1"></i> Finalizar y generar/vincular OT
-                            </a>
-                        {% endif %}
-                    </div>
-                {% endif %}
-            </div>
-        </div>
+        {% include 'external_services/_work_order_panel.html' %}
     </div>
 </div>
 

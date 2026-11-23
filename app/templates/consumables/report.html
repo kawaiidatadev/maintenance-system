@@ -22,14 +22,14 @@
 <div class="row g-3 mb-3">
     <div class="col-md-4"><div class="card text-center"><div class="card-body"><div class="fs-4 fw-bold">{{ totals.records }}</div><div class="small text-muted">Registros</div></div></div></div>
     <div class="col-md-4"><div class="card text-center"><div class="card-body"><div class="fs-4 fw-bold">{{ '%g'|format(totals.quantity) }}</div><div class="small text-muted">Unidades consumidas</div></div></div></div>
-    <div class="col-md-4"><div class="card text-center"><div class="card-body"><div class="fs-4 fw-bold">{{ totals.cost|format_currency }}</div><div class="small text-muted">Costo estimado</div></div></div></div>
+    <div class="col-md-4"><div class="card text-center"><div class="card-body"><div class="fs-4 fw-bold">{{ totals.cost_formatted }}</div><div class="small text-muted">Costo estimado ({{ totals.currency }})</div>{% if totals.note %}<div class="small text-danger">{{ totals.note }}</div>{% endif %}</div></div></div>
 </div>
 <div class="card"><div class="table-responsive">
 <table class="table table-sm align-middle mb-0">
-    <thead class="table-light"><tr><th>Agrupación</th><th class="text-end">Eventos</th><th class="text-end">Cantidad</th><th class="text-end">Costo</th><th>Detalle</th></tr></thead>
+    <thead class="table-light"><tr><th>Agrupación</th><th class="text-end">Eventos</th><th class="text-end">Cantidad</th><th class="text-end">Costo ({{ totals.currency }})</th><th>Detalle</th></tr></thead>
     <tbody>
     {% for r in rows %}
-    <tr><td class="fw-semibold">{{ r.key }}</td><td class="text-end">{{ r.events }}</td><td class="text-end">{{ '%g'|format(r.quantity) }}</td><td class="text-end">{{ r.cost|format_currency }}</td>
+    <tr><td class="fw-semibold">{{ r.key }}</td><td class="text-end">{{ r.events }}</td><td class="text-end">{{ '%g'|format(r.quantity) }}</td><td class="text-end">{{ r.cost|format_currency }}{% if r.cost_note %}<div class="small text-danger">{{ r.cost_note }}</div>{% endif %}</td>
         <td class="small">{% for n, q, u in r.parts[:6] %}<div>{{ n }}: <strong>{{ '%g'|format(q) }}</strong> {{ u }}</div>{% endfor %}{% if r.parts|length > 6 %}<div class="text-muted">+{{ r.parts|length - 6 }} más</div>{% endif %}</td></tr>
     {% else %}<tr><td colspan="5" class="text-center text-muted py-4">Sin consumos en el periodo. El detalle por actividad se registra a partir de esta versión.</td></tr>{% endfor %}
     </tbody>

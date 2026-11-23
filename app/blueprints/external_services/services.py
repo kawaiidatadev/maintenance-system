@@ -362,67 +362,12 @@ def finalize_service(service):
 
     log_history(service, 'update', 'status', old_status, 'finalizado')
 
-    # Si afecta RAM y tiene equipo asociado, crear OT correctiva
-    if service.affects_ram and service.equipment_id:
-        downtime = 0
-        if service.start_date and service.end_date:
-            delta = service.end_date - service.start_date
-            downtime = delta.days * 24
-
-        costo_texto = f" {service.cost} {service.currency_code or 'MXN'}" if service.cost else ''
-
-        from app.utils.work_order_utils import generate_work_order_number
-        new_number = generate_work_order_number()
-
-        # ============================================================
-        # CREAR OT
-        # ============================================================
-        created_at = datetime.utcnow()
-        start_date = service.start_date
-        completion_date = service.end_date
-        closed_at = datetime.utcnow()
-
-        # ============================================================
-        # 🔥 VALIDACIÓN DE FECHAS
-        # ============================================================
-        # 1. start_date no puede ser anterior a created_at
-        if start_date and start_date < created_at:
-            start_date = created_at
-
-        # 2. completion_date no puede ser anterior a start_date
-        if completion_date and start_date and completion_date < start_date:
-            completion_date = start_date
-
-        # 3. closed_at no puede ser anterior a completion_date
-        if closed_at and completion_date and closed_at < completion_date:
-            closed_at = completion_date
-
-        # ============================================================
-        # CREAR LA OT CON FECHAS VALIDADAS
-        # ============================================================
-        work_order = WorkOrder(
-            number=new_number,
-            equipment_id=service.equipment_id,
-            problem_description=f"SERVICIO EXTERNO: {service.title}\n\n{service.description or ''}",
-            work_type='corrective',
-            status='closed',
-            created_by_id=service.created_by_id,
-            created_at=created_at,
-            assigned_to_id=service.created_by_id,
-            assigned_at=datetime.utcnow(),
-            start_date=start_date,
-            completion_date=completion_date,
-            closed_at=closed_at,
-            downtime_hours=downtime,
-            root_cause=f"Servicio externo contratado (Proveedor: {service.provider_name})",
-            work_performed=f"Según factura/evidencia del servicio externo. Costo:{costo_texto}"
-        )
-        db.session.add(work_order)
-        db.session.flush()
-        service.work_order_id = work_order.id
-        service.work_order_generated = True
-
-        log_history(service, 'update', 'work_order_id', None, str(work_order.id))
+    # Si afecta RAM y tiene equipo asociado, crear OT correctiva (cerrada) con folio seguro
+    if service.affects_ram and service.equipment_id and not service.work_order_id:
+        from app.blueprints.external_services.work_order_link import convert_to_work_order
+        db.session.commit()  # el reintento de folio hace rollback: no perder el cambio de estado
+        convert_to_work_order(service, closed=True)
+        service = db.session.get(ExternalService, service.id)
 
     db.session.commit()
     return service

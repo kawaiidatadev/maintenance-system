@@ -111,6 +111,7 @@ def create():
                 flash(f'Servicio vinculado a la OT {work_order.number}.', 'info')
 
         flash(f'Servicio externo {service.code} creado exitosamente.', 'success')
+        _warn_missing_rate(service)
         return redirect(url_for('external_services.view_service', id=service.id))
 
     return render_template('external_services/create.html', form=form)
@@ -209,6 +210,7 @@ def edit_service(id):
 
         update_external_service(service, data)
         flash('Servicio actualizado correctamente.', 'success')
+        _warn_missing_rate(service)
         return redirect(url_for('external_services.view_service', id=id))
 
     return render_template('external_services/edit.html',
@@ -488,3 +490,129 @@ def hard_delete(id):
     else:
         flash(f'❌ {message}', 'danger')
         return redirect(url_for('external_services.hard_delete', id=id))
+
+
+# ============================================================
+# VÍNCULO SERVICIO ↔ ORDEN DE TRABAJO
+# ============================================================
+from app.blueprints.external_services import work_order_link as wol  # noqa: E402
+
+
+def _warn_missing_rate(service):
+    if wol.missing_rate(service):
+        when = wol.transaction_date(service)
+        flash(f'Falta la tasa de cambio {service.currency_code}→{wol.money.base_code()} para '
+              f'{format_date(when) if when else "la fecha del servicio"}: el costo no se convertirá a moneda base '
+              f'hasta capturarla (en la ficha del servicio).', 'warning')
+
+
+def _manager_only(service_id):
+    if not wol.can_manage():
+        flash('Sólo administradores y supervisores pueden modificar el vínculo con órdenes de trabajo.', 'danger')
+        return redirect(url_for('external_services.view_service', id=service_id))
+    return None
+
+
+@external_services_bp.route('/<int:id>/work-order/link', methods=['POST'])
+@login_required
+def link_work_order(id):
+    service = ExternalService.query.get_or_404(id)
+    denied = _manager_only(id)
+    if denied:
+        return denied
+    order_id = request.form.get('work_order_id', type=int)
+    if not order_id and request.form.get('work_order_number'):
+        found = WorkOrder.query.filter_by(number=request.form['work_order_number'].strip()).first()
+        order_id = found.id if found else None
+    try:
+        order = wol.link_work_order(service, db.session.get(WorkOrder, order_id) if order_id else None,
+                                    request.form.get('notes'))
+        flash(f'Servicio {service.code} vinculado a la OT {order.number}.', 'success')
+    except wol.LinkError as exc:
+        db.session.rollback()
+        flash(str(exc), 'danger')
+    target = request.form.get('next') or ''
+    if target.startswith('/') and not target.startswith('//'):
+        return redirect(target)
+    return redirect(url_for('external_services.view_service', id=id))
+
+
+@external_services_bp.route('/<int:id>/work-order/unlink', methods=['POST'])
+@login_required
+def unlink_work_order(id):
+    service = ExternalService.query.get_or_404(id)
+    denied = _manager_only(id)
+    if denied:
+        return denied
+    try:
+        order = wol.unlink_work_order(service, request.form.get('reason'))
+        flash(f'Servicio desvinculado de la OT {order.number} (la OT no se modificó).', 'success')
+    except wol.LinkError as exc:
+        db.session.rollback()
+        flash(str(exc), 'danger')
+    return redirect(url_for('external_services.view_service', id=id))
+
+
+@external_services_bp.route('/<int:id>/work-order/convert', methods=['POST'])
+@login_required
+def convert_to_work_order(id):
+    service = ExternalService.query.get_or_404(id)
+    denied = _manager_only(id)
+    if denied:
+        return denied
+    try:
+        order = wol.convert_to_work_order(service)
+        flash(f'Se creó la OT {order.number} a partir del servicio {service.code}.', 'success')
+    except wol.LinkError as exc:
+        db.session.rollback()
+        flash(str(exc), 'danger')
+    return redirect(url_for('external_services.view_service', id=id))
+
+
+@external_services_bp.route('/<int:id>/work-order/revert', methods=['POST'])
+@login_required
+def revert_work_order_conversion(id):
+    service = ExternalService.query.get_or_404(id)
+    denied = _manager_only(id)
+    if denied:
+        return denied
+    try:
+        order = wol.revert_conversion(service, request.form.get('reason'))
+        flash(f'Conversión revertida: la OT {order.number} quedó cancelada y desvinculada.', 'success')
+    except wol.LinkError as exc:
+        db.session.rollback()
+        flash(str(exc), 'danger')
+    return redirect(url_for('external_services.view_service', id=id))
+
+
+@external_services_bp.route('/<int:id>/exchange-rate', methods=['POST'])
+@login_required
+def record_exchange_rate(id):
+    service = ExternalService.query.get_or_404(id)
+    denied = _manager_only(id)
+    if denied:
+        return denied
+    try:
+        wol.record_exchange_rate(service, request.form.get('rate'))
+        flash('Tasa de cambio registrada y costo en moneda base recalculado.', 'success')
+    except wol.LinkError as exc:
+        db.session.rollback()
+        flash(str(exc), 'danger')
+    return redirect(url_for('external_services.view_service', id=id))
+
+
+@external_services_bp.app_context_processor
+def inject_external_service_helpers():
+    """Helpers para el panel de servicios externos en la vista de la OT y la ficha del servicio."""
+    return {
+        'external_services_for_order': wol.services_for_order,
+        'external_service_conversion': wol.service_conversion,
+        'external_service_can_revert': wol.can_revert,
+        'external_service_progress': wol.work_order_progress,
+        'external_service_tx_date': wol.transaction_date,
+        'external_service_can_manage': wol.can_manage,
+        'money_fmt': wol.money.fmt,
+        'money_fmt_conversion': wol.money.fmt_conversion,
+        'money_base_code': wol.money.base_code,
+    }
+

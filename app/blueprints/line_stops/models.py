@@ -3,6 +3,7 @@
 from app import db
 from datetime import datetime, timedelta
 from enum import Enum
+from app.blueprints.line_stops.membership import ls_role, member_ids  # roles propios del módulo
 
 
 class LineStopStatus(Enum):
@@ -280,7 +281,7 @@ class CustomAlert(db.Model):
             # Usuarios con roles de supervisión o gerencia (activos)
             return User.query.filter(
                 User.is_active == True,
-                User.role.in_(['supervisor', 'manager', 'admin'])
+                User.id.in_(member_ids(['supervisor', 'manager', 'admin']) or [0])
             ).all()
 
         elif self.scope_type == 'area' and self.scope_id:

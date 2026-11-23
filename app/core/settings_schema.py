@@ -53,6 +53,8 @@ SEGMENTS = [
                            ('%d/%m/%Y %I:%M %p', '31/12/2026 02:30 PM'))),
             Field('calendar.week_start', 'La semana inicia en', 'select', '1', choices=(('1', 'Lunes'), ('0', 'Domingo'))),
         ]),
+        Section('tasas', 'Monedas y tasas de cambio', 'fa-exchange-alt',
+                'Tasas por fecha para convertir montos (necesarias sin internet)', link='config.exchange_rates'),
         Section('apariencia', 'Apariencia', 'fa-palette', 'Aspecto de la interfaz', [
             Field('ui.primary_color', 'Color principal', 'color', '#1f4e78'),
             Field('ui.sidebar_collapsed', 'Menú lateral contraído por defecto', 'bool', False),

@@ -16,7 +16,10 @@ class ConsumptionRecord(db.Model):
     execution_log_id = db.Column(db.Integer, db.ForeignKey('preventive_execution_log.id', ondelete='SET NULL'), nullable=True)
     work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id', ondelete='SET NULL'), nullable=True)
     work_type = db.Column(db.String(20), default='preventive')  # preventive | corrective
-    unit_cost = db.Column(db.Numeric(20, 4))
+    unit_cost = db.Column(db.Numeric(20, 4))          # precio unitario en la moneda del artículo
+    currency_code = db.Column(db.String(3))           # moneda del precio unitario
+    rate_to_base = db.Column(db.Numeric(20, 10))      # tasa a moneda base al momento del consumo
+    unit_cost_base = db.Column(db.Numeric(20, 4))     # precio unitario en moneda base (None si no había tasa)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
 

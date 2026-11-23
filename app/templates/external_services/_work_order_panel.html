@@ -1,0 +1,82 @@
+{# Panel del vínculo servicio externo ↔ orden de trabajo (vincular, desvincular, convertir, revertir) #}
+{% set order = service.work_order %}
+{% set manage = external_service_can_manage() and not service.is_deleted %}
+<div class="card shadow-sm mb-3 {{ 'border-info' if order else 'border-secondary' }}">
+    <div class="card-header {{ 'bg-info text-white' if order else 'bg-secondary text-white' }} d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="fas fa-clipboard-list me-2"></i>Orden de trabajo</h5>
+        {% if order %}<span class="badge bg-light text-dark">{{ 'Generada desde este servicio' if service.work_order_generated else 'Vinculada' }}</span>{% endif %}
+    </div>
+    <div class="card-body">
+    {% if order %}
+        {% set progress = external_service_progress(order, service) %}
+        <div class="row">
+            <div class="col-md-7">
+                <p class="mb-1"><strong>OT:</strong> <a href="{{ url_for('work_orders.view_order', id=order.id) }}" class="fw-bold">{{ order.number }}</a>
+                    <span class="badge bg-{{ 'danger' if order.status == 'cancelled' else 'success' if order.status == 'closed' else 'info' if order.status == 'completed' else 'warning' if order.status == 'in_progress' else 'secondary' }}">{{ order.status }}</span></p>
+                <p class="mb-1"><strong>Equipo:</strong> {{ order.equipment.code ~ ' - ' ~ order.equipment.name if order.equipment else 'Sin equipo' }}</p>
+                <p class="mb-1"><strong>Cierre:</strong> {{ format_datetime(order.closed_at) if order.closed_at else 'No cerrada' }}</p>
+                {% if progress %}<p class="small text-muted mb-0"><i class="fas fa-info-circle me-1"></i>Avance de la OT: {{ progress|join('; ') }}.</p>{% endif %}
+            </div>
+            <div class="col-md-5 d-grid gap-2 align-content-start">
+                <a href="{{ url_for('work_orders.view_order', id=order.id) }}" class="btn btn-primary btn-sm"><i class="fas fa-external-link-alt me-1"></i>Ver OT</a>
+                {% if manage %}
+                    {% if external_service_can_revert(service) %}
+                    <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#revertModal">
+                        <i class="fas fa-undo me-1"></i>Revertir conversión (cancelar OT)</button>
+                    {% endif %}
+                    <button type="button" class="btn btn-outline-warning btn-sm" data-bs-toggle="modal" data-bs-target="#unlinkModal">
+                        <i class="fas fa-unlink me-1"></i>Desvincular</button>
+                {% endif %}
+            </div>
+        </div>
+    {% else %}
+        <p class="text-muted mb-3"><i class="fas fa-link me-1"></i>Este servicio no está ligado a ninguna orden de trabajo.</p>
+        {% if manage %}
+        <div class="row g-3">
+            <div class="col-md-6">
+                <form method="POST" action="{{ url_for('external_services.link_work_order', id=service.id) }}" class="border rounded p-2 h-100">
+                    <div class="fw-semibold small mb-1">Vincular a una OT existente</div>
+                    <input name="work_order_number" class="form-control form-control-sm mb-2" placeholder="Folio, p. ej. OT-2026-0012" required>
+                    <input name="notes" class="form-control form-control-sm mb-2" placeholder="Nota (opcional)">
+                    <button class="btn btn-sm btn-outline-primary w-100"><i class="fas fa-link me-1"></i>Vincular</button>
+                    <div class="form-text">Sólo OT correctivas no canceladas{% if service.equipment %} del equipo {{ service.equipment.code }}{% endif %}. La OT no cambia de estado.</div>
+                </form>
+            </div>
+            <div class="col-md-6">
+                <form method="POST" action="{{ url_for('external_services.convert_to_work_order', id=service.id) }}" class="border rounded p-2 h-100"
+                      onsubmit="return confirm('¿Crear una orden de trabajo correctiva a partir de este servicio?')">
+                    <div class="fw-semibold small mb-1">Convertir en OT nueva</div>
+                    <p class="small text-muted mb-2">Crea una OT correctiva ({{ 'cerrada, porque el servicio está finalizado' if service.status == 'finalizado' else 'abierta' }}) con proveedor, costo y horas de paro.</p>
+                    <button class="btn btn-sm btn-success w-100"><i class="fas fa-plus me-1"></i>Convertir en OT</button>
+                </form>
+            </div>
+        </div>
+        {% elif service.status == 'en_proceso' and not service.is_deleted %}
+            <a href="{{ url_for('external_services.finalize', id=service.id) }}" class="btn btn-sm btn-success"><i class="fas fa-check-circle me-1"></i>Finalizar y generar/vincular OT</a>
+        {% endif %}
+    {% endif %}
+    </div>
+</div>
+
+{% if order and manage %}
+<div class="modal fade" id="unlinkModal" tabindex="-1"><div class="modal-dialog"><form method="POST" action="{{ url_for('external_services.unlink_work_order', id=service.id) }}" class="modal-content">
+    <div class="modal-header bg-warning"><h5 class="modal-title"><i class="fas fa-unlink me-1"></i>Desvincular de {{ order.number }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <p class="small">La OT {{ order.number }} se conserva sin cambios; sólo se quita la relación con este servicio. Queda registrado en el historial.</p>
+        <label class="form-label small">Motivo <span class="text-danger">*</span></label>
+        <input name="reason" class="form-control" required maxlength="300">
+    </div>
+    <div class="modal-footer"><button class="btn btn-warning">Desvincular</button></div>
+</form></div></div>
+{% if external_service_can_revert(service) %}
+<div class="modal fade" id="revertModal" tabindex="-1"><div class="modal-dialog"><form method="POST" action="{{ url_for('external_services.revert_work_order_conversion', id=service.id) }}" class="modal-content">
+    <div class="modal-header bg-danger text-white"><h5 class="modal-title"><i class="fas fa-undo me-1"></i>Revertir conversión</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <p class="small">La OT {{ order.number }} fue generada por este servicio y no tiene avance propio: se <strong>cancelará</strong> con una nota y el servicio quedará sin OT.</p>
+        <label class="form-label small">Motivo <span class="text-danger">*</span></label>
+        <input name="reason" class="form-control" required maxlength="300">
+    </div>
+    <div class="modal-footer"><button class="btn btn-danger">Revertir y cancelar OT</button></div>
+</form></div></div>
+{% endif %}
+{% endif %}

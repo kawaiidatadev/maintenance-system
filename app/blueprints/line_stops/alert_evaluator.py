@@ -10,6 +10,7 @@ import logging
 # Importación correcta - el modelo está en el mismo blueprint
 from app.blueprints.line_stops.models import LineStop, LineStopStatus
 from app.blueprints.line_stops.services import send_bulk_email
+from app.blueprints.line_stops.membership import ls_role, member_ids  # roles propios del módulo
 
 logger = logging.getLogger(__name__)
 
@@ -174,7 +175,7 @@ def evaluate_custom_alerts():
                         # Fallback: todos los supervisores y managers activos
                         users_to_notify = User.query.filter(
                             User.is_active == True,
-                            User.role.in_(['supervisor', 'manager', 'admin'])
+                            User.id.in_(member_ids(['supervisor', 'manager', 'admin']) or [0])
                         ).all()
                         print(f"   📧 Todos los supervisores/manager/Admin: {[u.username for u in users_to_notify]}")
 

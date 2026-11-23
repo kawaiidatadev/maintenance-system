@@ -21,6 +21,9 @@ planta y se usa desde cualquier navegador de la red, incluidos celulares.
 | Centro de configuración | ~70 opciones por segmento: empresa, regional, LDAP, sesiones/bloqueo, incidencias, preventivos, calendario, QR, inventario, herramientas, archivos, LOTO, PDF, respaldos |
 | Datos | Respaldos automáticos y manuales, restauración, restablecer a cero (3 niveles con controles), auditoría |
 | Flujos de proceso | Guías interactivas paso a paso que muestran en qué paso va cada incidencia, OT, preventivo o equipo |
+| Dinero | Conversión por fecha (directa, inversa, cruzada) sin tasas inventadas; costos de OT (refacciones, servicios externos, paro) en moneda base; captura de tasas sin internet |
+| Reportes informativos | 7 reportes Excel de sólo lectura (resumen, costos, OTs, preventivos, servicios externos, inventario, incidencias/paros) |
+| Paros de línea | Miembros y roles propios del módulo, independientes de los perfiles del sistema |
 | Planificador | Calendario con línea de tiempo por equipo, mapa de carga, capas, arrastrar para reprogramar y exportación .ics |
 
 ## Desarrollo
@@ -41,7 +44,7 @@ powershell -ExecutionPolicy Bypass -File .\build_installer.ps1 -Version 2.0.0
 ```
 
 Genera `_build\installer\SAMI_Setup_<versión>.exe`: **no requiere administrador, TI, Python ni Docker**. Modo recomendado "Equipo de producción": cada PC ejecuta SAMI en `localhost` y todas comparten la base en `\mercury\Mtto_Prod\SAMI` (folios seguros, PC líder para tareas, arranque coordinado).
-Ver [docs/MANUAL_INSTALACION.md](docs/MANUAL_INSTALACION.md).
+Ver [docs/MANUAL_INSTALACION.md](docs/MANUAL_INSTALACION.md) y [docs/DINERO_REPORTES_Y_PAROS.md](docs/DINERO_REPORTES_Y_PAROS.md).
 
 ## Estructura
 

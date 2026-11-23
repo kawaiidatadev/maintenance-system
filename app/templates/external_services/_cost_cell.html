@@ -1,0 +1,24 @@
+{# Costo del servicio: moneda original + equivalente en moneda base con la tasa usada #}
+{% set conv = external_service_conversion(service) %}
+{% if conv is none %}
+    N/A
+{% elif conv.ok %}
+    <div class="fw-semibold">{{ money_fmt(service.cost, service.currency_code or money_base_code()) }}</div>
+    {% if conv.method != 'same' %}
+    <div class="small text-muted">≈ {{ money_fmt(conv.amount, conv.to_code) }} · {{ conv.label }} {{ '%.4f'|format(conv.rate) }}{% if conv.rate_date %} ({{ format_date(conv.rate_date) }}){% endif %}</div>
+    {% endif %}
+{% else %}
+    {% set when = external_service_tx_date(service) %}
+    <div class="fw-semibold">{{ money_fmt(service.cost, service.currency_code) }}</div>
+    <div class="alert alert-warning py-1 px-2 small mb-1 mt-1">
+        <i class="fas fa-exclamation-triangle me-1"></i>Falta tasa de cambio {{ service.currency_code }}→{{ money_base_code() }} para {{ format_date(when) if when else 'la fecha del servicio' }}: no se suma a los costos en moneda base (sin tasa).
+    </div>
+    {% if external_service_can_manage() and not service.is_deleted %}
+    <form method="POST" action="{{ url_for('external_services.record_exchange_rate', id=service.id) }}" class="input-group input-group-sm" style="max-width:330px">
+        <span class="input-group-text">1 {{ service.currency_code }} =</span>
+        <input name="rate" type="number" step="0.000001" min="0" class="form-control" required placeholder="tasa">
+        <span class="input-group-text">{{ money_base_code() }}</span>
+        <button class="btn btn-outline-primary">Guardar</button>
+    </form>
+    {% endif %}
+{% endif %}

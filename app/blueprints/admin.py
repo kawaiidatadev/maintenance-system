@@ -14,6 +14,21 @@ from app.storage import upload_dir, static_path
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 
 
+def line_stops_admin_required(func):
+    """Áreas y responsables pertenecen al módulo de Paros de línea: los gestiona su administrador."""
+    from functools import wraps
+
+    @wraps(func)
+    def decorated_view(*args, **kwargs):
+        from app.blueprints.line_stops.membership import can_configure
+        if not current_user.is_authenticated or not can_configure(current_user):
+            flash('Se requiere ser administrador del módulo de Paros de línea.', 'danger')
+            return redirect(url_for('dashboard.index'))
+        return func(*args, **kwargs)
+
+    return decorated_view
+
+
 def admin_required(func):
     """Decorador para requerir rol admin"""
     from functools import wraps
@@ -315,17 +330,20 @@ def restore_user(id):
 
 @admin_bp.route('/areas')
 @login_required
-@admin_required
+@line_stops_admin_required
 def areas():
     from app.models.areas import AreaResponsible
     areas = Area.query.options(db.joinedload(Area.parent)).all()
-    users = User.query.filter_by(is_active=True).order_by(User.username).all()
-    return render_template('admin/areas.html', areas=areas, users=users)
+    from app.blueprints.line_stops.membership import member_ids
+    members = set(member_ids())
+    users = sorted(User.query.filter_by(is_active=True).all(),
+                   key=lambda u: (u.id not in members, (u.username or '').lower()))
+    return render_template('admin/areas.html', areas=areas, users=users, member_ids=members)
 
 
 @admin_bp.route('/area/create', methods=['POST'])
 @login_required
-@admin_required
+@line_stops_admin_required
 def create_area():
     name = request.form.get('name')
     parent_id = request.form.get('parent_id')
@@ -345,7 +363,7 @@ def create_area():
 
 @admin_bp.route('/area/<int:id>')
 @login_required
-@admin_required
+@line_stops_admin_required
 def get_area(id):
     area = Area.query.get_or_404(id)
     return jsonify({
@@ -358,7 +376,7 @@ def get_area(id):
 
 @admin_bp.route('/area/edit/<int:id>', methods=['POST'])
 @login_required
-@admin_required
+@line_stops_admin_required
 def edit_area(id):
     area = Area.query.get_or_404(id)
     new_parent_id = request.form.get('parent_id')
@@ -381,7 +399,7 @@ def edit_area(id):
 
 @admin_bp.route('/area/toggle/<int:id>', methods=['POST'])
 @login_required
-@admin_required
+@line_stops_admin_required
 def toggle_area(id):
     area = Area.query.get_or_404(id)
     area.is_active = not area.is_active
@@ -391,7 +409,7 @@ def toggle_area(id):
 
 @admin_bp.route('/area/delete/<int:id>', methods=['POST'])
 @login_required
-@admin_required
+@line_stops_admin_required
 def delete_area(id):
     from app.models.areas import AreaResponsible
     print(f"🔍 DEBUG: Eliminando área ID={id}")
@@ -426,7 +444,7 @@ def delete_area(id):
 
 @admin_bp.route('/area/<int:id>/responsibles')
 @login_required
-@admin_required
+@line_stops_admin_required
 def get_area_responsibles(id):
     from app.models.areas import AreaResponsible
     responsables = AreaResponsible.query.filter_by(area_id=id, is_active=True).all()
@@ -446,7 +464,7 @@ def get_area_responsibles(id):
 
 @admin_bp.route('/area/responsible/add', methods=['POST'])
 @login_required
-@admin_required
+@line_stops_admin_required
 def add_area_responsible():
     from app.models.areas import AreaResponsible
     data = request.get_json()
@@ -470,13 +488,18 @@ def add_area_responsible():
         position=data['position']
     )
     db.session.add(responsible)
+    from app.blueprints.line_stops.membership import ls_role, set_member, LineStopMember
+    added_member = False
+    if not LineStopMember.query.filter_by(user_id=user.id, is_active=True).first():
+        set_member(user, data['position'], current_user.id, 'Alta al asignarlo responsable de área')
+        added_member = True
     db.session.commit()
-    return jsonify({'success': True})
+    return jsonify({'success': True, 'added_member': added_member})
 
 
 @admin_bp.route('/area/responsible/remove', methods=['POST'])
 @login_required
-@admin_required
+@line_stops_admin_required
 def remove_area_responsible():
     from app.models.areas import AreaResponsible
     data = request.get_json()

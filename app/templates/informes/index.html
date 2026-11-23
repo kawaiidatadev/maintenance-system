@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Reportes informativos{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-file-excel me-2 text-success"></i>Reportes informativos</h2>
+</div>
+<div class="alert alert-light border small">
+    Consultas rápidas en Excel de <strong>sólo lectura</strong> (hojas protegidas). Montos en la moneda base con la
+    tasa de cambio de su fecha; los montos sin tasa se indican aparte y <strong>no se suman</strong>.
+    No son formatos oficiales ISO (esos están en Reportes PDF).
+</div>
+
+<form id="filters" class="card card-body mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-2"><label class="form-label small">Desde</label><input type="date" name="from" class="form-control" value="{{ default_from }}"></div>
+        <div class="col-md-2"><label class="form-label small">Hasta</label><input type="date" name="to" class="form-control" value="{{ default_to }}"></div>
+        <div class="col-md-4">
+            <label class="form-label small">Atajos</label>
+            <div class="btn-group w-100" role="group">
+                <button type="button" class="btn btn-outline-secondary btn-sm preset" data-preset="month">Mes actual</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm preset" data-preset="last30">Últimos 30 días</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm preset" data-preset="quarter">Trimestre</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm preset" data-preset="year">Año</button>
+            </div>
+        </div>
+        <div class="col-md-2"><label class="form-label small">Equipo (opcional)</label>
+            <select name="equipment_id" class="form-select"><option value="">Todos</option>{% for e in equipments %}<option value="{{ e.id }}">{{ e.code }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="form-label small">Área (paros)</label>
+            <select name="area_id" class="form-select"><option value="">Todas</option>{% for a in areas %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></div>
+    </div>
+</form>
+
+<div class="row g-3">
+{% for key, (title, icon, desc, builder, uses_area) in reports.items() %}
+    <div class="col-md-6 col-xl-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex gap-3">
+                    <div class="rounded-circle bg-success bg-opacity-10 d-flex align-items-center justify-content-center" style="width:46px;height:46px;flex:0 0 46px">
+                        <i class="fas {{ icon }} text-success"></i>
+                    </div>
+                    <div>
+                        <h6 class="mb-1">{{ title }}</h6>
+                        <div class="small text-muted">{{ desc }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="card-footer bg-transparent">
+                <a href="{{ url_for('informes.export_xlsx', key=key) }}" class="btn btn-success btn-sm download" data-key="{{ key }}">
+                    <i class="fas fa-download me-1"></i>Descargar Excel
+                </a>
+            </div>
+        </div>
+    </div>
+{% endfor %}
+</div>
+
+<script>
+(function () {
+    const form = document.getElementById('filters');
+    let preset = '';
+    form.querySelectorAll('.preset').forEach(b => b.addEventListener('click', () => {
+        preset = b.dataset.preset;
+        form.querySelectorAll('.preset').forEach(x => x.classList.toggle('active', x === b));
+    }));
+    form.querySelectorAll('input[type=date]').forEach(i => i.addEventListener('change', () => {
+        preset = '';
+        form.querySelectorAll('.preset').forEach(x => x.classList.remove('active'));
+    }));
+    document.querySelectorAll('a.download').forEach(a => a.addEventListener('click', ev => {
+        ev.preventDefault();
+        const params = new URLSearchParams(new FormData(form));
+        if (preset) { params.set('preset', preset); params.delete('from'); params.delete('to'); }
+        for (const [k, v] of [...params.entries()]) { if (!v) params.delete(k); }
+        window.location = a.getAttribute('href') + '?' + params.toString();
+    }));
+})();
+</script>
+{% endblock %}

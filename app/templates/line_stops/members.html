@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Paros de línea · Miembros{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0"><i class="fas fa-user-tag me-2"></i>Miembros y roles del módulo de Paros de línea</h2>
+        <div class="text-muted small">Independiente de los perfiles del sistema de mantenimiento: sólo estas personas participan en paros, con el rol indicado aquí.</div>
+    </div>
+    <a href="{{ url_for('admin.areas') }}" class="btn btn-outline-secondary"><i class="fas fa-sitemap me-1"></i>Áreas y responsables</a>
+</div>
+
+<div class="row g-2 mb-3">
+{% for key, (label, desc) in roles.items() %}
+    <div class="col-6 col-md">
+        <div class="card h-100"><div class="card-body py-2">
+            <div class="fw-semibold small">{{ label }} <span class="badge bg-primary">{{ counts.get(key, 0) }}</span></div>
+            <div class="small text-muted">{{ desc }}</div>
+        </div></div>
+    </div>
+{% endfor %}
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card"><div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Usuario</th><th>Rol en el módulo</th><th>Áreas asignadas</th><th>Perfil en el sistema</th><th></th></tr></thead>
+            <tbody>
+            {% for m in rows %}
+            <tr class="{{ 'text-muted' if not m.is_active }}">
+                <td><strong>{{ m.user.username }}</strong><div class="small text-muted">{{ m.user.full_name or '' }}</div>
+                    {% if not m.is_active %}<span class="badge bg-secondary">retirado</span>{% endif %}</td>
+                <td>
+                    <form method="POST" action="{{ url_for('line_stops.members_update', member_id=m.id) }}">
+                        <input type="hidden" name="action" value="role">
+                        <select name="module_role" class="form-select form-select-sm" onchange="this.form.submit()" {{ 'disabled' if not m.is_active }}>
+                            {% for key, (label, desc) in roles.items() %}<option value="{{ key }}" {{ 'selected' if m.module_role == key }}>{{ label }}</option>{% endfor %}
+                        </select>
+                    </form>
+                </td>
+                <td class="small">{{ (areas_by_user.get(m.user_id) or ['—'])|join(', ') }}</td>
+                <td class="small text-muted">{{ m.user.profile.name if m.user.profile else m.user.role }}</td>
+                <td class="text-end">
+                    <form method="POST" action="{{ url_for('line_stops.members_update', member_id=m.id) }}">
+                        <input type="hidden" name="action" value="toggle">
+                        <button class="btn btn-sm btn-outline-{{ 'danger' if m.is_active else 'success' }}" title="{{ 'Retirar del módulo' if m.is_active else 'Reactivar' }}"><i class="fas {{ 'fa-user-minus' if m.is_active else 'fa-user-plus' }}"></i></button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}<tr><td colspan="5" class="text-center text-muted py-4">Aún no hay miembros. Agrega a las personas que participan en paros.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+        </div></div>
+        <div class="small text-muted mt-2">Los administradores del sistema pueden configurar este módulo aunque no sean miembros, pero no reciben avisos ni aparecen en flujos de paro salvo que se les agregue.</div>
+    </div>
+    <div class="col-lg-4">
+        <form method="POST" action="{{ url_for('line_stops.members_add') }}" class="card card-body">
+            <h6 class="fw-semibold">Agregar al módulo</h6>
+            <label class="form-label small">Usuarios del sistema</label>
+            <select name="user_ids" class="form-select select2" multiple size="10" required>
+                {% for u in candidates %}<option value="{{ u.id }}">{{ u.username }}{% if u.full_name %} — {{ u.full_name }}{% endif %}</option>{% endfor %}
+            </select>
+            <div class="form-text mb-2">¿No aparece? La persona debe haber entrado al sistema al menos una vez (o darse de alta en Configuración › Usuarios).</div>
+            <label class="form-label small">Rol en el módulo</label>
+            <select name="module_role" class="form-select mb-2" required>
+                {% for key, (label, desc) in roles.items() %}<option value="{{ key }}" {{ 'selected' if key == 'line_leader' }}>{{ label }}</option>{% endfor %}
+            </select>
+            <input name="notes" class="form-control form-control-sm mb-2" placeholder="Nota (turno, línea…)">
+            <button class="btn btn-primary"><i class="fas fa-user-plus me-1"></i>Agregar</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

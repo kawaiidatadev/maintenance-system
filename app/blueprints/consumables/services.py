@@ -33,10 +33,11 @@ def record_distributed(spare_part_id, quantity, activities, user_id, execution_l
             if link.spare_part_id == spare_part_id:
                 users.append((act, Decimal(str(link.quantity_required or 1))))
     cost = _unit_cost(part) if part else None
+    pricing = _pricing(part, cost)
     if not users:
         db.session.add(ConsumptionRecord(spare_part_id=spare_part_id, quantity=quantity, equipment_id=equipment_id,
                                          execution_log_id=execution_log_id, work_order_id=work_order_id,
-                                         work_type=work_type, unit_cost=cost, user_id=user_id))
+                                         work_type=work_type, unit_cost=cost, user_id=user_id, **pricing))
         return
     total_required = sum(q for _, q in users) or Decimal(1)
     assigned = Decimal(0)
@@ -46,7 +47,18 @@ def record_distributed(spare_part_id, quantity, activities, user_id, execution_l
         db.session.add(ConsumptionRecord(spare_part_id=spare_part_id, quantity=share, activity_id=act.id,
                                          group_id=act.group_id, equipment_id=equipment_id,
                                          execution_log_id=execution_log_id, work_order_id=work_order_id,
-                                         work_type=work_type, unit_cost=cost, user_id=user_id))
+                                         work_type=work_type, unit_cost=cost, user_id=user_id, **pricing))
+
+
+def _pricing(part, cost):
+    """Moneda del precio y su equivalente en moneda base a la fecha del consumo (money: nunca 1:1)."""
+    from app.services.money import base_code, to_base
+    code = (getattr(part, 'currency_code', None) or base_code()) if part else base_code()
+    if cost is None:
+        return {'currency_code': code, 'rate_to_base': None, 'unit_cost_base': None}
+    conv = to_base(cost, code)
+    return {'currency_code': code, 'rate_to_base': conv.rate if conv.ok else None,
+            'unit_cost_base': conv.amount if conv.ok else None}
 
 
 def consume_from_any(spare_part_id, quantity, reference, performed_by_id, preventive_execution_log_id=None,
@@ -104,14 +116,16 @@ def report(date_from=None, date_to=None, group_by='activity', spare_part_id=None
         group = r.group.name if r.group else ''
         return (f'{label}' + (f' ({group})' if group else ''),)
 
+    from app.services.costs import consumption_conversion
+    from app.services.money import Total, base_code
     rows = OrderedDict()
     for r in records:
         k = key_of(r)[0]
         row = rows.setdefault(k, {'key': k, 'parts': defaultdict(lambda: [Decimal(0), '']), 'quantity': Decimal(0),
-                                  'cost': Decimal(0), 'events': set()})
+                                  'cost_total': Total(base_code()), 'events': set()})
         qty = Decimal(str(r.quantity or 0))
         row['quantity'] += qty
-        row['cost'] += qty * Decimal(str(r.unit_cost or 0))
+        row['cost_total'].add(consumption_conversion(r), f'consumo {r.id}')
         part_row = row['parts'][f'{r.spare_part.code} - {r.spare_part.name}']
         part_row[0] += qty
         part_row[1] = r.spare_part.unit or ''
@@ -122,10 +136,22 @@ def report(date_from=None, date_to=None, group_by='activity', spare_part_id=None
         row['parts'] = sorted(((name, float(q), unit) for name, (q, unit) in row['parts'].items()),
                               key=lambda x: -x[1])
         row['quantity'] = float(row['quantity'])
-        row['cost'] = float(row['cost'])
+        total = row.pop('cost_total')
+        row['cost'] = float(total.amount)
+        row['cost_note'] = total.note()
         result.append(row)
     result.sort(key=lambda r: -r['cost'] if group_by != 'month' else r['key'])
     return result, records
+
+
+def report_total(records):
+    """Costo total en moneda base de los consumos (con faltantes por falta de tasa)."""
+    from app.services.costs import consumption_conversion
+    from app.services.money import Total, base_code
+    total = Total(base_code())
+    for r in records:
+        total.add(consumption_conversion(r), f'consumo {r.id}')
+    return total
 
 
 def import_template():

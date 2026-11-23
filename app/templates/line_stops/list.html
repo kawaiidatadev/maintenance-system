@@ -148,14 +148,14 @@
                                     <i class="fas fa-eye"></i>
                                 </a>
                                 <!-- Admin puede eliminar siempre -->
-                                {% if current_user.role == 'admin' %}
+                                {% if ls_role(current_user) == 'admin' %}
                                 <form method="POST" action="{{ url_for('line_stops.soft_delete_stop', id=stop.id) }}" style="display: inline;"
                                       onsubmit="return confirm('⚠️ ¿Eliminar este paro? Se marcará como descartado y esta acción no se puede deshacer.')">
                                     <button type="submit" class="btn btn-outline-danger btn-sm rounded-3" title="Eliminar paro">
                                         <i class="fas fa-trash-alt"></i>
                                     </button>
                                 </form>
-                                {% elif current_user.role in ['supervisor', 'manager'] and status_lower not in ['resolved', 'discarded'] %}
+                                {% elif ls_role(current_user) in ['supervisor', 'manager'] and status_lower not in ['resolved', 'discarded'] %}
                                 <form method="POST" action="{{ url_for('line_stops.soft_delete_stop', id=stop.id) }}" style="display: inline;"
                                       onsubmit="return confirm('¿Eliminar este paro? Se marcará como descartado.')">
                                     <button type="submit" class="btn btn-outline-danger btn-sm rounded-3" title="Eliminar paro">

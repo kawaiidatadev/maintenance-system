@@ -290,14 +290,16 @@ def profile_edit(profile_id):
             return redirect(request.url)
         wanted = set()
         for module in MODULES:
+            if module.key == 'line_stops':
+                continue  # roles propios del módulo de paros
             for action in module.actions:
                 if request.form.get(f'p_{module.key}_{action}'):
                     wanted.add((module.key, action))
         # "ver" es requisito de cualquier otra acción
         wanted |= {(m, 'ver') for m, a in wanted}
-        current = profile.perm_set()
+        current = {p for p in profile.perm_set() if p[0] != 'line_stops'}
         for perm in list(profile.permissions):
-            if (perm.module, perm.action) not in wanted:
+            if perm.module == 'line_stops' or (perm.module, perm.action) not in wanted:
                 db.session.delete(perm)
         for module, action in wanted - current:
             db.session.add(ProfilePermission(profile_id=profile.id, module=module, action=action))
@@ -536,3 +538,6 @@ def system_info():
         except Exception as exc:
             info['integrity'] = f'Error: {exc}'
     return render_template('config/system.html', info=info)
+
+
+from app.core import rates_routes  # noqa: E402,F401  (tasas de cambio)

@@ -34,6 +34,10 @@
         {% for m in modules %}
         <tr>
             <td><i class="fas {{ m.icon }} me-1 text-muted"></i>{{ m.name }} <input type="checkbox" class="form-check-input row-toggle ms-1" data-module="{{ m.key }}" title="Toda la fila"><div class="small text-muted">{{ m.description }}</div></td>
+            {% if m.key == 'line_stops' %}
+            <td colspan="{{ actions|length }}" class="small text-muted"><i class="fas fa-info-circle me-1"></i>Se gestiona aparte, con roles propios del módulo:
+                <a href="{{ url_for('line_stops.members') }}">Paros de línea › Miembros y roles</a>. No depende del perfil del sistema.</td>
+            {% else %}
             {% for a in actions %}
             <td class="text-center">
                 {% if a in m.actions %}
@@ -42,6 +46,7 @@
                 {% else %}<span class="text-muted">—</span>{% endif %}
             </td>
             {% endfor %}
+            {% endif %}
         </tr>
         {% endfor %}
     {% endfor %}

@@ -182,6 +182,10 @@ def create_app(config_class=None):
         from app.blueprints.processes import processes_bp
     except ImportError:  # módulo opcional
         processes_bp = None
+    try:
+        from app.blueprints.informes import informes_bp
+    except ImportError:  # módulo opcional
+        informes_bp = None
 
     # Registrar blueprints
     app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -211,6 +215,8 @@ def create_app(config_class=None):
     app.register_blueprint(config_bp)
     if processes_bp is not None:
         app.register_blueprint(processes_bp)
+    if informes_bp is not None:
+        app.register_blueprint(informes_bp)
 
     # Control de acceso por perfiles (módulo × acción) y menú jerárquico
     from app.core import access
@@ -284,6 +290,8 @@ def create_app(config_class=None):
                 seed_default_procedure()
                 from app.core.access import seed_profiles
                 seed_profiles()
+                from app.blueprints.line_stops.membership import seed_members
+                seed_members()
                 from app.services.schedule_service import sync_all_groups
                 sync_all_groups()
             except Exception as e:

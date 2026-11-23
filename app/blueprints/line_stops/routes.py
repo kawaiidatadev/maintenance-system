@@ -33,6 +33,7 @@ from app.services.pdf_registry import PDFRegistry
 import io
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill
+from app.blueprints.line_stops.membership import ls_role, member_ids  # roles propios del módulo
 
 
 def role_required(*roles):
@@ -44,7 +45,7 @@ def role_required(*roles):
             if not current_user.is_authenticated:
                 flash('Por favor inicie sesión', 'warning')
                 return redirect(url_for('auth.login'))
-            if current_user.role not in roles:
+            if ls_role(current_user) not in roles:
                 flash('No tiene permisos para acceder a esta sección', 'danger')
                 return redirect(url_for('dashboard.index'))
             return f(*args, **kwargs)
@@ -65,19 +66,19 @@ def get_areas_for_line_leader(user_id):
     user = User.query.get(user_id)
 
     # 🔥 ADMINISTRADOR: TODAS las áreas activas
-    if user.role == 'admin':
+    if ls_role(user) == 'admin':
         areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
         print(f"DEBUG: Admin - todas las áreas: {[a.name for a in areas]}")
         return areas
 
     # Gerente: todas las áreas
-    if user.role == 'manager':
+    if ls_role(user) == 'manager':
         areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
         print(f"DEBUG: Manager - todas las áreas: {[a.name for a in areas]}")
         return areas
 
     # Supervisor: áreas donde está asignado como supervisor
-    if user.role == 'supervisor':
+    if ls_role(user) == 'supervisor':
         supervisor_areas = AreaResponsible.query.filter_by(
             user_id=user_id,
             position='supervisor',
@@ -153,18 +154,18 @@ def list_stops():
     area_filter = request.args.get('area', '')
 
     # Base query según rol
-    if current_user.role == 'admin':
+    if ls_role(current_user) in ('admin', 'viewer'):
         query = LineStop.query
-    elif current_user.role == 'manager':
+    elif ls_role(current_user) == 'manager':
         query = LineStop.query
-    elif current_user.role == 'supervisor':
+    elif ls_role(current_user) == 'supervisor':
         # Usar area_id con jerarquía
         area_ids = get_all_area_ids_for_supervisor(current_user.id)
         if area_ids:
             query = LineStop.query.filter(LineStop.area_id.in_(area_ids))
         else:
             query = LineStop.query.filter_by(started_by_id=current_user.id)
-    elif current_user.role == 'line_leader':
+    elif ls_role(current_user) == 'line_leader':
         query = LineStop.query.filter_by(started_by_id=current_user.id)
     else:
         query = LineStop.query.filter_by(started_by_id=current_user.id)
@@ -203,7 +204,7 @@ def create_stop():
     """Crear un nuevo evento de paro (solo líderes)"""
     print("\n" + "=" * 60)
     print("🔍 CREATE_STOP - INICIO")
-    print(f"👤 Usuario: {current_user.username} (ID: {current_user.id}, Rol: {current_user.role})")
+    print(f"👤 Usuario: {current_user.username} (ID: {current_user.id}, Rol: {ls_role(current_user)})")
     print("=" * 60)
 
     form = LineStopForm()
@@ -323,20 +324,20 @@ def detail(id):
         return redirect(url_for('line_stops.list_stops'))
 
     # Si el paro fue cancelado (soft delete) y el usuario no es admin, mostrar mensaje
-    if stop.status == LineStopStatus.DISCARDED and current_user.role != 'admin':
+    if stop.status == LineStopStatus.DISCARDED and ls_role(current_user) != 'admin':
         flash('Este paro fue cancelado/descartado y ya no está disponible.', 'info')
         return redirect(url_for('line_stops.list_stops'))
 
     stop_data = get_line_stop_data(id)
 
     # Verificar permisos según rol
-    if current_user.role not in ['admin', 'manager']:
-        if current_user.role == 'supervisor':
+    if ls_role(current_user) not in ['admin', 'manager']:
+        if ls_role(current_user) == 'supervisor':
             area_ids = get_all_area_ids_for_supervisor(current_user.id)
             if stop.area_id not in area_ids:
                 flash('No tiene permiso para ver este evento', 'danger')
                 return redirect(url_for('line_stops.list_stops'))
-        elif current_user.role == 'line_leader' and stop.started_by_id != current_user.id:
+        elif ls_role(current_user) == 'line_leader' and stop.started_by_id != current_user.id:
             flash('No tiene permiso para ver este evento', 'danger')
             return redirect(url_for('line_stops.list_stops'))
 
@@ -346,18 +347,18 @@ def detail(id):
 
     # Solo mostrar formularios si el paro NO está descartado
     if stop.status != LineStopStatus.DISCARDED:
-        if stop.status == LineStopStatus.PENDING and current_user.role == 'supervisor':
+        if stop.status == LineStopStatus.PENDING and ls_role(current_user) == 'supervisor':
             area_ids = get_all_area_ids_for_supervisor(current_user.id)
             if stop.area_id in area_ids:
                 supervisor_form = SupervisorDecisionForm()
 
-        if stop.status == LineStopStatus.CONFIRMED and current_user.role == 'manager':
+        if stop.status == LineStopStatus.CONFIRMED and ls_role(current_user) == 'manager':
             manager_form = ManagerDecisionForm()
 
         if stop.status not in [LineStopStatus.RESOLVED, LineStopStatus.DISCARDED]:
             allowed_roles = ['line_leader', 'supervisor', 'manager', 'admin']
-            if current_user.role in allowed_roles:
-                if current_user.role == 'line_leader' and stop.started_by_id != current_user.id:
+            if ls_role(current_user) in allowed_roles:
+                if ls_role(current_user) == 'line_leader' and stop.started_by_id != current_user.id:
                     pass
                 else:
                     resolve_form = ResolveForm()
@@ -384,14 +385,14 @@ def cancel_stop(id):
         flash('Solo se puede cancelar un paro pendiente', 'warning')
         return redirect(url_for('line_stops.detail', id=id))
 
-    if stop.started_by_id != current_user.id and current_user.role != 'admin':
+    if stop.started_by_id != current_user.id and ls_role(current_user) != 'admin':
         flash('No tienes permiso para cancelar este paro', 'danger')
         return redirect(url_for('line_stops.detail', id=id))
 
     stop.status = LineStopStatus.DISCARDED
     stop.total_duration_seconds = get_elapsed_seconds(stop)
     db.session.commit()
-    add_history_entry(stop.id, current_user.id, current_user.role, 'cancel', comment='Cancelado por el líder')
+    add_history_entry(stop.id, current_user.id, ls_role(current_user), 'cancel', comment='Cancelado por el líder')
     flash('Paro cancelado correctamente', 'info')
     return redirect(url_for('line_stops.detail', id=stop.id))
 
@@ -408,7 +409,7 @@ def supervisor_decision_action(id):
         return redirect(url_for('line_stops.detail', id=id))
 
     # Verificar que el supervisor tiene autoridad sobre el área
-    if current_user.role != 'admin':
+    if ls_role(current_user) != 'admin':
         area_ids = get_all_area_ids_for_supervisor(current_user.id)
         if stop.area_id not in area_ids:
             flash('No tiene permiso para decidir sobre este evento', 'danger')
@@ -482,11 +483,11 @@ def resolve_action(id):
     stop = LineStop.query.get_or_404(id)
 
     allowed_roles = ['line_leader', 'supervisor', 'manager', 'admin']
-    if current_user.role not in allowed_roles:
+    if ls_role(current_user) not in allowed_roles:
         flash('No tiene permiso para finalizar este evento', 'danger')
         return redirect(url_for('line_stops.detail', id=id))
 
-    if current_user.role == 'line_leader' and stop.started_by_id != current_user.id:
+    if ls_role(current_user) == 'line_leader' and stop.started_by_id != current_user.id:
         flash('No tiene permiso para finalizar este evento', 'danger')
         return redirect(url_for('line_stops.detail', id=id))
 
@@ -543,12 +544,12 @@ def soft_delete_stop(id):
     stop = LineStop.query.get_or_404(id)
 
     # Verificar permisos
-    if current_user.role not in ['admin', 'supervisor', 'manager']:
+    if ls_role(current_user) not in ['admin', 'supervisor', 'manager']:
         flash('No tienes permiso para eliminar este paro', 'danger')
         return redirect(url_for('line_stops.list_stops'))
 
     # Verificar área (para supervisor)
-    if current_user.role == 'supervisor':
+    if ls_role(current_user) == 'supervisor':
         area_ids = get_all_area_ids_for_supervisor(current_user.id)
         if stop.area_id not in area_ids:
             flash('No tienes permiso para eliminar paros de otras áreas', 'danger')
@@ -564,7 +565,7 @@ def soft_delete_stop(id):
         add_history_entry(
             line_stop_id=stop.id,
             user_id=current_user.id,
-            user_role=current_user.role,
+            user_role=ls_role(current_user),
             action='soft_delete',
             comment='Eliminado por usuario'
         )
@@ -587,13 +588,13 @@ def download_pdf(id):
     stop = LineStop.query.get_or_404(id)
 
     # Verificar permisos
-    if current_user.role not in ['admin', 'manager']:
-        if current_user.role == 'supervisor':
+    if ls_role(current_user) not in ['admin', 'manager']:
+        if ls_role(current_user) == 'supervisor':
             area_ids = get_all_area_ids_for_supervisor(current_user.id)
             if stop.area_id not in area_ids:
                 flash('No tiene permiso para ver este reporte', 'danger')
                 return redirect(url_for('line_stops.list_stops'))
-        elif current_user.role == 'line_leader' and stop.started_by_id != current_user.id:
+        elif ls_role(current_user) == 'line_leader' and stop.started_by_id != current_user.id:
             flash('No tiene permiso para ver este reporte', 'danger')
             return redirect(url_for('line_stops.list_stops'))
 
@@ -623,11 +624,11 @@ def export_excel():
     date_to = request.form.get('date_to', '')
 
     # Construir query base según rol del usuario
-    if current_user.role == 'admin':
+    if ls_role(current_user) == 'admin':
         query = LineStop.query
-    elif current_user.role == 'manager':
+    elif ls_role(current_user) == 'manager':
         query = LineStop.query
-    elif current_user.role == 'supervisor':
+    elif ls_role(current_user) == 'supervisor':
         area_ids = get_all_area_ids_for_supervisor(current_user.id)
         if area_ids:
             query = LineStop.query.filter(LineStop.area_id.in_(area_ids))

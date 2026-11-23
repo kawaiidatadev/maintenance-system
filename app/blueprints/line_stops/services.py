@@ -14,6 +14,7 @@ from app.email_dispatcher import send_email_to_multiple_recipients
 from flask import url_for, current_app
 from flask_login import current_user
 import json
+from app.blueprints.line_stops.membership import ls_role, member_ids  # roles propios del módulo
 
 
 # ------------------------------
@@ -105,9 +106,10 @@ def get_users_by_area_and_roles(area_id, roles=None):
         is_active=True
     ).filter(AreaResponsible.position.in_(roles)).all()
 
+    active_members = set(member_ids())
     users = set()
     for resp in responsables:
-        if resp.user and resp.user.is_active:
+        if resp.user and resp.user.is_active and resp.user_id in active_members:
             users.add(resp.user)
     return list(users)
 
@@ -327,7 +329,7 @@ def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
     - Si el creador es líder/otro: se notifica a supervisores y líderes.
     """
     user = User.query.get(leader_id)
-    user_role = user.role if user else 'desconocido'
+    user_role = ls_role(user) if user else 'desconocido'
     user_name = user.username if user else 'Desconocido'
 
     print("\n" + "=" * 70)
@@ -384,7 +386,7 @@ def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
         if all_recipients:
             print(f"\n📢 NOTIFICANDO A {len(all_recipients)} USUARIOS (gerentes, líderes, supervisores):")
             for recipient in all_recipients:
-                print(f"   → {recipient.username} ({recipient.role})")
+                print(f"   → {recipient.username} ({ls_role(recipient)})")
                 create_notification(
                     user_id=recipient.id,
                     title=f"⚠️ PARO CREADO POR SUPERVISOR EN {area}",
@@ -419,7 +421,7 @@ def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
         if all_recipients:
             print(f"\n📢 NOTIFICANDO A {len(all_recipients)} USUARIOS (líderes y supervisores):")
             for recipient in all_recipients:
-                print(f"   → {recipient.username} ({recipient.role})")
+                print(f"   → {recipient.username} ({ls_role(recipient)})")
                 create_notification(
                     user_id=recipient.id,
                     title=f"🛑 NUEVO PARO EN {area} - REQUIERE SU ATENCIÓN",
@@ -471,7 +473,7 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
 
     if line_stop.status != LineStopStatus.PENDING:
         raise ValueError("El evento ya ha sido procesado")
-    if user.role != 'supervisor':
+    if ls_role(user) != 'supervisor':
         raise PermissionError("Solo los supervisores pueden tomar esta decisión")
 
     line_stop.supervisor_decision = is_real
@@ -587,7 +589,7 @@ def manager_decision(line_stop_id, user_id, is_real, comment):
 
     if line_stop.status != LineStopStatus.CONFIRMED:
         raise ValueError("El evento debe estar confirmado por supervisor")
-    if user.role != 'manager':
+    if ls_role(user) != 'manager':
         raise PermissionError("Solo los gerentes pueden tomar esta decisión")
 
     line_stop.manager_decision = is_real
@@ -689,7 +691,7 @@ def resolve_line_stop(line_stop_id, user_id, comment):
 
     user = User.query.get(user_id)
     allowed_roles = ['line_leader', 'supervisor', 'manager', 'admin']
-    if user.role not in allowed_roles:
+    if ls_role(user) not in allowed_roles:
         raise PermissionError("No tiene permiso para finalizar este paro")
 
     elapsed = get_elapsed_seconds(line_stop)
@@ -703,7 +705,7 @@ def resolve_line_stop(line_stop_id, user_id, comment):
     add_history_entry(
         line_stop_id=line_stop.id,
         user_id=user_id,
-        user_role=user.role,
+        user_role=ls_role(user),
         action='resolve',
         comment=comment,
         elapsed_seconds=elapsed
@@ -762,7 +764,7 @@ def cancel_line_stop(line_stop_id, user_id, comment):
         raise ValueError("Solo se puede cancelar un paro pendiente")
 
     user = User.query.get(user_id)
-    if line_stop.started_by_id != user_id and user.role != 'admin':
+    if line_stop.started_by_id != user_id and ls_role(user) != 'admin':
         raise PermissionError("No tiene permiso para cancelar este paro")
 
     elapsed = get_elapsed_seconds(line_stop)
@@ -774,7 +776,7 @@ def cancel_line_stop(line_stop_id, user_id, comment):
     add_history_entry(
         line_stop_id=line_stop.id,
         user_id=user_id,
-        user_role=user.role,
+        user_role=ls_role(user),
         action='cancel',
         comment=comment,
         elapsed_seconds=elapsed

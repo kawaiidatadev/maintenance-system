@@ -17,7 +17,25 @@ PROFILE_COLORS = {'admin': 'danger', 'supervisor': 'primary', 'manager': 'dark',
 # Siembra y asignación
 # ---------------------------------------------------------------------------
 def seed_profiles():
-    """Crea los perfiles base con sus permisos por defecto (no altera perfiles ya existentes)."""
+    """Crea los perfiles base con sus permisos por defecto. En perfiles existentes sólo agrega los
+    permisos de módulos NUEVOS (que el sistema aún no conocía); no revierte ajustes manuales."""
+    from app.models.setting import Setting
+    known_raw = Setting.get('profiles.known_modules')
+    known = set(filter(None, (known_raw or '').split(',')))
+    current_modules = {m.key for m in MODULES}
+    if known_raw is not None and current_modules - known:
+        for key, (_, _, perms) in DEFAULT_PROFILES.items():
+            profile = Profile.query.filter_by(key=key).first()
+            if not profile:
+                continue
+            for module in current_modules - known:
+                for action in perms.get(module, ()):
+                    if action in MODULE_BY_KEY[module].actions and not ProfilePermission.query.filter_by(
+                            profile_id=profile.id, module=module, action=action).first():
+                        db.session.add(ProfilePermission(profile_id=profile.id, module=module, action=action))
+        db.session.commit()
+    if known != current_modules:
+        Setting.set('profiles.known_modules', ','.join(sorted(current_modules)))
     created = False
     for key, (name, description, perms) in DEFAULT_PROFILES.items():
         if Profile.query.filter_by(key=key).first():
@@ -71,9 +89,22 @@ def permissions_of(user):
     return perms
 
 
+# Acciones por rol del módulo de Paros de línea (independiente de los perfiles del sistema)
+LINE_STOP_ACTIONS = {
+    'viewer': {'ver', 'exportar'},
+    'line_leader': {'ver', 'crear', 'editar', 'exportar'},
+    'supervisor': {'ver', 'crear', 'editar', 'aprobar', 'exportar'},
+    'manager': {'ver', 'crear', 'editar', 'aprobar', 'eliminar', 'exportar'},
+    'admin': {'ver', 'crear', 'editar', 'aprobar', 'eliminar', 'exportar', 'configurar'},
+}
+
+
 def can(user, module, action='ver'):
     if not user or not getattr(user, 'is_authenticated', False):
         return False
+    if module == 'line_stops':
+        from app.blueprints.line_stops.membership import ls_role
+        return action in LINE_STOP_ACTIONS.get(ls_role(user), set())
     if user.role == 'admin':
         return True
     if not Profile.query.first():  # sin perfiles sembrados: comportamiento histórico

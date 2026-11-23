@@ -1,0 +1,56 @@
+{# Servicios externos vinculados a la OT, con costos en moneda original y en moneda base #}
+{% if external_services_for_order is defined and order.work_type == 'corrective' %}
+{% set ext = external_services_for_order(order) %}
+{% if ext.rows or ext.candidates %}
+<div class="card border-secondary mb-3">
+    <div class="card-header fw-semibold small d-flex justify-content-between align-items-center">
+        <span><i class="fas fa-truck me-1"></i>Servicios externos</span>
+        {% if ext.rows %}<span>Total: <strong>{{ ext.fmt(ext.total.amount, ext.total.currency) }}</strong></span>{% endif %}
+    </div>
+    {% if ext.rows %}
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0 small">
+        <thead class="table-light"><tr><th>Servicio</th><th>Proveedor</th><th class="text-end">Costo original</th><th class="text-end">En {{ ext.total.currency }}</th><th>Estado</th></tr></thead>
+        <tbody>
+        {% for row in ext.rows %}{% set s = row.service %}{% set c = row.conv %}
+        <tr>
+            <td><a href="{{ url_for('external_services.view_service', id=s.id) }}">{{ s.code }}</a> · {{ s.title }}{% if s.work_order_generated %} <span class="badge bg-success">originó la OT</span>{% endif %}</td>
+            <td>{{ s.provider_name or '—' }}</td>
+            <td class="text-end">{{ ext.fmt(s.cost, s.currency_code or ext.total.currency) if s.cost is not none else '—' }}</td>
+            <td class="text-end">
+                {% if c is none %}—{% elif c.ok %}{{ '≈ ' if c.approximate }}{{ ext.fmt(c.amount, c.to_code) }}{% if c.method != 'same' %}<div class="text-muted">tasa {{ '%.4f'|format(c.rate) }}</div>{% endif %}
+                {% else %}<span class="badge bg-warning text-dark">sin tasa</span>{% endif %}
+            </td>
+            <td>{{ 'Finalizado' if s.status == 'finalizado' else 'En proceso' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% if ext.total.note() %}<div class="card-footer small text-warning-emphasis"><i class="fas fa-exclamation-triangle me-1"></i>{{ ext.total.note() }}</div>{% endif %}
+    {% endif %}
+    {% if ext.can_manage and ext.candidates %}
+    <div class="card-footer">
+        <form method="POST" id="linkExtForm" class="row g-2 align-items-center">
+            <input type="hidden" name="work_order_id" value="{{ order.id }}">
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <div class="col-md-9">
+                <select class="form-select form-select-sm" id="extServiceSel" required>
+                    <option value="">Vincular un servicio externo sin OT…</option>
+                    {% for s in ext.candidates %}<option value="{{ s.id }}">{{ s.code }} · {{ s.title }} · {{ ext.fmt(s.cost, s.currency_code or ext.total.currency) if s.cost is not none else 'sin costo' }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3"><button class="btn btn-sm btn-outline-primary w-100"><i class="fas fa-link me-1"></i>Vincular</button></div>
+        </form>
+        <script>
+        document.getElementById('linkExtForm').addEventListener('submit', function (e) {
+            const id = document.getElementById('extServiceSel').value;
+            if (!id) { e.preventDefault(); return; }
+            this.action = "{{ url_for('external_services.link_work_order', id=999999) }}".replace('999999', id);
+        });
+        </script>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% endif %}

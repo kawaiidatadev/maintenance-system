@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Tasas de cambio{% endblock %}
+{% block content %}
+{% set crumbs = ['General', 'Monedas y tasas de cambio'] %}{% include 'config/_crumbs.html' %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0"><i class="fas fa-exchange-alt me-2"></i>Tasas de cambio</h2>
+        <div class="text-muted small">Moneda base: <strong>{{ base }}</strong>. Cada monto se convierte con la tasa vigente en la fecha del documento; si no hay tasa, el sistema lo marca como "sin tasa" y no lo suma.</div>
+    </div>
+    <a href="{{ url_for('settings.index') }}" class="btn btn-outline-secondary"><i class="fas fa-coins me-1"></i>Monedas y moneda base</a>
+</div>
+
+<div class="row g-3 mb-3">
+    {% for s in status %}
+    <div class="col-sm-6 col-lg-3">
+        <a href="{{ url_for('config.exchange_rates', currency=s.code) }}" class="card h-100 text-decoration-none {{ 'border-danger' if not s.rate else ('border-warning' if s.stale or s.method == 'nearest' else 'border-success') }}">
+            <div class="card-body">
+                <div class="small text-muted">{{ s.code }} → {{ base }} hoy</div>
+                {% if s.rate %}
+                <div class="fs-4 fw-bold">{{ '%.4f'|format(s.rate) }}</div>
+                <div class="small">{{ s.date.strftime('%d/%m/%Y') if s.date else '' }} · {{ {'direct': 'directa', 'inverse': 'inversa', 'cross': 'cruzada', 'nearest': 'aproximada'}.get(s.method, s.method) }}
+                    {% if s.stale %}<span class="badge bg-warning text-dark">desactualizada</span>{% endif %}</div>
+                {% else %}
+                <div class="fs-5 fw-bold text-danger">Sin tasa</div><div class="small">Captura una para poder convertir</div>
+                {% endif %}
+            </div>
+        </a>
+    </div>
+    {% else %}
+    <div class="col-12"><div class="alert alert-light border">Sólo está activa la moneda base; no se necesitan tasas.</div></div>
+    {% endfor %}
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        {% if has_perm('settings', 'configurar') %}
+        <form method="POST" class="card card-body">
+            <h6 class="fw-semibold">Registrar tasa</h6>
+            <div class="row g-2 align-items-end">
+                <div class="col-5"><label class="form-label small">1 unidad de</label>
+                    <select name="from_code" class="form-select" required>{% for c in currencies if c.code != base %}<option value="{{ c.code }}" {{ 'selected' if selected == c.code }}>{{ c.code }} · {{ c.name }}</option>{% endfor %}</select></div>
+                <div class="col-2 text-center pb-2">=</div>
+                <div class="col-5"><label class="form-label small">equivale en</label>
+                    <select name="to_code" class="form-select">{% for c in currencies %}<option value="{{ c.code }}" {{ 'selected' if c.code == base }}>{{ c.code }}</option>{% endfor %}</select></div>
+                <div class="col-6"><label class="form-label small">Tasa</label><input name="rate" class="form-control" required inputmode="decimal" placeholder="18.4532"></div>
+                <div class="col-6"><label class="form-label small">Fecha</label><input type="date" name="date" class="form-control" value="{{ today.isoformat() }}" required></div>
+            </div>
+            <button class="btn btn-primary mt-3"><i class="fas fa-save me-1"></i>Guardar</button>
+            <div class="form-text">Ejemplo: 1 USD = 18.4532 MXN. Si ya existe una tasa para ese par y fecha, se reemplaza. Fuente sugerida: tipo de cambio FIX de Banxico del día.</div>
+        </form>
+        {% endif %}
+    </div>
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">Historial {{ ('de ' ~ selected) if selected }}</span>
+                {% if selected %}<a href="{{ url_for('config.exchange_rates') }}" class="small">ver todas</a>{% endif %}
+            </div>
+            <div class="table-responsive"><table class="table table-sm table-hover mb-0">
+                <thead class="table-light"><tr><th>Fecha</th><th>Par</th><th class="text-end">Tasa</th><th></th></tr></thead>
+                <tbody>
+                {% for r in rates %}
+                <tr><td>{{ r.date.strftime('%d/%m/%Y') }}</td><td>1 {{ r.from_currency.code }} → {{ r.to_currency.code }}</td><td class="text-end font-monospace">{{ '%.6f'|format(r.rate) }}</td>
+                    <td class="text-end">{% if has_perm('settings', 'configurar') %}<form method="POST" action="{{ url_for('config.exchange_rate_delete', rate_id=r.id) }}" onsubmit="return confirm('¿Eliminar esta tasa?')"><button class="btn btn-sm btn-link text-danger p-0"><i class="fas fa-times"></i></button></form>{% endif %}</td></tr>
+                {% else %}<tr><td colspan="4" class="text-center text-muted py-3">Sin tasas registradas.</td></tr>{% endfor %}
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
