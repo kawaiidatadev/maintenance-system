@@ -1,0 +1,5 @@
+{# Estatus tipo SAP. Uso: {% set wf_badges = workflow_status_badges('work_order', order) %}{% include 'workflows/_status_badges.html' %} #}
+{% for code, label, color, kind in (wf_badges or []) %}
+<span class="badge {{ 'bg-' ~ color if kind == 'sistema' else 'border border-' ~ color ~ ' text-' ~ color }} font-monospace me-1"
+      title="{{ 'Estatus de sistema' if kind == 'sistema' else 'Estatus de usuario' }}: {{ label }}">{{ code }}</span>
+{% endfor %}

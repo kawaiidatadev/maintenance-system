@@ -1,0 +1,12 @@
+{# Entorno en la pantalla de inicio de sesión #}
+{% if sami_env %}
+<div class="d-flex justify-content-between align-items-center mb-3 small">
+    <span class="text-muted"><i class="fas fa-database me-1"></i>Entorno</span>
+    <span class="badge bg-{{ sami_env.color }} {{ 'text-dark' if sami_env.color in ['warning', 'info', 'light'] }}">{{ sami_env.label }}</span>
+</div>
+{% if not sami_env.is_production %}
+<div class="alert alert-{{ sami_env.color }} py-2 small mb-3">
+    Estás entrando a <strong>{{ sami_env.label }}</strong>: es una base aparte, no la de producción.
+</div>
+{% endif %}
+{% endif %}

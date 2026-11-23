@@ -165,6 +165,13 @@ def create_order():
             from app.services.folios import insert_with_folio
             insert_with_folio(work_order, 'number', generate_work_order_number, commit=True)
             number = work_order.number
+            try:
+                from app.blueprints.workflows.engine import start_if_required
+                if start_if_required('work_order', work_order, current_user):
+                    flash(f'La OT {number} requiere liberación: quedó pendiente de aprobación.', 'info')
+            except Exception:
+                db.session.rollback()
+                current_app.logger.exception('No se pudo evaluar el flujo de trabajo de la OT')
 
             LicenseService.increment_count('work_orders')
 
@@ -355,6 +362,13 @@ def start_order(id):
         if not order.can_start(current_user):
             flash('No puedes iniciar esta OT', 'danger')
             return redirect(url_for('work_orders.list_orders'))
+
+        # Flujo de trabajo: una OT pendiente de liberación (o rechazada) no puede iniciarse
+        from app.blueprints.workflows.engine import can_proceed
+        if not can_proceed('work_order', order):
+            flash('Esta OT requiere liberación (aprobación) antes de iniciarse. Consulta su estatus o la '
+                  'bandeja de aprobación.', 'warning')
+            return redirect(url_for('work_orders.view_order', id=order.id))
 
         # Seguridad: si la OT/equipo tiene procedimientos LOTO, exigir bloqueo con evidencia
         from app.blueprints.safety import services as safety

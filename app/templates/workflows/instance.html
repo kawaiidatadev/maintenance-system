@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Flujo · {{ instance.doc_label }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-check-double me-2"></i>{{ instance.doc_label }}</h2>
+        <div>{% set wf_badges = badges %}{% include 'workflows/_status_badges.html' %}
+            <span class="badge bg-{{ instance.state_class }}">{{ instance.state_label }}</span></div>
+    </div>
+    <div class="d-flex gap-2">
+        {% set url = doc_url(instance.doc_type, instance.doc_id) %}{% if url %}<a href="{{ url }}" class="btn btn-outline-primary">Abrir documento</a>{% endif %}
+        <a href="{{ url_for('workflows.documents') }}" class="btn btn-outline-secondary">Documentos en flujo</a>
+    </div>
+</div>
+
+{% if instance.definition %}
+<div class="card mb-3"><div class="card-body">
+    <div class="small text-muted mb-2">Estrategia: <strong>{{ instance.definition.name }}</strong> · {{ instance.definition.conditions_text }}</div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="wf-node text-center px-3 py-2 rounded border bg-body-tertiary"><i class="fas fa-file-alt"></i><div class="small">Solicitud</div><div class="small text-muted">{{ instance.requested_by.username if instance.requested_by else '' }}</div></div>
+        {% for s in instance.definition.steps %}
+            {% set approved_here = instance.actions|selectattr('action', 'equalto', 'approve')|selectattr('level', 'equalto', s.level)|list %}
+            {% set rejected_here = instance.actions|selectattr('action', 'equalto', 'reject')|selectattr('level', 'equalto', s.level)|list %}
+            <i class="fas fa-arrow-right text-muted"></i>
+            <div class="text-center px-3 py-2 rounded border {{ 'border-success bg-success bg-opacity-10' if approved_here and not (instance.state == 'pending' and instance.current_level == s.level) else ('border-danger bg-danger bg-opacity-10' if rejected_here else ('border-warning bg-warning bg-opacity-10' if instance.state == 'pending' and instance.current_level == s.level else '')) }}">
+                <div class="fw-semibold small">Nivel {{ s.level }} · {{ s.name }}</div>
+                <div class="small text-muted">{{ s.approver_label }}{% if s.required_approvals > 1 %} · {{ s.required_approvals }} firmas{% endif %}</div>
+                <div class="small">{% for a in approved_here %}<i class="fas fa-check text-success"></i> {{ a.user.username if a.user else '' }} {% endfor %}{% for a in rejected_here %}<i class="fas fa-times text-danger"></i> {{ a.user.username if a.user else '' }}{% endfor %}</div>
+                <div class="small text-muted">{% for u in approvers.get(s.level, [])[:3] %}{{ u.username }}{{ ', ' if not loop.last }}{% endfor %}</div>
+            </div>
+        {% endfor %}
+        <i class="fas fa-arrow-right text-muted"></i>
+        <div class="text-center px-3 py-2 rounded border {{ 'border-success bg-success bg-opacity-10' if instance.state == 'approved' else '' }}"><i class="fas fa-flag-checkered"></i><div class="small">Liberado</div></div>
+    </div>
+</div></div>
+{% endif %}
+
+{% if can_act %}
+<form method="POST" action="{{ url_for('workflows.approve_decision', instance_id=instance.id) }}" class="card card-body mb-3">
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <div class="d-flex flex-wrap gap-2">
+        <input name="comment" class="form-control" style="max-width:420px" placeholder="Comentario (obligatorio para rechazar)">
+        <button name="decision" value="approve" class="btn btn-success"><i class="fas fa-check me-1"></i>Aprobar</button>
+        <button name="decision" value="reject" class="btn btn-outline-danger"><i class="fas fa-times me-1"></i>Rechazar</button>
+        <button name="decision" value="comment" class="btn btn-outline-secondary">Sólo comentar</button>
+    </div>
+</form>
+{% endif %}
+
+<div class="card">
+    <div class="card-header fw-semibold">Historial</div>
+    <div class="table-responsive"><table class="table table-sm mb-0">
+        <thead class="table-light"><tr><th>Fecha</th><th>Nivel</th><th>Usuario</th><th>Acción</th><th>Comentario</th></tr></thead>
+        <tbody>
+        {% for a in instance.actions %}
+        <tr><td class="small text-nowrap">{{ format_datetime(a.created_at) }}</td><td>{{ a.level }}</td><td>{{ a.user.username if a.user else 'Sistema' }}</td>
+            <td>{{ a.label }}{% if a.target_user %} → {{ a.target_user.username }}{% endif %}</td><td class="small">{{ a.comment or '' }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+</div>
+{% endblock %}

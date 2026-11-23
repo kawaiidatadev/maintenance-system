@@ -66,7 +66,7 @@
         width: 100%;
         max-height: 300px;
         overflow-y: auto;
-        background: white;
+        background: var(--bs-body-bg);
         border: 1px solid #ccc;
         border-radius: 0 0 8px 8px;
         box-shadow: 0 4px 12px rgba(0,0,0,0.15);
@@ -79,14 +79,14 @@
         transition: background 0.15s;
     }
     .search-result-item:hover {
-        background: #e9ecef;
+        background: var(--bs-secondary-bg);
     }
     .search-result-item .code {
         font-weight: 600;
-        color: #0d6efd;
+        color: var(--bs-link-color);
     }
     .search-result-item .name {
-        color: #212529;
+        color: var(--bs-body-color);
     }
     .search-result-item .stock {
         float: right;
@@ -98,12 +98,12 @@
     .search-result-empty {
         padding: 15px;
         text-align: center;
-        color: #6c757d;
+        color: var(--bs-secondary-color);
     }
     .search-result-loading {
         padding: 15px;
         text-align: center;
-        color: #6c757d;
+        color: var(--bs-secondary-color);
     }
 </style>
 

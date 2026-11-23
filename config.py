@@ -52,13 +52,84 @@ if not IS_FROZEN:
 DATA_DIR = os.environ.get('SAMI_DATA_DIR') or LOCAL_DIR
 if not DATA_DIR.startswith(('\\', '//')):
     DATA_DIR = os.path.abspath(DATA_DIR)
+BASE_DATA_DIR = DATA_DIR  # carpeta de PRODUCCIÓN
 
 # Configuración COMPARTIDA por todas las PCs que usan la misma carpeta de datos
 # (clave secreta, LDAP…). La escribe el primer equipo instalado; lo local tiene prioridad.
+# Se toma de producción: los entornos de pruebas/capacitación comparten LDAP y clave.
 try:
-    load_dotenv(os.path.join(DATA_DIR, 'sami_shared.env'), override=False)
+    load_dotenv(os.path.join(BASE_DATA_DIR, 'sami_shared.env'), override=False)
 except OSError:
     pass
+
+# ============================================================
+# ENTORNOS: Producción, Pruebas y Capacitación
+# ============================================================
+# Cada entorno es una instancia independiente (su propia carpeta de datos, base y puerto).
+# Se elige con SAMI_ENV (o `SAMI.exe --env pruebas`). Sobrescribibles con
+# SAMI_ENV_<CLAVE>_DIR / _PORT / _LABEL / _DB_NAME (MySQL).
+ENV_DEFINITIONS = (
+    # clave, etiqueta, color bootstrap, sufijo de carpeta, desplazamiento de puerto, descripción
+    ('produccion', 'Producción', 'success', '', 0, 'Datos reales de operación.'),
+    ('pruebas', 'Pruebas', 'warning', '_Pruebas', 1,
+     'Para probar cambios, configuraciones y flujos sin afectar los datos reales.'),
+    ('capacitacion', 'Capacitación', 'info', '_Capacitacion', 2,
+     'Para entrenar a usuarios nuevos con datos de práctica.'),
+)
+_ENV_ALIASES = {'prod': 'produccion', 'production': 'produccion', 'producción': 'produccion',
+                'test': 'pruebas', 'testing': 'pruebas', 'qa': 'pruebas', 'prueba': 'pruebas',
+                'training': 'capacitacion', 'capacitación': 'capacitacion', 'entrenamiento': 'capacitacion'}
+
+
+def normalize_env(value):
+    key = (value or 'produccion').strip().lower()
+    key = _ENV_ALIASES.get(key, key)
+    return key if key in {d[0] for d in ENV_DEFINITIONS} else 'produccion'
+
+
+def environment_list(base_data_dir=None, base_port=None, explicit_data_dir=None):
+    """Entornos con su carpeta, puerto y carpeta de archivos ya resueltos."""
+    base_data_dir = base_data_dir or BASE_DATA_DIR
+    explicit_data_dir = os.environ.get('SAMI_DATA_DIR') if explicit_data_dir is None else explicit_data_dir
+    if base_port is None:
+        try:
+            base_port = int(os.environ.get('PORT', '5000'))
+        except ValueError:
+            base_port = 5000
+    result = []
+    for key, label, color, suffix, offset, description in ENV_DEFINITIONS:
+        up = key.upper()
+        if key == 'produccion':
+            data_dir = base_data_dir
+        elif explicit_data_dir:
+            # Carpeta hermana: \\mercury\Mtto_Prod\SAMI -> \\mercury\Mtto_Prod\SAMI_Pruebas
+            data_dir = base_data_dir.rstrip('\\/') + suffix
+        else:
+            # Desarrollo (sin carpeta de datos explícita): dentro de _build (ignorado por git)
+            data_dir = os.path.join(BASE_DIR, '_build', 'entornos', key)
+        data_dir = os.environ.get(f'SAMI_ENV_{up}_DIR') or data_dir
+        if key == 'produccion' and not IS_FROZEN and not explicit_data_dir:
+            uploads = os.environ.get('UPLOAD_FOLDER') or os.path.join(BASE_DIR, 'app', 'static', 'uploads')
+        elif key == 'produccion':
+            uploads = os.environ.get('UPLOAD_FOLDER') or os.path.join(data_dir, 'uploads')
+        else:
+            uploads = os.path.join(data_dir, 'uploads')
+        result.append({
+            'key': key, 'label': os.environ.get(f'SAMI_ENV_{up}_LABEL') or label, 'color': color,
+            'port': int(os.environ.get(f'SAMI_ENV_{up}_PORT') or base_port + offset),
+            'data_dir': data_dir, 'uploads': uploads, 'description': description,
+            'is_production': key == 'produccion',
+        })
+    return result
+
+
+SAMI_ENV = normalize_env(os.environ.get('SAMI_ENV'))
+ENVIRONMENTS = environment_list()
+CURRENT_ENV = next(e for e in ENVIRONMENTS if e['key'] == SAMI_ENV)
+DATA_DIR = CURRENT_ENV['data_dir']
+if not DATA_DIR.startswith(('\\', '//')):
+    DATA_DIR = os.path.abspath(DATA_DIR)
+ENV_PORT = CURRENT_ENV['port']
 
 
 def is_network_path(path):
@@ -107,6 +178,8 @@ def build_database_uri(db_name=None):
     host = os.environ.get('DB_HOST', 'localhost')
     port = os.environ.get('DB_PORT', '3306')
     name = db_name or os.environ.get('DB_NAME', 'maintenance_db')
+    if not db_name and SAMI_ENV != 'produccion':  # cada entorno, su propia base MySQL
+        name = os.environ.get(f'SAMI_ENV_{SAMI_ENV.upper()}_DB_NAME') or f'{name}_{SAMI_ENV}'
     return f'mysql+pymysql://{user}:{password}@{host}:{port}/{name}?charset=utf8mb4'
 
 
@@ -139,12 +212,22 @@ class Config:
 
     DATA_DIR = DATA_DIR
     # Todos los archivos subidos/generados viven aquí (escribible por el usuario)
-    UPLOAD_FOLDER = os.environ.get('UPLOAD_FOLDER') or (
-        os.path.join(DATA_DIR, 'uploads') if IS_FROZEN
-        else os.path.join(BASE_DIR, 'app', 'static', 'uploads')
-    )
+    UPLOAD_FOLDER = CURRENT_ENV['uploads']
     LOCAL_DIR = LOCAL_DIR
-    LOG_FOLDER = os.path.join(LOCAL_DIR, 'logs')
+    # Bitácoras separadas por entorno (dos procesos no deben rotar el mismo archivo)
+    LOG_FOLDER = os.path.join(LOCAL_DIR, 'logs') if SAMI_ENV == 'produccion' \
+        else os.path.join(LOCAL_DIR, 'logs', SAMI_ENV)
+
+    # Entorno actual
+    SAMI_ENV = SAMI_ENV
+    ENV_LABEL = CURRENT_ENV['label']
+    ENV_COLOR = CURRENT_ENV['color']
+    ENV_PORT = ENV_PORT
+    BASE_DATA_DIR = BASE_DATA_DIR
+    # Cookies distintas por entorno: los puertos de localhost comparten cookies y sin esto
+    # iniciar sesión en Pruebas cerraría la de Producción. Producción conserva los nombres de siempre.
+    SESSION_COOKIE_NAME = 'session' if SAMI_ENV == 'produccion' else f'sami_session_{SAMI_ENV}'
+    REMEMBER_COOKIE_NAME = 'remember_token' if SAMI_ENV == 'produccion' else f'sami_remember_{SAMI_ENV}'
 
     MAX_CONTENT_LENGTH = int(os.environ.get('MAX_UPLOAD_MB', '32')) * 1024 * 1024
 
@@ -159,6 +242,9 @@ class Config:
     SERVER_NAME = os.environ.get('SERVER_NAME') or None
     PREFERRED_URL_SCHEME = os.environ.get('PREFERRED_URL_SCHEME', 'http')
     BASE_URL = os.environ.get('BASE_URL', 'http://localhost:5000')
+    if SAMI_ENV != 'produccion':
+        # BASE_URL de sami.env apunta al puerto de producción: ajustarlo al de este entorno
+        BASE_URL = BASE_URL.replace(f":{ENVIRONMENTS[0]['port']}", f':{ENV_PORT}')
 
     # Validez de un escaneo QR como "presencia física" en el equipo
     QR_SCAN_VALID_MINUTES = int(os.environ.get('QR_SCAN_VALID_MINUTES', '60'))

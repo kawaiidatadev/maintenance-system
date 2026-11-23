@@ -1,1 +1,27 @@
-{# reservado #}
+{# Selector de entorno (Producción / Pruebas / Capacitación) en la barra superior #}
+{% if current_user.is_authenticated and sami_env %}
+<li class="nav-item dropdown">
+    <a class="nav-link dropdown-toggle d-flex align-items-center gap-1" href="#" id="envDropdown" role="button"
+       data-bs-toggle="dropdown" aria-expanded="false" title="Entorno / base de datos">
+        <i class="fas fa-database"></i>
+        <span class="badge bg-{{ sami_env.color }} {{ 'text-dark' if sami_env.color in ['warning', 'info', 'light'] }}">{{ sami_env.label }}</span>
+    </a>
+    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="envDropdown">
+        <li class="dropdown-header">Entorno / base de datos</li>
+        {% for e in sami_envs %}
+        <li>
+            <a class="dropdown-item d-flex justify-content-between align-items-center gap-3 {{ 'active' if e.key == sami_env.key }}"
+               href="{{ url_for('env_go', key=e.key) }}">
+                <span><i class="fas fa-circle me-2 text-{{ e.color }}"></i>{{ e.label }}</span>
+                {% if e.key == sami_env.key %}<small>actual</small>{% else %}<small class="text-muted">:{{ e.port }}</small>{% endif %}
+            </a>
+        </li>
+        {% endfor %}
+        {% if has_perm is defined and has_perm('settings', 'ver') %}
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item" href="{{ url_for('environments.index') }}"><i class="fas fa-cog me-2"></i>Administrar entornos</a></li>
+        {% endif %}
+        <li><span class="dropdown-item-text small text-muted">Cada entorno tiene su propia base<br>y se inicia sesión por separado.</span></li>
+    </ul>
+</li>
+{% endif %}

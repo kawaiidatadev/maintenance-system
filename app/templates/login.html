@@ -8,6 +8,7 @@
                 <h4 class="mb-0"><i class="fas fa-sign-in-alt"></i> Iniciar sesión</h4>
             </div>
             <div class="card-body">
+                {% include '_env_login_hint.html' %}
                 {% if ldap and ldap.enabled %}
                 <div class="alert alert-light border small mb-3">
                     <i class="fas fa-network-wired me-1 text-primary"></i>

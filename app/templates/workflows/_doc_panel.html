@@ -1,0 +1,50 @@
+{# Panel de flujo de trabajo para un documento. Requiere wf_doc_type y wf_doc. #}
+{% if workflow_panel is defined and wf_doc %}
+{% set wf = workflow_panel(wf_doc_type, wf_doc) %}
+{% if wf %}
+<div class="card mb-3 {{ 'border-warning' if wf.instance and wf.instance.state == 'pending' else ('border-danger' if wf.instance and wf.instance.state == 'rejected' else '') }}">
+    <div class="card-body py-2 small">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold"><i class="fas fa-check-double me-1"></i>Estatus:</span>
+            {% set wf_badges = wf.badges %}{% include 'workflows/_status_badges.html' %}
+            {% if wf.instance %}
+                <a href="{{ url_for('workflows.instance_view', instance_id=wf.instance.id) }}" class="ms-auto">Ver flujo</a>
+            {% endif %}
+        </div>
+        {% if wf.instance %}
+        {% set inst = wf.instance %}
+        <div class="mt-2">
+            {{ inst.definition.name if inst.definition else 'Estrategia eliminada' }} ·
+            <span class="badge bg-{{ inst.state_class }}">{{ inst.state_label }}</span>
+            {% if inst.state == 'pending' and inst.current_step %}
+                · nivel {{ inst.current_level }}/{{ inst.total_levels }}: <strong>{{ inst.current_step.name }}</strong> ({{ inst.current_step.approver_label }})
+            {% endif %}
+            {% if inst.amount_base is not none %} · monto {{ money_fmt(inst.amount_base) if money_fmt is defined else inst.amount_base }}{% endif %}
+            {% if inst.amount_note %}<div class="text-muted">{{ inst.amount_note }}</div>{% endif %}
+        </div>
+        {% if inst.state == 'pending' %}
+        <div class="alert alert-warning py-1 px-2 mt-2 mb-0">Este documento no puede avanzar hasta ser aprobado (liberación).</div>
+        {% elif inst.state == 'rejected' %}
+        {% set last_reject = (inst.actions|selectattr('action', 'equalto', 'reject')|list)|last %}
+        <div class="alert alert-danger py-1 px-2 mt-2 mb-0">Rechazado{% if last_reject %} por {{ last_reject.user.username if last_reject.user else '' }}: {{ last_reject.comment }}{% endif %}.
+            Corrige el documento y vuelve a solicitar la aprobación.</div>
+        {% endif %}
+        {% if wf.can_act %}
+        <form method="POST" action="{{ url_for('workflows.approve_decision', instance_id=inst.id) }}" class="d-flex flex-wrap gap-2 mt-2">
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <input name="comment" class="form-control form-control-sm" style="max-width:320px" placeholder="Comentario (obligatorio para rechazar)">
+            <button name="decision" value="approve" class="btn btn-sm btn-success"><i class="fas fa-check me-1"></i>Aprobar</button>
+            <button name="decision" value="reject" class="btn btn-sm btn-outline-danger"><i class="fas fa-times me-1"></i>Rechazar</button>
+        </form>
+        {% endif %}
+        {% if wf.can_restart %}
+        <form method="POST" action="{{ url_for('workflows.restart_approve', doc_type=wf_doc_type, doc_id=wf_doc.id) }}" class="mt-2">
+            <input type="hidden" name="next" value="{{ request.path }}">
+            <button class="btn btn-sm btn-outline-primary"><i class="fas fa-redo me-1"></i>Solicitar aprobación de nuevo</button>
+        </form>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endif %}

@@ -55,7 +55,7 @@
                         <tr class="tree-level-0">
                             <td>
                                 <div class="d-flex align-items-center py-1">
-                                    <span class="tree-toggle me-2" data-target="warehouse-{{ outer_index }}" style="cursor: pointer; color: #0d6efd;">
+                                    <span class="tree-toggle me-2" data-target="warehouse-{{ outer_index }}" style="cursor: pointer; color: var(--bs-link-color);">
                                         <i class="fas fa-chevron-right"></i>
                                     </span>
                                     <i class="fas fa-warehouse text-primary me-2"></i>
@@ -68,7 +68,7 @@
                                     {% for shelf, stock_list in data.locations.items() %}
                                     <div class="tree-level-1 mt-1">
                                         <div class="d-flex align-items-center py-1">
-                                            <span class="tree-toggle me-2" data-target="shelf-{{ outer_index }}-{{ loop.index0 }}" style="cursor: pointer; color: #6c757d;">
+                                            <span class="tree-toggle me-2" data-target="shelf-{{ outer_index }}-{{ loop.index0 }}" style="cursor: pointer; color: var(--bs-secondary-color);">
                                                 <i class="fas fa-chevron-right"></i>
                                             </span>
                                             <i class="fas fa-map-marker-alt text-warning me-2"></i>
@@ -427,7 +427,7 @@
     /* 🔥 Números de stock en negrita y negro */
     .fw-bold.text-dark {
         font-weight: 700 !important;
-        color: #212529 !important;
+        color: var(--bs-body-color) !important;
     }
 
     /* Responsive */

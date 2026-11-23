@@ -11,9 +11,9 @@
     .kpi-card .kpi-value{font-size:2rem;font-weight:700;line-height:1}
     .kpi-card .kpi-icon{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.2rem}
     .ring{--p:0;width:64px;height:64px;border-radius:50%;background:conic-gradient(#198754 calc(var(--p)*1%),#e9ecef 0);display:flex;align-items:center;justify-content:center}
-    .ring span{background:#fff;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem}
+    .ring span{background:var(--bs-body-bg);width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem}
     .view-pills .nav-link{border-radius:2rem;padding:.35rem .9rem}
-    .layer-chip{border:1px solid #dee2e6;border-radius:2rem;padding:.25rem .75rem;cursor:pointer;user-select:none;font-size:.85rem;background:#fff;display:inline-flex;align-items:center;gap:.4rem;transition:all .15s}
+    .layer-chip{border:1px solid var(--bs-border-color);border-radius:2rem;padding:.25rem .75rem;cursor:pointer;user-select:none;font-size:.85rem;background:var(--bs-body-bg);display:inline-flex;align-items:center;gap:.4rem;transition:all .15s}
     .layer-chip .dot{width:.7rem;height:.7rem;border-radius:50%}
     .layer-chip.off{opacity:.45;text-decoration:line-through}
     .planner-card{border:0;border-radius:1rem;box-shadow:0 2px 14px rgba(0,0,0,.06)}
@@ -23,12 +23,12 @@
     #fc .fc-toolbar-title{font-size:1.25rem;font-weight:600;text-transform:capitalize}
     .tl-wrap{overflow:auto;max-height:70vh}
     .tl-table{border-collapse:separate;border-spacing:3px;min-width:100%}
-    .tl-table th{position:sticky;top:0;background:#fff;z-index:2;font-size:.72rem;font-weight:600;text-align:center;white-space:nowrap;padding:4px}
-    .tl-table th.current{color:#1f4e78}
-    .tl-table td.eq{position:sticky;left:0;background:#fff;z-index:1;white-space:nowrap;font-size:.82rem;padding:4px 8px;min-width:200px}
+    .tl-table th{position:sticky;top:0;background:var(--bs-body-bg);z-index:2;font-size:.72rem;font-weight:600;text-align:center;white-space:nowrap;padding:4px}
+    .tl-table th.current{color:var(--sami-primary-text, #1f4e78)}
+    .tl-table td.eq{position:sticky;left:0;background:var(--bs-body-bg);z-index:1;white-space:nowrap;font-size:.82rem;padding:4px 8px;min-width:200px}
     .tl-cell{width:46px;height:34px;border-radius:8px;text-align:center;font-weight:700;font-size:.8rem;cursor:pointer;transition:transform .1s}
     .tl-cell:hover{transform:scale(1.08)}
-    .tl-cell.empty{background:#f4f6f8;cursor:default}
+    .tl-cell.empty{background:var(--bs-tertiary-bg);cursor:default}
     .heat-grid{display:grid;grid-template-rows:repeat(7,18px);grid-auto-flow:column;grid-auto-columns:18px;gap:4px}
     .heat-day{border-radius:4px;cursor:pointer;position:relative}
     .heat-day.over{outline:2px solid #dc3545;outline-offset:-2px}
@@ -111,7 +111,7 @@
         <div id="heatmapView" class="d-none">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                 <div class="fw-semibold"><i class="fas fa-fire me-1"></i>Carga de trabajo · próximos 90 días <span class="badge bg-light text-dark border ms-1">capacidad <span id="hmCap"></span>/día</span></div>
-                <div class="small heat-legend">Menos <span style="background:#ebedf0"></span><span style="background:#c6e48b"></span><span style="background:#7bc96f"></span><span style="background:#f0a500"></span><span style="background:#dc3545"></span> Sobrecarga</div>
+                <div class="small heat-legend">Menos <span style="background:var(--bs-secondary-bg)"></span><span style="background:#c6e48b"></span><span style="background:#7bc96f"></span><span style="background:#f0a500"></span><span style="background:#dc3545"></span> Sobrecarga</div>
             </div>
             <div class="d-flex gap-3 flex-wrap align-items-start">
                 <div class="d-flex flex-column justify-content-between small text-muted" style="height:150px;padding-top:2px">
@@ -323,7 +323,7 @@ document.addEventListener('DOMContentLoaded', function () {
         fetch(URLS.heatmap).then(r => r.json()).then(d => { heatmapData = d; renderHeatmap(); });
     }
     function heatColor(day, cap) {
-        if (!day.count) return '#ebedf0';
+        if (!day.count) return 'var(--bs-secondary-bg)';
         const r = day.count / cap;
         if (r > 1) return '#dc3545';
         if (r > 0.75) return '#f0a500';

@@ -6,6 +6,8 @@ Uso:
     SAMI.exe --init ARCHIVO     inicializa la BD usando un archivo temporal con ADMIN_USER/ADMIN_PASS/ADMIN_EMAIL
                                 (el instalador lo crea y este proceso lo borra)
     SAMI.exe --check            valida configuración y conexión a la BD (diagnóstico)
+    SAMI.exe --env pruebas      cualquiera de los anteriores en otro entorno
+                                (produccion | pruebas | capacitacion; cada uno con su carpeta y puerto)
 """
 import argparse
 import os
@@ -49,16 +51,22 @@ def _redirect_output(data_dir):
     if sys.stdout is None or sys.stderr is None:
         log_dir = os.path.join(data_dir, 'logs')
         os.makedirs(log_dir, exist_ok=True)
-        stream = open(os.path.join(log_dir, 'servidor.log'), 'a', encoding='utf-8', buffering=1)
+        env = (os.environ.get('SAMI_ENV') or 'produccion').lower()
+        name = 'servidor.log' if env in ('', 'produccion') else f'servidor_{env}.log'
+        stream = open(os.path.join(log_dir, name), 'a', encoding='utf-8', buffering=1)
         sys.stdout = sys.stdout or stream
         sys.stderr = sys.stderr or stream
 
 
 def _port():
-    try:
-        return int(os.environ.get('PORT', '5000'))
-    except ValueError:
-        return 5000
+    """Puerto del entorno actual (producción = PORT; pruebas = PORT+1; capacitación = PORT+2)."""
+    import config
+    return config.ENV_PORT
+
+
+def _env_args():
+    env = (os.environ.get('SAMI_ENV') or '').lower()
+    return ['--env', env] if env and env != 'produccion' else []
 
 
 def _is_listening(port, host='127.0.0.1'):
@@ -75,10 +83,17 @@ def _load_env(data_dir):
     os.environ.setdefault('FLASK_ENV', 'production')
 
 
-def cmd_init(path):
+def cmd_init(path, seed_dir=None):
     from dotenv import dotenv_values
     values = dotenv_values(path) if path and os.path.exists(path) else {}
     try:
+        seeded = False
+        if seed_dir:
+            # Datos reales del sistema anterior: sólo si la carpeta aún no tiene base
+            import config as cfg_module
+            from app.services.seed_loader import load_seed
+            seeded = load_seed(seed_dir, cfg_module.DATA_DIR)
+            print('Datos del sistema anterior cargados.' if seeded else 'Ya existía una base: no se cargaron datos iniciales.')
         from app import create_app
         from config import config
         app = create_app(config['production'])
@@ -86,8 +101,11 @@ def cmd_init(path):
             from app.services.bootstrap import initialize
             admin = initialize(values.get('ADMIN_USER') or 'admin', values.get('ADMIN_PASS'),
                                values.get('ADMIN_EMAIL') or None)
-            print('Base de datos inicializada.' + (f" Administrador '{admin.username}' creado." if admin else
-                                                  ' (ya existían usuarios: no se creó administrador)'))
+            if values.get('ADMIN_USER') and values.get('ADMIN_PASS'):
+                from app.services.seed_loader import ensure_installer_admin
+                admin = ensure_installer_admin(values['ADMIN_USER'], values['ADMIN_PASS'],
+                                               values.get('ADMIN_EMAIL') or None) or admin
+            print('Base de datos inicializada.' + (f" Administrador '{admin.username}' disponible." if admin else ''))
     finally:
         if path and os.path.exists(path):
             try:
@@ -143,17 +161,18 @@ def cmd_open():
                f'Cambia PORT en {os.path.join(os.environ.get("SAMI_LOCAL_DIR", ""), "sami.env")} y vuelve a abrir SAMI.')
         return 1
     if not _is_listening(port):
-        # Intentar la tarea programada; si no, iniciar el servidor como proceso propio
-        subprocess.run(['schtasks', '/Run', '/TN', 'SAMI Servidor'], capture_output=True,
-                       creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        for _ in range(10):
-            if _is_listening(port):
-                break
-            time.sleep(1)
+        # Producción: intentar la tarea programada; si no, iniciar el servidor como proceso propio
+        if not _env_args():
+            subprocess.run(['schtasks', '/Run', '/TN', 'SAMI Servidor'], capture_output=True,
+                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            for _ in range(10):
+                if _is_listening(port):
+                    break
+                time.sleep(1)
         if not _is_listening(port):
             flags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-            subprocess.Popen([sys.executable] if getattr(sys, 'frozen', False) else [sys.executable, __file__],
-                             creationflags=flags, close_fds=True)
+            base = [sys.executable] if getattr(sys, 'frozen', False) else [sys.executable, os.path.abspath(__file__)]
+            subprocess.Popen(base + _env_args(), creationflags=flags, close_fds=True)
             for _ in range(60):
                 if _is_listening(port):
                     break
@@ -163,16 +182,20 @@ def cmd_open():
 
 
 def main(argv=None):
-    data_dir = _data_dir()
-    _redirect_output(data_dir)
-    _load_env(data_dir)
     parser = argparse.ArgumentParser(prog='SAMI')
     parser.add_argument('--open', action='store_true')
     parser.add_argument('--init', metavar='ARCHIVO')
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--env', metavar='ENTORNO', help='produccion | pruebas | capacitacion')
+    parser.add_argument('--seed', metavar='CARPETA', help='datos iniciales (sólo instalación nueva)')
     args = parser.parse_args(argv)
+    if args.env:
+        os.environ['SAMI_ENV'] = args.env  # antes de importar config
+    data_dir = _data_dir()
+    _redirect_output(data_dir)
+    _load_env(data_dir)
     if args.init is not None:
-        return cmd_init(args.init)
+        return cmd_init(args.init, args.seed)
     if args.check:
         return cmd_check()
     if args.open:

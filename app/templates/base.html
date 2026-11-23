@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>{% block title %}{{ company_name or 'SAMI' }}{% endblock %} · SAMI</title>
+    <title>{% block title %}{{ company_name or 'SAMI' }}{% endblock %} · SAMI{{ env_title_suffix or '' }}</title>
 
     <!-- Favicon -->
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">

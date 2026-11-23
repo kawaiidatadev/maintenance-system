@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Estrategias de liberación{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0"><i class="fas fa-sitemap me-2"></i>Estrategias de liberación</h2>
+        <div class="text-muted small">Como en SAP: definen qué documentos requieren aprobación (por monto en moneda base, prioridad, criticidad) y por quién, en niveles sucesivos. Se evalúan en orden y aplica la primera que coincida.</div>
+    </div>
+    <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#newDef"><i class="fas fa-plus me-1"></i>Nueva estrategia</button>
+</div>
+<div class="collapse mb-3" id="newDef">
+    <form method="POST" action="{{ url_for('workflows.definition_config_new') }}" class="card card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-4"><label class="form-label small">Nombre</label><input name="name" class="form-control" required></div>
+            <div class="col-md-3"><label class="form-label small">Documento</label><select name="doc_type" class="form-select">{% for k, l in doc_types.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-md-2"><label class="form-label small">Monto mínimo</label><input name="min_amount" class="form-control" inputmode="decimal"></div>
+            <div class="col-md-2"><label class="form-label small">Prioridad mínima</label><select name="min_priority" class="form-select"><option value="">—</option>{% for k, l in priorities.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-md-1"><button class="btn btn-success w-100">Crear</button></div>
+        </div>
+    </form>
+</div>
+<div class="row g-3">
+{% for d in items %}
+    <div class="col-lg-6">
+        <div class="card h-100 {{ 'border-success' if d.is_active else '' }}">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <h5 class="card-title mb-1">{{ d.name }}</h5>
+                    {% if d.is_active %}<span class="badge bg-success">Activa</span>{% else %}<span class="badge bg-secondary">Inactiva</span>{% endif %}
+                </div>
+                <div class="small text-muted mb-2">{{ d.doc_type_label }} · orden {{ d.sequence }} · aplica a {{ d.conditions_text }}</div>
+                {% if d.description %}<p class="small mb-2">{{ d.description }}</p>{% endif %}
+                <div class="d-flex flex-wrap align-items-center gap-1 small">
+                    <span class="badge bg-light text-dark border"><i class="fas fa-file-alt"></i></span>
+                    {% for s in d.steps %}<i class="fas fa-angle-right text-muted"></i><span class="badge bg-primary bg-opacity-75" title="{{ s.approver_label }}">N{{ s.level }} · {{ s.name }}</span>{% endfor %}
+                    <i class="fas fa-angle-right text-muted"></i><span class="badge bg-success"><i class="fas fa-flag-checkered"></i></span>
+                </div>
+            </div>
+            <div class="card-footer d-flex gap-2">
+                <a href="{{ url_for('workflows.definition_edit', definition_id=d.id) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-edit me-1"></i>Configurar</a>
+                <form method="POST" action="{{ url_for('workflows.definition_config_toggle', definition_id=d.id) }}"><button class="btn btn-sm btn-outline-{{ 'secondary' if d.is_active else 'success' }}">{{ 'Desactivar' if d.is_active else 'Activar' }}</button></form>
+            </div>
+        </div>
+    </div>
+{% else %}<div class="col-12"><div class="alert alert-light border">No hay estrategias.</div></div>{% endfor %}
+</div>
+{% endblock %}

@@ -80,6 +80,7 @@ def create():
         }
 
         service = create_external_service(data)
+        _workflow_check(service)
 
         # Si se vinculó a una OT existente, guardar la relación
         if form.link_to_existing_order.data and existing_order_id:
@@ -209,6 +210,7 @@ def edit_service(id):
                 flash(f'Servicio vinculado a la OT {work_order.number}.', 'info')
 
         update_external_service(service, data)
+        _workflow_check(service)
         flash('Servicio actualizado correctamente.', 'success')
         _warn_missing_rate(service)
         return redirect(url_for('external_services.view_service', id=id))
@@ -232,6 +234,11 @@ def finalize(id):
         return redirect(url_for('external_services.list_services'))
     if service.status == 'finalizado':
         flash('El servicio ya estaba finalizado.', 'info')
+        return redirect(url_for('external_services.view_service', id=id))
+    from app.blueprints.workflows.engine import can_proceed
+    if not can_proceed('external_service', service):
+        flash('El servicio tiene una aprobación pendiente o rechazada: no puede finalizarse hasta ser aprobado.',
+              'warning')
         return redirect(url_for('external_services.view_service', id=id))
 
     if request.method == 'GET':
@@ -496,6 +503,16 @@ def hard_delete(id):
 # VÍNCULO SERVICIO ↔ ORDEN DE TRABAJO
 # ============================================================
 from app.blueprints.external_services import work_order_link as wol  # noqa: E402
+
+
+def _workflow_check(service):
+    """Evalúa las estrategias de liberación del servicio (alta o cambio de costo)."""
+    try:
+        from app.blueprints.workflows.engine import start_if_required
+        if start_if_required('external_service', service, current_user):
+            flash('Este servicio requiere aprobación (estrategia de liberación por monto).', 'info')
+    except Exception:
+        db.session.rollback()
 
 
 def _warn_missing_rate(service):

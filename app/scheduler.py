@@ -318,6 +318,19 @@ def start_scheduler(app):
         replace_existing=True
     )
 
+    # 9. Escalamiento de aprobaciones vencidas (flujos de trabajo)
+    try:
+        from app.blueprints.workflows.engine import escalate_overdue
+        scheduler.add_job(
+            func=lambda: run_with_context(app, escalate_overdue),
+            trigger="interval",
+            hours=1,
+            id='workflow_escalation',
+            replace_existing=True
+        )
+    except ImportError:
+        pass
+
     # Iniciar el scheduler
     scheduler.start()
     print(f"[{datetime.now()}] ✅ Scheduler iniciado correctamente")

@@ -1,1 +1,17 @@
-{# reservado #}
+{# Franja de aviso bajo la barra superior: sólo fuera de Producción #}
+{% if sami_env and not sami_env.is_production %}
+<div class="sami-env-banner bg-{{ sami_env.color }} {{ 'text-dark' if sami_env.color in ['warning', 'info', 'light'] else 'text-white' }} text-center small fw-semibold py-1"
+     role="status" style="letter-spacing:.04em">
+    <i class="fas fa-flask me-1"></i>
+    {% if sami_env.key == 'pruebas' %}
+        Entorno de PRUEBAS — los datos no son reales
+    {% elif sami_env.key == 'capacitacion' %}
+        Entorno de CAPACITACIÓN — datos de práctica
+    {% else %}
+        Entorno {{ sami_env.label|upper }} — no es producción
+    {% endif %}
+    {% if current_user.is_authenticated %}
+    · <a href="{{ url_for('env_go', key='produccion') }}" class="{{ 'link-dark' if sami_env.color in ['warning', 'info', 'light'] else 'link-light' }}">ir a Producción</a>
+    {% endif %}
+</div>
+{% endif %}

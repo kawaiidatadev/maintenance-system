@@ -239,7 +239,7 @@
                                 </label>
                                 <div class="input-group">
                                     <span class="input-group-text"><i class="fas fa-map-marker-alt"></i></span>
-                                    <input type="text" class="form-control" value="{{ part.location_shelf or 'No especificada' }}" disabled readonly style="background-color: #e9ecef;">
+                                    <input type="text" class="form-control" value="{{ part.location_shelf or 'No especificada' }}" disabled readonly style="background-color: var(--bs-secondary-bg);">
                                     <input type="hidden" name="location_shelf" value="{{ part.location_shelf or '' }}">
                                 </div>
                                 <small class="text-muted">La ubicación se gestiona mediante transferencias de stock.</small>
@@ -289,11 +289,11 @@
 }
 .currency-symbol {
     min-width: 45px;
-    background-color: #f8f9fa;
+    background-color: var(--bs-tertiary-bg);
 }
 /* 🔥 Estilo para campo deshabilitado en edición */
 input[readonly][disabled] {
-    background-color: #e9ecef !important;
+    background-color: var(--bs-secondary-bg) !important;
     cursor: not-allowed;
 }
 </style>

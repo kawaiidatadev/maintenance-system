@@ -121,6 +121,7 @@
             </div>
         </div>
 
+        {% with wf_doc_type='external_service', wf_doc=service %}{% include 'workflows/_doc_panel.html' %}{% endwith %}
         {% include 'external_services/_work_order_panel.html' %}
     </div>
 </div>

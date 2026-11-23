@@ -81,22 +81,22 @@
 <style>
 .stepper { display: flex; gap: .25rem; counter-reset: step; }
 .stepper-item { flex: 1; position: relative; text-align: center; cursor: pointer; padding-top: .25rem; outline: none; }
-.stepper-item::before { content: ''; position: absolute; top: 22px; left: -50%; width: 100%; height: 4px; background: #dee2e6; z-index: 0; transition: background .3s; }
+.stepper-item::before { content: ''; position: absolute; top: 22px; left: -50%; width: 100%; height: 4px; background: var(--bs-border-color); z-index: 0; transition: background .3s; }
 .stepper-item:first-child::before { display: none; }
 .stepper-item.done::before, .stepper-item.skipped::before, .stepper-item.current::before { background: #198754; }
 .stepper-circle { position: relative; z-index: 1; width: 40px; height: 40px; border-radius: 50%; margin: 0 auto .4rem;
-    display: flex; align-items: center; justify-content: center; font-weight: 600; background: #fff; border: 3px solid #ced4da; color: #6c757d;
+    display: flex; align-items: center; justify-content: center; font-weight: 600; background: var(--bs-body-bg); border: 3px solid var(--bs-border-color); color: var(--bs-secondary-color);
     transition: all .25s ease; }
 .stepper-circle .ok, .stepper-circle .skip { display: none; }
 .stepper-item.done .stepper-circle { background: #198754; border-color: #198754; color: #fff; }
 .stepper-item.done .num, .stepper-item.skipped .num { display: none; }
 .stepper-item.done .ok { display: inline; }
-.stepper-item.skipped .stepper-circle { background: #e9ecef; border-color: #adb5bd; }
+.stepper-item.skipped .stepper-circle { background: var(--bs-secondary-bg); border-color: var(--bs-border-color); }
 .stepper-item.skipped .skip { display: inline; }
 .stepper-item.current .stepper-circle { border-color: #ffc107; color: #000; box-shadow: 0 0 0 6px rgba(255,193,7,.25); animation: pulse 1.8s infinite; }
 .stepper-item.selected .stepper-circle { transform: scale(1.15); box-shadow: 0 0 0 6px rgba(13,110,253,.25); }
-.stepper-label { font-size: .8rem; display: block; color: #495057; }
-.stepper-item.selected .stepper-label { font-weight: 600; color: #0d6efd; }
+.stepper-label { font-size: .8rem; display: block; color: var(--bs-secondary-color); }
+.stepper-item.selected .stepper-label { font-weight: 600; color: var(--bs-link-color); }
 .step-panel { transition: opacity .2s ease, transform .2s ease; }
 .step-panel.fade-out { opacity: 0; transform: translateY(6px); }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 4px rgba(255,193,7,.35); } 50% { box-shadow: 0 0 0 9px rgba(255,193,7,.08); } }

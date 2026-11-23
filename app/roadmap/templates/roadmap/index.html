@@ -93,7 +93,7 @@
                                             {% if task.children|length > 0 %}
                                                 <button class="btn btn-sm btn-link p-0 me-2 toggle-subtasks"
                                                         data-task-id="{{ task.id }}"
-                                                        style="text-decoration: none; color: #6c757d;"
+                                                        style="text-decoration: none; color: var(--bs-secondary-color);"
                                                         title="Expandir/Contraer sub-tareas">
                                                     <i class="fas fa-chevron-right" id="chevron-{{ task.id }}"></i>
                                                 </button>
@@ -647,7 +647,7 @@
         min-width: 200px;
     }
     .toggle-subtasks:hover {
-        background-color: #e9ecef !important;
+        background-color: var(--bs-secondary-bg) !important;
         border-radius: 4px;
     }
     .toggle-subtasks:focus {

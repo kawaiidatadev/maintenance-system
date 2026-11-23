@@ -163,6 +163,9 @@ def convert_to_work_order(service, closed=None):
         raise LinkError('El servicio está eliminado.')
     if service.work_order_id:
         raise LinkError('El servicio ya tiene una OT vinculada.')
+    from app.blueprints.workflows.engine import can_proceed
+    if not can_proceed('external_service', service):
+        raise LinkError('El servicio tiene una aprobación pendiente o rechazada; no puede convertirse en OT.')
     if not LicenseService.can_create('work_orders'):
         raise LinkError('Se alcanzó el límite de órdenes de trabajo de la licencia.')
     closed = (service.status == 'finalizado') if closed is None else closed

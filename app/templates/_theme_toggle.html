@@ -1,1 +1,40 @@
-{# reservado #}
+{# Selector de tema: Claro / Oscuro / Automático (se guarda en este navegador) #}
+<li class="nav-item dropdown sami-theme-toggle">
+    <a class="nav-link dropdown-toggle" href="#" id="themeDropdown" role="button" data-bs-toggle="dropdown"
+       aria-expanded="false" aria-label="Tema de color" title="Tema de color">
+        <i class="fas fa-circle-half-stroke" id="themeIcon"></i><span class="d-lg-none ms-2">Tema</span>
+    </a>
+    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="themeDropdown">
+        <li><h6 class="dropdown-header">Tema de color</h6></li>
+        <li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-sami-theme="light">
+            <i class="fas fa-sun fa-fw"></i> Claro <i class="fas fa-check ms-auto sami-theme-check"></i></button></li>
+        <li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-sami-theme="dark">
+            <i class="fas fa-moon fa-fw"></i> Oscuro <i class="fas fa-check ms-auto sami-theme-check"></i></button></li>
+        <li><button type="button" class="dropdown-item d-flex align-items-center gap-2" data-sami-theme="auto">
+            <i class="fas fa-desktop fa-fw"></i> Automático (como Windows) <i class="fas fa-check ms-auto sami-theme-check"></i></button></li>
+    </ul>
+</li>
+<script>
+(function () {
+    var icons = { light: 'fa-sun', dark: 'fa-moon', auto: 'fa-circle-half-stroke' };
+    function refresh() {
+        if (!window.SamiTheme) return;
+        var pref = window.SamiTheme.get();
+        document.querySelectorAll('[data-sami-theme]').forEach(function (btn) {
+            var active = btn.getAttribute('data-sami-theme') === pref;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        var icon = document.getElementById('themeIcon');
+        if (icon) icon.className = 'fas ' + (icons[pref] || icons.auto);
+    }
+    document.querySelectorAll('[data-sami-theme]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            window.SamiTheme.set(btn.getAttribute('data-sami-theme'));
+            refresh();
+        });
+    });
+    document.addEventListener('sami:themechange', refresh);
+    refresh();
+})();
+</script>

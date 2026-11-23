@@ -190,7 +190,7 @@ def _apply_session_policy(app):
     session.permanent = True
     last = session.get('_sami_last_seen')
     now = datetime.utcnow().timestamp()
-    if last and now - last > minutes * 60 and not request.cookies.get('remember_token'):
+    if last and now - last > minutes * 60 and not request.cookies.get(app.config.get('REMEMBER_COOKIE_NAME', 'remember_token')):
         from flask_login import logout_user
         logout_user()
         session.clear()

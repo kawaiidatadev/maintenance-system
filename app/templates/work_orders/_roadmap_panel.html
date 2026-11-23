@@ -43,3 +43,5 @@
     </form>
 </details>
 {% endif %}
+
+{% with wf_doc_type='work_order', wf_doc=order %}{% include 'workflows/_doc_panel.html' %}{% endwith %}

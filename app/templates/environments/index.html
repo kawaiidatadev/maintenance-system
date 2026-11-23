@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Entornos y bases de datos{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
+    <li class="breadcrumb-item"><a href="{{ url_for('config.index') }}">Configuración</a></li>
+    <li class="breadcrumb-item active">Entornos y bases de datos</li>
+</ol></nav>
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0"><i class="fas fa-database me-2"></i>Entornos y bases de datos</h2>
+        <div class="text-muted small">Cada entorno es independiente: su propia base, archivos, respaldos y sesión. Cambia de entorno con el selector de la barra superior.</div>
+    </div>
+</div>
+{% if not sqlite %}
+<div class="alert alert-warning small">La base configurada no es SQLite: cada entorno usa su propia base MySQL (sufijo <code>_pruebas</code> / <code>_capacitacion</code>) y la copia automática no está disponible.</div>
+{% endif %}
+<div class="row g-3">
+{% for c in cards %}{% set e = c.env %}
+    <div class="col-lg-4">
+        <div class="card h-100 border-{{ e.color }} {{ 'shadow' if c.current }}">
+            <div class="card-header d-flex justify-content-between align-items-center bg-{{ e.color }} {{ 'text-dark' if e.color in ['warning', 'info', 'light'] else 'text-white' }}">
+                <span class="fw-semibold"><i class="fas fa-database me-1"></i>{{ e.label }}</span>
+                {% if c.current %}<span class="badge bg-light text-dark">estás aquí</span>
+                {% elif c.running %}<span class="badge bg-light text-dark"><i class="fas fa-circle text-success me-1"></i>en ejecución</span>
+                {% else %}<span class="badge bg-light text-dark"><i class="fas fa-circle text-secondary me-1"></i>detenido</span>{% endif %}
+            </div>
+            <div class="card-body small">
+                <p class="text-muted">{{ e.description }}</p>
+                <dl class="row mb-0">
+                    <dt class="col-5">Dirección</dt><dd class="col-7">puerto {{ e.port }}</dd>
+                    <dt class="col-5">Carpeta</dt><dd class="col-7 text-break"><code>{{ e.data_dir }}</code></dd>
+                    <dt class="col-5">Base de datos</dt>
+                    <dd class="col-7">{% if c.exists %}{{ ((c.db_size or 0) / 1048576)|round(2) }} MB{% else %}<span class="text-muted">se creará al abrir</span>{% endif %}</dd>
+                    <dt class="col-5">Archivos</dt><dd class="col-7">{{ (c.uploads_size / 1048576)|round(1) }} MB</dd>
+                    {% if c.exists %}
+                    <dt class="col-5">Contenido</dt><dd class="col-7">{{ c.users if c.users is not none else '—' }} usuarios · {{ c.work_orders if c.work_orders is not none else '—' }} OTs · {{ c.equipment if c.equipment is not none else '—' }} equipos</dd>
+                    {% endif %}
+                    <dt class="col-5">Último respaldo</dt><dd class="col-7">{{ format_datetime(c.last_backup.modified) if c.last_backup else 'ninguno' }}</dd>
+                    {% if c.error %}<dt class="col-5 text-danger">Aviso</dt><dd class="col-7 text-danger">{{ c.error }}</dd>{% endif %}
+                </dl>
+            </div>
+            <div class="card-footer d-flex flex-wrap gap-2">
+                {% if not c.current %}
+                <a href="{{ url_for('env_go', key=e.key) }}" class="btn btn-sm btn-primary"><i class="fas fa-external-link-alt me-1"></i>Abrir</a>
+                {% endif %}
+                {% if is_admin and not e.is_production %}
+                    {% if sqlite %}
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#copy_{{ e.key }}"><i class="fas fa-copy me-1"></i>Copiar Producción aquí</button>
+                    {% endif %}
+                    {% if not c.current %}
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#reset_{{ e.key }}"><i class="fas fa-eraser me-1"></i>Restablecer</button>
+                    {% if c.running %}
+                    <form method="POST" action="{{ url_for('environments.stop', key=e.key) }}"><button class="btn btn-sm btn-outline-secondary"><i class="fas fa-stop me-1"></i>Detener</button></form>
+                    {% endif %}
+                    {% endif %}
+                {% endif %}
+            </div>
+            {% if is_admin and not e.is_production %}
+            <div class="collapse" id="copy_{{ e.key }}">
+                <form method="POST" action="{{ url_for('environments.copy_from_production', key=e.key) }}" class="card-body border-top small"
+                      onsubmit="return confirm('Se reemplazarán los datos de {{ e.label }} por una copia de Producción. ¿Continuar?')">
+                    <p class="mb-2">Reemplaza la base y los archivos de <strong>{{ e.label }}</strong> por una copia de Producción. Antes se respalda lo que haya en {{ e.label }}. Producción no se modifica.</p>
+                    <label class="form-label">Escribe <strong class="font-monospace">{{ copy_phrase }}</strong></label>
+                    <div class="input-group input-group-sm"><input name="phrase" class="form-control" required autocomplete="off"><button class="btn btn-primary">Copiar</button></div>
+                </form>
+            </div>
+            <div class="collapse" id="reset_{{ e.key }}">
+                <form method="POST" action="{{ url_for('environments.reset', key=e.key) }}" class="card-body border-top small"
+                      onsubmit="return confirm('Se eliminará la base de {{ e.label }} (se respalda antes). ¿Continuar?')">
+                    <p class="mb-2">Respalda y elimina la base y los archivos de <strong>{{ e.label }}</strong>; al abrirlo se crea una base limpia. Si está abierto en esta PC se detiene.</p>
+                    <label class="form-label">Escribe <strong class="font-monospace">RESTABLECER {{ e.label|upper }}</strong></label>
+                    <div class="input-group input-group-sm"><input name="phrase" class="form-control" required autocomplete="off"><button class="btn btn-danger">Restablecer</button></div>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+{% endfor %}
+</div>
+<div class="alert alert-light border small mt-3 mb-0">
+    <strong>Cómo funciona:</strong> cada PC abre el entorno elegido en su propio puerto (Producción {{ cards[0].env.port }}, Pruebas {{ cards[1].env.port }}, Capacitación {{ cards[2].env.port }}).
+    Los usuarios y el inicio de sesión con LDAP son los mismos, pero cada entorno guarda sus propios datos y se entra por separado.
+    Para practicar con datos reales, copia Producción a Pruebas o Capacitación.
+</div>
+{% endblock %}

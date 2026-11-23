@@ -1,1 +1,78 @@
-{# reservado #}
+{# Tema claro / oscuro / automático. Se aplica ANTES de pintar para evitar parpadeo. #}
+<meta name="color-scheme" content="light dark">
+<script>
+(function () {
+    var KEY = 'sami.theme';
+    var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+    function stored() {
+        try { return localStorage.getItem(KEY) || 'auto'; } catch (e) { return 'auto'; }
+    }
+    function resolve(pref) {
+        if (pref === 'light' || pref === 'dark') return pref;
+        return media && media.matches ? 'dark' : 'light';
+    }
+    function apply(pref) {
+        var theme = resolve(pref);
+        document.documentElement.setAttribute('data-bs-theme', theme);
+        document.documentElement.setAttribute('data-sami-theme-pref', pref);
+        document.dispatchEvent(new CustomEvent('sami:themechange', { detail: { theme: theme, pref: pref } }));
+        return theme;
+    }
+
+    window.SamiTheme = {
+        get: stored,
+        current: function () { return document.documentElement.getAttribute('data-bs-theme') || 'light'; },
+        set: function (pref) {
+            try { localStorage.setItem(KEY, pref); } catch (e) {}
+            return apply(pref);
+        }
+    };
+
+    apply(stored());
+    if (media) {
+        var onChange = function () { if (stored() === 'auto') apply('auto'); };
+        if (media.addEventListener) media.addEventListener('change', onChange); else if (media.addListener) media.addListener(onChange);
+    }
+
+    // Chart.js: colores de texto, ejes y cuadrícula según el tema (en vivo)
+    function chartColors() {
+        var dark = window.SamiTheme.current() === 'dark';
+        return { text: dark ? '#cfd8e3' : '#3b4754', grid: dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)' };
+    }
+    function styleCharts() {
+        if (!window.Chart) return;
+        var c = chartColors();
+        try {
+            Chart.defaults.color = c.text;
+            Chart.defaults.borderColor = c.grid;
+            if (Chart.defaults.scale && Chart.defaults.scale.grid) Chart.defaults.scale.grid.color = c.grid;
+        } catch (e) {}
+        var instances = Chart.instances ? Object.values(Chart.instances) : [];
+        instances.forEach(function (chart) {
+            try {
+                var opts = chart.options || {};
+                Object.values(opts.scales || {}).forEach(function (scale) {
+                    if (scale.ticks) scale.ticks.color = c.text;
+                    if (scale.grid) scale.grid.color = c.grid;
+                    if (scale.title) scale.title.color = c.text;
+                    if (scale.pointLabels) scale.pointLabels.color = c.text;
+                    if (scale.angleLines) scale.angleLines.color = c.grid;
+                });
+                if (opts.plugins) {
+                    if (opts.plugins.legend && opts.plugins.legend.labels) opts.plugins.legend.labels.color = c.text;
+                    if (opts.plugins.title) opts.plugins.title.color = c.text;
+                }
+                chart.update('none');
+            } catch (e) {}
+        });
+    }
+    document.addEventListener('sami:themechange', styleCharts);
+    document.addEventListener('DOMContentLoaded', function () {
+        styleCharts();
+        setTimeout(styleCharts, 600);   // gráficos creados tras la carga
+        setTimeout(styleCharts, 2000);
+    });
+})();
+</script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">

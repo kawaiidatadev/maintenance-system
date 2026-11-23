@@ -148,7 +148,7 @@
                                        placeholder="Buscar equipo por código o nombre..."
                                        autocomplete="off">
                                 <input type="hidden" id="targetId" value="">
-                                <div class="suggestions" id="suggestions" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 100; background: white; border: 1px solid #ced4da; border-radius: 6px; max-height: 200px; overflow-y: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.1);"></div>
+                                <div class="suggestions" id="suggestions" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 100; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: 6px; max-height: 200px; overflow-y: auto; box-shadow: 0 4px 12px rgba(0,0,0,0.1);"></div>
                             </div>
                         </div>
                     </div>
@@ -646,10 +646,10 @@ JAVASCRIPT
 
 <style>
     .result-item:hover {
-        background-color: #f8f9fa;
+        background-color: var(--bs-tertiary-bg);
     }
     .suggestions [data-id]:hover {
-        background-color: #f1f3f5;
+        background-color: var(--bs-tertiary-bg);
     }
     .step-indicator {
         display: flex;
@@ -663,11 +663,11 @@ JAVASCRIPT
         display: flex;
         align-items: center;
         gap: 8px;
-        color: #6c757d;
+        color: var(--bs-secondary-color);
         font-size: 0.85rem;
     }
     .step-indicator .step.active {
-        color: #0d6efd;
+        color: var(--bs-link-color);
         font-weight: 600;
     }
     .step-indicator .step.done {
@@ -680,8 +680,8 @@ JAVASCRIPT
         width: 26px;
         height: 26px;
         border-radius: 50%;
-        background: #e9ecef;
-        color: #6c757d;
+        background: var(--bs-secondary-bg);
+        color: var(--bs-secondary-color);
         font-weight: 700;
         font-size: 0.75rem;
     }

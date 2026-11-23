@@ -13,7 +13,7 @@
 ; ============================================================================
 #define AppName "SAMI - Mantenimiento"
 #ifndef AppVersion
-  #define AppVersion "2.3.0"
+  #define AppVersion "2.4.0"
 #endif
 #define TaskName "SAMI Servidor"
 
@@ -55,6 +55,8 @@ Name: "server"; Description: "Servidor de red"; Types: server; Flags: exclusive
 Name: "client"; Description: "Acceso de cliente"; Types: client; Flags: exclusive
 
 [Tasks]
+Name: "seeddata"; Description: "Cargar los datos reales del sistema anterior (sólo si la carpeta de datos está vacía)"; Components: production server; Check: SeedAvailable
+Name: "envshortcuts"; Description: "Accesos directos a los entornos de Pruebas y Capacitación"; Components: production server
 Name: "firewall"; Description: "Permitir el acceso desde otras computadoras (regla de firewall, requiere administrador)"; Components: server; Check: IsAdminInstallMode
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"
 
@@ -62,12 +64,18 @@ Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"
 Source: "..\_build\dist\SAMI\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: production server
 Source: "..\logo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\MANUAL_INSTALACION.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+#ifexist "..\_build\seed\sami.db"
+Source: "..\_build\seed\sami.db"; DestDir: "{app}\seed"; Flags: ignoreversion; Components: production server
+Source: "..\_build\seed\uploads\*"; DestDir: "{app}\seed\uploads"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Components: production server
+#endif
 
 [Icons]
 Name: "{autoprograms}\SAMI Mantenimiento"; Filename: "{app}\SAMI.exe"; Parameters: "--open"; IconFilename: "{app}\logo.ico"; Components: production server
 Name: "{autodesktop}\SAMI Mantenimiento"; Filename: "{app}\SAMI.exe"; Parameters: "--open"; IconFilename: "{app}\logo.ico"; Tasks: desktopicon; Components: production server
 ; Arranque automático en segundo plano con la sesión de Windows (sin admin)
 Name: "{autostartup}\SAMI (segundo plano)"; Filename: "{app}\SAMI.exe"; IconFilename: "{app}\logo.ico"; Components: production server; Check: UseStartupFolder
+Name: "{autoprograms}\SAMI - Pruebas"; Filename: "{app}\SAMI.exe"; Parameters: "--open --env pruebas"; IconFilename: "{app}\logo.ico"; Components: production server; Tasks: envshortcuts
+Name: "{autoprograms}\SAMI - Capacitación"; Filename: "{app}\SAMI.exe"; Parameters: "--open --env capacitacion"; IconFilename: "{app}\logo.ico"; Components: production server; Tasks: envshortcuts
 Name: "{autoprograms}\SAMI - Carpeta de datos"; Filename: "{code:GetDataDir}"; Components: production server
 Name: "{autoprograms}\Desinstalar SAMI"; Filename: "{uninstallexe}"
 
@@ -132,6 +140,15 @@ function UseStartupFolder(): Boolean;
 begin
   // El servidor con admin usa tarea programada; todo lo demás, la carpeta de Inicio
   Result := IsProduction() or (IsServer() and not IsAdminInstallMode);
+end;
+
+function SeedAvailable(): Boolean;
+begin
+  #ifexist "..\_build\seed\sami.db"
+  Result := not JoinExisting;
+  #else
+  Result := False;
+  #endif
 end;
 
 function IsUncPath(const P: String): Boolean;
@@ -418,9 +435,11 @@ begin
     end;
     Init[0] := '# temporal (se borra al terminar)';  // 1a línea: absorbe el BOM UTF-8
     SaveStringsToUTF8File(InitFile, Init, False);
+    if WizardIsTaskSelected('seeddata') and (not JoinExisting) and (not ExistingConfig) then
+      InitFile := InitFile + '" --seed "' + ExpandConstant('{app}\seed');
     if (not Exec(Exe, '--init "' + InitFile + '"', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code)) or (Code <> 0) then
       MsgBox('No se pudo preparar la base de datos. Revisa ' + LocalDir() + '\logs\servidor.log', mbError, MB_OK);
-    DeleteFile(InitFile);
+    DeleteFile(ExpandConstant('{tmp}\sami_init.env'));
 
     if IsServer() and IsAdminInstallMode and (not ExistingConfig) then
     begin
