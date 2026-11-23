@@ -65,6 +65,8 @@ MODULES = [
     Module('safety', 'Seguridad LOTO', 'fa-lock', 'seguridad', ('safety',),
            description='Procedimientos de bloqueo y evidencias'),
     Module('reports', 'Reportes PDF', 'fa-file-pdf', 'analisis', ('reports',)),
+    Module('informes', 'Reportes informativos', 'fa-file-excel', 'analisis', ('informes',), ('ver', 'exportar'),
+           'Consultas en Excel de sólo lectura (costos, órdenes, preventivos, inventario…)'),
     Module('ram', 'Confiabilidad (RAM)', 'fa-heartbeat', 'analisis', ('ram_dashboard',), ('ver', 'exportar')),
     Module('roadmap', 'Roadmap', 'fa-road', 'analisis', ('roadmap',)),
     Module('notifications', 'Notificaciones', 'fa-bell', 'sistema', ('notifications',), ('ver', 'editar', 'configurar')),

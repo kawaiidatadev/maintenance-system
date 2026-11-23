@@ -158,7 +158,13 @@ def ensure_schema():
     import app.blueprints.qr.models  # noqa: F401
     import app.blueprints.consumables.models  # noqa: F401
     import app.core.models  # noqa: F401
+    try:
+        import app.blueprints.line_stops.membership  # noqa: F401
+    except ImportError:
+        pass
     db.create_all()
+    from app.core.schema_migrations import ensure_columns
+    ensure_columns()
 
 
 def seed_new_rules():

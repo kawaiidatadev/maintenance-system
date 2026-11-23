@@ -185,22 +185,14 @@ def fetch_and_save_rate(from_currency, to_currency, rate_date=None):
 
 
 def get_exchange_rate_for_date(from_currency, to_currency, target_date):
-    """Obtiene tasa histórica (la más reciente <= target_date) o actual si no existe."""
-    from app.models.currency import ExchangeRate
-
-    logger.info(f"🔍 [get_exchange_rate_for_date] Buscando tasa histórica {from_currency.code}→{to_currency.code} para fecha {target_date}")
-    rate_entry = ExchangeRate.query.filter(
-        ExchangeRate.from_currency_id == from_currency.id,
-        ExchangeRate.to_currency_id == to_currency.id,
-        ExchangeRate.date <= target_date
-    ).order_by(ExchangeRate.date.desc()).first()
-
-    if rate_entry:
-        logger.info(f"✅ [get_exchange_rate_for_date] Tasa encontrada en BD: {rate_entry.rate} (fecha {rate_entry.date})")
-        return rate_entry.rate
-
-    logger.info("ℹ️ [get_exchange_rate_for_date] No hay tasa histórica, intentando obtener actual...")
-    return fetch_and_save_rate(from_currency, to_currency, target_date) or Decimal(1)
+    """Tasa para una fecha (directa, inversa, cruzada o la más cercana). None si no existe:
+    nunca se asume 1:1 entre monedas distintas."""
+    from app.services.money import find_rate
+    rate, _, method = find_rate(from_currency.code, to_currency.code, target_date)
+    if rate is not None:
+        return rate
+    fetched = fetch_and_save_rate(from_currency, to_currency, target_date)
+    return safe_decimal(fetched) if fetched else None
 
 
 # ============================================
@@ -208,81 +200,20 @@ def get_exchange_rate_for_date(from_currency, to_currency, target_date):
 # ============================================
 
 def convert_amount(amount, from_currency, to_currency, rate_date=None):
-    """
-    Convierte un monto de una moneda a otra usando la tasa de cambio más reciente.
-    Si no existe en BD, intenta obtenerla automáticamente con forex-python.
-    """
-    from app.models.currency import ExchangeRate
-
-    logger.info(f"🔄 [convert_amount] INICIO: Convirtiendo {amount} {from_currency.code} → {to_currency.code}")
-
+    """Convierte un monto entre monedas. Devuelve None si no hay tasa disponible
+    (antes devolvía el monto sin convertir, lo que hacía pasar US$ por MXN)."""
     if amount is None or from_currency is None or to_currency is None:
-        logger.warning("⚠️ [convert_amount] Parámetros inválidos para conversión")
-        logger.warning(f"   amount={amount}, from_currency={from_currency}, to_currency={to_currency}")
         return amount
-
-    # ✅ Conversión segura a Decimal
     amount = safe_decimal(amount)
-
     if from_currency.id == to_currency.id:
-        logger.info("ℹ️ [convert_amount] Misma moneda, no se convierte")
         return amount
-
-    # Buscar tasa en BD
-    logger.info(f"🔍 [convert_amount] Buscando tasa en BD para {from_currency.code}→{to_currency.code}")
-    query = ExchangeRate.query.filter_by(
-        from_currency_id=from_currency.id,
-        to_currency_id=to_currency.id
-    )
-    if rate_date:
-        if isinstance(rate_date, datetime):
-            rate_date = rate_date.date()
-        query = query.filter(ExchangeRate.date <= rate_date)
-        logger.info(f"📅 [convert_amount] Filtrando por fecha <= {rate_date}")
-
-    rate_entry = query.order_by(ExchangeRate.date.desc()).first()
-
-    if not rate_entry:
-        logger.info("ℹ️ [convert_amount] No hay tasa en BD. Obteniendo de forex-python...")
-        rate_val = fetch_and_save_rate(from_currency, to_currency, rate_date)
-        if rate_val:
-            rate = rate_val
-            logger.info(f"✅ [convert_amount] Tasa obtenida de forex-python: {rate}")
-        else:
-            # Buscar inversa
-            logger.info(f"🔍 [convert_amount] Buscando tasa inversa {to_currency.code}→{from_currency.code}")
-            inv_query = ExchangeRate.query.filter_by(
-                from_currency_id=to_currency.id,
-                to_currency_id=from_currency.id
-            )
-            if rate_date:
-                inv_query = inv_query.filter(ExchangeRate.date <= rate_date)
-            inv_entry = inv_query.order_by(ExchangeRate.date.desc()).first()
-            if inv_entry:
-                # ✅ Conversión segura para la inversa
-                inv_rate = safe_decimal(inv_entry.rate, Decimal('1'))
-                if inv_rate != 0:
-                    rate = Decimal(1) / inv_rate
-                    logger.info(f"✅ [convert_amount] Usando tasa inversa: {rate} (1 / {inv_rate})")
-                else:
-                    logger.warning("❌ [convert_amount] Tasa inversa es cero, no se puede usar")
-                    return amount
-            else:
-                logger.warning(f"❌ [convert_amount] No se encontró tasa de cambio de {from_currency.code} a {to_currency.code}")
-                logger.warning(f"   No hay tasa directa ni inversa. Retornando monto original.")
-                return amount
-    else:
-        rate = safe_decimal(rate_entry.rate, Decimal('1'))
-        logger.info(f"✅ [convert_amount] Tasa desde BD: {rate} (fecha {rate_entry.date})")
-
-    # Aplicar conversión
-    logger.info(f"🔄 [convert_amount] Aplicando conversión: {amount} * {rate} = {amount * rate}")
-    converted = amount * rate
-    places = to_currency.decimal_places or 2
-    quantize_str = '1.' + '0' * places
-    result = converted.quantize(Decimal(quantize_str), rounding=ROUND_HALF_UP)
-    logger.info(f"✅ [convert_amount] RESULTADO: {result} {to_currency.code}")
-    return result
+    rate = get_exchange_rate_for_date(from_currency, to_currency, rate_date or date.today())
+    if rate is None:
+        logger.warning(f"Sin tasa de cambio {from_currency.code}->{to_currency.code}; no se convierte")
+        return None
+    places = to_currency.decimal_places if to_currency.decimal_places is not None else 2
+    quantize_str = '1.' + '0' * places if places else '1'
+    return (amount * safe_decimal(rate)).quantize(Decimal(quantize_str), rounding=ROUND_HALF_UP)
 
 
 # ============================================
@@ -434,6 +365,8 @@ def format_amount_advanced(amount, currency_code=None, exchange_rate_to_base=Non
         if base_currency.id == target_currency.id:
             return format_amount(amount_in_base, currency=target_currency)
         converted = convert_amount(amount_in_base, base_currency, target_currency)
+        if converted is None:
+            return format_amount(amount_in_base, currency=base_currency)
         return format_amount(converted, currency=target_currency)
 
     # Modo actual (current): convertir directamente con tasa actual

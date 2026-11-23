@@ -277,6 +277,8 @@ def create_app(config_class=None):
               with file_lock('init', timeout=90):
                 from app.services.bootstrap import ensure_schema, seed_new_rules
                 ensure_schema()
+                from app.core.schema_migrations import ensure_columns
+                ensure_columns()
                 seed_new_rules()
                 from app.blueprints.safety.services import seed_default_procedure
                 seed_default_procedure()

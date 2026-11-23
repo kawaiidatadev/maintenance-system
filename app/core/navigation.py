@@ -35,7 +35,8 @@ MENU = [
             I('Paros', 'fa-list', 'line_stops.list_stops', 'line_stops'),
             I('Alertas personalizadas', 'fa-bell', 'line_stops.alerts_list', 'line_stops', 'configurar'),
             I('Configuración del módulo', 'fa-sliders-h', module='line_stops', action='configurar', children=[
-                I('Áreas', 'fa-sitemap', 'admin.areas', 'line_stops', 'configurar'),
+                I('Miembros y roles del módulo', 'fa-user-tag', 'line_stops.members', 'line_stops', 'configurar'),
+                I('Áreas y responsables', 'fa-sitemap', 'admin.areas', 'line_stops', 'configurar'),
             ]),
         ]),
         I('Minutas', 'fa-comments', module='minutes', children=[
@@ -122,6 +123,7 @@ MENU = [
         ]),
     ]),
     ('analisis', 'Análisis y reportes', 'fa-chart-line', [
+        I('Reportes informativos (Excel)', 'fa-file-excel', 'informes.index', 'informes'),
         I('Confiabilidad (RAM)', 'fa-heartbeat', 'ram_dashboard.index', 'ram'),
         I('Reportes PDF de órdenes', 'fa-file-pdf', 'reports.index', 'reports'),
         I('Consumo de materiales', 'fa-chart-bar', 'consumables.report', 'spare_parts'),

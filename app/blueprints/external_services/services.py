@@ -76,27 +76,15 @@ def get_changes(old_obj, new_data, fields):
 # ============================================
 
 def get_exchange_rate_for_date(from_currency, to_currency, target_date):
-    """
-    Obtiene la tasa de cambio más cercana a la fecha (menor o igual)
-    Retorna Decimal o None si no hay tasa disponible
-    """
+    """Tasa para la fecha de la transacción. None si no hay tasa (nunca 1:1 inventado)."""
+    from app.utils.currency_utils import get_exchange_rate_for_date as rate_for
     if not from_currency or not to_currency:
+        return None
+    if from_currency.id == to_currency.id:
         return Decimal(1)
-
     if isinstance(target_date, datetime):
         target_date = target_date.date()
-
-    rate_entry = ExchangeRate.query.filter(
-        ExchangeRate.from_currency_id == from_currency.id,
-        ExchangeRate.to_currency_id == to_currency.id,
-        ExchangeRate.date <= target_date
-    ).order_by(ExchangeRate.date.desc()).first()
-
-    if rate_entry:
-        return rate_entry.rate
-
-    rate = fetch_and_save_rate(from_currency, to_currency, target_date)
-    return rate if rate else Decimal(1)
+    return rate_for(from_currency, to_currency, target_date)
 
 
 def set_exchange_rate(service, trans_date=None):
@@ -127,12 +115,14 @@ def set_exchange_rate(service, trans_date=None):
         trans_date = trans_date.date()
 
     rate = get_exchange_rate_for_date(from_curr, to_curr, trans_date)
-    service.exchange_rate_to_base = rate
+    service.exchange_rate_to_base = rate  # None = falta capturar la tasa de esa fecha
 
-    if service.cost:
+    if service.cost and rate is not None:
         if not isinstance(service.cost, Decimal):
             service.cost = Decimal(str(service.cost))
         service.base_amount = service.cost * rate
+    else:
+        service.base_amount = None
 
 
 # ============================================

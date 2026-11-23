@@ -16,7 +16,7 @@ class CurrencyMixin:
     def get_currency(self):
         """Retorna el objeto Currency asociado o None."""
         if self.currency_code:
-            return Currency.query.get(self.currency_code)
+            return Currency.query.filter_by(code=self.currency_code).first()
         return None
 
     def get_formatted_amount(self, amount_field, **kwargs):
