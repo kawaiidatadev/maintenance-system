@@ -26,6 +26,10 @@ class User(UserMixin, db.Model):
     # Foto de perfil
     profile_picture = db.Column(db.String(200), nullable=True, comment='Ruta de la foto de perfil')
 
+    # Datos que entregó el directorio (bloqueados en SAMI) y cuándo
+    ldap_fields = db.Column(db.String(200), nullable=True)
+    ldap_synced_at = db.Column(db.DateTime, nullable=True)
+
     # Último acceso
     last_login = db.Column(db.DateTime, nullable=True, comment='Última fecha y hora de inicio de sesión')
 
@@ -55,7 +59,7 @@ class User(UserMixin, db.Model):
     # currency_preference = db.relationship('UserCurrencyPreference', backref='user_pref', uselist=False)
 
     def set_password(self, password):
-        """Establece la contraseña hasheada"""
+        """Sólo para pruebas y desarrollo: la aplicación instalada no usa contraseñas propias."""
         self.password_hash = generate_password_hash(password)
 
     def check_password(self, password):

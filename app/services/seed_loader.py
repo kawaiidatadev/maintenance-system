@@ -26,31 +26,3 @@ def load_seed(seed_dir, data_dir, db_filename='sami.db'):
     if os.path.isdir(seed_uploads):
         shutil.copytree(seed_uploads, os.path.join(data_dir, 'uploads'), dirs_exist_ok=True)
     return True
-
-
-def ensure_installer_admin(username, password, email=None):
-    """Garantiza que la cuenta capturada en el instalador exista como administrador
-    (con datos migrados ya hay usuarios y create_admin no la crearía)."""
-    if not username or not password:
-        return None
-    from sqlalchemy import func
-    from werkzeug.security import generate_password_hash
-    from app import db
-    from app.core.access import assign_profile
-    from app.core.models import Profile
-    from app.models.user import User
-    user = User.query.filter(func.lower(User.username) == username.lower()).first()
-    if user:
-        return user  # ya existía en los datos migrados: se respeta su contraseña
-    email = email or f'{username}@sami.local'
-    if User.query.filter(func.lower(User.email) == email.lower()).first():
-        email = f'{username}.instalador@sami.local'
-    user = User(username=username, email=email, role='admin', is_active=True,
-                password_hash=generate_password_hash(password))
-    db.session.add(user)
-    db.session.flush()
-    profile = Profile.query.filter_by(key='admin').first()
-    if profile:
-        assign_profile(user, profile)
-    db.session.commit()
-    return user

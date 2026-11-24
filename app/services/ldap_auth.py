@@ -14,7 +14,9 @@ Configuración (sami.env o variables de entorno):
     LDAP_DEFAULT_ROLE=tecnico
     LDAP_AUTO_CREATE=true                        # crea el usuario en SAMI al primer inicio de sesión
     LDAP_SYNC_ROLES=true                         # actualiza el rol en cada inicio según los grupos
-    LDAP_LOCAL_FALLBACK=admin                    # admin | all | none — cuentas locales permitidas
+
+Sólo se entra con la cuenta de red: no hay contraseñas propias de SAMI. La primera persona que inicia
+sesión en una instalación sin usuarios queda como administradora (ver app/services/succession.py).
 
 Las cuentas creadas desde LDAP guardan un hash inutilizable con prefijo ``ldap$``;
 su contraseña vive sólo en el directorio.
@@ -55,7 +57,6 @@ class LdapSettings:
     default_role: str = 'tecnico'
     auto_create: bool = True
     sync_roles: bool = True
-    local_fallback: str = 'admin'
 
     @classmethod
     def load(cls):
@@ -65,7 +66,7 @@ class LdapSettings:
         role_groups = cls.parse_role_groups(_env('LDAP_ROLE_GROUPS'))
         default_role = _env('LDAP_DEFAULT_ROLE', 'tecnico')
         return cls(
-            enabled=_env_bool('LDAP_ENABLED'),
+            enabled=_env_bool('LDAP_ENABLED') or not local_login_allowed(),
             servers=[s.strip() for s in _env('LDAP_SERVER').split(',') if s.strip()],
             base_dn=_env('LDAP_BASE_DN'),
             upn_suffix=_env('LDAP_UPN_SUFFIX').lstrip('@'),
@@ -77,7 +78,6 @@ class LdapSettings:
             default_role=default_role or 'tecnico',
             auto_create=_env_bool('LDAP_AUTO_CREATE', True),
             sync_roles=_env_bool('LDAP_SYNC_ROLES', True),
-            local_fallback=_env('LDAP_LOCAL_FALLBACK', 'admin').lower(),
         )
 
     @staticmethod
@@ -99,7 +99,7 @@ class LdapSettings:
             if not is_set('ldap.enabled'):
                 return None
             return cls(
-                enabled=cfg('ldap.enabled'),
+                enabled=cfg('ldap.enabled') or not local_login_allowed(),
                 servers=[x.strip() for x in (cfg('ldap.server') or '').split(',') if x.strip()],
                 base_dn=cfg('ldap.base_dn') or '',
                 upn_suffix=(cfg('ldap.upn_suffix') or '').lstrip('@'),
@@ -111,7 +111,6 @@ class LdapSettings:
                 default_role=cfg('ldap.default_profile') or 'tecnico',
                 auto_create=cfg('ldap.auto_create'),
                 sync_roles=cfg('ldap.sync_roles'),
-                local_fallback=(cfg('ldap.local_fallback') or 'admin').lower(),
             )
         except Exception:
             return None
@@ -129,6 +128,7 @@ class LdapResult:
     mobile: str = ''
     groups: list = field(default_factory=list)
     role: str = ''
+    accounts: dict = field(default_factory=dict)  # estado en AD de las cuentas consultadas
 
 
 def normalize_username(raw, settings=None):
@@ -154,7 +154,49 @@ def _role_for(groups, settings):
     return None
 
 
-def authenticate(raw_username, password, settings=None):
+def _account_states(conn, base_dn, usernames, escape):
+    """Estado de otras cuentas (active | disabled | missing), leído con la sesión de quien entra.
+
+    Sirve para saber si los administradores siguen en la empresa. Si el directorio no deja consultar,
+    no se devuelve nada (nunca se supone que alguien se fue por un error de lectura)."""
+    states = {}
+    for name in usernames:
+        try:
+            conn.search(base_dn, f'(&(objectClass=user)(sAMAccountName={escape(name)}))',
+                        attributes=['userAccountControl'])
+            if not conn.entries:
+                states[name] = 'missing'
+                continue
+            raw = conn.entries[0]['userAccountControl'].value
+            if raw is not None:
+                states[name] = 'disabled' if int(raw) & 2 else 'active'
+        except Exception as exc:
+            logger.warning('No se pudo consultar la cuenta %s: %s', name, exc)
+    return states
+
+
+def reachable(server, timeout=3):
+    """¿El servidor acepta conexiones? (no prueba credenciales)."""
+    import socket
+    from urllib.parse import urlsplit
+    parts = urlsplit(server if '://' in server else f'ldap://{server}')
+    try:
+        with socket.create_connection((parts.hostname, parts.port or (636 if parts.scheme == 'ldaps' else 389)), timeout):
+            return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def restore_access():
+    """Rescate: olvida la configuración LDAP guardada en SAMI y vuelve a la de sami_shared.env."""
+    from app import db
+    from app.models.setting import Setting
+    n = Setting.query.filter(Setting.setting_key.like('ldap.%')).delete(synchronize_session=False)
+    db.session.commit()
+    return n
+
+
+def authenticate(raw_username, password, settings=None, check_accounts=()):
     """Valida usuario/contraseña con un bind al directorio y lee sus atributos."""
     settings = settings or LdapSettings.load()
     if not settings.enabled or not settings.servers:
@@ -208,6 +250,9 @@ def authenticate(raw_username, password, settings=None):
                 result.mobile = val('mobile') or ''
                 groups = val('memberOf') or []
                 result.groups = groups if isinstance(groups, list) else [groups]
+                others = [u for u in check_accounts if u != username]
+                if others:
+                    result.accounts = _account_states(conn, settings.base_dn, others, escape_filter_chars)
     finally:
         try:
             conn.unbind()
@@ -228,27 +273,29 @@ def is_ldap_account(user):
     return bool(user and (user.password_hash or '').startswith(LDAP_HASH_PREFIX))
 
 
-def local_login_allowed(user, settings=None):
-    settings = settings or LdapSettings.load()
-    if not settings.enabled:
-        return True
-    if is_ldap_account(user):
-        return False
-    if settings.local_fallback == 'all':
-        return True
-    if settings.local_fallback == 'admin':
-        return user.role == 'admin'
-    return False
+def local_login_allowed():
+    """Las contraseñas propias de SAMI no existen para el usuario final: sólo se entra por LDAP.
+
+    Única excepción: el código fuente en desarrollo/pruebas, con SAMI_DEV_LOCAL_LOGIN=1. El ejecutable
+    instalado nunca la acepta, aunque la variable esté definida.
+    """
+    import config
+    return not config.IS_FROZEN and _env_bool('SAMI_DEV_LOCAL_LOGIN')
 
 
-def provision_user(result, settings=None):
-    """Crea o actualiza el usuario local a partir de los datos del directorio."""
+def provision_user(result, settings=None, claim_admin=False):
+    """Crea o actualiza el usuario a partir de los datos del directorio.
+
+    ``claim_admin``: quien entra está en el equipo donde se instaló SAMI; si todavía no hay usuarios,
+    queda como administrador."""
     from sqlalchemy import func
     from app import db
     from app.models.user import User
+    from app.services import identity, succession
 
     settings = settings or LdapSettings.load()
     user = User.query.filter(func.lower(User.username) == result.username).first()
+    first_admin = succession.can_claim_first_admin() if claim_admin else False
     email = (result.email or f'{result.username}@{settings.upn_suffix or "ldap.local"}').lower()
     email_taken = User.query.filter(func.lower(User.email) == email)
     if user:
@@ -264,9 +311,9 @@ def provision_user(result, settings=None):
         return profile or Profile.query.filter_by(key='tecnico').first()
 
     if not user:
-        if not settings.auto_create:
+        if not settings.auto_create and not first_admin:
             return None
-        target = profile_for(result.role or settings.default_role)
+        target = profile_for('admin' if first_admin else result.role or settings.default_role)
         user = User(username=result.username, email=email,
                     password_hash=LDAP_HASH_PREFIX + secrets.token_hex(16),
                     role=target.base_role if target else (result.role or 'tecnico'), is_active=True)
@@ -277,16 +324,28 @@ def provision_user(result, settings=None):
         created = True
     else:
         created = False
-        if result.role and settings.sync_roles:
+        if not is_ldap_account(user):
+            # Cuenta creada en versiones anteriores con contraseña propia: ahora la valida el directorio
+            user.password_hash = LDAP_HASH_PREFIX + secrets.token_hex(16)
+        target = None
+        if first_admin:
+            target = profile_for('admin')
+            user.is_active = True
+        elif result.role and settings.sync_roles:
             target = profile_for(result.role)
-            if target:
-                assign_profile(user, target)
+            if target and target.base_role != 'admin' and succession.is_last_admin(user):
+                target = None  # un cambio de grupos en AD nunca deja al sistema sin administrador
+        if target:
+            assign_profile(user, target)
     user.full_name = result.full_name or user.full_name
     if result.email:
         user.email = email
     user.department = result.department or user.department
     user.phone = result.phone or user.phone
     user.mobile_phone = result.mobile or user.mobile_phone
+    identity.mark_synced(user, {'full_name': result.full_name, 'email': result.email,
+                                'department': result.department, 'phone': result.phone,
+                                'mobile_phone': result.mobile})
     db.session.commit()
     if created:
         try:
@@ -294,4 +353,6 @@ def provision_user(result, settings=None):
             seed_data.seed_user_preferences(user.id)
         except Exception:
             db.session.rollback()
+    if first_admin:
+        succession.first_admin_created(user)
     return user

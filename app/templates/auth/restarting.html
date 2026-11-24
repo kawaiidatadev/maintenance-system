@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Reiniciando{% endblock %}
+{% block content %}
+<div class="text-center py-5" role="status">
+    <div class="spinner-border text-primary mb-3"></div>
+    <h2 class="h4">SAMI se está reiniciando</h2>
+    <p class="text-muted">Tarda unos segundos. Esta página continúa sola.</p>
+    <p id="slow" class="d-none">Está tardando más de lo normal. Abre SAMI desde su acceso directo.</p>
+</div>
+<script>
+(function () {
+    var target = {{ local_url|tojson }} + {{ url_for('auth.devices')|tojson }}, tries = 0;
+    function ping() {
+        if (++tries > 45) { document.getElementById('slow').classList.remove('d-none'); }
+        fetch({{ url_for('auth.login')|tojson }}, {cache: 'no-store', redirect: 'manual'})
+            .then(function () { location.href = target; }).catch(function () { setTimeout(ping, 1500); });
+    }
+    setTimeout(ping, 5000);
+})();
+</script>
+{% endblock %}

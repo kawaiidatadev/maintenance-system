@@ -17,7 +17,6 @@
                     {% for role, group in settings.role_groups %}<div><code>{{ group }}</code> → {{ role }}</div>{% else %}<span class="text-muted">sin mapeo</span>{% endfor %}
                     <div>Por defecto → {{ settings.default_role }}</div></li>
                 <li class="list-group-item">Alta automática: {{ 'Sí' if settings.auto_create else 'No' }} · Sincronizar roles: {{ 'Sí' if settings.sync_roles else 'No' }}</li>
-                <li class="list-group-item">Cuentas locales permitidas: <code>{{ settings.local_fallback }}</code></li>
             </ul>
         </div>
     </div>

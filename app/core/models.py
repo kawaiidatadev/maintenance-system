@@ -51,6 +51,21 @@ class UserProfile(db.Model):
     profile = db.relationship('Profile')
 
 
+class AdminSuccessor(db.Model):
+    """Personas, en orden, que pueden asumir la administración si el administrador deja la empresa."""
+    __tablename__ = 'admin_successors'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), unique=True, nullable=False)
+    position = db.Column(db.Integer, nullable=False, default=1)
+    notes = db.Column(db.String(200))
+    created_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user = db.relationship('User', foreign_keys=[user_id])
+    created_by = db.relationship('User', foreign_keys=[created_by_id])
+
+
 class AuditLog(db.Model):
     __tablename__ = 'audit_logs'
 

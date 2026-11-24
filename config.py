@@ -206,8 +206,32 @@ def build_engine_options(uri):
 # ============================================================
 # CONFIGURACIÓN
 # ============================================================
+def _secret_key():
+    """Clave de las sesiones. Instalado: si no está en la configuración, se genera una sola vez y la
+    comparten todas las PCs que usan la misma carpeta de datos (secret.key)."""
+    key = os.environ.get('SECRET_KEY')
+    if key:
+        return key
+    if not IS_FROZEN:
+        return 'cambia-esta-clave-en-sami.env'
+    import secrets
+    path = os.path.join(BASE_DATA_DIR, 'secret.key')
+    try:
+        os.makedirs(BASE_DATA_DIR, exist_ok=True)
+        with open(path, 'x', encoding='ascii') as fh:   # sólo la primera PC la crea
+            fh.write(secrets.token_hex(32))
+    except OSError:
+        pass
+    try:
+        with open(path, encoding='ascii') as fh:
+            key = fh.read().strip()
+    except OSError:
+        key = ''
+    return key if len(key) >= 32 else secrets.token_hex(32)
+
+
 class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY') or 'cambia-esta-clave-en-sami.env'
+    SECRET_KEY = _secret_key()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     DATA_DIR = DATA_DIR

@@ -47,7 +47,7 @@
 .md-lab.on rect { stroke: var(--bs-link-color); stroke-width: 2; }
 @media (max-width: 767px) { .md-view { height: 62vh; } }
 @media print { .md-printing .navbar, .md-printing .sami-sidebar, .md-printing .ws-bar, .md-printing .md-toolbar, .md-printing .md-wizard, .md-printing form { display: none !important; } .md-printing .md-view { height: 250mm; } }
-.md-wizard { position: sticky; top: 120px; max-height: calc(100vh - 135px); overflow-y: auto; }
+.md-wizard { position: sticky; top: calc(var(--top-vis, 108px) + 14px); max-height: calc(100vh - var(--top-vis, 108px) - 28px); overflow-y: auto; }
 .md-wizard .md-q { font-size: 1.05rem; font-weight: 600; }
 .md-opt { text-align: left; white-space: normal; }
 .md-opt small { display: block; opacity: .8; font-weight: 400; }

@@ -283,7 +283,7 @@ def test_ldap_login_provisions_user(app, client, monkeypatch):
     monkeypatch.setenv('LDAP_UPN_SUFFIX', 'idear.local')
     monkeypatch.setenv('LDAP_ROLE_GROUPS', 'supervisor:SAMI-Supervisores')
 
-    def fake_auth(raw, password, settings=None):
+    def fake_auth(raw, password, settings=None, check_accounts=()):
         settings = settings or ldap_auth.LdapSettings.load()
         user = ldap_auth.normalize_username(raw)
         if user == 'jperez' and password == 'RedPass1':
@@ -301,14 +301,6 @@ def test_ldap_login_provisions_user(app, client, monkeypatch):
     assert user.role == 'supervisor' and user.full_name == 'Juan Pérez'
     assert user.password_hash.startswith('ldap$')
     client.get('/auth/logout')
-    # Admin local de respaldo sigue entrando; técnico local no (LDAP_LOCAL_FALLBACK=admin)
-    assert login(client, 'admin', 'Admin123!').status_code == 302
-    client.get('/auth/logout')
-    assert login(client, 'tecnico1', 'Tec123!').status_code == 200
-    # Directorio caído → respaldo local para admin
-    monkeypatch.setattr(ldap_auth, 'authenticate',
-                        lambda *a, **k: ldap_auth.LdapResult('unavailable', 'sin red'))
-    assert login(client, 'admin', 'Admin123!').status_code == 302
 
 
 def test_login_rejects_open_redirect(app, client):

@@ -2,18 +2,16 @@
 ;  SAMI · Sistema de Asistencia al Mantenimiento Industrial
 ;  Instalador Windows (Inno Setup 6) — NO requiere administrador.
 ;
-;  Modos:
-;   - Equipo de producción (recomendado, sin TI): SAMI corre en cada PC en
-;     http://localhost:<puerto> y todas comparten base de datos y archivos en la
-;     carpeta de red (\\mercury\Mtto_Prod\SAMI). Arranca con la sesión de Windows.
-;     No necesita firewall, cuenta de servicio ni permisos de administrador.
-;   - Servidor para la red: una PC atiende a las demás y a celulares.
-;     (Con administrador: tarea de arranque y regla de firewall.)
-;   - Acceso directo: sólo crea el acceso a un servidor existente.
+;  Formas de uso (se preguntan con palabras sencillas):
+;   - server      (recomendado) se instala en UNA PC y las demás, y los celulares, lo abren
+;                 con el navegador en https://NOMBRE-PC:5443 (cifrado).
+;   - production  se instala en CADA PC y todas usan la misma carpeta de red.
+;   - client      sólo crea el acceso directo a una PC que ya lo comparte.
+;  No se crean usuarios: la primera persona que entra con su cuenta de red es administradora.
 ; ============================================================================
 #define AppName "SAMI - Mantenimiento"
 #ifndef AppVersion
-  #define AppVersion "2.8.0"
+  #define AppVersion "2.9.0"
 #endif
 #define TaskName "SAMI Servidor"
 
@@ -37,6 +35,7 @@ PrivilegesRequiredOverridesAllowed=dialog commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
+DisableWelcomePage=no
 DisableProgramGroupPage=yes
 ShowLanguageDialog=no
 CloseApplications=force
@@ -44,26 +43,37 @@ CloseApplications=force
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
+[Messages]
+PrivilegesRequiredOverrideInstruction=¿Quién usará SAMI en esta computadora?
+PrivilegesRequiredOverrideText1=Elige «Sólo para mí» si no tienes contraseña de administrador de Windows: funciona igual y es lo más común.
+PrivilegesRequiredOverrideText2=Elige «Sólo para mí» si no tienes contraseña de administrador de Windows: funciona igual y es lo más común.
+PrivilegesRequiredOverrideAllUsers=Para &todos los usuarios de Windows (pide administrador)
+PrivilegesRequiredOverrideAllUsersRecommended=Para &todos los usuarios de Windows (pide administrador)
+PrivilegesRequiredOverrideCurrentUser=Sólo para &mí (recomendado)
+PrivilegesRequiredOverrideCurrentUserRecommended=Sólo para &mí (recomendado)
+WelcomeLabel2=Este asistente instalará [name/ver].%n%nTe hará unas pocas preguntas y explicará cada una. No borra datos existentes.%n%nNo se crean usuarios ni contraseñas: cada persona entra con su cuenta de Windows de la empresa, y la primera que entre quedará como administradora.
+
 [Types]
-Name: "production"; Description: "Equipo de producción: SAMI en esta PC con datos compartidos en la red (recomendado, sin TI)"
-Name: "server"; Description: "Servidor para la red: esta PC atiende a otras PCs y celulares"
-Name: "client"; Description: "Acceso directo a un servidor SAMI existente"
+Name: "server"; Description: "Varias computadoras y celulares (recomendado)"
+Name: "production"; Description: "Instalar en cada computadora"
+Name: "client"; Description: "Sólo un acceso directo"
 
 [Components]
-Name: "production"; Description: "Equipo de producción"; Types: production; Flags: exclusive
-Name: "server"; Description: "Servidor de red"; Types: server; Flags: exclusive
-Name: "client"; Description: "Acceso de cliente"; Types: client; Flags: exclusive
+Name: "server"; Description: "Compartir desde esta PC"; Types: server; Flags: exclusive
+Name: "production"; Description: "Sólo esta PC"; Types: production; Flags: exclusive
+Name: "client"; Description: "Acceso directo"; Types: client; Flags: exclusive
 
 [Tasks]
 Name: "seeddata"; Description: "Cargar los datos reales del sistema anterior (sólo si la carpeta de datos está vacía)"; Components: production server; Check: SeedAvailable; Flags: unchecked
-Name: "envshortcuts"; Description: "Accesos directos a los entornos de Pruebas y Capacitación"; Components: production server
-Name: "firewall"; Description: "Permitir el acceso desde otras computadoras (regla de firewall, requiere administrador)"; Components: server; Check: IsAdminInstallMode
+Name: "envshortcuts"; Description: "Accesos directos a Pruebas y Capacitación (copias para practicar, separadas de los datos reales)"; Components: production server; Flags: unchecked
+Name: "firewall"; Description: "Permitir que otros equipos se conecten a esta PC (Windows pedirá permiso de administrador; si no lo tienes, se puede hacer después)"; Components: server
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"
 
 [Files]
 Source: "..\_build\dist\SAMI\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: production server
 Source: "..\logo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\MANUAL_INSTALACION.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\docs\INSTALAR_DESDE_USB.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 #if FileExists(AddBackslash(SourcePath) + "..\_build\seed\sami.db") && Defined(WithSeed)
 Source: "..\_build\seed\sami.db"; DestDir: "{app}\seed"; Flags: ignoreversion; Components: production server
 Source: "..\_build\seed\uploads\*"; DestDir: "{app}\seed\uploads"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Components: production server
@@ -98,15 +108,14 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 
 [Code]
 var
-  DataPage: TInputQueryWizardPage;
-  AdminPage: TInputQueryWizardPage;
-  NetPage: TInputQueryWizardPage;
+  UsePage: TWizardPage;
+  UseRadio: array[0..2] of TNewRadioButton;
+  DataPage: TInputDirWizardPage;
   ServicePage: TInputQueryWizardPage;
-  LdapOptPage: TInputOptionWizardPage;
   LdapPage: TInputQueryWizardPage;
   ClientPage: TInputQueryWizardPage;
   ExistingConfig: Boolean;   // actualización de esta PC
-  JoinExisting: Boolean;     // la carpeta de datos ya tiene una base de SAMI (otra PC la creó)
+  JoinExisting: Boolean;     // la carpeta de datos ya tiene una base de SAMI
 
 function LocalDir(): String;
 begin
@@ -138,7 +147,6 @@ end;
 
 function UseStartupFolder(): Boolean;
 begin
-  // El servidor con admin usa tarea programada; todo lo demás, la carpeta de Inicio
   Result := IsProduction() or (IsServer() and not IsAdminInstallMode);
 end;
 
@@ -149,11 +157,6 @@ begin
   #else
   Result := False;
   #endif
-end;
-
-function IsUncPath(const P: String): Boolean;
-begin
-  Result := (Copy(P, 1, 2) = '\\') or (Copy(P, 1, 2) = '//');
 end;
 
 function ReadEnvValue(const Key: String): String;
@@ -181,177 +184,249 @@ end;
 function GetServerUrl(Param: String): String;
 begin
   Result := Trim(ClientPage.Values[0]);
-  if Result = '' then
-    Result := 'http://localhost:5000';
 end;
 
-function RandomHex(Len: Integer): String;
-var
-  I: Integer;
+function ShareUrl(): String;
 begin
-  Result := '';
-  for I := 1 to Len do
-    Result := Result + Copy('0123456789abcdef', Random(16) + 1, 1);
+  Result := 'https://' + GetComputerNameString() + ':5443';
+end;
+
+procedure AddUse(Index, Y: Integer; const Title, Detail: String);
+var
+  T: TNewStaticText;
+begin
+  UseRadio[Index] := TNewRadioButton.Create(UsePage);
+  UseRadio[Index].Parent := UsePage.Surface;
+  UseRadio[Index].Top := ScaleY(Y);
+  UseRadio[Index].Left := 0;
+  UseRadio[Index].Width := UsePage.SurfaceWidth;
+  UseRadio[Index].Height := ScaleY(20);
+  UseRadio[Index].Caption := Title;
+  UseRadio[Index].Font.Style := [fsBold];
+  T := TNewStaticText.Create(UsePage);
+  T.Parent := UsePage.Surface;
+  T.AutoSize := False;
+  T.WordWrap := True;
+  T.Left := ScaleX(20);
+  T.Top := ScaleY(Y + 21);
+  T.Width := UsePage.SurfaceWidth - ScaleX(20);
+  T.Height := ScaleY(46);
+  T.Caption := Detail;
+end;
+
+procedure ApplyUse();
+begin
+  if UseRadio[0].Checked then
+    WizardSelectComponents('server,!production,!client')
+  else if UseRadio[1].Checked then
+    WizardSelectComponents('production,!server,!client')
+  else
+    WizardSelectComponents('client,!server,!production');
 end;
 
 procedure InitializeWizard;
+var
+  Kind, Shared: String;
 begin
   ExistingConfig := FileExists(EnvFile());
   JoinExisting := False;
 
-  DataPage := CreateInputQueryPage(wpSelectComponents,
-    'Ubicación de los datos', 'Carpeta compartida donde vive SAMI',
-    'Todas las PCs de producción deben usar la MISMA carpeta. Si otra PC ya instaló SAMI ahí, ' +
-    'esta se unirá automáticamente a esa base de datos.');
-  DataPage.Add('Carpeta de datos:', False);
-  DataPage.Values[0] := '\\mercury\Mtto_Prod\SAMI';
+  UsePage := CreateCustomPage(wpSelectDir, '¿Dónde se va a usar SAMI?', 'Elige la opción que describe lo que necesitas. Se puede cambiar después.');
+  AddUse(0, 0, 'En varias computadoras y celulares  (recomendado)',
+    'Se instala sólo en ESTA PC. Los demás lo abren con el navegador, sin instalar nada. ' +
+    'Esta PC debe quedarse encendida y con la sesión de Windows iniciada.');
+  AddUse(1, 74, 'Sólo en esta computadora, o instalarlo en cada una',
+    'Cada persona instala SAMI en su PC y todas usan la misma carpeta de red. ' +
+    'No funciona en celulares: su dirección (localhost) sólo existe dentro de cada PC.');
+  AddUse(2, 148, 'Ya está instalado en otra PC: sólo quiero el acceso directo',
+    'No instala el programa. Crea un icono que abre la dirección de la PC que ya lo comparte.');
+  Kind := ExpandConstant('{param:TYPE|}');
+  UseRadio[1].Checked := (Kind = 'production') or (ExistingConfig and (ReadEnvValue('NET_SHARE') <> 'https') and (ReadEnvValue('HOST') <> '0.0.0.0'));
+  UseRadio[2].Checked := Kind = 'client';
+  UseRadio[0].Checked := not (UseRadio[1].Checked or UseRadio[2].Checked);
 
-  AdminPage := CreateInputQueryPage(DataPage.ID,
-    'Administrador de SAMI', 'Primera instalación: cuenta para administrar el sistema',
-    'Los usuarios entrarán con su cuenta de Windows (LDAP). Esta cuenta local sirve para la primera ' +
-    'configuración y como respaldo. Guárdala en un lugar seguro.');
-  AdminPage.Add('Usuario:', False);
-  AdminPage.Add('Contraseña (mínimo 8 caracteres):', True);
-  AdminPage.Add('Confirmar contraseña:', True);
-  AdminPage.Add('Correo (opcional):', False);
-  AdminPage.Values[0] := 'admin';
+  Shared := '\\mercury\Mtto_Prod\SAMI';
+  if not DirExists('\\mercury\Mtto_Prod') then
+    Shared := LocalDir() + '\datos';
+  DataPage := CreateInputDirPage(UsePage.ID, '¿Dónde se guardan los datos?',
+    'Aquí quedan la base de datos, las fotos, los documentos y los respaldos.',
+    'Usa una carpeta de red si varias PCs instalarán SAMI, o si quieres que la empresa la respalde. ' +
+    'Si la carpeta ya tiene datos de SAMI, se usarán tal como están: no se borran.' + #13#10 + #13#10 +
+    'Para empezar vacío, elige una carpeta nueva.', False, 'SAMI');
+  DataPage.Add('Carpeta de datos:');
+  DataPage.Values[0] := Shared;
 
-  NetPage := CreateInputQueryPage(AdminPage.ID,
-    'Puerto', 'Puerto local de SAMI',
-    'Normalmente no hay que cambiarlo. Cambia sólo si otra aplicación ya usa el 5000.');
-  NetPage.Add('Puerto:', False);
-  NetPage.Values[0] := '5000';
-
-  ServicePage := CreateInputQueryPage(NetPage.ID,
-    'Cuenta del servicio (opcional)', 'Sólo para el modo servidor instalado para todos los usuarios',
-    'Si los datos están en una carpeta de red, indica una cuenta de dominio con acceso a ella. ' +
-    'Vacío = cuenta SYSTEM.');
-  ServicePage.Add('Cuenta (DOMINIO\usuario):', False);
-  ServicePage.Add('Contraseña:', True);
-
-  LdapOptPage := CreateInputOptionPage(ServicePage.ID,
-    'Inicio de sesión', 'Autenticación con la cuenta de Windows',
-    'Con LDAP cada persona entra con su usuario y contraseña de Windows. No requiere que TI cree nada: ' +
-    'los perfiles se asignan dentro de SAMI.', False, False);
-  LdapOptPage.Add('Usar la cuenta de Windows (LDAP / Active Directory)');
-  LdapOptPage.Values[0] := True;
-
-  LdapPage := CreateInputQueryPage(LdapOptPage.ID,
-    'LDAP / Active Directory', 'Datos del dominio (detectados para IDEAR)',
-    'Los grupos son opcionales: si no existen, todos entran como "técnico" y el administrador ' +
-    'asigna perfiles en Configuración › Usuarios.');
-  LdapPage.Add('Servidor(es) LDAP:', False);
-  LdapPage.Add('Base DN:', False);
-  LdapPage.Add('Sufijo UPN (usuario@sufijo):', False);
-  LdapPage.Add('Dominio NetBIOS:', False);
-  LdapPage.Add('Grupo AD → Administrador (opcional):', False);
-  LdapPage.Add('Grupo AD → Supervisor (opcional):', False);
+  LdapPage := CreateInputQueryPage(DataPage.ID,
+    'Cuentas de la empresa', 'Con qué servidor se comprueban los usuarios (LDAP / Active Directory)',
+    'Cada persona entra con su usuario y contraseña de Windows. SAMI no guarda contraseñas. ' +
+    'Estos datos son los de IDEAR; cámbialos sólo si TI te dio otros.');
+  LdapPage.Add('Servidor de dominio:', False);
+  LdapPage.Add('Base del directorio (Base DN):', False);
+  LdapPage.Add('Lo que va después de la arroba en el usuario:', False);
+  LdapPage.Add('Nombre corto del dominio:', False);
+  LdapPage.Add('Grupo de red cuyos miembros serán administradores (opcional):', False);
   LdapPage.Values[0] := 'ldap://Stardust.Idear.local';
   LdapPage.Values[1] := 'DC=Idear,DC=local';
   LdapPage.Values[2] := 'idear.local';
   LdapPage.Values[3] := 'IDEAR';
-  LdapPage.Values[4] := '';
-  LdapPage.Values[5] := '';
 
-  ClientPage := CreateInputQueryPage(wpSelectComponents,
-    'Servidor SAMI', 'Dirección del servidor en la red', 'Escribe la dirección del servidor SAMI.');
-  ClientPage.Add('URL del servidor:', False);
-  ClientPage.Values[0] := 'http://localhost:5000';
+  ServicePage := CreateInputQueryPage(LdapPage.ID,
+    'Cuenta de arranque (opcional)', 'SAMI arrancará al encender la PC, aunque nadie inicie sesión',
+    'Si los datos están en una carpeta de red, escribe una cuenta de la empresa que pueda guardar ahí. ' +
+    'Si están en esta PC, déjalo vacío. La contraseña la guarda Windows, no SAMI.');
+  ServicePage.Add('Cuenta (DOMINIO\usuario):', False);
+  ServicePage.Add('Contraseña:', True);
+
+  ClientPage := CreateInputQueryPage(UsePage.ID,
+    'Dirección de SAMI', '¿Qué PC lo comparte?',
+    'Búscala en esa PC: SAMI › Inicio › Otros equipos y celular. Se ve así: https://NOMBRE-PC:5443');
+  ClientPage.Add('Dirección:', False);
+  ClientPage.Values[0] := ExpandConstant('{param:URL|https://}');
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
-  if PageID = ClientPage.ID then
+  if PageID = wpSelectComponents then
+    Result := True
+  else if PageID = UsePage.ID then
+  begin
+    ApplyUse();   // valor inicial; también vale si la pregunta se omite
+    Result := ExistingConfig;
+  end
+  else if PageID = ClientPage.ID then
     Result := RunsSami()
   else if PageID = DataPage.ID then
     Result := (not RunsSami()) or ExistingConfig
-  else if PageID = NetPage.ID then
-    Result := (not RunsSami()) or ExistingConfig
-  else if (PageID = AdminPage.ID) or (PageID = LdapOptPage.ID) then
-    Result := (not RunsSami()) or ExistingConfig or JoinExisting
   else if PageID = LdapPage.ID then
-    Result := (not RunsSami()) or ExistingConfig or JoinExisting or (not LdapOptPage.Values[0])
+    Result := (not RunsSami()) or ExistingConfig or JoinExisting
   else if PageID = ServicePage.ID then
     Result := (not IsServer()) or (not IsAdminInstallMode) or ExistingConfig;
 end;
 
+procedure CurPageChanged(CurPageID: Integer);
+var
+  S: String;
+begin
+  if CurPageID = wpFinished then
+  begin
+    if not RunsSami() then
+      S := 'Se creó el acceso directo a ' + GetServerUrl('') + '.'
+    else
+    begin
+      S := 'SAMI quedó instalado.' + #13#10 + #13#10 + 'En esta PC: icono «SAMI Mantenimiento» (http://localhost:5000).' + #13#10;
+      if IsServer() then
+        S := S + 'En otras PCs y celulares de la misma red: ' + ShareUrl() + #13#10 +
+          'La primera vez el navegador avisará que la conexión no es privada: elige Configuración avanzada › Continuar.' + #13#10;
+      if not (ExistingConfig or JoinExisting) then
+        S := S + #13#10 + 'Entra tú primero: la primera persona que inicie sesión en esta PC quedará como administradora.';
+    end;
+    WizardForm.FinishedLabel.AutoSize := False;
+    WizardForm.FinishedLabel.Height := ScaleY(170);
+    WizardForm.FinishedLabel.Caption := S;
+    WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + ScaleY(176);
+  end;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
-  Port: Integer;
-  Dir: String;
+  Dir, Url: String;
 begin
   Result := True;
+  if CurPageID = UsePage.ID then
+    ApplyUse();
   if CurPageID = DataPage.ID then
   begin
-    Dir := Trim(DataPage.Values[0]);
-    if Dir = '' then
-    begin
-      MsgBox('Indica la carpeta de datos.', mbError, MB_OK); Result := False; Exit;
-    end;
+    Dir := RemoveBackslashUnlessRoot(Trim(DataPage.Values[0]));
+    DataPage.Values[0] := Dir;
     if (not ForceDirectories(Dir)) or (not SaveStringToFile(Dir + '\.sami_write_test', 'ok', False)) then
     begin
-      MsgBox('No se pudo escribir en ' + Dir + '.' + #13#10 +
-             'Verifica que la ruta exista y que tu usuario pueda guardar archivos ahí.', mbError, MB_OK);
+      SuppressibleMsgBox('No se pudo guardar en ' + Dir + '.' + #13#10 +
+             'Verifica que la carpeta exista y que tu usuario pueda guardar archivos ahí.', mbError, MB_OK, IDOK);
       Result := False; Exit;
     end;
     DeleteFile(Dir + '\.sami_write_test');
     JoinExisting := FileExists(Dir + '\sami.db');
     if JoinExisting then
-      MsgBox('Ya existe una base de SAMI en esta carpeta.' + #13#10 +
-             'Esta PC se unirá a ella con la configuración existente.', mbInformation, MB_OK);
+      if SuppressibleMsgBox('Esta carpeta YA TIENE datos de SAMI:' + #13#10 + Dir + #13#10 + #13#10 +
+             'Sí = usar esos datos (los mismos usuarios, equipos y órdenes).' + #13#10 +
+             'No = elegir otra carpeta para empezar vacío.', mbConfirmation, MB_YESNO, IDYES) = IDNO then
+      begin
+        JoinExisting := False; Result := False; Exit;
+      end;
   end;
-  if CurPageID = AdminPage.ID then
+  if (CurPageID = LdapPage.ID) and ((Trim(LdapPage.Values[0]) = '') or (Trim(LdapPage.Values[1]) = '') or (Trim(LdapPage.Values[2]) = '')) then
   begin
-    if Trim(AdminPage.Values[0]) = '' then
-    begin
-      MsgBox('Indica un nombre de usuario.', mbError, MB_OK); Result := False; Exit;
-    end;
-    if Length(AdminPage.Values[1]) < 8 then
-    begin
-      MsgBox('La contraseña debe tener al menos 8 caracteres.', mbError, MB_OK); Result := False; Exit;
-    end;
-    if AdminPage.Values[1] <> AdminPage.Values[2] then
-    begin
-      MsgBox('Las contraseñas no coinciden.', mbError, MB_OK); Result := False; Exit;
-    end;
+    SuppressibleMsgBox('El servidor, la base y el sufijo son indispensables: sin ellos nadie podría entrar.', mbError, MB_OK, IDOK);
+    Result := False; Exit;
   end;
-  if CurPageID = NetPage.ID then
+  if CurPageID = ClientPage.ID then
   begin
-    Port := StrToIntDef(Trim(NetPage.Values[0]), 0);
-    if (Port < 1024) or (Port > 65535) then
+    Url := Lowercase(Trim(ClientPage.Values[0]));
+    if ((Pos('http://', Url) <> 1) and (Pos('https://', Url) <> 1)) or (Length(Url) < 11) then
     begin
-      MsgBox('Puerto inválido (1024 a 65535).', mbError, MB_OK); Result := False; Exit;
+      SuppressibleMsgBox('Escribe la dirección completa, por ejemplo https://NOMBRE-PC:5443', mbError, MB_OK, IDOK);
+      Result := False; Exit;
+    end;
+    if Pos('localhost', Url) > 0 then
+    begin
+      SuppressibleMsgBox('«localhost» significa esta misma PC, donde no se instalará SAMI. Escribe el nombre de la PC que lo comparte.', mbError, MB_OK, IDOK);
+      Result := False; Exit;
     end;
   end;
   if (CurPageID = ServicePage.ID) and (Trim(ServicePage.Values[0]) <> '') and (ServicePage.Values[1] = '') then
   begin
-    MsgBox('Escribe la contraseña de la cuenta de servicio.', mbError, MB_OK); Result := False;
+    SuppressibleMsgBox('Escribe la contraseña de esa cuenta.', mbError, MB_OK, IDOK);
+    Result := False;
   end;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  if not RunsSami() then
+  begin
+    Result := 'Se creará un acceso directo a:' + NewLine + Space + GetServerUrl('');
+    Exit;
+  end;
+  if ExistingConfig then
+    Result := 'Actualización: se conservan la configuración y los datos de esta PC.' + NewLine + NewLine
+  else if IsServer() then
+    Result := 'Uso: varias computadoras y celulares. Esta PC lo comparte en' + NewLine + Space + ShareUrl() + NewLine + NewLine
+  else
+    Result := 'Uso: sólo esta computadora (http://localhost:5000).' + NewLine + NewLine;
+  Result := Result + 'Programa en:' + NewLine + Space + WizardDirValue() + NewLine + NewLine +
+    'Datos en:' + NewLine + Space + GetDataDir('') + NewLine;
+  if JoinExisting then
+    Result := Result + Space + '(ya tiene datos: se usarán tal como están)' + NewLine
+  else if not ExistingConfig then
+    Result := Result + Space + '(empieza vacío, sin usuarios)' + NewLine + NewLine + 'Usuarios: cuentas de Windows de ' + Trim(LdapPage.Values[3]) + NewLine;
+  if MemoTasksInfo <> '' then
+    Result := Result + NewLine + MemoTasksInfo;
 end;
 
 procedure WriteLocalEnv();
 var
   Lines: TArrayOfString;
 begin
-  SetArrayLength(Lines, 9);
+  SetArrayLength(Lines, 10);
   Lines[0] := '# Configuración local de SAMI en esta PC (generada por el instalador)';
   Lines[1] := 'FLASK_ENV=production';
   Lines[2] := 'DB_ENGINE=sqlite';
   Lines[3] := 'SAMI_DATA_DIR=' + Trim(DataPage.Values[0]);
-  Lines[4] := 'PORT=' + Trim(NetPage.Values[0]);
+  Lines[4] := 'PORT=5000';
+  Lines[5] := 'HOST=127.0.0.1';
   if IsServer() then
   begin
-    Lines[5] := 'HOST=0.0.0.0';
-    Lines[6] := 'BASE_URL=http://' + GetComputerNameString() + ':' + Trim(NetPage.Values[0]);
+    Lines[6] := 'NET_SHARE=https';
+    Lines[7] := 'BASE_URL=' + ShareUrl();
   end
   else
   begin
-    Lines[5] := 'HOST=127.0.0.1';
-    Lines[6] := 'BASE_URL=http://localhost:' + Trim(NetPage.Values[0]);
+    Lines[6] := 'NET_SHARE=no';
+    Lines[7] := 'BASE_URL=http://localhost:5000';
   end;
-  Lines[7] := 'SCHEDULER_ENABLED=1';
-  Lines[8] := '# La configuración común (clave, LDAP) está en <carpeta de datos>\sami_shared.env';
+  Lines[8] := 'SCHEDULER_ENABLED=1';
+  Lines[9] := '# La configuración común (LDAP) está en <carpeta de datos>\sami_shared.env';
   SaveStringsToUTF8File(EnvFile(), Lines, False);
 end;
 
@@ -364,29 +439,22 @@ begin
   if FileExists(Path) then
     Exit;
   Roles := '';
-  if Trim(LdapPage.Values[4]) <> '' then Roles := 'admin:' + Trim(LdapPage.Values[4]);
-  if Trim(LdapPage.Values[5]) <> '' then
-  begin
-    if Roles <> '' then Roles := Roles + ';';
-    Roles := Roles + 'supervisor:' + Trim(LdapPage.Values[5]);
-  end;
-  SetArrayLength(Lines, 16);
+  if Trim(LdapPage.Values[4]) <> '' then
+    Roles := 'admin:' + Trim(LdapPage.Values[4]);
+  SetArrayLength(Lines, 13);
   Lines[0] := '# Configuración COMPARTIDA por todas las PCs de SAMI (generada por la primera instalación)';
-  Lines[1] := 'SECRET_KEY=' + RandomHex(64);
-  if LdapOptPage.Values[0] then Lines[2] := 'LDAP_ENABLED=true' else Lines[2] := 'LDAP_ENABLED=false';
-  Lines[3] := 'LDAP_SERVER=' + Trim(LdapPage.Values[0]);
-  Lines[4] := 'LDAP_BASE_DN=' + Trim(LdapPage.Values[1]);
-  Lines[5] := 'LDAP_UPN_SUFFIX=' + Trim(LdapPage.Values[2]);
-  Lines[6] := 'LDAP_NETBIOS_DOMAIN=' + Trim(LdapPage.Values[3]);
-  Lines[7] := 'LDAP_USE_SSL=false';
-  Lines[8] := 'LDAP_TIMEOUT=5';
-  Lines[9] := 'LDAP_ROLE_GROUPS=' + Roles;
-  Lines[10] := 'LDAP_ALLOWED_GROUP=';
-  Lines[11] := 'LDAP_DEFAULT_ROLE=tecnico';
-  Lines[12] := 'LDAP_AUTO_CREATE=true';
-  Lines[13] := 'LDAP_SYNC_ROLES=true';
-  Lines[14] := 'LDAP_LOCAL_FALLBACK=admin';
-  Lines[15] := '# Estos valores se pueden sobrescribir desde Configuración > Seguridad y acceso > LDAP';
+  Lines[1] := 'LDAP_ENABLED=true';
+  Lines[2] := 'LDAP_SERVER=' + Trim(LdapPage.Values[0]);
+  Lines[3] := 'LDAP_BASE_DN=' + Trim(LdapPage.Values[1]);
+  Lines[4] := 'LDAP_UPN_SUFFIX=' + Trim(LdapPage.Values[2]);
+  Lines[5] := 'LDAP_NETBIOS_DOMAIN=' + Trim(LdapPage.Values[3]);
+  Lines[6] := 'LDAP_USE_SSL=false';
+  Lines[7] := 'LDAP_TIMEOUT=5';
+  Lines[8] := 'LDAP_ROLE_GROUPS=' + Roles;
+  Lines[9] := 'LDAP_DEFAULT_ROLE=tecnico';
+  Lines[10] := 'LDAP_AUTO_CREATE=true';
+  Lines[11] := 'LDAP_SYNC_ROLES=true';
+  Lines[12] := '# Se puede cambiar desde Configuración > Seguridad y acceso > LDAP';
   SaveStringsToUTF8File(Path, Lines, False);
 end;
 
@@ -397,10 +465,27 @@ begin
   Exec(FileName, Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
+procedure OpenFirewall();
+var
+  Params: String;
+  Code: Integer;
+begin
+  Params := 'advfirewall firewall add rule name="SAMI Mantenimiento" dir=in action=allow protocol=TCP localport=5443 profile=domain,private';
+  if IsAdminInstallMode then
+  begin
+    RunHidden(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="SAMI Mantenimiento"');
+    RunHidden(ExpandConstant('{sys}\netsh.exe'), Params);
+  end
+  else if not WizardSilent() then
+    // Windows pide permiso; si se rechaza, la instalación sigue y se puede hacer después
+    if not ShellExec('runas', ExpandConstant('{sys}\netsh.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then
+      MsgBox('No se dio el permiso para que otros equipos se conecten. SAMI funcionará en esta PC; ' +
+             'el comando para darlo después está en SAMI › Otros equipos y celular.', mbInformation, MB_OK);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  InitFile, Exe: String;
-  Init: TArrayOfString;
+  Exe, Params: String;
   Code: Integer;
 begin
   if (CurStep = ssInstall) and RunsSami() then
@@ -423,27 +508,20 @@ begin
 
     Exe := ExpandConstant('{app}\SAMI.exe');
     WizardForm.StatusLabel.Caption := 'Preparando la base de datos…';
-    InitFile := ExpandConstant('{tmp}\sami_init.env');
-    if ExistingConfig or JoinExisting then
-      SetArrayLength(Init, 1)
-    else
+    if not (ExistingConfig or JoinExisting) then
     begin
-      SetArrayLength(Init, 4);
-      Init[1] := 'ADMIN_USER=' + Trim(AdminPage.Values[0]);
-      Init[2] := 'ADMIN_PASS=' + AdminPage.Values[1];
-      Init[3] := 'ADMIN_EMAIL=' + Trim(AdminPage.Values[3]);
+      Params := '--init';
+      if WizardIsTaskSelected('seeddata') then
+        Params := Params + ' --seed "' + ExpandConstant('{app}\seed') + '"';
+      if (not Exec(Exe, Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code)) or (Code <> 0) then
+        SuppressibleMsgBox('No se pudo preparar la base de datos. Revisa ' + LocalDir() + '\logs\servidor.log', mbError, MB_OK, IDOK);
     end;
-    Init[0] := '# temporal (se borra al terminar)';  // 1a línea: absorbe el BOM UTF-8
-    SaveStringsToUTF8File(InitFile, Init, False);
-    if WizardIsTaskSelected('seeddata') and (not JoinExisting) and (not ExistingConfig) then
-      InitFile := InitFile + '" --seed "' + ExpandConstant('{app}\seed');
-    if (not Exec(Exe, '--init "' + InitFile + '"', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code)) or (Code <> 0) then
-      MsgBox('No se pudo preparar la base de datos. Revisa ' + LocalDir() + '\logs\servidor.log', mbError, MB_OK);
-    DeleteFile(ExpandConstant('{tmp}\sami_init.env'));
 
+    if IsServer() and WizardIsTaskSelected('firewall') then
+      OpenFirewall();
     if IsServer() and IsAdminInstallMode and (not ExistingConfig) then
     begin
-      WizardForm.StatusLabel.Caption := 'Registrando el servicio de arranque…';
+      WizardForm.StatusLabel.Caption := 'Registrando el arranque automático…';
       if Trim(ServicePage.Values[0]) <> '' then
         Exec(ExpandConstant('{sys}\schtasks.exe'),
           '/Create /F /TN "{#TaskName}" /SC ONSTART /RL HIGHEST /RU "' + Trim(ServicePage.Values[0]) +
@@ -451,15 +529,9 @@ begin
       else
         RunHidden(ExpandConstant('{sys}\schtasks.exe'),
           '/Create /F /TN "{#TaskName}" /SC ONSTART /RU SYSTEM /RL HIGHEST /TR "\"' + Exe + '\""');
-      RunHidden(ExpandConstant('{sys}\schtasks.exe'), '/Run /TN "{#TaskName}"');
-      if WizardIsTaskSelected('firewall') then
-      begin
-        RunHidden(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="SAMI Mantenimiento"');
-        RunHidden(ExpandConstant('{sys}\netsh.exe'),
-          'advfirewall firewall add rule name="SAMI Mantenimiento" dir=in action=allow protocol=TCP localport=' +
-          Trim(NetPage.Values[0]));
-      end;
-    end
+    end;
+    if IsServer() and IsAdminInstallMode then
+      RunHidden(ExpandConstant('{sys}\schtasks.exe'), '/Run /TN "{#TaskName}"')
     else
       // Iniciar ya en segundo plano (después arranca solo con la sesión de Windows)
       Exec(Exe, '', ExpandConstant('{app}'), SW_HIDE, ewNoWait, Code);
@@ -469,6 +541,6 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
-    MsgBox('SAMI se desinstaló de esta PC. La base de datos, archivos y respaldos compartidos NO se borraron ' +
-           '(siguen en la carpeta de datos, p. ej. \\mercury\Mtto_Prod\SAMI).', mbInformation, MB_OK);
+    SuppressibleMsgBox('SAMI se desinstaló de esta PC. La base de datos, archivos y respaldos NO se borraron: ' +
+           'siguen en la carpeta de datos que elegiste al instalar.', mbInformation, MB_OK, IDOK);
 end;

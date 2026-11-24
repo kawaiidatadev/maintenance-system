@@ -3,9 +3,11 @@
 Uso:
     SAMI.exe                    inicia el servidor (waitress) — lo usa la tarea programada
     SAMI.exe --open             abre el navegador; si el servidor no corre, lo inicia en segundo plano
-    SAMI.exe --init ARCHIVO     inicializa la BD usando un archivo temporal con ADMIN_USER/ADMIN_PASS/ADMIN_EMAIL
-                                (el instalador lo crea y este proceso lo borra)
+    SAMI.exe --init             prepara la base de datos (sin usuarios: el primero que entra es administrador)
     SAMI.exe --check            valida configuración y conexión a la BD (diagnóstico)
+    SAMI.exe --heredar usuario  último recurso: hace administrador a una cuenta de red, sólo si ya no queda
+                                ningún administrador disponible
+    SAMI.exe --restaurar-acceso olvida la configuración LDAP guardada y vuelve a la de la instalación
     SAMI.exe --env pruebas      cualquiera de los anteriores en otro entorno
                                 (produccion | pruebas | capacitacion; cada uno con su carpeta y puerto)
 """
@@ -83,42 +85,49 @@ def _load_env(data_dir):
     os.environ.setdefault('FLASK_ENV', 'production')
 
 
-def cmd_init(path, seed_dir=None):
-    from dotenv import dotenv_values
-    values = dotenv_values(path) if path and os.path.exists(path) else {}
-    try:
-        seeded = False
-        if seed_dir:
-            # Datos reales del sistema anterior: sólo si la carpeta aún no tiene base
-            import config as cfg_module
-            from app.services.seed_loader import load_seed
-            seeded = load_seed(seed_dir, cfg_module.DATA_DIR)
-            print('Datos del sistema anterior cargados.' if seeded else 'Ya existía una base: no se cargaron datos iniciales.')
-        from app import create_app
-        from config import config
-        app = create_app(config['production'])
-        with app.app_context():
-            from app.services.bootstrap import initialize
-            admin = initialize(values.get('ADMIN_USER') or 'admin', values.get('ADMIN_PASS'),
-                               values.get('ADMIN_EMAIL') or None)
-            if values.get('ADMIN_USER') and values.get('ADMIN_PASS'):
-                from app.services.seed_loader import ensure_installer_admin
-                admin = ensure_installer_admin(values['ADMIN_USER'], values['ADMIN_PASS'],
-                                               values.get('ADMIN_EMAIL') or None) or admin
-            print('Base de datos inicializada.' + (f" Administrador '{admin.username}' disponible." if admin else ''))
-    finally:
-        if path and os.path.exists(path):
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+def _app():
+    from app import create_app
+    from config import config
+    return create_app(config['production'])
+
+
+def cmd_init(seed_dir=None):
+    if seed_dir:
+        # Datos reales del sistema anterior: sólo si la carpeta aún no tiene base
+        import config as cfg_module
+        from app.services.seed_loader import load_seed
+        seeded = load_seed(seed_dir, cfg_module.DATA_DIR)
+        print('Datos del sistema anterior cargados.' if seeded else 'Ya existía una base: no se cargaron datos iniciales.')
+    with _app().app_context():
+        from app.services.bootstrap import initialize
+        initialize(examples=False)
+        print('Base de datos inicializada. La primera persona que entre quedará como administradora.')
+    return 0
+
+
+def cmd_inherit(username):
+    with _app().app_context():
+        from app.services.succession import inherit_by_command
+        ok, message = inherit_by_command(username)
+    print(message)
+    _alert(message)
+    return 0 if ok else 2
+
+
+def cmd_restore_access():
+    with _app().app_context():
+        from app.services.ldap_auth import restore_access
+        n = restore_access()
+    message = (f'Se olvidaron {n} ajustes LDAP guardados. SAMI vuelve a usar la configuración de la instalación.\n'
+               'Cierra y vuelve a abrir SAMI.')
+    print(message)
+    _alert(message)
     return 0
 
 
 def cmd_check():
-    from app import create_app, db
-    from config import config
-    app = create_app(config['production'])
+    from app import db
+    app = _app()
     with app.app_context():
         db.session.execute(db.text('SELECT 1'))
         from app.models.user import User
@@ -127,21 +136,66 @@ def cmd_check():
     return 0
 
 
-def cmd_serve():
+def _restart():
+    """Arranca otra instancia que espera a que ésta suelte el puerto, y se cierra."""
+    import threading
+    flags = getattr(subprocess, 'DETACHED_PROCESS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    base = [sys.executable] if getattr(sys, 'frozen', False) else [sys.executable, os.path.abspath(__file__)]
+    # Sin los valores anteriores: la instancia nueva los lee de sami.env
+    env = {k: v for k, v in os.environ.items() if k not in ('HOST', 'NET_SHARE', 'BASE_URL')}
+
+    def go():
+        time.sleep(1.5)  # deja salir la respuesta
+        subprocess.Popen(base + ['--espera'] + _env_args(), creationflags=flags, close_fds=True, env=env)
+        os._exit(0)
+    threading.Thread(target=go, daemon=True).start()
+
+
+def _serve_https(app, body_limit):
+    """Servidor cifrado para la red (celulares y otras PCs). El de esta PC sigue en 127.0.0.1."""
+    from cheroot import wsgi
+    from cheroot.ssl.builtin import BuiltinSSLAdapter
+    from app.services import netinfo
+    import ssl
+    import threading
+    cert, key = netinfo.certificate()
+    adapter = BuiltinSSLAdapter(cert, key)
+    adapter.context.minimum_version = ssl.TLSVersion.TLSv1_2
+    server = wsgi.Server(('0.0.0.0', netinfo.https_port()), app, numthreads=int(os.environ.get('WAITRESS_THREADS', '8')),
+                         server_name='SAMI', timeout=60)
+    server.max_request_body_size = body_limit
+    server.ssl_adapter = adapter
+    server.prepare()  # falla aquí (y se registra) si el puerto está ocupado
+    threading.Thread(target=server.serve, daemon=True, name='https').start()
+    print(f'SAMI en la red: https://{netinfo.hostname()}:{netinfo.https_port()}')
+
+
+def cmd_serve(wait=False):
     port = _port()
+    for _ in range(40 if wait else 0):
+        if not _is_listening(port):
+            break
+        time.sleep(0.5)
     if _is_listening(port):
         print(f'SAMI ya está en ejecución en el puerto {port}.')
         return 0
     from waitress import serve
-    from app import create_app
-    from config import config
-    app = create_app(config['production'])
-    # Modo "equipo de producción": 127.0.0.1 (sólo esta PC, no requiere regla de firewall)
+    app = _app()
+    app.config['SAMI_RESTART'] = _restart
+    # Por omisión 127.0.0.1 (sólo esta PC, no requiere regla de firewall)
     host = os.environ.get('HOST', '127.0.0.1')
     threads = int(os.environ.get('WAITRESS_THREADS', '8'))
+    body_limit = int(os.environ.get('MAX_UPLOAD_MB', '32')) * 1024 * 1024 + 1024
+    from app.services import netinfo
+    if netinfo.mode() == 'red':
+        host = '127.0.0.1'
+        try:
+            _serve_https(app, body_limit)
+        except Exception as exc:
+            app.logger.exception('No se pudo compartir en la red')
+            print(f'No se pudo compartir en la red: {exc}. SAMI sigue funcionando en esta PC.')
     print(f'SAMI escuchando en http://{host}:{port} (hilos={threads})')
-    serve(app, host=host, port=port, threads=threads, ident='SAMI', channel_timeout=120,
-          max_request_body_size=int(os.environ.get('MAX_UPLOAD_MB', '32')) * 1024 * 1024 + 1024)
+    serve(app, host=host, port=port, threads=threads, ident='SAMI', channel_timeout=120, max_request_body_size=body_limit)
     return 0
 
 
@@ -184,7 +238,10 @@ def cmd_open():
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='SAMI')
     parser.add_argument('--open', action='store_true')
-    parser.add_argument('--init', metavar='ARCHIVO')
+    parser.add_argument('--init', nargs='?', const='', metavar='ARCHIVO')
+    parser.add_argument('--heredar', metavar='USUARIO', help='último recurso si no queda administrador disponible')
+    parser.add_argument('--restaurar-acceso', action='store_true', help='vuelve a la configuración LDAP de la instalación')
+    parser.add_argument('--espera', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--env', metavar='ENTORNO', help='produccion | pruebas | capacitacion')
     parser.add_argument('--seed', metavar='CARPETA', help='datos iniciales (sólo instalación nueva)')
@@ -195,12 +252,16 @@ def main(argv=None):
     _redirect_output(data_dir)
     _load_env(data_dir)
     if args.init is not None:
-        return cmd_init(args.init, args.seed)
+        return cmd_init(args.seed)
+    if args.heredar:
+        return cmd_inherit(args.heredar)
+    if args.restaurar_acceso:
+        return cmd_restore_access()
     if args.check:
         return cmd_check()
     if args.open:
         return cmd_open()
-    return cmd_serve()
+    return cmd_serve(args.espera)
 
 
 if __name__ == '__main__':

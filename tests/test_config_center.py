@@ -186,7 +186,7 @@ def test_ldap_settings_from_config_center(app, admin_client):
         'ldap.enabled': '1', 'ldap.server': 'ldap://dc1, ldap://dc2', 'ldap.base_dn': 'DC=Idear,DC=local',
         'ldap.upn_suffix': 'idear.local', 'ldap.netbios': 'IDEAR', 'ldap.timeout': '7',
         'ldap.role_groups': 'supervisor:SAMI-Supervisores\nalmacen:Almacen-Planta', 'ldap.default_profile': 'viewer',
-        'ldap.local_fallback': 'admin', 'ldap.auto_create': '1'})
+        'ldap.auto_create': '1'})
     from app.services.ldap_auth import LdapSettings, _role_for
     settings = LdapSettings.load()
     assert settings.enabled and settings.servers == ['ldap://dc1', 'ldap://dc2'] and settings.timeout == 7

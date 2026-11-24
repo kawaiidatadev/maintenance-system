@@ -8,7 +8,7 @@ from flask import (Blueprint, abort, current_app, flash, redirect, render_templa
                    url_for)
 from flask_login import current_user, login_required
 from sqlalchemy import func, or_
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import check_password_hash
 
 from app import db
 from app.core import backup as backup_service
@@ -42,7 +42,7 @@ def _verify_password(user, password):
         return False
     if ldap_auth.is_ldap_account(user):
         return ldap_auth.authenticate(user.username, password).status == 'ok'
-    return check_password_hash(user.password_hash, password)
+    return ldap_auth.local_login_allowed() and check_password_hash(user.password_hash, password)
 
 
 # ---------------------------------------------------------------------------
@@ -107,6 +107,12 @@ def section(key):
                 changes.append(field.key if field.type == 'password' else f'{field.key}: {old!r} → {value!r}')
         if changes:
             audit('settings', f'Configuración: {sec.title}', '\n'.join(changes)[:4000])
+        if key == 'ldap' and changes:
+            from app.services.ldap_auth import LdapSettings, reachable
+            bad = [s for s in LdapSettings.load().servers if not reachable(s)]
+            if bad:
+                flash('No hay respuesta de ' + ', '.join(bad) + '. Corrígelo antes de cerrar tu sesión: si el directorio '
+                      'no responde, nadie podrá entrar. Rescate: SAMI.exe --restaurar-acceso.', 'danger')
         flash('Configuración guardada.' if changes else 'Sin cambios.', 'success' if changes else 'info')
         return redirect(request.url)
     values = {f.key: cfg(f.key) for f in sec.fields}
@@ -155,38 +161,36 @@ def users():
                           LoginAttempt.created_at >= datetime.utcnow() - timedelta(days=1))
                   .group_by(LoginAttempt.username).all())
     return render_template('config/users.html', rows=rows, profiles=Profile.query.filter_by(is_active=True)
-                           .order_by(Profile.name).all(), failed=failed)
+                           .order_by(Profile.name).all(), failed=failed, last_admin=_last_admin_ids())
+
+
+def _last_admin_ids():
+    """Si sólo hay una persona administradora, su id (no se puede desactivar ni cambiar de perfil)."""
+    from app.services.succession import active_admins
+    admins = active_admins()
+    return {admins[0].id} if len(admins) == 1 else set()
 
 
 @config_bp.route('/users/new', methods=['POST'])
 @login_required
 def user_create():
+    """Preautoriza una cuenta de red con su perfil. El nombre, correo y demás datos llegan del directorio."""
     require()
     from app.models.user import User
-    from app.services.ldap_auth import LDAP_HASH_PREFIX, normalize_username
-    kind = request.form.get('kind', 'ldap')
-    username = normalize_username(request.form.get('username')) if kind == 'ldap' else (request.form.get('username') or '').strip()
+    from app.services.ldap_auth import LDAP_HASH_PREFIX, LdapSettings, normalize_username
+    username = normalize_username(request.form.get('username'))
     if not username:
-        flash('Indica el usuario.', 'danger')
+        flash('Indica el usuario de red.', 'danger')
         return redirect(url_for('config.users'))
-    if User.query.filter(func.lower(User.username) == username.lower()).first():
+    if User.query.filter(func.lower(User.username) == username).first():
         flash('Ese usuario ya existe.', 'danger')
         return redirect(url_for('config.users'))
     profile = Profile.query.filter_by(key=request.form.get('profile')).first_or_404()
-    email = (request.form.get('email') or '').strip() or f'{username}@sami.local'
+    email = f'{username}@{LdapSettings.load().upn_suffix or "ldap.local"}'
     if User.query.filter(func.lower(User.email) == email.lower()).first():
-        flash('Ese correo ya está registrado.', 'danger')
-        return redirect(url_for('config.users'))
-    user = User(username=username, email=email, full_name=request.form.get('full_name') or None,
-                role=profile.base_role, is_active=True, password_hash='')
-    if kind == 'ldap':
-        user.password_hash = LDAP_HASH_PREFIX + secrets.token_hex(16)
-    else:
-        password = request.form.get('password') or ''
-        if len(password) < cfg('security.local_password_min'):
-            flash(f"La contraseña local debe tener al menos {cfg('security.local_password_min')} caracteres.", 'danger')
-            return redirect(url_for('config.users'))
-        user.password_hash = generate_password_hash(password)
+        email = f'{username}+{secrets.token_hex(3)}@ldap.local'
+    user = User(username=username, email=email, role=profile.base_role, is_active=True,
+                password_hash=LDAP_HASH_PREFIX + secrets.token_hex(16))
     db.session.add(user)
     db.session.flush()
     assign_profile(user, profile, current_user.id)
@@ -196,8 +200,8 @@ def user_create():
         seed_data.seed_user_preferences(user.id)
     except Exception:
         db.session.rollback()
-    audit('users', 'Alta de usuario', f'{username} ({"dominio" if kind == "ldap" else "local"}) perfil {profile.key}')
-    flash(f'Usuario {username} creado con perfil {profile.name}.', 'success')
+    audit('users', 'Alta de usuario', f'{username} (cuenta de red) perfil {profile.key}')
+    flash(f'{username} ya puede entrar con su cuenta de red y perfil {profile.name}.', 'success')
     return redirect(url_for('config.users'))
 
 
@@ -206,13 +210,16 @@ def user_create():
 def user_update(user_id):
     require()
     from app.models.user import User
-    from app.services.ldap_auth import is_ldap_account
+    from app.services import succession
     user = User.query.get_or_404(user_id)
     action = request.form.get('action')
     if action == 'profile':
         profile = Profile.query.filter_by(key=request.form.get('profile')).first_or_404()
         if user.id == current_user.id and profile.base_role != 'admin':
             flash('No puedes quitarte a ti mismo el perfil de administrador.', 'danger')
+            return redirect(url_for('config.users'))
+        if profile.base_role != 'admin' and succession.is_last_admin(user):
+            flash('Es la única persona administradora: nombra antes a otra.', 'danger')
             return redirect(url_for('config.users'))
         assign_profile(user, profile, current_user.id)
         db.session.commit()
@@ -221,23 +228,13 @@ def user_update(user_id):
     elif action == 'toggle':
         if user.id == current_user.id:
             flash('No puedes desactivar tu propia cuenta.', 'danger')
+        elif user.is_active and succession.is_last_admin(user):
+            flash('Es la única persona administradora: nombra antes a otra.', 'danger')
         else:
             user.is_active = not user.is_active
             db.session.commit()
             audit('users', 'Activar/desactivar usuario', f'{user.username}: {"activo" if user.is_active else "inactivo"}')
             flash(f'{user.username} {"activado" if user.is_active else "desactivado"}.', 'success')
-    elif action == 'password':
-        if is_ldap_account(user):
-            flash('Las cuentas de dominio cambian su contraseña en Active Directory.', 'warning')
-        else:
-            password = request.form.get('password') or ''
-            if len(password) < cfg('security.local_password_min'):
-                flash('Contraseña demasiado corta.', 'danger')
-            else:
-                user.password_hash = generate_password_hash(password)
-                db.session.commit()
-                audit('security', 'Restablecer contraseña local', user.username)
-                flash('Contraseña actualizada.', 'success')
     elif action == 'unlock':
         LoginAttempt.query.filter_by(username=user.username.lower(), success=False).delete()
         db.session.commit()
@@ -543,6 +540,7 @@ def system_info():
     return render_template('config/system.html', info=info)
 
 
+from app.core import access_routes  # noqa: E402,F401  (sucesión y entrega)
 from app.core import rates_routes  # noqa: E402,F401  (tasas de cambio)
 
 

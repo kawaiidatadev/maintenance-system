@@ -174,7 +174,18 @@ def install(app):
     def _sami_access_context():
         def has_perm(module, action='ver'):
             return can(current_user, module, action)
-        return {'has_perm': has_perm, 'current_profile': profile_of(current_user) if current_user else None}
+        from app.core.backup import APP_VERSION
+        return {'has_perm': has_perm, 'current_profile': profile_of(current_user) if current_user else None,
+                'app_version': APP_VERSION, 'admin_alert': _admin_alert()}
+
+
+def _admin_alert():
+    """Aviso, sólo en el tablero del administrador, si nadie más puede administrar SAMI."""
+    if request.endpoint != 'dashboard.index' or not current_user.is_authenticated or current_user.role != 'admin':
+        return None
+    from app.services.succession import active_admins, valid_successors
+    if len(active_admins()) == 1 and not valid_successors():
+        return 'Eres la única persona que administra SAMI y no hay sucesor. Nombra a alguien por si un día no estás.'
 
 
 def _apply_session_policy(app):

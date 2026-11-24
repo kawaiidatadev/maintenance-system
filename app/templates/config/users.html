@@ -4,23 +4,18 @@
 {% set crumbs = ['Seguridad y acceso', 'Usuarios'] %}{% include 'config/_crumbs.html' %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h2 class="mb-0"><i class="fas fa-users me-2"></i>Usuarios</h2>
-    <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#newUser"><i class="fas fa-user-plus me-1"></i>Nuevo usuario</button>
+    <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#newUser"><i class="fas fa-user-plus me-1"></i>Autorizar cuenta de red</button>
 </div>
 
 <div class="collapse mb-3" id="newUser">
     <form method="POST" action="{{ url_for('config.user_create') }}" class="card card-body">
         <div class="row g-2 align-items-end">
-            <div class="col-md-2"><label class="form-label small">Tipo</label>
-                <select name="kind" class="form-select" id="kindSel"><option value="ldap">Cuenta de dominio</option><option value="local">Local</option></select></div>
-            <div class="col-md-2"><label class="form-label small">Usuario</label><input name="username" class="form-control" required placeholder="jperez"></div>
-            <div class="col-md-3"><label class="form-label small">Nombre completo</label><input name="full_name" class="form-control"></div>
-            <div class="col-md-2"><label class="form-label small">Correo</label><input name="email" type="email" class="form-control"></div>
-            <div class="col-md-2"><label class="form-label small">Perfil</label>
-                <select name="profile" class="form-select">{% for p in profiles %}<option value="{{ p.key }}" {{ 'selected' if p.key == 'tecnico' }}>{{ p.name }}</option>{% endfor %}</select></div>
-            <div class="col-md-1"><button class="btn btn-success w-100">Crear</button></div>
-            <div class="col-md-4 d-none" id="pwdBox"><label class="form-label small">Contraseña local</label><input name="password" type="password" class="form-control" autocomplete="new-password"></div>
+            <div class="col-md-5"><label class="form-label small" for="nu-user">Usuario de red</label><input id="nu-user" name="username" class="form-control" required placeholder="jperez"></div>
+            <div class="col-md-5"><label class="form-label small" for="nu-profile">Perfil</label>
+                <select id="nu-profile" name="profile" class="form-select">{% for p in profiles %}<option value="{{ p.key }}" {{ 'selected' if p.key == 'tecnico' }}>{{ p.name }}</option>{% endfor %}</select></div>
+            <div class="col-md-2"><button class="btn btn-success w-100">Autorizar</button></div>
         </div>
-        <div class="form-text">Las cuentas de dominio se validan contra Active Directory; también se crean solas al primer inicio de sesión si está activada la alta automática.</div>
+        <div class="form-text">Su nombre, correo y demás datos llegan del directorio cuando entre por primera vez. No hay contraseñas que capturar.</div>
     </form>
 </div>
 
@@ -38,12 +33,12 @@
     {% for r in rows %}{% set u = r.user %}
     <tr class="{{ 'text-muted' if not u.is_active }}">
         <td><strong>{{ u.username }}</strong><div class="small text-muted">{{ u.full_name or '' }} {{ ('· ' ~ u.department) if u.department }}</div></td>
-        <td>{% if r.ldap %}<span class="badge bg-primary"><i class="fas fa-network-wired me-1"></i>Dominio</span>{% else %}<span class="badge bg-secondary"><i class="fas fa-key me-1"></i>Local</span>{% endif %}
+        <td>{% if r.ldap %}<span class="badge bg-primary"><i class="fas fa-network-wired me-1"></i>Dominio</span>{% else %}<span class="badge bg-secondary" title="Cuenta de una versión anterior. Su contraseña propia ya no sirve; se liga a la red si existe un usuario de red con el mismo nombre">Versión anterior</span>{% endif %}
             {% if failed.get(u.username|lower, 0) >= 3 %}<span class="badge bg-danger" title="Intentos fallidos en 24 h">{{ failed[u.username|lower] }} fallos</span>{% endif %}</td>
         <td>
             <form method="POST" action="{{ url_for('config.user_update', user_id=u.id) }}" class="d-flex gap-1">
                 <input type="hidden" name="action" value="profile">
-                <select name="profile" class="form-select form-select-sm" onchange="this.form.submit()" style="min-width:170px">
+                <select name="profile" class="form-select form-select-sm" onchange="this.form.submit()" style="min-width:170px" {{ 'disabled' if u.id in last_admin }}>
                     {% for p in profiles %}<option value="{{ p.key }}" {{ 'selected' if r.profile and r.profile.key == p.key }}>{{ p.name }}</option>{% endfor %}
                 </select>
             </form>
@@ -54,10 +49,7 @@
             <div class="btn-group btn-group-sm">
                 <a href="{{ url_for('admin.edit_user', id=u.id) }}" class="btn btn-outline-secondary" title="Ficha de personal"><i class="fas fa-id-card"></i></a>
                 <form method="POST" action="{{ url_for('config.user_update', user_id=u.id) }}"><input type="hidden" name="action" value="unlock"><button class="btn btn-outline-warning" title="Desbloquear"><i class="fas fa-unlock"></i></button></form>
-                {% if not r.ldap %}
-                <button type="button" class="btn btn-outline-primary" title="Restablecer contraseña" onclick="resetPwd({{ u.id }}, {{ u.username|tojson|forceescape }})"><i class="fas fa-key"></i></button>
-                {% endif %}
-                {% if u.id != current_user.id %}
+                {% if u.id != current_user.id and u.id not in last_admin %}
                 <form method="POST" action="{{ url_for('config.user_update', user_id=u.id) }}"><input type="hidden" name="action" value="toggle"><button class="btn btn-outline-{{ 'danger' if u.is_active else 'success' }}" title="{{ 'Desactivar' if u.is_active else 'Activar' }}"><i class="fas {{ 'fa-user-slash' if u.is_active else 'fa-user-check' }}"></i></button></form>
                 {% endif %}
             </div>
@@ -68,16 +60,4 @@
 </table>
 </div></div>
 
-<form method="POST" id="pwdForm" class="d-none"><input type="hidden" name="action" value="password"><input type="hidden" name="password" id="pwdValue"></form>
-<script>
-document.getElementById('kindSel').addEventListener('change', e => document.getElementById('pwdBox').classList.toggle('d-none', e.target.value !== 'local'));
-function resetPwd(id, name) {
-    const pwd = prompt('Nueva contraseña local para ' + name + ':');
-    if (!pwd) return;
-    const f = document.getElementById('pwdForm');
-    f.action = "{{ url_for('config.user_update', user_id=999999) }}".replace('999999', id);
-    document.getElementById('pwdValue').value = pwd;
-    f.submit();
-}
-</script>
 {% endblock %}

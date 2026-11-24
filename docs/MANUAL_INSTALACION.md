@@ -3,49 +3,49 @@
 **No se necesita TI ni permisos de administrador.** Basta con que los usuarios puedan guardar archivos en
 la carpeta compartida de mantenimiento (`\\mercury\Mtto_Prod`).
 
-## 1. Cómo funciona (modo "Equipo de producción", recomendado)
+## 1. Dos formas de usarlo
+
+**A. Varias computadoras y celulares (recomendado).** Se instala en una PC; los demás abren
+`https://NOMBRE-PC:5443` con el navegador. Esa PC debe quedarse encendida y con la sesión iniciada.
 
 ```
- PC 1  SAMI.exe ─┐
- PC 2  SAMI.exe ─┼──► \\mercury\Mtto_Prod\SAMI   (sami.db · uploads · respaldos · sami_shared.env)
- …     SAMI.exe ─┘
- cada PC abre http://localhost:5000 en su navegador
+ PC anfitriona  SAMI.exe ──► carpeta de datos (local o de red)
+   ▲  http://localhost:5000      (sólo en esa PC)
+   ├─ otras PCs   https://NOMBRE-PC:5443
+   └─ celulares   https://10.0.x.x:5443   (mismo Wi‑Fi)
 ```
 
-- SAMI se instala **en la carpeta del usuario** (sin administrador) y arranca solo al iniciar sesión en
-  Windows (carpeta de Inicio). Escucha sólo en la propia PC: **no necesita regla de firewall**.
-- Todas las PCs comparten la **misma base de datos y archivos** en la carpeta de red: lo que registra una
-  PC lo ven las demás al instante.
-- Para que 20 equipos convivan sobre un mismo archivo, SAMI:
-  - usa conexiones cortas y el modo de diario compatible con carpetas de red;
-  - asigna folios (INC-, OT-) sin choques aunque dos PCs guarden al mismo tiempo;
-  - elige automáticamente **una sola PC "líder"** para alertas y respaldos (si se apaga, otra toma su lugar);
-  - coordina el arranque para que no inicialicen la base todas a la vez.
-- El login usa la **cuenta de Windows** (LDAP del dominio IDEAR); no hace falta que TI cree grupos: los
-  perfiles se asignan dentro de SAMI.
+- La conexión de red va **cifrada** y permite usar la cámara del celular para los QR. El certificado lo
+  genera la propia PC, así que el navegador avisa la primera vez. Si TI da un certificado de la empresa,
+  se pone en `sami.env` con `SSL_CERT=` y `SSL_KEY=` y el aviso desaparece.
+- Para que otros equipos entren, Windows debe permitir el puerto 5443 (una vez, con administrador).
 
-> Limitación: en este modo no hay un servidor central, así que los **celulares** no pueden entrar. El
-> escaneo de QR funciona con la cámara/webcam de la PC (en `localhost` el navegador sí permite la cámara).
-> Si más adelante se quiere acceso desde celulares, instala una PC en modo **Servidor para la red**.
+**B. Instalar en cada computadora.** Cada PC tiene SAMI y todas usan la misma carpeta de red
+(`\\mercury\Mtto_Prod\SAMI`). No necesita firewall ni una PC siempre encendida, pero **no sirve para
+celulares**. Folios, alertas y respaldos se coordinan para que las PCs no choquen.
 
-## 2. Primera PC
+Se cambia de una a otra en **Inicio › Otros equipos y celular**, desde la PC donde corre SAMI.
 
-1. Ejecuta `SAMI_Setup_2.2.0.exe` (doble clic, **sin** "ejecutar como administrador").
-2. Elige **Equipo de producción**.
-3. **Carpeta de datos**: `\\mercury\Mtto_Prod\SAMI` (el instalador comprueba que puedas escribir).
-4. **Administrador de SAMI**: usuario y contraseña (mín. 8). Es la cuenta local de respaldo.
-5. **Inicio de sesión**: deja activada la cuenta de Windows (datos de IDEAR ya prellenados). Los grupos
-   de AD son opcionales; déjalos vacíos.
-6. Termina: SAMI abre el navegador. Entra con el administrador y ve a
-   **Mantenimiento › Flujos de proceso › Puesta en marcha**.
+## 2. Acceso: sólo con la cuenta de red
 
-## 3. Las demás PCs (≈ 1 minuto cada una)
+- No existen cuentas ni contraseñas propias de SAMI, y en ninguna pantalla se cambian contraseñas.
+- Instalación nueva = cero usuarios. La **primera persona que entra en la PC donde se instaló** queda como
+  administradora. Los demás entran después como *Técnico* y el administrador les da su perfil.
+- Nombre, correo, departamento y teléfonos que entrega el directorio quedan bloqueados en SAMI.
+- Si el dominio no responde, nadie puede entrar: la PC debe estar en la red de la empresa.
+- La consulta al dominio usa `ldap://` (sin cifrar entre la PC de SAMI y el servidor de dominio) porque hoy
+  el servidor no tiene certificado. Cuando TI lo instale, activa **LDAPS** en Configuración › LDAP.
 
-Mismo instalador → **Equipo de producción** → misma carpeta `\\mercury\Mtto_Prod\SAMI`.
-El instalador detecta la base existente y **sólo se une** (no pide administrador ni LDAP otra vez).
+## 3. Si el administrador deja la empresa
 
-Cada persona entra con su usuario y contraseña de Windows; el administrador le asigna el perfil en
-**Configuración › Usuarios** (por defecto entra como *Técnico*).
+1. Lo normal: **dos administradores**. Uno entrega los pendientes del otro y desactiva su cuenta.
+2. **Sucesores en orden** (Administrar › Sucesión): si ningún administrador está disponible (cuenta dada de
+   baja en la red, o sin entrar en 45 días, configurable), al sucesor se le ofrece asumir al iniciar sesión.
+3. Opcional: un **grupo del directorio** ligado al perfil Administrador; TI agrega a la persona al grupo.
+4. Último recurso, en una PC con SAMI: `SAMI.exe --heredar usuario`. Sólo funciona si no queda ningún
+   administrador disponible.
+
+Nadie pierde el cargo automáticamente; todo queda en la bitácora.
 
 ## 4. Dónde queda cada cosa
 
@@ -55,17 +55,11 @@ Cada persona entra con su usuario y contraseña de Windows; el administrador le 
 | `%LOCALAPPDATA%\SAMI\sami.env` | Configuración de esta PC (puerto, carpeta de datos) |
 | `%LOCALAPPDATA%\SAMI\logs\` | Bitácoras de esta PC |
 | `\\mercury\Mtto_Prod\SAMI\sami.db` | Base de datos compartida |
-| `\\mercury\Mtto_Prod\SAMI\sami_shared.env` | Configuración común (clave, LDAP) |
+| `\\mercury\Mtto_Prod\SAMI\sami_shared.env` | Configuración común (LDAP) |
+| `\\mercury\Mtto_Prod\SAMI\secret.key` | Clave de las sesiones (se crea sola) |
 | `\\mercury\Mtto_Prod\SAMI\uploads\` | Fotos, evidencias, documentos, PDFs |
 | `\\mercury\Mtto_Prod\SAMI\respaldos\` | Respaldos automáticos y manuales |
 | `\\mercury\Mtto_Prod\SAMI\locks\` | Coordinación entre PCs (no borrar con SAMI abierto) |
-
-## 5. Otros modos del instalador
-
-- **Servidor para la red**: una PC atiende a todas (y a celulares) en `http://<pc>:5000`. Sin
-  administrador funciona igual pero Windows puede bloquear las conexiones entrantes; con administrador el
-  instalador crea la tarea de arranque y la regla de firewall.
-- **Acceso directo**: sólo crea el ícono hacia un servidor existente.
 
 ## 6. Respaldos y restablecer a cero
 

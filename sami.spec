@@ -2,7 +2,7 @@
 # PyInstaller: SAMI.exe (carpeta, sin consola). Construir con build_installer.ps1
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
-hidden = (collect_submodules('app') + collect_submodules('waitress') + collect_submodules('ldap3')
+hidden = (collect_submodules('app') + collect_submodules('waitress') + collect_submodules('ldap3') + collect_submodules('cheroot')
           + collect_submodules('pymysql') + collect_submodules('apscheduler')
           + ['sqlalchemy.dialects.sqlite', 'sqlalchemy.dialects.mysql', 'logging.handlers', 'config'])
 
@@ -18,6 +18,7 @@ datas += collect_data_files('certifi')
 datas += collect_data_files('tzdata')
 datas += collect_data_files('pytz')
 datas += copy_metadata('APScheduler')
+datas += copy_metadata('cheroot')
 
 a = Analysis(
     ['sami_server.py'],

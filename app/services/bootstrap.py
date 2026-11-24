@@ -229,7 +229,7 @@ def seed_roadmap(owner_id=None, force=False):
 
 
 def create_admin(username, password, email=None):
-    """Crea el administrador inicial sólo si no existe ningún usuario."""
+    """Sólo pruebas/desarrollo. En una instalación real no hay usuarios hasta que alguien entra por LDAP."""
     from werkzeug.security import generate_password_hash
     from app.models.user import User
     from app.services import seed_data
@@ -244,8 +244,8 @@ def create_admin(username, password, email=None):
     return admin
 
 
-def initialize(admin_user=None, admin_pass=None, admin_email=None, with_roadmap=True):
-    """Siembra completa e idempotente."""
+def initialize(admin_user=None, admin_pass=None, admin_email=None, with_roadmap=True, examples=True):
+    """Siembra completa e idempotente. ``examples=False``: sin zonas de ejemplo ni roadmap (instalación nueva)."""
     from app.services import seed_data
     from app.services.license_service import LicenseService
     from app.models.user import User
@@ -262,7 +262,8 @@ def initialize(admin_user=None, admin_pass=None, admin_email=None, with_roadmap=
     seed_data.seed_base_currency()
     seed_data.seed_notification_rules()
     seed_new_rules()
-    seed_data.seed_areas()
+    if examples:
+        seed_data.seed_areas()
 
     from app.core.access import assign_profile, seed_profiles
     seed_profiles()
@@ -277,7 +278,7 @@ def initialize(admin_user=None, admin_pass=None, admin_email=None, with_roadmap=
     from app.blueprints.safety.services import seed_default_procedure
     seed_default_procedure()
 
-    if with_roadmap:
+    if with_roadmap and examples:
         owner = admin or User.query.filter_by(role='admin').order_by(User.id).first()
         seed_roadmap(owner.id if owner else None)
     return admin

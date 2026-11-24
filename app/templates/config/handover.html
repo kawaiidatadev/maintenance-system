@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Entrega de pendientes{% endblock %}
+{% block content %}
+{% set crumbs = ['Seguridad y acceso', 'Entrega de pendientes'] %}{% include 'config/_crumbs.html' %}
+<h2 class="mb-3"><i class="fas fa-right-left me-2"></i>Entrega de pendientes</h2>
+<form method="GET" class="card card-body mb-3">
+    <label class="form-label fw-semibold" for="usuario">1. ¿Quién entrega?</label>
+    <div class="d-flex gap-2 flex-wrap">
+        <select class="form-select" style="max-width:420px" name="usuario" id="usuario" onchange="this.form.submit()"><option value="">Elige a una persona…</option>
+            {% for u in people %}<option value="{{ u.id }}" {{ 'selected' if source and source.id == u.id }}>{{ u.full_name or u.username }} ({{ u.username }}){{ '' if u.is_active else ' · inactiva' }}</option>{% endfor %}</select>
+        <noscript><button class="btn btn-primary">Ver</button></noscript>
+    </div>
+</form>
+{% if source %}
+<form method="POST" class="card card-body">
+    <input type="hidden" name="from_user" value="{{ source.id }}">
+    <p class="fw-semibold mb-2">2. ¿Qué se entrega?</p>
+    {% set total = rows|sum(attribute='count') %}
+    <div class="table-responsive mb-3"><table class="table align-middle mb-0">
+        <thead><tr><th style="width:48px"></th><th>Pendiente</th><th class="text-end">Cantidad</th></tr></thead>
+        <tbody>{% for r in rows %}<tr class="{{ 'text-muted' if not r.count }}">
+            <td><input class="form-check-input" type="checkbox" name="kinds" value="{{ r.key }}" id="k-{{ r.key }}" {{ 'checked' if r.count else 'disabled' }}></td>
+            <td><label for="k-{{ r.key }}"><strong>{{ r.label }}</strong><span class="d-block small text-muted">{{ r.help }}</span></label></td>
+            <td class="text-end fs-5">{{ r.count }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% if loans %}<div class="alert alert-warning small">Tiene <strong>{{ loans|length }} herramienta(s) prestada(s)</strong>: deben devolverse en <a href="{{ url_for('tools.index') }}">Herramientas</a>; no se traspasan solas.</div>{% endif %}
+    <label class="form-label fw-semibold" for="to_user">3. ¿Quién recibe?</label>
+    <select class="form-select mb-3" style="max-width:420px" name="to_user" id="to_user" required><option value="">Elige a una persona…</option>
+        {% for u in receivers %}<option value="{{ u.id }}">{{ u.full_name or u.username }} ({{ u.username }})</option>{% endfor %}</select>
+    {% if source.is_active and source.id != current_user.id %}
+    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="deactivate" id="deactivate" value="1"><label class="form-check-label" for="deactivate">Desactivar también la cuenta de {{ source.full_name or source.username }} (ya no podrá entrar; su historial se conserva)</label></div>
+    {% endif %}
+    <div><button class="btn btn-primary" {{ 'disabled' if not total }} onclick="return confirm('¿Entregar lo marcado?')">Entregar</button>
+        {% if not total %}<span class="text-muted small ms-2">No tiene pendientes.</span>{% endif %}</div>
+</form>
+{% endif %}
+{% endblock %}

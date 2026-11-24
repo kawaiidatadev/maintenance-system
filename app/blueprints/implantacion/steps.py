@@ -66,6 +66,12 @@ def c_users():
     return int(total >= 2) + int(tec >= 1), 2, f'{total} usuarios activos, {tec} técnicos'
 
 
+def c_second_admin():
+    from app.services.succession import active_admins, valid_successors
+    n, s = len(active_admins()), len(valid_successors())
+    return int(n >= 2 or s >= 1), 1, f'{n} administrador(es), {s} sucesor(es)'
+
+
 def c_backup():
     from app.core.settings_schema import cfg
     on = bool(cfg('backup.enabled'))
@@ -201,6 +207,9 @@ PHASES = (
         Step('usuarios', 'Personas y permisos', 'Cada quien ve sólo lo que necesita.',
              ('Da de alta a los técnicos y supervisores.', 'Asigna su perfil.'),
              'Administrador', 'config.users', check=c_users, module='settings'),
+        Step('sucesion', 'Suplente de la administración', 'Si la única persona administradora deja la empresa, nadie más podría configurar SAMI.',
+             ('Da el perfil de administrador a una segunda persona.', 'O agrega al menos un sucesor en orden.'),
+             'Administrador', 'config.succession', check=c_second_admin, module='settings'),
         Step('respaldos', 'Respaldo automático', 'Antes de capturar datos, asegúralos.',
              ('Activa el respaldo diario y su hora.',), 'Administrador', 'config.section', {'key': 'respaldos'}, check=c_backup,
              module='settings'),

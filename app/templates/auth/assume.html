@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Asumir la administración{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-8">
+<div class="card"><div class="card-body">
+    <h2 class="h4"><i class="fas fa-people-arrows me-2"></i>Puedes asumir la administración de SAMI</h2>
+    <p>Estás en la lista de sucesores y ya no hay administradores disponibles:</p>
+    <ul>{% for r in admins %}<li><strong>{{ r.user.full_name or r.user.username }}</strong>: {{ r.reason }}.</li>{% else %}<li>No hay ninguna cuenta administradora activa.</li>{% endfor %}</ul>
+    <p>Si aceptas podrás configurar el sistema, administrar perfiles y restaurar respaldos. Nadie pierde su acceso, queda en la bitácora y se avisa a los administradores anteriores.</p>
+    <form method="POST">
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="accept" id="accept" value="1" required><label class="form-check-label" for="accept">Acepto administrar SAMI</label></div>
+        <button class="btn btn-primary">Asumir la administración</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('dashboard.index') }}">Ahora no</a>
+    </form>
+</div></div>
+</div></div>
+{% endblock %}

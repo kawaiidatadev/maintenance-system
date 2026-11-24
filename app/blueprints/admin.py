@@ -1,13 +1,11 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app
 from flask_login import login_required, current_user
-from werkzeug.security import generate_password_hash
 from werkzeug.utils import secure_filename
 from datetime import datetime
 import os
 from app import db
 from app.models.user import User
 from app.models.areas import Area
-from app.decorators import check_limit
 from app.services.license_service import LicenseService
 from app.storage import upload_dir, static_path
 
@@ -50,20 +48,7 @@ def admin_required(func):
 @login_required
 @admin_required
 def users():
-    users = User.query.filter_by(is_active=True).order_by(User.username).all()
-    areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
-
-    # Información de licencia para el template
-    is_unlimited = LicenseService.is_unlimited()
-    remaining_users = LicenseService.get_remaining('users')
-    users_percent = LicenseService.get_usage_percent('users')
-
-    return render_template('admin/users.html',
-                           users=users,
-                           areas=areas,
-                           is_unlimited=is_unlimited,
-                           remaining_users=remaining_users,
-                           users_percent=users_percent)
+    return redirect(url_for('config.users'))
 
 
 @admin_bp.route('/users/inactive')
@@ -72,88 +57,6 @@ def users():
 def inactive_users():
     users = User.query.filter_by(is_active=False).order_by(User.username).all()
     return render_template('admin/inactive_users.html', users=users)
-
-
-@admin_bp.route('/users/create', methods=['POST'])
-@login_required
-@admin_required
-@check_limit('users', redirect_url='admin.users')
-def create_user():
-    # Guardar valores del formulario en caso de error
-    form_data = {
-        'username': request.form.get('username'),
-        'email': request.form.get('email'),
-        'full_name': request.form.get('full_name', '').strip(),
-        'mobile_phone': request.form.get('mobile_phone', '').strip(),
-        'phone': request.form.get('phone', '').strip(),
-        'department': request.form.get('department', '').strip(),
-        'area': request.form.get('area'),
-        'role': request.form.get('role', 'tecnico'),
-        'hire_date': request.form.get('hire_date'),
-        'birth_date': request.form.get('birth_date'),
-        'alternative_email': request.form.get('alternative_email', '').strip()
-    }
-
-    password = request.form.get('password')
-
-    # Validaciones
-    if User.query.filter_by(username=form_data['username']).first():
-        flash('El nombre de usuario ya existe', 'danger')
-        return redirect(url_for('admin.users'))
-
-    if User.query.filter_by(email=form_data['email']).first():
-        flash('El email ya está registrado', 'danger')
-        return redirect(url_for('admin.users'))
-
-    if not password or not password.strip():
-        flash('La contraseña es obligatoria', 'danger')
-        return redirect(url_for('admin.users'))
-
-    # Procesar fechas
-    hire_date = None
-    birth_date = None
-
-    if form_data['hire_date'] and form_data['hire_date'].strip():
-        try:
-            hire_date = datetime.strptime(form_data['hire_date'], '%Y-%m-%d').date()
-        except ValueError:
-            pass
-
-    if form_data['birth_date'] and form_data['birth_date'].strip():
-        try:
-            birth_date = datetime.strptime(form_data['birth_date'], '%Y-%m-%d').date()
-        except ValueError:
-            pass
-
-    user = User(
-        username=form_data['username'],
-        email=form_data['email'],
-        password_hash=generate_password_hash(password),
-        role=form_data['role'],
-        area=form_data['area'] or None,
-        full_name=form_data['full_name'] or None,
-        phone=form_data['phone'] or None,
-        mobile_phone=form_data['mobile_phone'] or None,
-        department=form_data['department'] or None,
-        hire_date=hire_date,
-        birth_date=birth_date,
-        is_active=True
-    )
-    db.session.add(user)
-    db.session.commit()
-
-    # Incrementar contador de usuarios
-    LicenseService.increment_count('users')
-
-    # Guardar correo alternativo
-    if form_data['alternative_email']:
-        from app.models.user_email_override import UserEmailOverride
-        override = UserEmailOverride(user_id=user.id, alternative_email=form_data['alternative_email'])
-        db.session.add(override)
-        db.session.commit()
-
-    flash(f'Usuario {form_data["username"]} creado exitosamente', 'success')
-    return redirect(url_for('admin.users'))
 
 
 @admin_bp.route('/users/edit/<int:id>', methods=['GET', 'POST'])
@@ -166,116 +69,54 @@ def edit_user(id):
     alternative_email = override.alternative_email if override else ''
     areas = Area.query.filter_by(is_active=True).order_by(Area.name).all()
 
+    from app.services import identity, succession
+    from app.core.access import assign_profile, audit
+    from app.core.models import Profile
+
     if request.method == 'POST':
-        # Guardar valores del formulario en caso de error
-        form_data = {
-            'username': request.form.get('username'),
-            'email': request.form.get('email'),
-            'full_name': request.form.get('full_name', '').strip(),
-            'mobile_phone': request.form.get('mobile_phone', '').strip(),
-            'phone': request.form.get('phone', '').strip(),
-            'department': request.form.get('department', '').strip(),
-            'area': request.form.get('area'),
-            'role': request.form.get('role'),
-            'hire_date': request.form.get('hire_date'),
-            'birth_date': request.form.get('birth_date'),
-            'alternative_email': request.form.get('alternative_email', '').strip(),
-            'is_active': 'is_active' in request.form
-        }
-
-        # Validar email único
-        existing = User.query.filter(User.email == form_data['email'], User.id != user.id).first()
-        if existing:
+        role = request.form.get('role')
+        active = 'is_active' in request.form
+        profile = Profile.query.filter_by(key=role).first()
+        if profile and profile.base_role != user.role and profile.base_role != 'admin' and (
+                user.id == current_user.id or succession.is_last_admin(user)):
+            flash('Es la única persona administradora o eres tú: nombra antes a otra.', 'danger')
+            return redirect(url_for('admin.edit_user', id=user.id))
+        if not active and user.is_active and (user.id == current_user.id or succession.is_last_admin(user)):
+            flash('No se puede desactivar: eres tú o es la única persona administradora.', 'danger')
+            return redirect(url_for('admin.edit_user', id=user.id))
+        new_email = (request.form.get('email') or '').strip()
+        if new_email and 'email' not in identity.locked_fields(user) and User.query.filter(
+                User.email == new_email, User.id != user.id).first():
             flash('El correo electrónico ya está registrado por otro usuario.', 'danger')
-            return render_template('admin/edit_user.html',
-                                   user=user,
-                                   form_data=form_data,
-                                   alternative_email=form_data['alternative_email'],
-                                   areas=areas)
+            return redirect(url_for('admin.edit_user', id=user.id))
 
-        # Validar username único
-        existing_username = User.query.filter(User.username == form_data['username'], User.id != user.id).first()
-        if existing_username:
-            flash('El nombre de usuario ya está registrado por otro usuario.', 'danger')
-            return render_template('admin/edit_user.html',
-                                   user=user,
-                                   form_data=form_data,
-                                   alternative_email=form_data['alternative_email'],
-                                   areas=areas)
+        # Lo que entrega el directorio está bloqueado aunque llegue en el formulario
+        identity.apply_editable(user, request.form, ('full_name', 'email', 'department', 'phone', 'mobile_phone'))
+        user.area = request.form.get('area') or None
+        if profile and profile.base_role != user.role:
+            assign_profile(user, profile, current_user.id)
+            audit('users', 'Cambio de perfil', f'{user.username} → {profile.key}')
+        user.is_active = active
+        for name in ('hire_date', 'birth_date'):
+            try:
+                setattr(user, name, datetime.strptime(request.form.get(name) or '', '%Y-%m-%d').date())
+            except ValueError:
+                setattr(user, name, None)
 
-        # Actualizar usuario con los datos del formulario
-        user.username = form_data['username']
-        user.email = form_data['email']
-        user.role = form_data['role']
-        user.area = form_data['area'] or None
-        user.full_name = form_data['full_name'] or None
-        user.mobile_phone = form_data['mobile_phone'] or None
-        user.phone = form_data['phone'] or None
-        user.department = form_data['department'] or None
-        user.is_active = form_data['is_active']
-
-        # Procesar fechas
-        try:
-            user.hire_date = datetime.strptime(form_data['hire_date'], '%Y-%m-%d').date() if form_data['hire_date'] and \
-                                                                                             form_data[
-                                                                                                 'hire_date'].strip() else None
-        except ValueError:
-            user.hire_date = None
-
-        try:
-            user.birth_date = datetime.strptime(form_data['birth_date'], '%Y-%m-%d').date() if form_data[
-                                                                                                   'birth_date'] and \
-                                                                                               form_data[
-                                                                                                   'birth_date'].strip() else None
-        except ValueError:
-            user.birth_date = None
-
-        # Cambiar contraseña si se proporciona
-        new_password = request.form.get('password')
-        from app.services.ldap_auth import is_ldap_account
-        if new_password and new_password.strip():
-            if is_ldap_account(user):
-                flash('Este usuario entra con su cuenta de dominio; la contraseña se cambia en Active Directory.', 'warning')
-            else:
-                user.password_hash = generate_password_hash(new_password)
-                flash('Contraseña actualizada', 'info')
-
-        # Guardar correo alternativo
-        new_alternative_email = form_data['alternative_email']
+        new_alternative_email = request.form.get('alternative_email', '').strip()
         if new_alternative_email:
             if override:
                 override.alternative_email = new_alternative_email
             else:
-                override = UserEmailOverride(user_id=user.id, alternative_email=new_alternative_email)
-                db.session.add(override)
-        else:
-            if override:
-                db.session.delete(override)
-
+                db.session.add(UserEmailOverride(user_id=user.id, alternative_email=new_alternative_email))
+        elif override:
+            db.session.delete(override)
         db.session.commit()
-        flash(f'Usuario {user.username} actualizado', 'success')
-        return redirect(url_for('admin.users'))
+        flash(f'Ficha de {user.username} actualizada', 'success')
+        return redirect(url_for('config.users'))
 
-    # GET request - mostrar formulario con datos actuales
-    form_data = {
-        'username': user.username,
-        'email': user.email,
-        'full_name': user.full_name or '',
-        'mobile_phone': user.mobile_phone or '',
-        'phone': user.phone or '',
-        'department': user.department or '',
-        'area': user.area,
-        'role': user.role,
-        'hire_date': user.hire_date.strftime('%Y-%m-%d') if user.hire_date else '',
-        'birth_date': user.birth_date.strftime('%Y-%m-%d') if user.birth_date else '',
-        'is_active': user.is_active
-    }
-
-    return render_template('admin/edit_user.html',
-                           user=user,
-                           form_data=form_data,
-                           alternative_email=alternative_email,
-                           areas=areas)
+    return render_template('admin/edit_user.html', user=user, alternative_email=alternative_email, areas=areas,
+                           locked=identity.locked_fields(user))
 
 
 @admin_bp.route('/users/delete/<int:id>', methods=['POST'])
@@ -283,12 +124,12 @@ def edit_user(id):
 @admin_required
 def delete_user(id):
     user = User.query.get_or_404(id)
-    print(
-        f"🔍 DEBUG: Intento de desactivar usuario ID={id}, username={user.username}, is_active actual={user.is_active}")
-
     if user.id == current_user.id:
         flash('No puedes desactivar tu propio usuario', 'danger')
-        print("❌ DEBUG: Usuario intentó desactivarse a sí mismo")
+        return redirect(url_for('admin.users'))
+    from app.services.succession import is_last_admin
+    if is_last_admin(user):
+        flash('Es la única persona administradora: nombra antes a otra.', 'danger')
         return redirect(url_for('admin.users'))
 
     try:
@@ -299,11 +140,9 @@ def delete_user(id):
         # Decrementar contador de usuarios
         LicenseService.decrement_count('users')
 
-        print(f"✅ DEBUG: Usuario {user.username} (ID={user.id}) desactivado correctamente")
         flash(f'Usuario {user.username} ha sido desactivado. No aparecerá en listados activos.', 'success')
     except Exception as e:
         db.session.rollback()
-        print(f"❌ ERROR al desactivar usuario {user.username}: {str(e)}")
         flash(f'Error al desactivar el usuario: {str(e)}', 'danger')
 
     return redirect(url_for('admin.users'))
@@ -431,12 +270,10 @@ def delete_area(id):
         db.session.delete(area)
         db.session.commit()
 
-        print(f"✅ Área {id} eliminada correctamente")
         return jsonify({'success': True})
 
     except Exception as e:
         db.session.rollback()
-        print(f"❌ ERROR: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'error': str(e)})
@@ -521,61 +358,16 @@ def profile():
     from datetime import datetime
     import os
     from werkzeug.utils import secure_filename
-    from flask import current_app
+    from app.services import identity
 
     user = current_user
 
     if request.method == 'POST':
-        # ============================================
-        # 1. DATOS PERSONALES
-        # ============================================
-        user.full_name = request.form.get('full_name', '').strip()
-        user.email = request.form.get('email', '').strip()
-        user.phone = request.form.get('phone', '').strip()
-        user.mobile_phone = request.form.get('mobile_phone', '').strip()
-        user.department = request.form.get('department', '').strip()
-
-        # Fechas
-        birth_date = request.form.get('birth_date')
-        if birth_date:
-            try:
-                user.birth_date = datetime.strptime(birth_date, '%Y-%m-%d').date()
-            except:
-                user.birth_date = None
-        else:
-            user.birth_date = None
-
-        hire_date = request.form.get('hire_date')
-        if hire_date:
-            try:
-                user.hire_date = datetime.strptime(hire_date, '%Y-%m-%d').date()
-            except:
-                user.hire_date = None
-        else:
-            user.hire_date = None
+        # Sólo lo que el directorio no entrega (p. ej. celular). Usuario y contraseña: nunca aquí.
+        identity.apply_editable(user, request.form, ('phone', 'mobile_phone'))
 
         # ============================================
-        # 2. CAMBIAR CONTRASEÑA
-        # ============================================
-        new_password = request.form.get('new_password')
-        from app.services.ldap_auth import is_ldap_account
-        if new_password and is_ldap_account(user):
-            flash('Tu contraseña es la de tu cuenta de red; cámbiala en Windows (Ctrl+Alt+Supr).', 'warning')
-            new_password = None
-        if new_password:
-            confirm_password = request.form.get('confirm_password')
-            if new_password != confirm_password:
-                flash('⚠️ Las contraseñas no coinciden', 'danger')
-                return redirect(url_for('admin.profile'))
-            from app.core.settings_schema import cfg
-            if len(new_password) < cfg('security.local_password_min'):
-                flash(f"⚠️ La contraseña debe tener al menos {cfg('security.local_password_min')} caracteres", 'danger')
-                return redirect(url_for('admin.profile'))
-            user.set_password(new_password)
-            flash('✅ Contraseña actualizada correctamente', 'success')
-
-        # ============================================
-        # 3. SUBIR FOTO DE PERFIL
+        # SUBIR FOTO DE PERFIL
         # ============================================
         if 'profile_picture' in request.files:
             file = request.files['profile_picture']
@@ -614,7 +406,7 @@ def profile():
                     return redirect(url_for('admin.profile'))
 
         # ============================================
-        # 4. ACTUALIZAR ÚLTIMA MODIFICACIÓN
+        # ACTUALIZAR ÚLTIMA MODIFICACIÓN
         # ============================================
         user.updated_at = datetime.utcnow()
         db.session.commit()
@@ -623,4 +415,4 @@ def profile():
         return redirect(url_for('admin.profile'))
 
     # GET - mostrar formulario
-    return render_template('admin/profile.html')
+    return render_template('admin/profile.html', locked=identity.locked_fields(user))

@@ -33,12 +33,7 @@
 </aside>
 <script>
 (function () {
-    var bar = document.getElementById('samiSidebar'), toggle = document.getElementById('samiSidebarToggle'), search = document.getElementById('sideSearch');
-    if (toggle) toggle.addEventListener('click', function (ev) {
-        if (window.innerWidth < 992) return;
-        ev.preventDefault(); ev.stopImmediatePropagation();
-        document.querySelector('.sami-layout').classList.toggle('sami-collapsed');
-    }, true);
+    var bar = document.getElementById('samiSidebar'), search = document.getElementById('sideSearch');
     if (search) search.addEventListener('input', function () {
         var q = search.value.trim().toLowerCase();
         bar.classList.toggle('searching', !!q);

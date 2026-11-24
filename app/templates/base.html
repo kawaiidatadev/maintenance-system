@@ -202,10 +202,6 @@
             z-index: 9999 !important;
         }
 
-        .navbar.sticky-top {
-            z-index: 1050 !important;
-        }
-
         .sticky-top:not(.navbar) {
             z-index: 100 !important;
         }
@@ -246,11 +242,12 @@
 
 <body>
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top" aria-label="Navegación principal">
+<header class="sami-top" id="samiTop">
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark" aria-label="Navegación principal">
     <div class="container-fluid">
         {% if current_user.is_authenticated %}
         <button class="btn btn-outline-light btn-sm me-2" type="button" id="samiSidebarToggle" title="Menú"
-                data-bs-toggle="offcanvas" data-bs-target="#samiSidebar" aria-controls="samiSidebar">
+                aria-label="Menú" aria-controls="samiSidebar">
             <i class="fas fa-bars"></i>
         </button>
         {% endif %}
@@ -259,10 +256,10 @@
             {% else %}<img class="brand-mark" src="{{ url_for('static', filename='img/sami-icon-192.png') }}" alt="">{% endif %}
             <span class="brand-name"><strong>{{ company_name }}</strong>{% if brand_tagline %}<small>{{ brand_tagline }}</small>{% endif %}</span>
         </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
-                aria-controls="mainNavbar" aria-expanded="false" aria-label="Mostrar menú">
+        {% if current_user.is_authenticated %}<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
+                aria-controls="mainNavbar" aria-expanded="false" aria-label="Tu cuenta, tema y avisos">
             <span class="navbar-toggler-icon"></span>
-        </button>
+        </button>{% endif %}
 
         <div class="collapse navbar-collapse" id="mainNavbar">
             <ul class="navbar-nav ms-auto align-items-lg-center">
@@ -389,6 +386,9 @@
                             <li><a class="dropdown-item" href="{{ url_for('admin.profile') }}">
                                 <i class="fas fa-user-circle me-2"></i> Mi perfil
                             </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('auth.devices') }}">
+                                <i class="fas fa-mobile-screen me-2"></i> Otros equipos y celular
+                            </a></li>
                             {% if has_perm('settings', 'configurar') %}<li><a class="dropdown-item" href="{{ url_for('config.branding') }}">
                                 <i class="fas fa-palette me-2"></i> Personalización
                             </a></li>{% endif %}
@@ -413,6 +413,7 @@
 </div></nav>
 {% endif %}
 {% include '_env_banner.html' %}
+</header>
 
 <!-- ============================================ -->
 <!-- BANNER DE ADVERTENCIA DE LICENCIA             -->
@@ -462,8 +463,11 @@
         {% endif %}
     {% endwith %}
 
-    {% if screen_help %}
+    {% if screen_help and request.endpoint != 'auth.login' %}
     <section class="page-help" aria-label="Qué es esta pantalla"><i class="fas fa-circle-info"></i><div><strong>{{ screen_help[0] }}</strong> {{ screen_help[1] }} <span class="ph-fx"><b>Qué afecta:</b> {{ screen_help[2] }}</span></div></section>
+    {% endif %}
+    {% if admin_alert %}
+    <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center"><span class="flex-grow-1">{{ admin_alert }}</span><a class="btn btn-sm btn-outline-dark" href="{{ url_for('config.succession') }}">Resolver</a></div>
     {% endif %}
     {% if guide_step %}
     <div class="guide-strip"><span class="badge text-bg-primary">Paso {{ guide_step.code }}</span>
@@ -682,67 +686,10 @@
 </script>
 
 <script>
-    // ============================================
-    // DETECCIÓN DE NAVEGACIÓN HACIA ATRÁS + RECARGA
-    // ============================================
-    (function() {
-        console.log('[BackDetect] Inicializando detector de navegación hacia atrás');
-
-        let currentUrl = window.location.href;
-        console.log(`[BackDetect] URL actual: ${currentUrl}`);
-
-        window.addEventListener('popstate', function(event) {
-            const newUrl = window.location.href;
-            console.log(`[BackDetect] popstate detectado! URL anterior: ${currentUrl}, nueva URL: ${newUrl}`);
-
-            if (newUrl !== currentUrl) {
-                console.log('[BackDetect] La URL cambió -> FORZANDO RECARGA COMPLETA');
-                window.location.reload();
-            } else {
-                console.log('[BackDetect] La URL no cambió (quizás mismo estado) -> no se recarga');
-            }
-        });
-
-        window.addEventListener('mouseup', function(e) {
-            if (e.button === 3) {
-                console.log('[BackDetect] Botón del ratón "atrás" (botón 3) detectado!');
-            } else if (e.button === 4) {
-                console.log('[BackDetect] Botón del ratón "adelante" (botón 4) detectado!');
-            }
-        });
-
-        document.addEventListener('keydown', function(e) {
-            const target = e.target;
-            const isInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-            const isModifier = e.altKey || e.ctrlKey || e.metaKey;
-
-            if (e.key === 'Backspace' && !isInput) {
-                console.log('[BackDetect] Tecla Backspace presionada (no input) -> previniendo navegación atrás');
-                e.preventDefault();
-                console.log('[BackDetect] Navegación atrás por Backspace bloqueada');
-                return;
-            }
-
-            if (isModifier && (e.key === 'ArrowLeft' || e.key === '[')) {
-                console.log('[BackDetect] Atajo de teclado para ir atrás detectado:', e.key, e.altKey ? 'Alt+' : '', e.ctrlKey ? 'Ctrl+' : '');
-                e.preventDefault();
-                console.log('[BackDetect] Forzando recarga en lugar de navegar atrás');
-                window.location.reload();
-                return;
-            }
-
-            if (e.ctrlKey && e.key === 'h') {
-                console.log('[BackDetect] Ctrl+H (historial) detectado - no se bloquea, pero se registra');
-            }
-        });
-
-        window.addEventListener('contextmenu', function(e) {
-            console.log('[BackDetect] Contexto abierto, posible menú de navegación');
-        });
-
-        console.log('[BackDetect] Detector inicializado correctamente');
-    })();
+    // Al regresar con «Atrás» el navegador puede mostrar una copia vieja: se vuelve a pedir
+    window.addEventListener('pageshow', function (e) { if (e.persisted) window.location.reload(); });
 </script>
+<script src="{{ url_for('static', filename='js/shell.js', v=app_version) }}"></script>
 
 </body>
 </html>

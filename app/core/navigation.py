@@ -34,6 +34,7 @@ MENU = [
         I('Diagramas de decisión', 'fa-project-diagram', 'metodo.trees', 'metodo'),
         I('Notificaciones', 'fa-bell', 'notifications.index', 'notifications'),
         I('Mi perfil', 'fa-user-circle', 'admin.profile'),
+        I('Otros equipos y celular', 'fa-mobile-screen', 'auth.devices'),
         I('Glosario y ayuda', 'fa-book-open', 'config.help_center', 'dashboard'),
     ]),
     ('activos', 'Equipos', 'fa-microchip', [
@@ -155,6 +156,8 @@ MENU = [
         I('Zonas y responsables', 'fa-map-location-dot', 'admin.areas', 'line_stops', 'configurar'),
         I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
         I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),
+        I('Sucesión de administradores', 'fa-people-arrows', 'config.succession', 'settings', 'configurar', roles=('admin',)),
+        I('Entrega de pendientes', 'fa-right-left', 'config.handover', 'settings', 'configurar', roles=('admin',)),
         I('Documentos PDF', 'fa-file-pdf', 'reports.pdf_documents', 'reports', roles=('admin',)),
         I('Correo electrónico', 'fa-envelope-open-text', 'config.email_test', 'settings'),
         I('Reglas de aprobación', 'fa-stamp', 'workflows.definitions', 'workflows', 'configurar'),

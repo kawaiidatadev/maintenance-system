@@ -29,6 +29,9 @@ NEW_COLUMNS = [
     ('spare_parts', 'stock_class', 'VARCHAR(1)'),
     ('spare_parts', 'part_role', 'VARCHAR(20)'),
     ('spare_parts', 'supply_type', 'VARCHAR(20)'),
+    # Acceso sólo por LDAP (v2.9): campos que controla el directorio
+    ('users', 'ldap_fields', 'VARCHAR(200)'),
+    ('users', 'ldap_synced_at', 'DATETIME'),
 ]
 
 

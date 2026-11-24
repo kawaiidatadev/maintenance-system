@@ -44,7 +44,7 @@
         </div></div>
     </div>
     <div class="col-xl-5">
-        <div class="card" style="position:sticky;top:124px"><div class="card-body">
+        <div class="card" style="position:sticky;top:calc(var(--top-vis) + 16px)"><div class="card-body">
             <h5 class="mb-3">Vista previa</h5>
             {% for mode, title in (('light', 'Tema claro'), ('dark', 'Tema oscuro')) %}
             <div class="small text-muted mb-1">{{ title }}</div>

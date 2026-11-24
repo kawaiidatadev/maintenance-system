@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Otros equipos y celular{% endblock %}
+{% block content %}
+<h2 class="mb-3"><i class="fas fa-mobile-screen me-2"></i>Abrir SAMI en otro equipo</h2>
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card h-100"><div class="card-body">
+            {% if urls %}
+            <h5>Dirección para los demás</h5>
+            <div class="d-flex gap-3 flex-wrap align-items-center mb-3">
+                <img src="{{ qr }}" alt="Código QR con la dirección de SAMI" class="dev-qr">
+                <div class="flex-grow-1">
+                    {% for url, note in urls %}<div class="mb-2"><div class="small text-muted">{{ note }}</div><code class="fs-6 user-select-all">{{ url }}</code></div>{% endfor %}
+                </div>
+            </div>
+            <ol class="small ps-3 mb-0">
+                <li>Conecta el celular a la <strong>misma red</strong> de la empresa (Wi‑Fi). Con datos móviles no funciona.</li>
+                <li>Apunta con la cámara al código y abre el enlace.</li>
+                {% if mode == 'red' %}<li>La primera vez verás un aviso de «conexión no privada»: es porque el certificado lo hizo esta computadora y no una empresa certificadora. Elige <strong>Configuración avanzada › Continuar</strong>. Compara que la dirección sea la de arriba.</li>{% endif %}
+                <li>Entra con tu cuenta de red. Puedes agregarlo a la pantalla de inicio desde el menú del navegador.</li>
+            </ol>
+            {% else %}
+            <h5>Ahora sólo se abre en esta computadora</h5>
+            <p><code>localhost</code> quiere decir «<strong>este mismo equipo</strong>». Si lo escribes en el celular, el celular se busca a sí mismo y no encuentra SAMI, aunque esté en la misma red.</p>
+            <p class="mb-0">Para usarlo en celulares y otras computadoras, esta PC (<strong>{{ host }}</strong>) debe compartirlo. Entonces se abriría en:</p>
+            <ul class="mb-0 mt-2">{% for url, note in preview %}<li><code>{{ url }}</code> <span class="text-muted small">{{ note }}</span></li>{% endfor %}</ul>
+            {% endif %}
+            {% if mode == 'http' %}<div class="alert alert-warning small mt-3 mb-0">Se está compartiendo <strong>sin cifrar</strong>: las contraseñas viajan legibles por la red y la cámara del celular no funciona. Elige «Computadoras y celulares» para corregirlo.</div>{% endif %}
+        </div></div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100"><div class="card-body">
+            <h5>¿Quién puede abrir SAMI?</h5>
+            {% if can_change %}
+            <form method="POST">
+                <label class="dev-option"><input type="radio" name="net_mode" value="red" {{ 'checked' if mode != 'solo' }}>
+                    <span><strong>Computadoras y celulares de la red</strong> <span class="badge text-bg-success">Recomendado</span><br>
+                    <span class="small text-muted">Se instala sólo aquí; los demás lo abren con el navegador. Esta PC debe quedarse encendida y con la sesión iniciada.</span></span></label>
+                <label class="dev-option"><input type="radio" name="net_mode" value="solo" {{ 'checked' if mode == 'solo' }}>
+                    <span><strong>Sólo esta computadora</strong><br>
+                    <span class="small text-muted">Cada persona instala SAMI en su PC y todas usan la misma carpeta de datos. No sirve para celulares.</span></span></label>
+                <button class="btn btn-primary mt-2" onclick="return confirm('SAMI se reiniciará en esta computadora. ¿Continuar?')">Guardar y reiniciar</button>
+            </form>
+            {% elif current_user.role == 'admin' %}
+            <p class="mb-0">El modo se cambia desde la computadora donde corre SAMI (<strong>{{ host }}</strong>), abriéndolo ahí. Tú entraste por <code>{{ opened_as }}</code>.</p>
+            {% else %}
+            <p class="mb-0">Lo decide el administrador, en la computadora donde corre SAMI (<strong>{{ host }}</strong>).</p>
+            {% endif %}
+            {% if can_change and urls %}
+            <hr>
+            <h6>Cortafuegos de Windows</h6>
+            {% if firewall %}<p class="text-success small mb-0"><i class="fas fa-check me-1"></i>Ya existe el permiso «SAMI Mantenimiento».</p>
+            {% else %}
+            <p class="small mb-2">Si los demás no pueden abrirlo, falta un permiso que sólo da quien tiene administrador en esta PC. Al aparecer el aviso de Windows, marca redes <strong>privadas y de dominio</strong>. O ejecuta, una sola vez, en un símbolo del sistema como administrador:</p>
+            <code class="d-block user-select-all small p-2 rounded bg-body-tertiary">{{ firewall_command }}</code>
+            {% endif %}
+            {% endif %}
+        </div></div>
+    </div>
+</div>
+{% endblock %}

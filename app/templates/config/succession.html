@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Sucesión de administradores{% endblock %}
+{% block content %}
+{% set crumbs = ['Seguridad y acceso', 'Sucesión de administradores'] %}{% include 'config/_crumbs.html' %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-people-arrows me-2"></i>Sucesión de administradores</h2>
+    <a class="btn btn-outline-primary" href="{{ url_for('config.handover') }}"><i class="fas fa-right-left me-1"></i>Entregar pendientes</a>
+</div>
+{% if admins|length == 1 and not line %}
+<div class="alert alert-warning">Sólo hay <strong>una persona administradora</strong> y ningún sucesor. Si deja la empresa, nadie podrá configurar SAMI desde el sistema. Nombra a otra o agrega un sucesor.</div>
+{% endif %}
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold">Administran hoy</div>
+            <ul class="list-group list-group-flush">
+            {% for r in admins %}<li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                <span><strong>{{ r.user.full_name or r.user.username }}</strong><span class="d-block small text-muted">{{ r.user.username }} · {{ r.reason }}</span></span>
+                <span class="badge text-bg-{{ 'success' if r.available else 'danger' }}">{{ 'Disponible' if r.available else 'Ausente' }}</span></li>
+            {% else %}<li class="list-group-item text-muted">Ninguna.</li>{% endfor %}
+            </ul>
+            <div class="card-body pt-2 small">Para agregar otra persona: <a href="{{ url_for('config.users') }}">Usuarios</a> › perfil <strong>Administrador</strong>. Es lo mejor: dos personas con el cargo.</div>
+        </div>
+        <div class="card">
+            <div class="card-header fw-semibold">Sucesores, en orden</div>
+            <div class="card-body">
+                <p class="small">No tienen permisos especiales hoy. Sólo si <strong>ningún</strong> administrador está disponible{% if days %} (cuenta dada de baja en la red, o {{ days }} días sin entrar){% else %} (cuenta dada de baja en la red){% endif %}, al primero de la lista se le ofrece asumir el cargo al iniciar sesión; si tampoco está, al siguiente. <a href="{{ url_for('config.section', key='sucesion_plazo') }}">Cambiar el plazo</a></p>
+                {% for s in line %}
+                <div class="d-flex align-items-center gap-2 border-bottom py-2">
+                    <span class="badge text-bg-secondary">{{ loop.index }}</span>
+                    <span class="flex-grow-1"><strong>{{ s.user.full_name or s.user.username }}</strong>{% if s.notes %}<span class="d-block small text-muted">{{ s.notes }}</span>{% endif %}
+                        {% if s.user.role == 'admin' %}<span class="badge text-bg-info">Ya es administrador</span>{% elif not s.user.is_active %}<span class="badge text-bg-danger">Cuenta desactivada</span>{% endif %}</span>
+                    <form method="POST" class="d-flex gap-1"><input type="hidden" name="row_id" value="{{ s.id }}">
+                        <button class="btn btn-sm btn-outline-secondary" name="action" value="up" title="Subir" {{ 'disabled' if loop.first }}><i class="fas fa-arrow-up"></i></button>
+                        <button class="btn btn-sm btn-outline-secondary" name="action" value="down" title="Bajar" {{ 'disabled' if loop.last }}><i class="fas fa-arrow-down"></i></button>
+                        <button class="btn btn-sm btn-outline-danger" name="action" value="remove" title="Quitar de la lista"><i class="fas fa-times"></i></button></form>
+                </div>
+                {% else %}<p class="text-muted">Aún no hay sucesores.</p>{% endfor %}
+                <form method="POST" class="mt-3">
+                    <input type="hidden" name="action" value="add">
+                    <label class="form-label" for="successor_id">Agregar sucesor</label>
+                    <select class="form-select mb-2" name="successor_id" id="successor_id" required><option value="">Elige a una persona…</option>
+                        {% for u in candidates %}<option value="{{ u.id }}">{{ u.full_name or u.username }} ({{ u.username }})</option>{% endfor %}</select>
+                    <label class="form-label" for="successor_notes">Nota (opcional)</label>
+                    <input class="form-control mb-2" name="successor_notes" id="successor_notes" maxlength="200" placeholder="Por ejemplo: jefe de mantenimiento, turno 1">
+                    <button class="btn btn-primary">Agregar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold">Qué pasa si quien administra se va</div>
+            <div class="card-body">
+                <ol class="mb-0 ps-3">
+                    <li class="mb-2"><strong>Avisa con tiempo:</strong> le da el perfil de Administrador a otra persona y entrega sus pendientes aquí.</li>
+                    <li class="mb-2"><strong>Se fue sin avisar, pero hay otro administrador:</strong> ese otro desactiva su cuenta y entrega sus pendientes.</li>
+                    <li class="mb-2"><strong>Era la única persona:</strong> el sucesor inicia sesión y SAMI le ofrece asumir el cargo.</li>
+                    <li class="mb-2"><strong>Por grupo de la red:</strong> {% if groups %}quien pertenezca a <code>{{ groups|join(', ') }}</code> en el directorio entra como administrador; basta con que TI agregue a la persona.{% else %}opcional. En LDAP se puede ligar un grupo del directorio al perfil Administrador; así TI puede dar el acceso sin entrar a SAMI.{% endif %}</li>
+                    <li><strong>Último recurso,</strong> en una computadora con SAMI instalado: <code class="user-select-all">SAMI.exe --heredar usuario</code>. Sólo funciona si no queda ningún administrador disponible.</li>
+                </ol>
+                <hr>
+                <p class="small text-muted mb-0">Nunca se le quita el cargo a alguien de forma automática, y todo queda en la bitácora. El estado en el directorio se consulta cuando alguien inicia sesión.</p>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header fw-semibold">Historial</div>
+            <ul class="list-group list-group-flush small">
+            {% for h in history %}<li class="list-group-item">{{ format_datetime(h.created_at) }} · <strong>{{ h.action }}</strong><span class="d-block text-muted">{{ h.details or '' }}{% if h.username %} (por {{ h.username }}){% endif %}</span></li>
+            {% else %}<li class="list-group-item text-muted">Sin movimientos.</li>{% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

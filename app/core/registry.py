@@ -85,7 +85,7 @@ MODULE_BY_KEY = {m.key: m for m in MODULES}
 
 # Endpoints accesibles para cualquier usuario autenticado (perfil propio, preferencias, QR de presencia)
 PUBLIC_ENDPOINTS = {
-    'static', 'auth.login', 'auth.logout', 'root', 'admin.profile', 'notifications.index',
+    'static', 'auth.login', 'auth.logout', 'auth.devices', 'auth.assume', 'root', 'admin.profile', 'notifications.index',
     'notifications.preferences', 'qr.landing', 'qr.scan', 'qr.verify', 'qr.equipment_hub',
     'dashboard.index', 'config.access_denied', 'config.help_center',
 }

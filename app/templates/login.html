@@ -1,41 +1,63 @@
 {% extends "base.html" %}
 {% block title %}Iniciar sesión{% endblock %}
 {% block content %}
-<div class="row justify-content-center mt-5">
-    <div class="col-sm-10 col-md-6 col-lg-4">
-        <div class="card shadow">
-            <div class="card-header bg-primary text-white text-center">
-                <h4 class="mb-0"><i class="fas fa-sign-in-alt"></i> Iniciar sesión</h4>
+<div class="login-wrap">
+    <div class="login-mark" id="loginMark" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="120" height="120">
+            <circle class="lm-halo" cx="60" cy="60" r="46"/>
+            <g class="lm-gear">
+                <circle cx="60" cy="60" r="34"/>
+                {% for a in range(0, 360, 45) %}<rect x="55" y="16" width="10" height="13" rx="2.5" transform="rotate({{ a }} 60 60)"/>{% endfor %}
+            </g>
+            <path class="lm-pulse" pathLength="100" d="M36 60h11l5-12 8 25 6-18 4 5h14"/>
+        </svg>
+    </div>
+    <div class="card login-card">
+        <div class="card-body p-4">
+            <h1 class="h4 text-center mb-1">Iniciar sesión</h1>
+            <p class="text-muted text-center small mb-3">Usa tu <strong>cuenta de red de la empresa</strong>, la misma de Windows{% if ldap and ldap.netbios %} (<code>usuario</code> o <code>{{ ldap.netbios }}\usuario</code>){% endif %}.</p>
+            {% include '_env_login_hint.html' %}
+            {% if first_time %}
+            <div class="alert alert-info small">
+                {% if on_host %}<strong>Primer uso.</strong> Todavía no hay usuarios. La primera persona que entre en esta computadora quedará como <strong>administradora</strong>; podrá nombrar a otras después.
+                {% else %}<strong>Falta el primer administrador.</strong> Debe entrar en la computadora donde se instaló SAMI.{% endif %}
             </div>
-            <div class="card-body">
-                {% include '_env_login_hint.html' %}
-                {% if ldap and ldap.enabled %}
-                <div class="alert alert-light border small mb-3">
-                    <i class="fas fa-network-wired me-1 text-primary"></i>
-                    Usa tu <strong>cuenta de red de la empresa</strong> (la misma de Windows)
-                    {% if ldap.netbios %}: <code>usuario</code> o <code>{{ ldap.netbios }}\usuario</code>{% endif %}.
+            {% endif %}
+            <form method="POST" id="loginForm">
+                <div class="mb-3">
+                    <label for="username" class="form-label">Usuario</label>
+                    <input type="text" class="form-control" id="username" name="username" required autofocus
+                           autocomplete="username" autocapitalize="none" spellcheck="false">
                 </div>
-                {% endif %}
-                <form method="POST">
-                    <div class="mb-3">
-                        <label for="username" class="form-label">Usuario</label>
-                        <input type="text" class="form-control" id="username" name="username" required autofocus
-                               autocomplete="username" autocapitalize="none" spellcheck="false">
-                    </div>
-                    <div class="mb-3">
-                        <label for="password" class="form-label">Contraseña</label>
-                        <input type="password" class="form-control" id="password" name="password" required autocomplete="current-password">
-                    </div>
-                    <div class="form-check mb-3">
-                        <input class="form-check-input" type="checkbox" name="remember" id="remember">
-                        <label class="form-check-label" for="remember">Recordarme en este equipo</label>
-                    </div>
-                    <button type="submit" class="btn btn-primary w-100">
-                        <i class="fas fa-sign-in-alt"></i> Ingresar
-                    </button>
-                </form>
-            </div>
+                <div class="mb-3">
+                    <label for="password" class="form-label">Contraseña</label>
+                    <input type="password" class="form-control" id="password" name="password" required autocomplete="current-password">
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="remember" id="remember">
+                    <label class="form-check-label" for="remember">Recordarme en este equipo</label>
+                </div>
+                <button type="submit" class="btn btn-primary w-100" id="loginBtn">Ingresar</button>
+            </form>
+            <p class="text-muted small mt-3 mb-0">¿Olvidaste tu contraseña? Se administra en la red de la empresa, no en SAMI.</p>
         </div>
     </div>
+    {% if on_host %}
+    <p class="login-share small text-muted"><i class="fas fa-mobile-screen me-1"></i>
+        {% if share %}En el celular u otra computadora abre <strong>{{ share[0][0] }}</strong>
+        {% else %}Esta dirección sólo funciona en esta computadora. Para usar el celular, entra y abre <strong>Otros equipos y celular</strong>.{% endif %}</p>
+    {% endif %}
 </div>
+<script>
+document.getElementById('loginForm').addEventListener('submit', function () {
+    document.getElementById('loginMark').classList.add('busy');
+    var b = document.getElementById('loginBtn');
+    b.disabled = true; b.textContent = 'Comprobando tu cuenta…';
+});
+window.addEventListener('pageshow', function () {
+    var b = document.getElementById('loginBtn');
+    b.disabled = false; b.textContent = 'Ingresar';
+    document.getElementById('loginMark').classList.remove('busy');
+});
+</script>
 {% endblock %}
