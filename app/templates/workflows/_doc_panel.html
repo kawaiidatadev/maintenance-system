@@ -14,7 +14,7 @@
         {% if wf.instance %}
         {% set inst = wf.instance %}
         <div class="mt-2">
-            {{ inst.definition.name if inst.definition else 'Estrategia eliminada' }} ·
+            {{ inst.definition.name if inst.definition else 'Regla eliminada' }} ·
             <span class="badge bg-{{ inst.state_class }}">{{ inst.state_label }}</span>
             {% if inst.state == 'pending' and inst.current_step %}
                 · nivel {{ inst.current_level }}/{{ inst.total_levels }}: <strong>{{ inst.current_step.name }}</strong> ({{ inst.current_step.approver_label }})

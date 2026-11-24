@@ -87,7 +87,7 @@ MODULE_BY_KEY = {m.key: m for m in MODULES}
 PUBLIC_ENDPOINTS = {
     'static', 'auth.login', 'auth.logout', 'root', 'admin.profile', 'notifications.index',
     'notifications.preferences', 'qr.landing', 'qr.scan', 'qr.verify', 'qr.equipment_hub',
-    'dashboard.index', 'config.access_denied',
+    'dashboard.index', 'config.access_denied', 'config.help_center',
 }
 
 ALL = ('ver', 'crear', 'editar', 'eliminar', 'aprobar', 'exportar', 'configurar')

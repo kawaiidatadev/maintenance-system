@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Glosario y ayuda{% endblock %}
+{% block content %}
+<h2 class="mb-1">Glosario y ayuda</h2>
+<p class="text-muted">Para qué sirve cada pantalla y qué significa cada término. El botón <i class="fas fa-circle-question"></i> de arriba muestra u oculta las explicaciones en todas las pantallas.</p>
+<input type="search" id="hq" class="form-control mb-3" placeholder="Buscar una pantalla o un término" aria-label="Buscar en la ayuda" style="max-width:420px">
+<div class="row g-3">
+    <div class="col-xl-8">{% for a in areas %}<section class="card mb-3 hs"><div class="card-body"><h5><i class="fas {{ a.icon }} me-2"></i>{{ a.label }}</h5><p class="text-muted">{{ a.help }}</p>
+        {% for r in a.rows %}<div class="hr py-2 border-top"><a class="fw-semibold" href="{{ r.url }}">{{ r.label }}</a><div>{{ r.help[0] }} {{ r.help[1] }}</div><div class="small text-muted">Qué afecta: {{ r.help[2] }}</div></div>{% endfor %}</div></section>{% endfor %}</div>
+    <div class="col-xl-4"><section class="card hs"><div class="card-body"><h5>Glosario</h5><dl class="mb-0">{% for k, v in glossary %}<div class="hr py-1"><dt>{{ k }}</dt><dd class="mb-1">{{ v }}</dd></div>{% endfor %}</dl></div></section></div>
+</div>
+<script>
+document.getElementById('hq').addEventListener('input', function () {
+    var n = function (s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }, q = n(this.value.trim());
+    document.querySelectorAll('.hr').forEach(function (r) { r.hidden = q && n(r.textContent).indexOf(q) < 0; });
+    document.querySelectorAll('.hs').forEach(function (s) { s.hidden = q && !s.querySelector('.hr:not([hidden])'); });
+});
+</script>
+{% endblock %}

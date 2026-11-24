@@ -15,7 +15,7 @@
 
 {% if instance.definition %}
 <div class="card mb-3"><div class="card-body">
-    <div class="small text-muted mb-2">Estrategia: <strong>{{ instance.definition.name }}</strong> · {{ instance.definition.conditions_text }}</div>
+    <div class="small text-muted mb-2">Regla: <strong>{{ instance.definition.name }}</strong> · {{ instance.definition.conditions_text }}</div>
     <div class="d-flex flex-wrap align-items-center gap-2">
         <div class="wf-node text-center px-3 py-2 rounded border bg-body-tertiary"><i class="fas fa-file-alt"></i><div class="small">Solicitud</div><div class="small text-muted">{{ instance.requested_by.username if instance.requested_by else '' }}</div></div>
         {% for s in instance.definition.steps %}

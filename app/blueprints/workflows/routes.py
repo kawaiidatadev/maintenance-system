@@ -142,7 +142,7 @@ def definitions():
 
 
 def _parse_definition(defn, form):
-    defn.name = (form.get('name') or defn.name or 'Estrategia').strip()[:150]
+    defn.name = (form.get('name') or defn.name or 'Regla').strip()[:150]
     if form.get('doc_type') in DOC_TYPES:
         defn.doc_type = form.get('doc_type')
     defn.description = (form.get('description') or '').strip()[:300] or None
@@ -172,8 +172,8 @@ def definition_config_new():
     defn.steps = [WorkflowStep(level=1, name='Nivel 1', approver_profile='supervisor')]
     db.session.add(defn)
     db.session.commit()
-    engine._audit('Estrategia creada', defn.name)
-    flash('Estrategia creada (inactiva). Configura sus niveles y actívala.', 'success')
+    engine._audit('Regla creada', defn.name)
+    flash('Regla creada (inactiva). Configura sus niveles y actívala.', 'success')
     return redirect(url_for('workflows.definition_edit', definition_id=defn.id))
 
 
@@ -200,8 +200,8 @@ def definition_config_save(definition_id):
         flash(str(exc), 'danger')
         return redirect(url_for('workflows.definition_edit', definition_id=definition_id))
     db.session.commit()
-    engine._audit('Estrategia modificada', defn.name)
-    flash('Estrategia guardada.', 'success')
+    engine._audit('Regla modificada', defn.name)
+    flash('Regla guardada.', 'success')
     return redirect(url_for('workflows.definition_edit', definition_id=definition_id))
 
 
@@ -214,8 +214,8 @@ def definition_config_toggle(definition_id):
     else:
         defn.is_active = not defn.is_active
         db.session.commit()
-        engine._audit('Estrategia activada' if defn.is_active else 'Estrategia desactivada', defn.name)
-        flash(f'Estrategia {"activada" if defn.is_active else "desactivada"}.', 'success')
+        engine._audit('Regla activada' if defn.is_active else 'Regla desactivada', defn.name)
+        flash(f'Regla {"activada" if defn.is_active else "desactivada"}.', 'success')
     return redirect(_safe_next(url_for('workflows.definitions')))
 
 
@@ -241,7 +241,7 @@ def step_config_save(definition_id):
     step.escalate_days = request.form.get('escalate_days', type=int) or None
     step.allow_delegation = bool(request.form.get('allow_delegation'))
     db.session.commit()
-    engine._audit('Nivel de estrategia', f'{defn.name} · nivel {step.level} · {step.approver_label}')
+    engine._audit('Nivel de regla', f'{defn.name} · nivel {step.level} · {step.approver_label}')
     flash('Nivel guardado.', 'success')
     return redirect(url_for('workflows.definition_edit', definition_id=defn.id))
 

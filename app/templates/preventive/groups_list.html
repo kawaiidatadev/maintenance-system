@@ -71,7 +71,7 @@
                 <tr>
                     <td>
                         <strong>{{ g.name }}</strong><br>
-                        <small class="text-muted">{{ g.description|truncate(40) }}</small>
+                        <small class="text-muted">{{ (g.description or '')|truncate(40) }}</small>
                     </td>
                     <td>
                         {% if g.equipments %}

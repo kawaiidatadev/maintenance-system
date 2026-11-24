@@ -171,7 +171,7 @@ SEGMENTS = [
         Section('notificaciones', 'Notificaciones, reglas y Brevo', 'fa-envelope', 'Reglas, destinatarios y configuración de Brevo',
                 link='settings.index'),
         Section('flujos', 'Flujos de trabajo y aprobaciones', 'fa-check-double',
-                'Estrategias de liberación por tipo de documento, monto y prioridad', link='workflows.definitions'),
+                'Reglas que piden autorización según documento, monto y prioridad', link='workflows.definitions'),
     ]),
     ('activos', 'Activos e inventario', 'fa-boxes', [
         Section('inventario', 'Inventario', 'fa-warehouse', 'Existencias y consumos', [
@@ -261,6 +261,10 @@ def _convert(field, raw):
             value = min(field.max, value)
         return value
     return raw
+
+
+from app.core.help.settings_help import apply as _apply_help  # noqa: E402
+_apply_help(FIELDS)
 
 
 def cfg(key, default=None):

@@ -366,3 +366,12 @@ input:disabled, textarea:disabled, select:disabled { background-color: var(--bs-
     *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 [data-bs-theme="dark"] .badge.bg-dark { background-color: #3b4a5c !important; color: #f1f5f9 !important; }
+
+/* --- Explicaciones en pantalla --- */
+.page-help { display: flex; gap: .7rem; align-items: baseline; padding: .65rem .9rem; margin-bottom: 1rem; border-radius: .7rem; background: var(--sami-surface); border: 1px solid var(--bs-border-color); font-size: .9rem; line-height: 1.5; }
+.page-help > i { color: var(--brand-accent); } .page-help .ph-fx { color: var(--bs-secondary-color); }
+.form-text.fh { font-size: .8rem; line-height: 1.4; margin-top: .25rem; text-wrap: pretty; }
+.has-term { text-decoration: underline dotted color-mix(in srgb, currentColor 55%, transparent); text-underline-offset: 3px; cursor: help; }
+.seg-help { padding: 0 .7rem .6rem; margin: 0; font-size: .8rem; color: var(--side-muted); }
+.help-off .page-help, .help-off .fh, .help-off .seg-help { display: none; }
+#samiHelpToggle { border: 0; color: rgba(255,255,255,.85); } #samiHelpToggle[aria-pressed="false"] { opacity: .55; }

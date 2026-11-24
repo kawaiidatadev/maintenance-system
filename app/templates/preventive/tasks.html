@@ -36,7 +36,7 @@
                             </td>
                             <td>
                                 <strong>{{ task.group.name }}</strong><br>
-                                <small class="text-muted">{{ task.group.description|truncate(40) }}</small>
+                                <small class="text-muted">{{ (task.group.description or '')|truncate(40) }}</small>
                             </td>
                             <td>
                                 <strong>{{ task.equipment.name }}</strong><br>
@@ -168,10 +168,10 @@
      SCRIPTS
      ============================================================ -->
 {% block scripts %}
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
-<link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+<script src="{{ url_for('static', filename='vendor/jquery/jquery-3.6.0.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/datatables/jquery.dataTables.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/datatables/dataTables.bootstrap5.min.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/datatables/dataTables.bootstrap5.min.css') }}">
 
 <script>
 $(document).ready(function() {

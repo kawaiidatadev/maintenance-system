@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Estrategia · {{ defn.name }}{% endblock %}
+{% block title %}Regla · {{ defn.name }}{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h2 class="mb-0"><i class="fas fa-sitemap me-2"></i>{{ defn.name }} {% if defn.is_active %}<span class="badge bg-success fs-6">Activa</span>{% else %}<span class="badge bg-secondary fs-6">Inactiva</span>{% endif %}</h2>
     <div class="d-flex gap-2">
         <form method="POST" action="{{ url_for('workflows.definition_config_toggle', definition_id=defn.id) }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-{{ 'outline-secondary' if defn.is_active else 'success' }}">{{ 'Desactivar' if defn.is_active else 'Activar' }}</button></form>
-        <a href="{{ url_for('workflows.definitions') }}" class="btn btn-outline-secondary">Estrategias</a>
+        <a href="{{ url_for('workflows.definitions') }}" class="btn btn-outline-secondary">Todas las reglas</a>
     </div>
 </div>
 
@@ -24,12 +24,12 @@
 <div class="row g-3">
     <div class="col-lg-5">
         <form method="POST" action="{{ url_for('workflows.definition_config_save', definition_id=defn.id) }}" class="card card-body">
-            <h6 class="fw-semibold">Condiciones</h6>
+            <h6 class="fw-semibold">Cuándo aplica</h6><p class="form-text">Deben cumplirse todas las condiciones que llenes. Lo que dejes vacío no se toma en cuenta.</p>
             <label class="form-label small">Nombre</label><input name="name" class="form-control mb-2" value="{{ defn.name }}" required>
             <label class="form-label small">Descripción</label><input name="description" class="form-control mb-2" value="{{ defn.description or '' }}">
             <div class="row g-2">
                 <div class="col-6"><label class="form-label small">Documento</label><select name="doc_type" class="form-select">{% for k, l in doc_types.items() %}<option value="{{ k }}" {{ 'selected' if defn.doc_type == k }}>{{ l }}</option>{% endfor %}</select></div>
-                <div class="col-6"><label class="form-label small">Orden de evaluación</label><input type="number" name="sequence" class="form-control" value="{{ defn.sequence }}"></div>
+                <div class="col-6"><label class="form-label small">Orden de evaluación (turno)</label><input type="number" name="sequence" class="form-control" value="{{ defn.sequence }}"></div>
                 <div class="col-6"><label class="form-label small">Monto mínimo (moneda base)</label><input name="min_amount" class="form-control" value="{{ defn.min_amount if defn.min_amount is not none else '' }}" inputmode="decimal"></div>
                 <div class="col-6"><label class="form-label small">Prioridad mínima</label><select name="min_priority" class="form-select"><option value="">—</option>{% for k, l in priorities.items() %}<option value="{{ k }}" {{ 'selected' if defn.min_priority == k }}>{{ l }}</option>{% endfor %}</select></div>
                 <div class="col-6"><label class="form-label small">Criticidad de equipo</label><input name="equipment_criticality" class="form-control" value="{{ defn.equipment_criticality or '' }}" placeholder="A o A,B"></div>
@@ -41,24 +41,24 @@
     </div>
     <div class="col-lg-7">
         <div class="card mb-3">
-            <div class="card-header fw-semibold">Niveles de liberación</div>
+            <div class="card-header fw-semibold">Quién firma, en orden</div>
             <ul class="list-group list-group-flush">
             {% for s in defn.steps %}
                 <li class="list-group-item">
-                    <form method="POST" action="{{ url_for('workflows.step_config_save', definition_id=defn.id) }}" class="row g-2 align-items-end">
+                    <form method="POST" action="{{ url_for('workflows.step_config_save', definition_id=defn.id) }}" class="row g-2 align-items-start">
                         <input type="hidden" name="step_id" value="{{ s.id }}">
-                        <div class="col-md-1 fw-bold">N{{ s.level }}</div>
-                        <div class="col-md-3"><input name="name" class="form-control form-control-sm" value="{{ s.name }}"></div>
-                        <div class="col-md-3"><select name="approver" class="form-select form-select-sm">
+                        <div class="col-12 fw-bold">Nivel {{ s.level }}</div>
+                        <div class="col-md-6"><label class="form-label small">Nombre del nivel</label><input name="name" class="form-control form-control-sm" value="{{ s.name }}"></div>
+                        <div class="col-md-6"><label class="form-label small">Quién firma</label><select name="approver" class="form-select form-select-sm">
                             {% for p in profiles %}<option value="profile:{{ p.key }}" {{ 'selected' if s.approver_profile == p.key }}>Perfil: {{ p.name }}</option>{% endfor %}
                             {% for u in users %}<option value="user:{{ u.id }}" {{ 'selected' if s.approver_user_id == u.id }}>Usuario: {{ u.username }}</option>{% endfor %}
                         </select></div>
-                        <div class="col-md-1"><input type="number" min="1" name="required_approvals" class="form-control form-control-sm" value="{{ s.required_approvals }}" title="Firmas requeridas"></div>
-                        <div class="col-md-1"><input type="number" min="0" name="escalate_days" class="form-control form-control-sm" value="{{ s.escalate_days or '' }}" title="Días para escalar"></div>
-                        <div class="col-md-1"><input type="checkbox" class="form-check-input" name="allow_delegation" value="1" {{ 'checked' if s.allow_delegation }} title="Permite delegar"></div>
-                        <div class="col-md-2 d-flex gap-1">
-                            <button class="btn btn-sm btn-outline-primary" title="Guardar"><i class="fas fa-save"></i></button>
-                            <button class="btn btn-sm btn-outline-danger" form="drop{{ s.id }}" title="Quitar nivel"><i class="fas fa-times"></i></button>
+                        <div class="col-md-4"><label class="form-label small">Firmas necesarias</label><input type="number" min="1" name="required_approvals" class="form-control form-control-sm" value="{{ s.required_approvals }}" title="Firmas requeridas"></div>
+                        <div class="col-md-4"><label class="form-label small">Avisar si tarda (días)</label><input type="number" min="0" name="escalate_days" class="form-control form-control-sm" value="{{ s.escalate_days or '' }}" title="Días para escalar"></div>
+                        <div class="col-md-4"><label class="form-label small d-block">Delegar</label><div class="form-check"><input type="checkbox" class="form-check-input" id="del{{ s.id }}" name="allow_delegation" value="1" {{ 'checked' if s.allow_delegation }}><label class="form-check-label small" for="del{{ s.id }}">Puede pasar su turno a otra persona</label></div></div>
+                        <div class="col-12 d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-primary">Guardar nivel</button>
+                            <button class="btn btn-sm btn-outline-danger" form="drop{{ s.id }}">Quitar nivel</button>
                         </div>
                     </form>
                     <form method="POST" id="drop{{ s.id }}" action="{{ url_for('workflows.step_config_drop', step_id=s.id) }}" onsubmit="return confirm('¿Quitar este nivel?')"></form>
@@ -66,18 +66,18 @@
             {% else %}<li class="list-group-item text-muted">Sin niveles.</li>{% endfor %}
             </ul>
             <div class="card-footer">
-                <form method="POST" action="{{ url_for('workflows.step_config_save', definition_id=defn.id) }}" class="row g-2 align-items-end">
-                    <div class="col-md-4"><input name="name" class="form-control form-control-sm" placeholder="Nombre del nuevo nivel" required></div>
-                    <div class="col-md-4"><select name="approver" class="form-select form-select-sm">{% for p in profiles %}<option value="profile:{{ p.key }}" {{ 'selected' if p.key == 'supervisor' }}>Perfil: {{ p.name }}</option>{% endfor %}{% for u in users %}<option value="user:{{ u.id }}">Usuario: {{ u.username }}</option>{% endfor %}</select></div>
-                    <div class="col-md-2"><input type="number" min="0" name="escalate_days" class="form-control form-control-sm" placeholder="Escalar (días)"></div>
+                <form method="POST" action="{{ url_for('workflows.step_config_save', definition_id=defn.id) }}" class="row g-2 align-items-start">
+                    <div class="col-12 fw-bold">Agregar otro nivel</div><div class="col-md-4"><label class="form-label small">Nombre del nivel</label><input name="name" class="form-control form-control-sm" placeholder="Gerencia" required></div>
+                    <div class="col-md-4"><label class="form-label small">Quién firma</label><select name="approver" class="form-select form-select-sm">{% for p in profiles %}<option value="profile:{{ p.key }}" {{ 'selected' if p.key == 'supervisor' }}>Perfil: {{ p.name }}</option>{% endfor %}{% for u in users %}<option value="user:{{ u.id }}">Usuario: {{ u.username }}</option>{% endfor %}</select></div>
+                    <div class="col-md-4"><label class="form-label small">Avisar si tarda (días)</label><input type="number" min="0" name="escalate_days" class="form-control form-control-sm"></div>
                     <input type="hidden" name="required_approvals" value="1"><input type="hidden" name="allow_delegation" value="1">
-                    <div class="col-md-2"><button class="btn btn-sm btn-success w-100">Agregar nivel</button></div>
+                    <div class="col-12"><button class="btn btn-sm btn-success">Agregar nivel</button></div>
                 </form>
-                <div class="form-text">Columnas: firmas requeridas · días para escalar · permite delegar.</div>
+                
             </div>
         </div>
         <div class="card">
-            <div class="card-header fw-semibold">Vista previa: documentos abiertos a los que aplicaría</div>
+            <div class="card-header fw-semibold">Documentos abiertos a los que les tocaría esta regla</div>
             <ul class="list-group list-group-flush small">
             {% for r in preview %}
                 <li class="list-group-item d-flex justify-content-between"><span>{% if r.url %}<a href="{{ r.url }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}{% if r.note %} <span class="text-muted">· {{ r.note }}</span>{% endif %}</span>

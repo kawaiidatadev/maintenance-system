@@ -6,7 +6,8 @@
 #>
 param(
     [string]$Version = "2.0.0",
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$WithSeed
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -51,7 +52,10 @@ $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\I
 if (-not $iscc) { throw "No se encontró Inno Setup 6 (ISCC.exe)." }
 
 Write-Host "Compilando instalador..." -ForegroundColor Cyan
-& $iscc "/DAppVersion=$Version" "installer\sami.iss"
+# Los datos del sistema anterior sólo se incluyen si se pide: -WithSeed
+$isccArgs = @("/DAppVersion=$Version")
+if ($WithSeed) { $isccArgs += "/DWithSeed=1" }
+& $iscc @isccArgs "installer\sami.iss"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló." }
 
 $out = Join-Path $build "installer\SAMI_Setup_$Version.exe"

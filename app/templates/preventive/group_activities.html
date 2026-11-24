@@ -3,7 +3,7 @@
 {% block head %}
 {{ super() }}
 <!-- Select2 CSS -->
-<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link href="{{ url_for('static', filename='vendor/select2/select2.min.css') }}" rel="stylesheet" />
 <style>
     .badge-responsible {
         font-size: 0.8rem;
@@ -429,7 +429,7 @@
     }, 3000);
 </script>
 
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script src="{{ url_for('static', filename='vendor/select2/select2.min.js') }}"></script>
 <script>
     $(document).ready(function() {
         $('#assignAllUsersSelect').select2({

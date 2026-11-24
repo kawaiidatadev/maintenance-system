@@ -253,6 +253,14 @@ def create_app(config_class=None):
             return {'sami_menu': []}
 
     @app.context_processor
+    def inject_help():
+        from flask import request
+        from app.core import help as help_texts
+        endpoint = request.endpoint if request else None
+        return {'screen_help': help_texts.page_help(endpoint), 'field_helps': help_texts.for_screen(endpoint),
+                'help_glossary': help_texts.GLOSSARY}
+
+    @app.context_processor
     def inject_brand():
         from app.core.branding import context
         return context()

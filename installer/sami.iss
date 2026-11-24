@@ -13,7 +13,7 @@
 ; ============================================================================
 #define AppName "SAMI - Mantenimiento"
 #ifndef AppVersion
-  #define AppVersion "2.7.0"
+  #define AppVersion "2.8.0"
 #endif
 #define TaskName "SAMI Servidor"
 
@@ -64,7 +64,7 @@ Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"
 Source: "..\_build\dist\SAMI\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: production server
 Source: "..\logo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\MANUAL_INSTALACION.md"; DestDir: "{app}\docs"; Flags: ignoreversion
-#ifexist "..\_build\seed\sami.db"
+#if FileExists(AddBackslash(SourcePath) + "..\_build\seed\sami.db") && Defined(WithSeed)
 Source: "..\_build\seed\sami.db"; DestDir: "{app}\seed"; Flags: ignoreversion; Components: production server
 Source: "..\_build\seed\uploads\*"; DestDir: "{app}\seed\uploads"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist; Components: production server
 #endif
@@ -144,7 +144,7 @@ end;
 
 function SeedAvailable(): Boolean;
 begin
-  #ifexist "..\_build\seed\sami.db"
+  #if FileExists(AddBackslash(SourcePath) + "..\_build\seed\sami.db") && Defined(WithSeed)
   Result := not JoinExisting;
   #else
   Result := False;

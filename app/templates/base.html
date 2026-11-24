@@ -12,18 +12,18 @@
     <!-- ============================================ -->
     <!-- 🔥 JQUERY (necesario para Select2 y otros plugins) -->
     <!-- ============================================ -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="{{ url_for('static', filename='vendor/jquery/jquery-3.6.0.min.js') }}"></script>
 
     <!-- Bootstrap 5 + Icons -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.js') }}"></script>
 
     <!-- ============================================ -->
     <!-- 🔥 SELECT2 CSS -->
     <!-- ============================================ -->
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <link href="{{ url_for('static', filename='vendor/select2/select2.min.css') }}" rel="stylesheet" />
 
     <style>
         :root {
@@ -269,6 +269,7 @@
 
                 {% if current_user.is_authenticated %}
 
+                    <li class="nav-item"><button type="button" class="btn nav-link" id="samiHelpToggle" aria-pressed="true"><i class="fas fa-circle-question"></i><span class="d-lg-none ms-2">Explicaciones</span></button></li>
                     {% include '_env_selector.html' %}
                     {% include '_theme_toggle.html' %}
                     <!-- ==================== 7. NOTIFICACIONES ==================== -->
@@ -406,7 +407,7 @@
 </nav>
 {% if current_user.is_authenticated and sami_menu %}
 <nav class="ws-bar" aria-label="Áreas de trabajo"><div class="ws-scroll">
-    {% for seg in sami_menu %}<a class="ws-tab {{ 'active' if seg.open }}" href="{{ seg.url }}" {% if seg.open %}aria-current="true"{% endif %}><i class="fas {{ seg.icon }}"></i><span>{{ seg.label }}</span></a>{% endfor %}
+    {% for seg in sami_menu %}<a class="ws-tab {{ 'active' if seg.open }}" href="{{ seg.url }}" title="{{ seg.help }}" {% if seg.open %}aria-current="true"{% endif %}><i class="fas {{ seg.icon }}"></i><span>{{ seg.label }}</span></a>{% endfor %}
     {% if guide and guide.current %}<a class="ws-guide" href="{{ url_for('implantacion.index') }}" title="Siguiente paso: {{ guide.current.title }}">
         <span class="sami-ring" style="--p:{{ guide.progress }}"></span><span><small>Siguiente paso</small>{{ guide.current.title }}</span></a>{% endif %}
 </div></nav>
@@ -461,6 +462,9 @@
         {% endif %}
     {% endwith %}
 
+    {% if screen_help %}
+    <section class="page-help" aria-label="Qué es esta pantalla"><i class="fas fa-circle-info"></i><div><strong>{{ screen_help[0] }}</strong> {{ screen_help[1] }} <span class="ph-fx"><b>Qué afecta:</b> {{ screen_help[2] }}</span></div></section>
+    {% endif %}
     {% if guide_step %}
     <div class="guide-strip"><span class="badge text-bg-primary">Paso {{ guide_step.code }}</span>
         <div><strong>{{ guide_step.title }}.</strong> {{ guide_step.how|join(' ') }}{% if guide_step.text %} <span class="text-muted">({{ guide_step.text }})</span>{% endif %}</div>
@@ -471,6 +475,8 @@
 </main>
 </div>
 
+{% if current_user.is_authenticated or request.endpoint == 'auth.login' %}<script type="application/json" id="sami-help">{{ {'fields': field_helps, 'glossary': help_glossary}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/help.js', v='28') }}" defer></script>{% endif %}
 <!-- Modal de carga -->
 <div id="loadingModal" class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
@@ -488,12 +494,12 @@
 <!-- ============================================ -->
 <!-- BOOTSTRAP JS + POPPER -->
 <!-- ============================================ -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
 
 <!-- ============================================ -->
 <!-- 🔥 SELECT2 JS (después de jQuery y Bootstrap) -->
 <!-- ============================================ -->
-<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script src="{{ url_for('static', filename='vendor/select2/select2.min.js') }}"></script>
 
 <script>
     (function() {

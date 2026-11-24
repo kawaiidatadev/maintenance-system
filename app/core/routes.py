@@ -673,3 +673,28 @@ def branding():
     get = lambda k, d='': Setting.get(k) or d  # noqa: E731
     return render_template('config/branding.html', palettes=brand.PALETTES, active=get('ui.palette', brand.DEFAULT), get=get,
                            color=cfg('ui.primary_color') or '#1d5f9e', favicon=get('ui.favicon'))
+
+
+@config_bp.route('/ayuda')
+@login_required
+def help_center():
+    from app.core import help as help_texts
+    from app.core.access import can as allowed
+    from app.core.navigation import MENU
+
+    def rows(items):
+        out = []
+        for i in items:
+            if (i.roles and current_user.role not in i.roles) or (i.module and not allowed(current_user, i.module, i.action)):
+                continue
+            page = help_texts.page_help(i.endpoint) if i.endpoint else None
+            if page:
+                try:
+                    out.append({'label': i.label, 'icon': i.icon, 'url': url_for(i.endpoint, **i.args), 'help': page})
+                except Exception:
+                    pass
+            out.extend(rows(i.children))
+        return out
+    areas = [{'label': label, 'icon': icon, 'help': help_texts.AREAS[key], 'rows': rows(items)} for key, label, icon, items in MENU]
+    return render_template('config/help.html', areas=[a for a in areas if a['rows']],
+                           glossary=sorted(help_texts.GLOSSARY.items(), key=lambda x: x[0].lower()))

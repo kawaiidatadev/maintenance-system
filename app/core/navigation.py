@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from flask import request, url_for
 from werkzeug.routing import BuildError
 
+from app.core.help import AREAS, menu_help
+
 
 @dataclass
 class Item:
@@ -32,6 +34,7 @@ MENU = [
         I('Diagramas de decisión', 'fa-project-diagram', 'metodo.trees', 'metodo'),
         I('Notificaciones', 'fa-bell', 'notifications.index', 'notifications'),
         I('Mi perfil', 'fa-user-circle', 'admin.profile'),
+        I('Glosario y ayuda', 'fa-book-open', 'config.help_center', 'dashboard'),
     ]),
     ('activos', 'Equipos', 'fa-microchip', [
         I('Lista de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
@@ -154,7 +157,7 @@ MENU = [
         I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),
         I('Documentos PDF', 'fa-file-pdf', 'reports.pdf_documents', 'reports', roles=('admin',)),
         I('Correo electrónico', 'fa-envelope-open-text', 'config.email_test', 'settings'),
-        I('Estrategias de aprobación', 'fa-sitemap', 'workflows.definitions', 'workflows', 'configurar'),
+        I('Reglas de aprobación', 'fa-stamp', 'workflows.definitions', 'workflows', 'configurar'),
         I('Tasas de cambio', 'fa-exchange-alt', 'config.exchange_rates', 'settings'),
         I('Datos y seguridad', 'fa-shield-halved', module='settings', action='configurar', children=[
             I('Respaldos', 'fa-history', 'config.backups', 'settings', 'configurar'),
@@ -202,7 +205,7 @@ def _build(items, user, can, path):
         score = _match(url, path)
         best = max([score] + [c['score'] for c in children])
         result.append({'label': item.label, 'icon': item.icon, 'url': url, 'children': children,
-                       'badge': item.badge, 'score': best, 'own': score})
+                       'badge': item.badge, 'help': menu_help(item.endpoint, item.label), 'score': best, 'own': score})
     return result
 
 
@@ -242,7 +245,7 @@ def build_menu(user, can):
     for key, label, icon, items in MENU:
         children = _build(items, user, can, path)
         if children:
-            menu.append({'key': key, 'label': label, 'icon': icon, 'children': children, 'url': _first_url(children),
+            menu.append({'key': key, 'label': label, 'icon': icon, 'children': children, 'help': AREAS[key], 'url': _first_url(children),
                          'score': max(c['score'] for c in children)})
     best = max([m['score'] for m in menu] or [0])
     current = next((m['key'] for m in menu if best > 0 and m['score'] == best), None)

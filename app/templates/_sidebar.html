@@ -9,20 +9,21 @@
         {% for seg in sami_menu %}
         <div class="side-seg {{ 'current' if seg.open }}" data-seg="{{ seg.key }}">
             <a class="seg-title" href="{{ seg.url }}"><i class="fas {{ seg.icon }}"></i>{{ seg.label }}</a>
+            <p class="seg-help">{{ seg.help }}</p>
             <div class="seg-body">
                 {% for item in seg.children %}
                     {% set id2 = 'n-' ~ seg.key ~ '-' ~ loop.index %}
                     {% if item.children %}
-                    <button class="nav-l" type="button" data-bs-toggle="collapse" data-bs-target="#{{ id2 }}" aria-expanded="{{ 'true' if item.open else 'false' }}">
+                    <button class="nav-l" type="button" title="{{ item.help }}" data-bs-toggle="collapse" data-bs-target="#{{ id2 }}" aria-expanded="{{ 'true' if item.open else 'false' }}">
                         <i class="fas {{ item.icon }} ico"></i><span class="lbl">{{ item.label }}</span><i class="fas fa-chevron-right chev"></i></button>
                     <div class="collapse lvl2 {{ 'show' if item.open }}" id="{{ id2 }}">
                         {% for sub in item.children %}
-                        <a class="nav-l {{ 'active' if sub.active }}" href="{{ sub.url }}" {% if sub.active %}aria-current="page"{% endif %}><span class="lbl">{{ sub.label }}</span>
+                        <a class="nav-l {{ 'active' if sub.active }}" href="{{ sub.url }}" title="{{ sub.help }}" {% if sub.active %}aria-current="page"{% endif %}><span class="lbl">{{ sub.label }}</span>
                             {% if sub.badge == 'minutes_pending_tasks' and minutes_pending_tasks %}<span class="badge text-bg-secondary ms-auto">{{ minutes_pending_tasks }}</span>{% endif %}</a>
                         {% endfor %}
                     </div>
                     {% else %}
-                    <a class="nav-l {{ 'active' if item.active }}" href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}><i class="fas {{ item.icon }} ico"></i><span class="lbl">{{ item.label }}</span></a>
+                    <a class="nav-l {{ 'active' if item.active }}" href="{{ item.url }}" title="{{ item.help }}" {% if item.active %}aria-current="page"{% endif %}><i class="fas {{ item.icon }} ico"></i><span class="lbl">{{ item.label }}</span></a>
                     {% endif %}
                 {% endfor %}
             </div>

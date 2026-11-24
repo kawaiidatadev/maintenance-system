@@ -12,7 +12,7 @@
 </form>
 <div class="card"><div class="table-responsive">
 <table class="table table-hover align-middle mb-0">
-    <thead class="table-light"><tr><th>Documento</th><th>Estrategia</th><th>Estado</th><th>Nivel</th><th class="text-end">Monto</th><th>Solicitó</th><th>Inicio</th><th>Duración</th></tr></thead>
+    <thead class="table-light"><tr><th>Documento</th><th>Regla</th><th>Estado</th><th>Nivel</th><th class="text-end">Monto</th><th>Solicitó</th><th>Inicio</th><th>Duración</th></tr></thead>
     <tbody>
     {% for i in items %}
     <tr style="cursor:pointer" onclick="location.href='{{ url_for('workflows.instance_view', instance_id=i.id) }}'">

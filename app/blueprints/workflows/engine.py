@@ -302,7 +302,7 @@ def start_if_required(doc_type, obj, user=None):
     db.session.add(instance)
     db.session.flush()
     _log(instance, user, 'restart' if current and current.state == 'approved' else 'start',
-         f'Estrategia "{definition.name}" ({definition.conditions_text})')
+         f'Regla "{definition.name}" ({definition.conditions_text})')
     db.session.commit()
     _notify(step_approvers(instance.current_step), f'🔔 Aprobación requerida: {instance.doc_label[:60]}',
             f'{DOC_TYPES[doc_type]} requiere tu aprobación (nivel {instance.current_level}: '
