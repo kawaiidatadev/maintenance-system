@@ -186,9 +186,29 @@ begin
   Result := Trim(ClientPage.Values[0]);
 end;
 
+function HttpsPort(): String;
+begin
+  Result := ReadEnvValue('HTTPS_PORT');
+  if Result = '' then
+    Result := '5443';
+end;
+
 function ShareUrl(): String;
 begin
-  Result := 'https://' + GetComputerNameString() + ':5443';
+  Result := 'https://' + GetComputerNameString() + ':' + HttpsPort();
+end;
+
+function LocalUrl(): String;
+begin
+  Result := ReadEnvValue('PORT');
+  if Result = '' then
+    Result := '5000';
+  Result := 'http://localhost:' + Result;
+end;
+
+function SharesNow(): Boolean;
+begin
+  Result := IsServer() and ((not ExistingConfig) or (ReadEnvValue('NET_SHARE') = 'https'));
 end;
 
 procedure AddUse(Index, Y: Integer; const Title, Detail: String);
@@ -314,8 +334,8 @@ begin
       S := 'Se creó el acceso directo a ' + GetServerUrl('') + '.'
     else
     begin
-      S := 'SAMI quedó instalado.' + #13#10 + #13#10 + 'En esta PC: icono «SAMI Mantenimiento» (http://localhost:5000).' + #13#10;
-      if IsServer() then
+      S := 'SAMI quedó instalado.' + #13#10 + #13#10 + 'En esta PC: icono «SAMI Mantenimiento» (' + LocalUrl() + ').' + #13#10;
+      if SharesNow() then
         S := S + 'En otras PCs y celulares de la misma red: ' + ShareUrl() + #13#10 +
           'La primera vez el navegador avisará que la conexión no es privada: elige Configuración avanzada › Continuar.' + #13#10;
       if not (ExistingConfig or JoinExisting) then
@@ -393,7 +413,7 @@ begin
   else if IsServer() then
     Result := 'Uso: varias computadoras y celulares. Esta PC lo comparte en' + NewLine + Space + ShareUrl() + NewLine + NewLine
   else
-    Result := 'Uso: sólo esta computadora (http://localhost:5000).' + NewLine + NewLine;
+    Result := 'Uso: sólo esta computadora (' + LocalUrl() + ').' + NewLine + NewLine;
   Result := Result + 'Programa en:' + NewLine + Space + WizardDirValue() + NewLine + NewLine +
     'Datos en:' + NewLine + Space + GetDataDir('') + NewLine;
   if JoinExisting then
@@ -470,7 +490,7 @@ var
   Params: String;
   Code: Integer;
 begin
-  Params := 'advfirewall firewall add rule name="SAMI Mantenimiento" dir=in action=allow protocol=TCP localport=5443 profile=domain,private';
+  Params := 'advfirewall firewall add rule name="SAMI Mantenimiento" dir=in action=allow protocol=TCP localport=' + HttpsPort() + ' profile=domain,private';
   if IsAdminInstallMode then
   begin
     RunHidden(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="SAMI Mantenimiento"');
@@ -507,6 +527,8 @@ begin
     end;
 
     Exe := ExpandConstant('{app}\SAMI.exe');
+    if not ExistingConfig then
+      RunHidden(Exe, '--puertos');   // si otro programa usa el 5000, toma otro libre
     WizardForm.StatusLabel.Caption := 'Preparando la base de datos…';
     if not (ExistingConfig or JoinExisting) then
     begin

@@ -108,7 +108,36 @@ def save_mode(new_mode):
     """Escribe el modo en sami.env conservando lo demás. Surte efecto al reiniciar SAMI."""
     if new_mode not in MODES:
         raise ValueError('Modo desconocido')
-    values = {'HOST': '127.0.0.1', 'NET_SHARE': 'https' if new_mode == 'red' else 'no', 'BASE_URL': base_url(new_mode)}
+    save_values({'HOST': '127.0.0.1', 'NET_SHARE': 'https' if new_mode == 'red' else 'no',
+                 'BASE_URL': base_url(new_mode)})
+
+
+def port_free(number):
+    """¿Nadie usa el puerto en esta PC?"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if os.name == 'nt':
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            s.bind(('0.0.0.0', number))
+            return True
+        except OSError:
+            return False
+
+
+def choose_ports():
+    """Instalación nueva: si otro programa ya usa el puerto, toma el siguiente libre y lo deja en sami.env."""
+    current = int(os.environ.get('PORT') or 5000)
+    web = next((p for p in (current, 5050, 5070, 5090, 5110, 5130) if all(port_free(p + i) for i in range(3))), current)
+    secure = int(os.environ.get('HTTPS_PORT') or 5443)
+    tls = next((p for p in (secure, 5453, 5463, 5473, 8443) if all(port_free(p + i) for i in range(3))), secure)
+    share = mode() == 'red'
+    save_values({'PORT': web, 'HTTPS_PORT': tls,
+                 'BASE_URL': f'https://{hostname()}:{tls}' if share else f'http://localhost:{web}'})
+    return web, tls
+
+
+def save_values(values):
+    """Cambia o agrega valores en sami.env conservando lo demás."""
     path = env_path()
     lines = []
     if os.path.exists(path):

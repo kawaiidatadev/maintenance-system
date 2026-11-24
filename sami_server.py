@@ -241,6 +241,7 @@ def main(argv=None):
     parser.add_argument('--init', nargs='?', const='', metavar='ARCHIVO')
     parser.add_argument('--heredar', metavar='USUARIO', help='último recurso si no queda administrador disponible')
     parser.add_argument('--restaurar-acceso', action='store_true', help='vuelve a la configuración LDAP de la instalación')
+    parser.add_argument('--puertos', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--espera', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--env', metavar='ENTORNO', help='produccion | pruebas | capacitacion')
@@ -251,6 +252,11 @@ def main(argv=None):
     data_dir = _data_dir()
     _redirect_output(data_dir)
     _load_env(data_dir)
+    if args.puertos:
+        import config  # noqa: F401  (carga sami.env)
+        from app.services.netinfo import choose_ports
+        print('Puertos:', *choose_ports())
+        return 0
     if args.init is not None:
         return cmd_init(args.seed)
     if args.heredar:

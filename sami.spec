@@ -8,7 +8,12 @@ hidden = (collect_submodules('app') + collect_submodules('waitress') + collect_s
 
 datas = [
     ('app/templates', 'app/templates'),
-    ('app/static', 'app/static'),
+    # Sólo lo que es del programa: NUNCA app/static/uploads ni barcodes (fotos y documentos reales)
+    ('app/static/css', 'app/static/css'),
+    ('app/static/js', 'app/static/js'),
+    ('app/static/img', 'app/static/img'),
+    ('app/static/vendor', 'app/static/vendor'),
+    ('app/static/favicon.ico', 'app/static'),
     ('app/roadmap/templates', 'app/roadmap/templates'),
     ('logo.ico', '.'),
 ]

@@ -175,6 +175,24 @@ def _account_states(conn, base_dn, usernames, escape):
     return states
 
 
+BAD_CREDENTIALS = 'Usuario o contraseña incorrectos'
+# Motivo que Active Directory agrega al rechazar («data NNN»). 525 y 52e no se distinguen a propósito.
+_AD_REASONS = {
+    '530': 'Tu cuenta de red no puede iniciar sesión a esta hora.',
+    '532': 'Tu contraseña de red venció. Cámbiala en Windows e intenta de nuevo.',
+    '533': 'Tu cuenta de red está desactivada. Acude a TI.',
+    '701': 'Tu cuenta de red venció. Acude a TI.',
+    '773': 'Debes cambiar tu contraseña de red en Windows antes de entrar.',
+    '775': 'Tu cuenta de red está bloqueada por intentos fallidos. Espera o acude a TI.',
+}
+
+
+def _ad_reason(exc):
+    import re
+    found = re.search(r'data ([0-9a-f]+)', str(getattr(exc, 'message', '') or exc))
+    return _AD_REASONS.get(found.group(1) if found else '', BAD_CREDENTIALS)
+
+
 def reachable(server, timeout=3):
     """¿El servidor acepta conexiones? (no prueba credenciales)."""
     import socket
@@ -206,7 +224,8 @@ def authenticate(raw_username, password, settings=None, check_accounts=()):
         return LdapResult('invalid', 'Usuario o contraseña vacíos')
 
     from ldap3 import ALL_ATTRIBUTES, NTLM, SIMPLE, Connection, Server, ServerPool, FIRST  # noqa: F401
-    from ldap3.core.exceptions import LDAPBindError, LDAPException, LDAPSocketOpenError
+    from ldap3.core.exceptions import (LDAPBindError, LDAPException, LDAPInvalidCredentialsResult,
+                                       LDAPSocketOpenError)
     from ldap3.utils.conv import escape_filter_chars
 
     servers = [Server(s, use_ssl=settings.use_ssl or s.lower().startswith('ldaps://'),
@@ -218,8 +237,10 @@ def authenticate(raw_username, password, settings=None, check_accounts=()):
         conn = Connection(pool, user=bind_user, password=password, authentication=SIMPLE,
                           receive_timeout=settings.timeout, raise_exceptions=True, read_only=True)
         conn.bind()
+    except LDAPInvalidCredentialsResult as exc:
+        return LdapResult('invalid', _ad_reason(exc), username=username)
     except LDAPBindError:
-        return LdapResult('invalid', 'Usuario o contraseña incorrectos', username=username)
+        return LdapResult('invalid', BAD_CREDENTIALS, username=username)
     except (LDAPSocketOpenError, LDAPException) as exc:
         logger.warning('LDAP no disponible: %s', exc)
         return LdapResult('unavailable', f'No se pudo contactar al directorio: {exc}', username=username)

@@ -103,7 +103,7 @@ def login():
         elif ldap_result and ldap_result.status == 'disabled':
             flash('Falta indicar el servidor de dominio (LDAP) en la instalación de SAMI.', 'danger')
         else:
-            flash('Usuario o contraseña incorrectos', 'danger')
+            flash((ldap_result.message if ldap_result else '') or ldap_auth.BAD_CREDENTIALS, 'danger')
 
     return _render_login(settings)
 

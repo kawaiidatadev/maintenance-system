@@ -367,3 +367,62 @@ def test_bad_ldap_server_is_warned(app, admin_client):
     assert 'restaurar-acceso' in page
     from app.services import ldap_auth
     assert ldap_auth.restore_access() > 0
+
+
+@pytest.mark.parametrize('code,text', [('52e', 'incorrectos'), ('775', 'bloqueada'), ('532', 'venció'), ('773', 'cambiar')])
+def test_wrong_password_is_not_server_down(code, text, monkeypatch):
+    """Active Directory rechaza con un resultado 49: es contraseña equivocada, no «servidor caído»."""
+    import ldap3
+    from ldap3.core.exceptions import LDAPInvalidCredentialsResult
+    from app.services import ldap_auth
+
+    class Conn:
+        def __init__(self, *a, **k):
+            pass
+
+        def bind(self):
+            raise LDAPInvalidCredentialsResult(result=49, description='invalidCredentials',
+                                               message=f'80090308: LdapErr: comment: AcceptSecurityContext error, data {code}, v3839')
+    monkeypatch.setattr(ldap3, 'Connection', Conn)
+    res = ldap_auth.authenticate('ana', 'x', ldap_auth.LdapSettings(enabled=True, servers=['ldap://dc.test']))
+    assert res.status == 'invalid' and text in res.message
+
+
+def test_failed_passwords_lock_the_account(app, client, ad):
+    ad.people['ana'] = {'full_name': 'Ana'}
+    for _ in range(5):
+        client.post('/auth/login', data={'username': 'ana', 'password': 'mala'})
+    assert 'bloqueada temporalmente' in login(client, 'ana', 'Red').get_data(as_text=True)
+
+
+def test_busy_port_is_replaced_on_install(app, monkeypatch, tmp_path):
+    import socket
+    import config
+    from app.services import netinfo
+    monkeypatch.setattr(config, 'LOCAL_DIR', str(tmp_path))
+    monkeypatch.setenv('HOST', '127.0.0.1')
+    monkeypatch.setenv('NET_SHARE', 'https')
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        s.listen()
+        busy = s.getsockname()[1]
+        monkeypatch.setenv('PORT', str(busy))
+        web, tls = netinfo.choose_ports()
+    assert web != busy
+    text = (tmp_path / 'sami.env').read_text(encoding='utf-8')
+    assert f'PORT={web}' in text and f'BASE_URL=https://{netinfo.hostname()}:{tls}' in text
+
+
+def test_first_person_may_be_an_inactive_account_from_before(app, client, ad):
+    """Base con cuentas de versiones anteriores desactivadas: la primera cuenta de red se reactiva como administradora."""
+    _empty(app)
+    ad.people['tecnico1'] = {'full_name': 'Técnico Uno'}
+    assert _enter(client, 'tecnico1').status_code == 302
+    u = _user('tecnico1')
+    assert u.is_active and u.role == 'admin' and u.password_hash.startswith('ldap$')
+
+
+def test_package_never_includes_uploaded_files():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    spec = open(os.path.join(root, 'sami.spec'), encoding='utf-8').read()
+    assert "('app/static', 'app/static')" not in spec and "('app/static/uploads'" not in spec
