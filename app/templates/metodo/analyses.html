@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Análisis de fallos{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-microscope me-2"></i>Análisis de fallos</h2>
+        <div class="text-muted">Determinar las causas de las averías repetitivas, costosas o de seguridad y adoptar medidas que las eviten.</div>
+    </div>
+    <a href="{{ url_for('metodo.diagnostics') }}" class="btn btn-outline-primary"><i class="fas fa-stethoscope me-1"></i>Ayuda al diagnóstico</a>
+</div>
+{% if candidates %}
+<div class="card border-warning mb-3"><div class="card-header bg-warning-subtle fw-semibold"><i class="fas fa-bell me-1"></i>OT que cumplen un disparador y no tienen análisis</div>
+    <ul class="list-group list-group-flush">{% for o, reasons in candidates %}
+        <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a> <span class="small">{{ o.equipment.code if o.equipment }}</span>
+                <span class="small text-muted d-block">{{ reasons|join(' · ') }}</span></span>
+            <a class="btn btn-sm btn-warning" href="{{ url_for('metodo.analysis', wo_id=o.id, crear=1, motivo=reasons|join('; ')) }}">Abrir análisis</a>
+        </li>{% endfor %}</ul></div>
+{% endif %}
+<div class="table-responsive"><table class="table table-hover align-middle">
+    <thead><tr><th>OT</th><th>Equipo</th><th>Causas</th><th>Medidas</th><th>Estado</th><th>Fecha</th></tr></thead>
+    <tbody>{% for a in items %}<tr>
+        <td><a href="{{ url_for('metodo.analysis', wo_id=a.work_order_id) }}">{{ a.work_order.number }}</a></td>
+        <td class="small">{{ a.equipment.code ~ ' · ' ~ a.equipment.name if a.equipment else '—' }}</td>
+        <td class="small">{{ a.cause_labels|join(', ') or '—' }}</td>
+        <td class="small">{{ (a.measures or [])|length }} ({{ a.open_measures|length }} abiertas)</td>
+        <td><span class="badge text-bg-{{ 'success' if a.status == 'closed' else 'warning' }}">{{ 'Cerrado' if a.status == 'closed' else 'Abierto' }}</span></td>
+        <td class="small">{{ a.created_at.strftime('%d/%m/%Y') if a.created_at }}</td>
+    </tr>{% else %}<tr><td colspan="6" class="text-muted">Sin análisis registrados.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

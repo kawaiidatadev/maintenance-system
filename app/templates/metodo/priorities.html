@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Tablero de prioridades{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/metodo.css') }}">
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-sort-amount-down me-2"></i>Tablero de prioridades</h2>
+        <div class="text-muted">OT abiertas por nivel asignado (P0 → ESP), ordenadas por fecha objetivo. En rojo, las vencidas.</div>
+    </div>
+    <a href="{{ url_for('metodo.diagram', key='prioridad') }}" class="btn btn-outline-primary"><i class="fas fa-project-diagram me-1"></i>Diagrama de prioridad</a>
+</div>
+
+{% if unprioritized or incidents %}
+<div class="row g-3 mb-3">
+    {% if unprioritized %}
+    <div class="col-lg-6"><div class="card border-warning"><div class="card-header bg-warning-subtle fw-semibold">
+        <i class="fas fa-question-circle me-1"></i>OT correctivas sin prioridad asignada ({{ unprioritized|length }})</div>
+        <ul class="list-group list-group-flush">{% for o in unprioritized[:15] %}
+            <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                <span><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a>
+                    <span class="small text-muted">{{ o.equipment.code if o.equipment else (o.temporary_location or '') }} · {{ (o.problem_description or '')[:60] }}</span></span>
+                <a class="btn btn-sm btn-warning" href="{{ url_for('metodo.diagram', key='prioridad', tipo='work_order', id=o.id) }}">Asignar</a>
+            </li>{% endfor %}</ul></div></div>
+    {% endif %}
+    {% if incidents %}
+    <div class="col-lg-6"><div class="card"><div class="card-header fw-semibold"><i class="fas fa-exclamation-triangle me-1"></i>Incidencias por atender ({{ incidents|length }})</div>
+        <ul class="list-group list-group-flush">{% for i in incidents[:15] %}
+            <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                <span><a href="{{ url_for('incidents.view', id=i.id) }}">{{ i.number }}</a> <span class="small">{{ i.title[:60] }}</span>
+                    <span class="badge text-bg-light border" title="Estimada por quien reportó">Estimada: {{ i.priority_label }}</span>
+                    {% set li = level_info(i.priority_level) %}{% if li %}<span class="badge text-bg-{{ li.color }}">{{ li.label }}</span>{% endif %}</span>
+                {% if not i.priority_level %}<a class="btn btn-sm btn-outline-warning" href="{{ url_for('metodo.diagram', key='prioridad', tipo='incident', id=i.id) }}">Asignar</a>{% endif %}
+            </li>{% endfor %}</ul></div></div>
+    {% endif %}
+</div>
+{% endif %}
+
+<div class="md-kanban">
+    {% for col in columns %}
+    <div class="card">
+        <div class="card-header text-bg-{{ col.color }} d-flex justify-content-between">
+            <span class="fw-semibold">{{ col.label }}</span><span class="badge bg-body text-body">{{ col.orders|length }}</span>
+        </div>
+        <div class="card-body p-2">
+            <div class="small text-muted mb-2">{{ col.desc }}</div>
+            {% for o in col.orders %}
+            {% set overdue = o.priority_due_at and o.priority_due_at < now %}
+            <div class="card card-body p-2 mb-2 md-card-item {{ 'overdue' if overdue }}">
+                <a href="{{ url_for('work_orders.view_order', id=o.id) }}" class="fw-semibold">{{ o.number }}</a>
+                <div class="small">{{ o.equipment.code ~ ' · ' if o.equipment }}{{ (o.problem_description or '')[:70] }}</div>
+                <div class="small text-muted">
+                    {% if o.assigned_to %}<i class="fas fa-user me-1"></i>{{ o.assigned_to.username }}{% else %}<span class="text-warning-emphasis">Sin asignar</span>{% endif %}
+                    {% if o.priority_due_at %} · <span class="{{ 'text-danger fw-bold' if overdue }}"><i class="far fa-clock me-1"></i>{{ o.priority_due_at.strftime('%d/%m %H:%M') }}</span>{% endif %}
+                    {% if o.pending_reason %} · <span class="badge text-bg-secondary">{{ pending_labels[o.pending_reason] }}</span>{% endif %}
+                </div>
+            </div>
+            {% else %}<div class="small text-muted">—</div>{% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<h5 class="mt-4"><i class="fas fa-pause-circle me-2"></i>OT pendientes por causa</h5>
+<div class="row g-2">{% for key, label in pending_labels.items() %}
+    <div class="col-md-4"><div class="card card-body py-2"><div class="d-flex justify-content-between"><span>{{ label }}</span><strong>{{ pending[key]|length }}</strong></div></div></div>
+{% endfor %}</div>
+{% endblock %}

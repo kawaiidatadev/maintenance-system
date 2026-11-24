@@ -65,6 +65,9 @@ class SparePart(db.Model, CurrencyMixin):
     # 🔥 ESTADO Y EMERGENCIA
     # ============================================================
     is_active = db.Column(db.Boolean, default=True)
+    stock_class = db.Column(db.String(1))             # A en stock | B localizado | C no se prevé
+    part_role = db.Column(db.String(20))
+    supply_type = db.Column(db.String(20))
     is_emergency = db.Column(db.Boolean, default=False, comment='Refacción de emergencia (usada/dañada, solo para emergencias)')
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)

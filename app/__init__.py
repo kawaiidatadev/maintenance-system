@@ -184,6 +184,10 @@ def create_app(config_class=None):
     except ImportError:  # módulo opcional
         processes_bp = None
     try:
+        from app.blueprints.metodo import metodo_bp
+    except ImportError:  # módulo opcional
+        metodo_bp = None
+    try:
         from app.blueprints.informes import informes_bp
     except ImportError:  # módulo opcional
         informes_bp = None
@@ -224,6 +228,8 @@ def create_app(config_class=None):
     app.register_blueprint(config_bp)
     if processes_bp is not None:
         app.register_blueprint(processes_bp)
+    if metodo_bp is not None:
+        app.register_blueprint(metodo_bp)
     if informes_bp is not None:
         app.register_blueprint(informes_bp)
     if workflows_bp is not None:

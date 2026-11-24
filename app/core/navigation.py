@@ -69,6 +69,15 @@ MENU = [
             I('Nueva actividad', 'fa-plus', 'autonomous.activity_create', 'autonomous', 'crear'),
         ]),
         I('Servicios externos', 'fa-truck', 'external_services.list_services', 'external_services'),
+        I('Gestión integral', 'fa-sitemap', module='metodo', children=[
+            I('Mapa del proceso', 'fa-map-signs', 'metodo.index', 'metodo'),
+            I('Diagramas de decisión', 'fa-project-diagram', 'metodo.trees', 'metodo'),
+            I('Tablero de prioridades', 'fa-sort-amount-down', 'metodo.priorities', 'metodo'),
+            I('Ventanas de mantenimiento', 'fa-calendar-week', 'metodo.windows', 'metodo'),
+            I('Análisis de fallos', 'fa-microscope', 'metodo.analyses', 'metodo'),
+            I('Ayuda al diagnóstico', 'fa-stethoscope', 'metodo.diagnostics', 'metodo'),
+            I('Indicadores (KPI)', 'fa-tachometer-alt', 'metodo.kpis', 'metodo'),
+        ]),
         I('Flujos de proceso', 'fa-project-diagram', 'processes.index', 'processes'),
         I('Aprobaciones', 'fa-check-double', module='workflows', children=[
             I('Mi bandeja de aprobación', 'fa-inbox', 'workflows.inbox', 'workflows'),

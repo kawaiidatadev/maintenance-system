@@ -50,6 +50,18 @@ class WorkOrder(db.Model):
     # Estado
     status = db.Column(db.String(20), default='open')
 
+    # Método de gestión integral (prioridad asignada, pendientes, cierre y causa del fallo)
+    priority_level = db.Column(db.String(4))          # P0 P1 P2 P3 P4 SEG ESP
+    priority_estimated = db.Column(db.String(20))     # urgencia estimada por el solicitante
+    priority_due_at = db.Column(db.DateTime)
+    pending_reason = db.Column(db.String(20))         # repuesto | parada | otras
+    completion_state = db.Column(db.String(20))       # total | provisional | pendiente
+    cause_category = db.Column(db.String(30))         # material | operacion | mantenimiento | externa
+    failure_mechanism = db.Column(db.String(30))
+    detected_at = db.Column(db.DateTime)
+    back_in_service_at = db.Column(db.DateTime)
+    maintenance_window_id = db.Column(db.Integer)
+
     # manejo de correos sin internet
     email_sent = db.Column(db.Boolean, default=False)
     email_failed_at = db.Column(db.DateTime, nullable=True)

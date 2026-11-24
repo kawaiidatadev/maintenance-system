@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Análisis de fallo {{ order.number }}{% endblock %}
+{% block content %}
+{% set closed = item.status == 'closed' %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-microscope me-2"></i>Análisis de fallo · <a href="{{ url_for('work_orders.view_order', id=order.id) }}">{{ order.number }}</a></h2>
+        <div class="text-muted">{{ order.equipment.code ~ ' · ' ~ order.equipment.name if order.equipment else (order.temporary_location or '') }}
+            {% if item.trigger_reason %}<br><i class="fas fa-bell me-1"></i>Motivo: {{ item.trigger_reason }}{% endif %}</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-primary" href="{{ url_for('metodo.diagram', key='causa_fallo', tipo='work_order', id=order.id) }}"><i class="fas fa-project-diagram me-1"></i>Diagrama de causa</a>
+        <span class="badge fs-6 text-bg-{{ 'success' if closed else 'warning' }} align-self-center">{{ 'Cerrado' if closed else 'Abierto' }}</span>
+    </div>
+</div>
+<form method="post">
+<input type="hidden" name="save" value="1">
+<fieldset {{ 'disabled' if closed }}>
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card h-100"><div class="card-header fw-semibold">1. Datos de la avería</div><div class="card-body">
+            <label class="form-label">Síntomas</label>
+            <textarea name="symptoms" class="form-control mb-2" rows="2">{{ item.symptoms or '' }}</textarea>
+            <label class="form-label">Relato (antes, durante y después; hora, turno, operarios, actuaciones)</label>
+            <textarea name="narrative" class="form-control mb-2" rows="4">{{ item.narrative or '' }}</textarea>
+            <label class="form-label">Condiciones externas (temperatura, humedad, limpieza, electricidad, aire, agua…)</label>
+            <textarea name="environment" class="form-control mb-2" rows="2">{{ item.environment or '' }}</textarea>
+            <label class="form-label">Condiciones internas (presiones, temperaturas, caudales, vibraciones…)</label>
+            <textarea name="internal_conditions" class="form-control" rows="2">{{ item.internal_conditions or '' }}</textarea>
+        </div></div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100"><div class="card-header fw-semibold">2. Historial (precargado)</div><div class="card-body">
+            <label class="form-label">Últimos preventivos</label>
+            <textarea name="last_preventives" class="form-control mb-2 small" rows="4">{{ item.last_preventives or '' }}</textarea>
+            <label class="form-label">Otros fallos del equipo (12 meses)</label>
+            <textarea name="failure_history" class="form-control small" rows="6">{{ item.failure_history or '' }}</textarea>
+        </div></div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100"><div class="card-header fw-semibold">3. Causas (pueden concurrir varias)</div><div class="card-body">
+            {% for key, label in causes.items() %}
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="causes" value="{{ key }}" id="c_{{ key }}" {{ 'checked' if key in (item.causes or []) }}>
+                <label class="form-check-label" for="c_{{ key }}">{{ label }}</label></div>
+            {% endfor %}
+            <label class="form-label mt-2">Mecanismo (si es fallo de material)</label>
+            <select name="failure_mechanism" class="form-select mb-2"><option value="">—</option>
+                {% for key, label in mechanisms.items() %}<option value="{{ key }}" {{ 'selected' if item.failure_mechanism == key }}>{{ label }}</option>{% endfor %}</select>
+            <label class="form-label">Detalle de la causa</label>
+            <textarea name="cause_detail" class="form-control" rows="3">{{ item.cause_detail or '' }}</textarea>
+        </div></div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100"><div class="card-header fw-semibold">4. Medidas preventivas</div><div class="card-body">
+            <div class="small text-muted mb-2">Cada medida con responsable y fecha. Si modifica el plan (nueva tarea, cambio de lubricante, procedimiento), regístralo también en Preventivos.</div>
+            <table class="table table-sm align-middle" id="measures"><thead><tr><th>Medida</th><th style="width:120px">Responsable</th><th style="width:130px">Fecha</th><th style="width:40px">Hecha</th></tr></thead>
+                <tbody>
+                {% for m in (item.measures or []) %}
+                <tr><td><input name="m_text" class="form-control form-control-sm" value="{{ m.text }}"></td>
+                    <td><input name="m_owner" class="form-control form-control-sm" value="{{ m.owner }}"></td>
+                    <td><input type="date" name="m_due" class="form-control form-control-sm" value="{{ m.due }}"></td>
+                    <td class="text-center"><input type="checkbox" class="form-check-input" name="m_done" value="{{ loop.index0 }}" {{ 'checked' if m.done }}></td></tr>
+                {% endfor %}
+                {% for i in range(2) %}
+                <tr><td><input name="m_text" class="form-control form-control-sm" placeholder="Nueva medida…"></td>
+                    <td><input name="m_owner" class="form-control form-control-sm"></td>
+                    <td><input type="date" name="m_due" class="form-control form-control-sm"></td>
+                    <td class="text-center"><input type="checkbox" class="form-check-input" name="m_done" value="{{ (item.measures or [])|length + i }}"></td></tr>
+                {% endfor %}
+                </tbody></table>
+        </div></div>
+    </div>
+</div>
+{% if not closed %}<div class="mt-3"><button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar análisis</button></div>{% endif %}
+</fieldset>
+</form>
+{% if not closed %}
+<form method="post" action="{{ url_for('metodo.analysis_close', wo_id=order.id) }}" class="card card-body mt-3">
+    <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="to_diagnostics" value="1" id="toDiag" checked>
+        <label class="form-check-label" for="toDiag">Agregar síntoma → causa → solución a la lista de ayuda al diagnóstico</label></div>
+    <button class="btn btn-success align-self-start" onclick="return confirm('¿Cerrar el análisis? Ya no se podrá editar.')"><i class="fas fa-lock me-1"></i>Cerrar análisis</button>
+</form>
+{% else %}
+<div class="alert alert-success mt-3"><i class="fas fa-lock me-1"></i>Cerrado {{ item.closed_at.strftime('%d/%m/%Y %H:%M') if item.closed_at }}{% if item.closed_by %} por {{ item.closed_by.username }}{% endif %}.</div>
+{% endif %}
+{% endblock %}

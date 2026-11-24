@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Diagramas de decisión{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-project-diagram me-2"></i>Diagramas de decisión</h2>
+        <div class="text-muted">Recorre la decisión paso a paso sobre el diagrama. Si eliges un registro, el resultado se aplica y queda trazado.</div>
+    </div>
+    <a href="{{ url_for('metodo.index') }}" class="btn btn-outline-secondary"><i class="fas fa-map-signs me-1"></i>Mapa del proceso</a>
+</div>
+<div class="row g-3">
+    {% for t in trees %}
+    <div class="col-md-6">
+        <div class="card h-100"><div class="card-body">
+            <h5 class="card-title"><i class="fas {{ t.icon }} me-2"></i>{{ t.title }}</h5>
+            <p class="card-text small">{{ t.description }}</p>
+            <div class="small text-muted mb-2"><i class="fas fa-user-tie me-1"></i>{{ t.who }}<br><i class="fas fa-book me-1"></i>{{ t.source }}</div>
+            <a href="{{ url_for('metodo.diagram', key=t.key) }}" class="btn btn-primary btn-sm"><i class="fas fa-play me-1"></i>{{ 'Ver mapa' if t.map else 'Abrir diagrama' }}</a>
+            {% for ap in (t.applies_to or '').split('|') if ap and ap != 'none' %}<span class="badge text-bg-light border ms-1">{{ record_labels.get(ap, ap) }}</span>{% endfor %}
+        </div></div>
+    </div>
+    {% endfor %}
+</div>
+{% if recent %}
+<h5 class="mt-4"><i class="fas fa-history me-2"></i>Últimas decisiones registradas</h5>
+<div class="table-responsive"><table class="table table-sm align-middle">
+    <thead><tr><th>Fecha</th><th>Diagrama</th><th>Registro</th><th>Resultado</th><th>Usuario</th></tr></thead>
+    <tbody>{% for d in recent %}<tr>
+        <td class="small">{{ d.created_at.strftime('%d/%m/%Y %H:%M') if d.created_at }}</td>
+        <td>{{ tree_by_key[d.tree_key].short if d.tree_key in tree_by_key else d.tree_key }}</td>
+        <td class="small">{{ record_labels.get(d.record_type, '—') }}{% if d.record_id %} #{{ d.record_id }}{% endif %}</td>
+        <td><strong>{{ d.outcome }}</strong></td>
+        <td class="small">{{ d.user.username if d.user }}</td>
+    </tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

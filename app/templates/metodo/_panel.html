@@ -1,0 +1,73 @@
+{# Panel del método de gestión integral incrustado en fichas. Requiere mp_kind y mp_obj. #}
+{% set mp = metodo_panel(mp_kind, mp_obj) if metodo_panel is defined else none %}
+{% if mp %}
+<div class="card mb-3 border-primary-subtle">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+        <span class="fw-semibold"><i class="fas fa-sitemap me-1 text-primary"></i>Gestión integral</span>
+        <a class="small" href="{{ url_for('metodo.index') }}">Mapa del proceso</a>
+    </div>
+    <div class="card-body py-2">
+    {% if mp.kind in ('work_order', 'incident') %}
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <span class="small text-muted">Prioridad asignada:</span>
+            {% if mp.level %}<span class="badge text-bg-{{ mp.level.color }} fs-6">{{ mp.level.label }}</span>
+                <span class="small text-muted">{{ mp.level.desc }}</span>
+                {% if mp.due %}<span class="small {{ 'text-danger fw-bold' if mp.overdue }}"><i class="far fa-clock me-1"></i>Objetivo {{ mp.due.strftime('%d/%m/%Y %H:%M') }}{{ ' · VENCIDA' if mp.overdue }}</span>{% endif %}
+            {% else %}<span class="badge text-bg-warning">Sin asignar</span>{% endif %}
+            {% if mp.estimated %}<span class="small text-muted">· estimada por el solicitante: {{ mp.estimated }}</span>{% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-{{ 'outline-' if mp.level }}warning" href="{{ url_for('metodo.diagram', key='prioridad', tipo=mp.kind, id=mp.obj.id) }}"><i class="fas fa-sort-amount-down me-1"></i>{{ 'Reasignar' if mp.level else 'Asignar' }} prioridad</a>
+            {% if mp.kind == 'work_order' %}
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='flujo_ot', tipo='work_order', id=mp.obj.id) }}"><i class="fas fa-route me-1"></i>¿En qué paso está?</a>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='causa_fallo', tipo='work_order', id=mp.obj.id) }}"><i class="fas fa-microscope me-1"></i>Causa del fallo</a>
+            {% if mp.analysis %}<a class="btn btn-sm btn-outline-{{ 'success' if mp.analysis.status == 'closed' else 'danger' }}" href="{{ url_for('metodo.analysis', wo_id=mp.obj.id) }}"><i class="fas fa-search-plus me-1"></i>Análisis de fallo ({{ 'cerrado' if mp.analysis.status == 'closed' else 'abierto' }})</a>
+            {% else %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('metodo.diagram', key='necesidad_analisis', tipo='work_order', id=mp.obj.id) }}"><i class="fas fa-search-plus me-1"></i>¿Requiere análisis?</a>{% endif %}
+            {% endif %}
+        </div>
+        {% if mp.kind == 'work_order' %}
+            {% if mp.analysis_reasons %}<div class="alert alert-warning py-1 px-2 small mt-2 mb-0"><i class="fas fa-bell me-1"></i>Se sugiere análisis de fallo: {{ mp.analysis_reasons|join(' · ') }}</div>{% endif %}
+            {% if mp.cause %}<div class="small mt-2"><i class="fas fa-microscope me-1"></i>Causa: <strong>{{ mp.cause }}</strong>{{ ' · ' ~ mp.mechanism if mp.mechanism }}</div>{% endif %}
+            {% if mp.window %}<div class="small mt-1"><i class="fas fa-calendar-week me-1"></i>Ventana: <a href="{{ url_for('metodo.windows') }}">{{ mp.window.title }}</a> · {{ mp.window.starts_at.strftime('%d/%m/%Y') }}</div>{% endif %}
+            <form method="post" action="{{ url_for('metodo.order_method_data', id=mp.obj.id) }}" class="row g-2 align-items-end mt-1">
+                <div class="col-sm-4"><label class="form-label small mb-0">Pendiente por</label>
+                    <select name="pending_reason" class="form-select form-select-sm"><option value="">— No está detenida —</option>
+                        {% for k, v in mp.pending_reasons.items() %}<option value="{{ k }}" {{ 'selected' if mp.obj.pending_reason == k }}>{{ v }}</option>{% endfor %}</select></div>
+                <div class="col-sm-4"><label class="form-label small mb-0">Estado al terminar</label>
+                    <select name="completion_state" class="form-select form-select-sm"><option value="">—</option>
+                        {% for k, v in mp.completion_states.items() %}<option value="{{ k }}" {{ 'selected' if mp.obj.completion_state == k }}>{{ v }}</option>{% endfor %}</select></div>
+                <div class="col-sm-4"><button class="btn btn-sm btn-outline-primary w-100"><i class="fas fa-save me-1"></i>Guardar</button></div>
+            </form>
+            {% if mp.diagnostics %}
+            <details class="mt-2"><summary class="small fw-semibold"><i class="fas fa-stethoscope me-1"></i>Ayuda al diagnóstico para este equipo ({{ mp.diagnostics|length }})</summary>
+                <ul class="small mb-0 mt-1">{% for d in mp.diagnostics %}<li><strong>{{ d.symptom[:120] }}</strong>{% if d.cause %} → {{ d.cause[:120] }}{% endif %}{% if d.solution %} → <em>{{ d.solution[:140] }}</em>{% endif %}</li>{% endfor %}</ul>
+            </details>
+            {% endif %}
+        {% endif %}
+    {% elif mp.kind == 'equipment' %}
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <span class="small text-muted">Criticidad:</span>
+            {% if mp.obj.criticality %}<span class="badge text-bg-{{ {'A':'danger','B':'warning','C':'secondary'}[mp.obj.criticality] }} fs-6">{{ mp.obj.criticality }}</span>{% else %}<span class="badge text-bg-warning">Sin analizar</span>{% endif %}
+            <span class="small text-muted ms-2">Modelo:</span><strong>{{ mp.model or '—' }}</strong>
+            {% if mp.obj.has_legal_maintenance %}<span class="badge text-bg-info">+ Legal</span>{% endif %}
+            {% if mp.obj.has_subcontracted %}<span class="badge text-bg-info">+ Subcontratado</span>{% endif %}
+            {% if mp.decision %}<span class="small text-muted">· decidido con diagrama {{ mp.decision.created_at.strftime('%d/%m/%Y') }}</span>{% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-primary" href="{{ url_for('metodo.diagram', key='analisis_equipo', tipo='equipment', id=mp.obj.id) }}"><i class="fas fa-project-diagram me-1"></i>Analizar criticidad y modelo</a>
+            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='estrategia_fallo', tipo='equipment', id=mp.obj.id) }}"><i class="fas fa-shield-alt me-1"></i>Estrategia por modo de fallo</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('metodo.diagnostics', equipo=mp.obj.id) }}"><i class="fas fa-stethoscope me-1"></i>Ayuda al diagnóstico ({{ mp.diagnostics|length }})</a>
+        </div>
+        {% if mp.strategies %}<div class="small mt-2"><span class="text-muted">Estrategias registradas:</span>
+            {% for s in mp.strategies %}<span class="badge text-bg-light border me-1" title="{{ s.summary }}">{{ s.outcome }}</span>{% endfor %}</div>{% endif %}
+        {% if mp.p4_orders %}<div class="small mt-2 text-warning-emphasis"><i class="fas fa-hourglass-half me-1"></i>{{ mp.p4_orders|length }} OT esperan una parada de este equipo · <a href="{{ url_for('metodo.windows') }}">planificar ventana</a></div>{% endif %}
+    {% elif mp.kind == 'spare_part' %}
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="small text-muted">Clase de repuesto:</span>
+            {% if mp.stock_class %}<span class="badge text-bg-{{ mp.stock_class[1] }} fs-6">{{ mp.stock_class[0] }}</span>{% else %}<span class="badge text-bg-warning">Sin clasificar</span>{% endif %}
+            <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ url_for('metodo.diagram', key='repuesto', tipo='spare_part', id=mp.obj.id) }}"><i class="fas fa-project-diagram me-1"></i>Clasificar con el diagrama</a>
+        </div>
+    {% endif %}
+    </div>
+</div>
+{% endif %}

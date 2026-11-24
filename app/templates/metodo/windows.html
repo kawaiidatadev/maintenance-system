@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Ventanas de mantenimiento{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-calendar-week me-2"></i>Ventanas de mantenimiento</h2>
+        <div class="text-muted">En lugar de parar por horas de funcionamiento, se acumulan los trabajos que exigen parar el equipo
+            (prioridad P4 / pendientes de parada) y se ejecutan juntos en una parada planificada.</div>
+    </div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card"><div class="card-header fw-semibold"><i class="fas fa-plus me-1"></i>Nueva ventana</div>
+            <form method="post" action="{{ url_for('metodo.window_create') }}" class="card-body">
+                <div class="mb-2"><label class="form-label">Título</label><input name="title" class="form-control" required placeholder="Parada línea SMT"></div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label">Inicio</label><input type="datetime-local" name="starts_at" class="form-control" required></div>
+                    <div class="col-6"><label class="form-label">Fin</label><input type="datetime-local" name="ends_at" class="form-control"></div>
+                </div>
+                <div class="mb-2"><label class="form-label">Equipo (opcional)</label>
+                    <select name="equipment_id" class="form-select"><option value="">— Varios / área —</option>
+                        {% for e in equipment %}<option value="{{ e.id }}">{{ e.code }} · {{ e.name }}</option>{% endfor %}</select></div>
+                <div class="mb-2"><label class="form-label">Área</label><input name="area" class="form-control"></div>
+                <div class="mb-2"><label class="form-label">Notas</label><textarea name="notes" class="form-control" rows="2"></textarea></div>
+                <button class="btn btn-primary w-100"><i class="fas fa-save me-1"></i>Crear ventana</button>
+            </form>
+        </div>
+        <div class="card mt-3"><div class="card-header fw-semibold"><i class="fas fa-hourglass-half me-1"></i>OT esperando parada ({{ waiting|length }})</div>
+            <ul class="list-group list-group-flush">{% for o in waiting %}
+                <li class="list-group-item small"><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a>
+                    {{ o.equipment.code if o.equipment }} · {{ (o.problem_description or '')[:70] }}</li>
+            {% else %}<li class="list-group-item small text-muted">No hay OT pendientes de parada.</li>{% endfor %}</ul>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        {% for w in windows %}
+        <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="fw-semibold"><i class="fas fa-calendar-day me-1"></i>{{ w.title }}
+                    <span class="badge text-bg-{{ w.status_class }} ms-1">{{ w.status_label }}</span></span>
+                <span class="small">{{ w.starts_at.strftime('%d/%m/%Y %H:%M') }}{% if w.ends_at %} → {{ w.ends_at.strftime('%d/%m/%Y %H:%M') }}{% endif %}
+                    {% if w.equipment %} · {{ w.equipment.code }}{% endif %}{% if w.area %} · {{ w.area }}{% endif %}</span>
+            </div>
+            <div class="card-body">
+                {% if w.notes %}<div class="small text-muted mb-2">{{ w.notes }}</div>{% endif %}
+                {% set orders = w.orders %}
+                <table class="table table-sm mb-2"><tbody>{% for o in orders %}<tr>
+                    <td><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a></td>
+                    <td class="small">{{ o.equipment.code if o.equipment }} · {{ (o.problem_description or '')[:80] }}</td>
+                    <td class="small">{{ o.status }}</td>
+                    <td class="text-end">{% if w.status == 'planned' %}<form method="post" action="{{ url_for('metodo.window_remove_order', id=w.id, order_id=o.id) }}"><button class="btn btn-sm btn-link text-danger p-0" title="Quitar"><i class="fas fa-times"></i></button></form>{% endif %}</td>
+                </tr>{% else %}<tr><td class="small text-muted">Sin OT asignadas.</td></tr>{% endfor %}</tbody></table>
+                {% if w.status == 'planned' %}
+                <div class="d-flex flex-wrap gap-2 align-items-end">
+                    {% if waiting %}
+                    <form method="post" action="{{ url_for('metodo.window_add_orders', id=w.id) }}" class="d-flex gap-2 flex-wrap align-items-end">
+                        <select name="order_ids" class="form-select form-select-sm" multiple size="3" style="min-width:260px">
+                            {% for o in waiting %}<option value="{{ o.id }}" {{ 'selected' if w.equipment_id and o.equipment_id == w.equipment_id }}>{{ o.number }} · {{ o.equipment.code if o.equipment }}</option>{% endfor %}
+                        </select>
+                        <button class="btn btn-sm btn-primary"><i class="fas fa-plus me-1"></i>Agregar OT</button>
+                    </form>
+                    {% endif %}
+                    <form method="post" action="{{ url_for('metodo.window_status', id=w.id) }}" class="ms-auto d-flex gap-1">
+                        <button name="status" value="done" class="btn btn-sm btn-success"><i class="fas fa-check me-1"></i>Realizada</button>
+                        <button name="status" value="cancelled" class="btn btn-sm btn-outline-secondary">Cancelar</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% else %}
+        <div class="alert alert-info">Aún no hay ventanas. Crea una para agrupar los trabajos que requieren parar el equipo.</div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

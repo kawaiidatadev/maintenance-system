@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% block title %}{{ tree.short }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/metodo.css') }}">
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas {{ tree.icon }} me-2"></i>{{ tree.title }}</h2>
+        <div class="text-muted">{{ tree.description }}</div>
+        <div class="small mt-1"><span class="badge text-bg-light border"><i class="fas fa-user-tie me-1"></i>{{ tree.who }}</span>
+            <span class="badge text-bg-light border"><i class="fas fa-book me-1"></i>{{ tree.source }}</span></div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('metodo.trees') }}" class="btn btn-outline-secondary"><i class="fas fa-project-diagram me-1"></i>Diagramas</a>
+        <a href="{{ url_for('metodo.index') }}" class="btn btn-outline-secondary"><i class="fas fa-map-signs me-1"></i>Mapa</a>
+    </div>
+</div>
+
+{% if allowed %}
+<form method="get" class="card card-body mb-3 py-2">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+        <label class="fw-semibold mb-0"><i class="fas fa-crosshairs me-1"></i>Aplicar a</label>
+        {% if allowed|length > 1 %}
+        <select name="tipo" class="form-select" style="max-width:190px" onchange="this.form.id.value='';this.form.submit()">
+            {% for t in allowed %}<option value="{{ t }}" {{ 'selected' if t == record_type }}>{{ record_labels.get(t, t) }}</option>{% endfor %}
+        </select>
+        {% else %}<input type="hidden" name="tipo" value="{{ record_type }}">{% endif %}
+        <input type="search" class="form-control" id="recordFilter" placeholder="Filtrar…" style="max-width:180px">
+        <select name="id" id="recordSelect" class="form-select flex-grow-1" style="min-width:240px" onchange="this.form.submit()">
+            <option value="">— Sin registro: explorar / consultar —</option>
+            {% for rid, label in records %}<option value="{{ rid }}" {{ 'selected' if record and record.id == rid }}>{{ label }}</option>{% endfor %}
+        </select>
+        {% if record %}<a href="{{ record_url }}" class="btn btn-outline-primary"><i class="fas fa-external-link-alt me-1"></i>Abrir</a>{% endif %}
+    </div>
+</form>
+{% endif %}
+
+{% if tree.map %}
+<div class="row g-3">
+    <div class="col-lg-9">
+        <div class="md-legend mb-2 small">
+            <span><i class="sw" style="border-color:#198754;background:var(--bs-success-bg-subtle)"></i>Hecho</span>
+            <span><i class="sw" style="border-color:#0d6efd"></i>Punto actual</span>
+            <span><i class="sw" style="border-color:#d39e00;border-radius:8px"></i>Decisión</span>
+            <span><i class="sw" style="border-color:#6c757d"></i>Paso (responsable)</span>
+        </div>
+        <div class="md-canvas-wrap" id="mdWrap"></div>
+    </div>
+    <div class="col-lg-3">
+        <div class="card md-wizard"><div class="card-body">
+            {% if record and state %}
+            <div class="fw-semibold mb-1">{{ record_title }}</div>
+            {% set cur = tree.by_id.get(state.current) %}
+            {% if cur %}
+            <div class="text-muted small">Punto actual</div>
+            <div class="md-q mb-2">{{ cur.title or cur.text }}</div>
+            {% if cur.who %}<div class="small mb-2"><i class="fas fa-user me-1"></i>{{ cur.who }}</div>{% endif %}
+            {% endif %}
+            <div class="small text-muted">Pasos hechos: {{ state.done|length }}</div>
+            <hr>
+            <div class="d-grid gap-2">
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='prioridad', tipo='work_order', id=record.id) }}"><i class="fas fa-sort-amount-down me-1"></i>Asignar prioridad</a>
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='causa_fallo', tipo='work_order', id=record.id) }}"><i class="fas fa-microscope me-1"></i>Causa del fallo</a>
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='necesidad_analisis', tipo='work_order', id=record.id) }}"><i class="fas fa-search-plus me-1"></i>¿Requiere análisis?</a>
+                <a class="btn btn-sm btn-primary" href="{{ record_url }}"><i class="fas fa-clipboard-list me-1"></i>Ir a la OT</a>
+            </div>
+            {% else %}
+            <div class="text-muted">Elige una OT arriba para ver en qué punto del flujo está. Sin OT, el diagrama muestra el proceso completo.</div>
+            {% endif %}
+        </div></div>
+    </div>
+</div>
+{% else %}
+<div class="row g-3">
+    <div class="col-lg-8 order-2 order-lg-1">
+        <div class="md-legend mb-2 small">
+            <span><i class="sw" style="border-color:#d39e00;border-radius:8px"></i>Decisión Sí/No</span>
+            <span><i class="sw" style="border-color:#7c4dcc;border-radius:8px"></i>Elección</span>
+            <span><i class="sw" style="border-color:#2c7be5"></i>Resultado parcial</span>
+            <span><i class="sw" style="border-color:#198754;border-width:3px"></i>Resultado</span>
+            <span class="text-muted">Clic en un paso ya respondido para regresar a él.</span>
+        </div>
+        <div class="md-canvas-wrap" id="mdWrap"></div>
+    </div>
+    <div class="col-lg-4 order-1 order-lg-2">
+        <div class="card md-wizard">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span class="fw-semibold"><i class="fas fa-route me-1"></i>Paso a paso</span>
+                <span class="small text-muted" id="mdStepNo"></span>
+            </div>
+            <div class="card-body">
+                {% if record %}<div class="alert alert-primary py-2 small mb-2"><i class="fas fa-crosshairs me-1"></i>{{ record_labels.get(record_type) }}: <strong>{{ record_title }}</strong>
+                    {% if record_type == 'incident' and record.priority %}<br>Urgencia estimada por quien reportó: <strong>{{ record.priority_label }}</strong>{% endif %}
+                    {% if record_type == 'work_order' and record.priority_estimated %}<br>Urgencia estimada por el solicitante: <strong>{{ record.priority_estimated }}</strong>{% endif %}
+                </div>{% endif %}
+                {% if previous %}<div class="small text-muted mb-2"><i class="fas fa-history me-1"></i>Última decisión: <strong>{{ previous.outcome }}</strong> · {{ previous.created_at|default('') }}{% if previous.user %} · {{ previous.user.username }}{% endif %}</div>{% endif %}
+                <div id="mdPanel"></div>
+                <div class="d-flex gap-2 mt-3">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="mdBack"><i class="fas fa-undo me-1"></i>Atrás</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="mdReset"><i class="fas fa-redo me-1"></i>Reiniciar</button>
+                </div>
+                <div id="mdSummary" class="small mt-3"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script src="{{ url_for('static', filename='js/metodo_diagram.js') }}"></script>
+<script>
+(function () {
+    var tree = {{ tree_json|tojson }};
+    var D = window.SamiDiagram, nodes = D.byId(tree);
+    var view = D.render(document.getElementById('mdWrap'), tree);
+    var filter = document.getElementById('recordFilter'), select = document.getElementById('recordSelect');
+    if (filter && select) filter.addEventListener('input', function () {
+        var q = filter.value.toLowerCase();
+        Array.prototype.forEach.call(select.options, function (o, i) { if (i) o.hidden = q && o.text.toLowerCase().indexOf(q) < 0; });
+    });
+
+    {% if tree.map %}
+    var state = {{ state|tojson if state else 'null' }};
+    if (state) D.highlight(view, state.path, {current: state.current, done: state.done});
+    {% else %}
+    var suggestions = {{ suggestions|tojson }};
+    var record = {{ {'type': record_type, 'id': record.id if record else None}|tojson }};
+    var applyUrl = {{ url_for('metodo.apply_decision', key=tree.key)|tojson }};
+    var answers = {}, history = [];
+    var panel = document.getElementById('mdPanel'), summary = document.getElementById('mdSummary');
+
+    function answer(nodeId, value) {
+        answers[nodeId] = value;
+        history.push(nodeId);
+        refresh();
+    }
+    function goBackTo(nodeId) {
+        var idx = history.indexOf(nodeId);
+        if (idx < 0) return;
+        history.slice(idx).forEach(function (k) { delete answers[k]; });
+        history = history.slice(0, idx);
+        refresh();
+    }
+    function sugBadge(id) {
+        var s = suggestions[id];
+        if (!s) return '';
+        return '<div class="alert alert-info py-1 px-2 small mt-2 mb-0"><i class="fas fa-robot me-1"></i>Sugerido por el sistema: <strong>' +
+            (s[0] === 'yes' ? 'Sí' : 'No') + '</strong> — ' + D.esc(s[1]) + '</div>';
+    }
+    function refresh() {
+        var r = D.walk(tree, answers);
+        var current = r.pending || r.end;
+        D.highlight(view, r.path, {current: current});
+        document.getElementById('mdStepNo').textContent = 'Paso ' + (history.length + 1);
+        var n = nodes[current], html = '';
+        if (!n) { panel.innerHTML = ''; return; }
+        if (n.type === 'question') {
+            var s = suggestions[n.id];
+            html = '<div class="md-q">' + D.esc(n.text) + '</div>' + (n.help ? '<div class="text-muted small mt-1">' + D.esc(n.help) + '</div>' : '') +
+                sugBadge(n.id) +
+                '<div class="d-grid gap-2 mt-3" style="grid-template-columns:1fr 1fr">' +
+                '<button class="btn btn-success' + (s && s[0] === 'yes' ? ' shadow' : '') + '" data-a="yes"><i class="fas fa-check me-1"></i>Sí</button>' +
+                '<button class="btn btn-danger' + (s && s[0] === 'no' ? ' shadow' : '') + '" data-a="no"><i class="fas fa-times me-1"></i>No</button></div>';
+        } else if (n.type === 'choice') {
+            html = '<div class="md-q">' + D.esc(n.text) + '</div>' + (n.help ? '<div class="text-muted small mt-1">' + D.esc(n.help) + '</div>' : '') +
+                '<div class="d-grid gap-2 mt-3">' + n.options.map(function (o) {
+                    return '<button class="btn btn-outline-primary md-opt" data-a="' + D.esc(o.value) + '"><strong>' + D.esc(o.label) + '</strong>' +
+                        (o.help ? '<small>' + D.esc(o.help) + '</small>' : '') + '</button>';
+                }).join('') + '</div>';
+        } else if (n.type === 'end') {
+            html = '<div class="alert alert-' + (n.tone || 'success') + ' mb-2"><div class="fw-bold fs-6">' + D.esc(n.title) + '</div>' +
+                '<div class="small mt-1">' + D.esc(n.text || '') + '</div></div>';
+            if (record.id) {
+                html += '<button class="btn btn-primary w-100" id="mdApply"><i class="fas fa-save me-1"></i>Aplicar al registro y guardar decisión</button>';
+            } else {
+                html += '<button class="btn btn-outline-primary w-100" id="mdApply"><i class="fas fa-save me-1"></i>Guardar como consulta</button>' +
+                    '<div class="small text-muted mt-1">Sin registro seleccionado no se modifica ningún dato.</div>';
+            }
+        }
+        panel.innerHTML = html;
+        panel.querySelectorAll('[data-a]').forEach(function (b) {
+            b.addEventListener('click', function () { answer(n.id, b.getAttribute('data-a')); });
+        });
+        var applyBtn = document.getElementById('mdApply');
+        if (applyBtn) applyBtn.addEventListener('click', apply);
+        summary.innerHTML = r.labels.length ? '<div class="fw-semibold mb-1">Recorrido</div><ol class="ps-3 mb-0">' + r.labels.map(function (l) {
+            return '<li>' + D.esc(l[0]) + (l[1] ? ' → <strong>' + D.esc(l[1]) + '</strong>' : '') + '</li>';
+        }).join('') + '</ol>' : '';
+        Object.keys(view.el).forEach(function (id) {
+            view.el[id].classList.toggle('clickable', history.indexOf(id) >= 0);
+        });
+    }
+    function apply() {
+        var btn = document.getElementById('mdApply');
+        btn.disabled = true;
+        fetch(applyUrl, {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({answers: answers, record_type: record.type, record_id: record.id})})
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                if (!j.ok) { alert(j.message || 'No se pudo guardar'); btn.disabled = false; return; }
+                panel.insertAdjacentHTML('beforeend', '<div class="alert alert-success mt-2 mb-0"><i class="fas fa-check-circle me-1"></i>' + D.esc(j.message) + '</div>');
+                if (j.redirect) setTimeout(function () { window.location = j.redirect; }, 900);
+            })
+            .catch(function () { alert('Error de comunicación'); btn.disabled = false; });
+    }
+    view.canvas.addEventListener('click', function (ev) {
+        var d = ev.target.closest('.md-node');
+        if (d && history.indexOf(d.getAttribute('data-id')) >= 0) goBackTo(d.getAttribute('data-id'));
+    });
+    document.getElementById('mdBack').addEventListener('click', function () {
+        if (history.length) goBackTo(history[history.length - 1]);
+    });
+    document.getElementById('mdReset').addEventListener('click', function () { answers = {}; history = []; refresh(); });
+    refresh();
+    {% endif %}
+})();
+</script>
+{% endblock %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% with mp_kind='equipment', mp_obj=equipment %}{% include 'metodo/_panel.html' %}{% endwith %}
 <div class="row">
     <div class="col-md-10 mx-auto">
         <div class="card">

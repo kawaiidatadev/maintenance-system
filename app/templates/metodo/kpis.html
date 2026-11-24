@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Indicadores de mantenimiento{% endblock %}
+{% block content %}
+{% macro row(label, key, unit='', lower_better=False, target=None, help='') -%}
+{% set v = cur[key] %}{% set p = prev[key] %}
+<tr>
+    <td>{{ label }}{% if help %}<div class="small text-muted">{{ help }}</div>{% endif %}</td>
+    <td class="fw-bold fs-6">{{ '—' if v is none else (v ~ unit) }}</td>
+    <td class="text-muted">{{ '—' if p is none else (p ~ unit) }}</td>
+    <td>{% if v is not none and p is not none and v != p %}
+        {% set better = (v < p) if lower_better else (v > p) %}
+        <i class="fas fa-arrow-{{ 'down' if v < p else 'up' }} text-{{ 'success' if better else 'danger' }}"></i>{% endif %}</td>
+    <td>{% if target is not none %}{{ ('≤ ' if lower_better else '≥ ') ~ target ~ unit }}
+        {% if v is not none %}{% set ok = (v <= target) if lower_better else (v >= target) %}
+        <span class="badge text-bg-{{ 'success' if ok else 'danger' }} ms-1">{{ 'Cumple' if ok else 'No cumple' }}</span>{% endif %}{% endif %}</td>
+</tr>
+{%- endmacro %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-tachometer-alt me-2"></i>Indicadores de mantenimiento</h2>
+        <div class="text-muted">Cada indicador con su valor del periodo anterior y su objetivo, para saber si mejora o empeora.
+            Objetivos en Configuración › Mantenimiento › Gestión integral.</div>
+    </div>
+    <form class="d-flex gap-2"><input type="month" name="mes" value="{{ start.strftime('%Y-%m') }}" class="form-control"><button class="btn btn-outline-primary">Ver</button></form>
+</div>
+<div class="row g-3">
+    <div class="col-xl-7">
+        <div class="card"><div class="card-header fw-semibold">Disponibilidad y fiabilidad · {{ start.strftime('%m/%Y') }}
+            <span class="small text-muted">({{ cur.significant }} equipos significativos: criticidad A/B, o todos si no hay clasificación)</span></div>
+            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Indicador</th><th>Actual</th><th>{{ prev_start.strftime('%m/%Y') }}</th><th></th><th>Objetivo</th></tr></thead>
+                <tbody>
+                {{ row('Disponibilidad por averías', 'availability', ' %', False, targets.availability, '(horas – horas de paro por avería) / horas, promedio de equipos significativos') }}
+                {{ row('MTBF (tiempo medio entre fallos)', 'mtbf', ' h', False, None, 'horas de operación del periodo / n.º de averías') }}
+                {{ row('MTTR (tiempo medio de reparación)', 'mttr', ' h', True, targets.mttr, 'horas de paro por averías / n.º de averías') }}
+                {{ row('Averías en equipos significativos', 'failures', '', True) }}
+                {{ row('Horas de paro por averías', 'downtime', ' h', True) }}
+                </tbody></table></div></div>
+        <div class="card mt-3"><div class="card-header fw-semibold">Gestión de órdenes de trabajo</div>
+            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Indicador</th><th>Actual</th><th>Anterior</th><th></th><th>Objetivo</th></tr></thead>
+                <tbody>
+                {{ row('OT generadas', 'generated') }}
+                {{ row('OT acabadas', 'finished') }}
+                {{ row('OT pendientes', 'open', '', True) }}
+                {{ row('OT de emergencia (P0)', 'emergencies', '', True) }}
+                {{ row('Cumplimiento de la planificación', 'compliance', ' %', False, targets.compliance, 'OT terminadas en o antes de su fecha objetivo / OT con fecha objetivo en el periodo') }}
+                {{ row('Índice de correctivo (IMC)', 'imc', ' %', True, targets.imc, 'horas de correctivo / horas totales de mantenimiento') }}
+                {{ row('Índice de programado (IMP)', 'imp', ' %', False) }}
+                {{ row('Índice de emergencias (IME)', 'ime', ' %', True, targets.ime, 'horas de OT P0 / horas totales') }}
+                </tbody></table></div></div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card"><div class="card-header fw-semibold">OT pendientes por causa (al cierre del periodo)</div>
+            <ul class="list-group list-group-flush">
+                {% for key, label in pending_labels.items() %}<li class="list-group-item d-flex justify-content-between"><span>{{ label }}</span><strong>{{ cur.pending[key] }}</strong></li>{% endfor %}
+                <li class="list-group-item d-flex justify-content-between text-muted"><span>Sin motivo registrado</span><strong>{{ cur.pending['sin_motivo'] }}</strong></li>
+            </ul></div>
+        <div class="card mt-3"><div class="card-header fw-semibold">OT generadas por prioridad asignada</div>
+            <ul class="list-group list-group-flush">
+                {% for key, n in cur.by_level.items() %}<li class="list-group-item d-flex justify-content-between">
+                    <span>{% if key in levels %}<span class="badge text-bg-{{ levels[key][1] }}">{{ levels[key][0] }}</span>{% else %}Sin prioridad (correctivas){% endif %}</span><strong>{{ n }}</strong></li>{% endfor %}
+            </ul></div>
+        <div class="card mt-3"><div class="card-header fw-semibold">Causas de las averías cerradas</div>
+            <ul class="list-group list-group-flush">
+                {% for key, n in cur.by_cause.items() %}<li class="list-group-item d-flex justify-content-between"><span>{{ causes[key] }}</span><strong>{{ n }}</strong></li>{% endfor %}
+            </ul></div>
+        {% if cur.costs %}
+        <div class="card mt-3"><div class="card-header fw-semibold">Costes del periodo ({{ cur.costs.currency }})</div>
+            <ul class="list-group list-group-flush">
+                {% for label, total in cur.costs.rubros %}<li class="list-group-item d-flex justify-content-between"><span>{{ label }}</span><strong>{{ '{:,.2f}'.format(total.amount|float) }}</strong></li>{% endfor %}
+                <li class="list-group-item d-flex justify-content-between fw-bold"><span>Total</span><span>{{ '{:,.2f}'.format(cur.costs.total.amount|float) }}</span></li>
+                {% if cur.costs.total.note() %}<li class="list-group-item small text-warning-emphasis">{{ cur.costs.total.note() }}</li>{% endif %}
+            </ul></div>
+        {% endif %}
+    </div>
+</div>
+<div class="small text-muted mt-3"><i class="fas fa-info-circle me-1"></i>Horas de operación del periodo: {{ cur.period_hours }} h por equipo.
+    Para que estos indicadores sean fiables registra en cada OT las horas de paro, la prioridad asignada y, al cerrar, la causa y el estado de finalización.</div>
+{% endblock %}

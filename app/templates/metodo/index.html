@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Gestión integral{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/metodo.css') }}">
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-map-signs me-2"></i>Gestión integral del mantenimiento</h2>
+        <div class="text-muted">El ciclo completo del método, etapa por etapa, con lo que falta por hacer en tu planta.
+            Cada decisión importante se toma con un diagrama de flujo (preguntas Sí/No) y queda registrada.</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('metodo.trees') }}" class="btn btn-primary"><i class="fas fa-project-diagram me-1"></i>Diagramas de decisión</a>
+        <a href="{{ url_for('metodo.kpis') }}" class="btn btn-outline-primary"><i class="fas fa-tachometer-alt me-1"></i>Indicadores</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% for s in stages %}
+    <div class="col-md-6 col-xl-4">
+        <div class="card h-100 md-stage {{ 'todo' if s.todo else 'ok' }}">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div class="fw-bold"><span class="badge text-bg-dark me-2">{{ s.n }}</span><i class="fas {{ s.icon }} me-1"></i>{{ s.title }}</div>
+                    {% if s.todo %}<span class="badge text-bg-warning" title="Pendiente"><i class="fas fa-exclamation"></i> {{ s.todo }}</span>
+                    {% else %}<span class="badge text-bg-success"><i class="fas fa-check"></i></span>{% endif %}
+                </div>
+                <div class="text-muted small mt-2">{{ s.text }}</div>
+                <div class="mt-2"><span class="fw-semibold">{{ s.metric }}</span>
+                    {% if s.todo and s.todo_text %}<div class="small text-warning-emphasis">{{ s.todo_text }}</div>{% endif %}</div>
+            </div>
+            <div class="card-footer bg-transparent border-0 pt-0">
+                {% if has_perm is defined %}{% endif %}
+                <a href="{{ url_for(s.endpoint) }}" class="btn btn-sm btn-outline-primary">Ir <i class="fas fa-arrow-right ms-1"></i></a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+<div class="text-center text-muted small mt-2"><i class="fas fa-sync-alt me-1"></i>La etapa 9 regresa a la 3: las medidas de los análisis de fallo actualizan el plan de mantenimiento.</div>
+
+<h5 class="mt-4"><i class="fas fa-project-diagram me-2"></i>Diagramas disponibles</h5>
+<div class="row g-2">
+    {% for t in trees %}
+    <div class="col-md-6 col-xl-4">
+        <a class="card card-body h-100 text-decoration-none" href="{{ url_for('metodo.diagram', key=t.key) }}">
+            <div class="fw-semibold"><i class="fas {{ t.icon }} me-1"></i>{{ t.title }}</div>
+            <div class="small text-muted mt-1">{{ t.source }}</div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="card mt-4"><div class="card-body small text-muted">
+    <i class="fas fa-book-open me-1"></i>Basado en la metodología de Santiago García Garrido (RENOVETEC) —
+    <em>Organización y gestión integral de mantenimiento</em> — y sus actualizaciones del canal «Ingeniería del
+    mantenimiento»: prioridad asignada por preguntas en 7 niveles (no por el solicitante), lo crítico son los fallos y no
+    los equipos, mantenimiento basado en condición y ventanas de mantenimiento. Los textos son una adaptación para SAMI.
+</div></div>
+{% endblock %}

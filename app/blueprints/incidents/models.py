@@ -46,6 +46,8 @@ class Incident(db.Model):
     location = db.Column(db.String(200))
     affects_production = db.Column(db.Boolean, default=False)
     safety_risk = db.Column(db.Boolean, default=False)
+    priority_level = db.Column(db.String(4))          # prioridad ASIGNADA por mantenimiento (método)
+    priority_due_at = db.Column(db.DateTime)
 
     reported_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=True)

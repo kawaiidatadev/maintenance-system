@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Ayuda al diagnóstico{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-stethoscope me-2"></i>Lista de ayuda al diagnóstico</h2>
+        <div class="text-muted">Síntoma → causa → solución. Guarda la experiencia del equipo para que no dependa de la memoria de
+            una persona (rotación, vacaciones, personal nuevo) y para reducir el tiempo de diagnóstico.</div>
+    </div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-8">
+        <form class="d-flex gap-2 mb-3 flex-wrap">
+            <input name="q" value="{{ q }}" class="form-control" placeholder="Buscar síntoma, causa, solución…" style="max-width:320px">
+            <select name="equipo" class="form-select" style="max-width:260px"><option value="">Todos los equipos</option>
+                {% for e in equipment %}<option value="{{ e.id }}" {{ 'selected' if equipment_id == e.id }}>{{ e.code }} · {{ e.name }}</option>{% endfor %}</select>
+            <button class="btn btn-outline-primary"><i class="fas fa-search"></i></button>
+        </form>
+        {% for d in items %}
+        <div class="card mb-2"><div class="card-body py-2">
+            <div class="d-flex justify-content-between gap-2">
+                <div class="small text-muted">{{ d.equipment.code ~ ' · ' if d.equipment }}{{ d.family or '' }}{{ ' · ' ~ d.element if d.element }}</div>
+                <form method="post" action="{{ url_for('metodo.diagnostic_delete', id=d.id) }}"><button class="btn btn-sm btn-link text-danger p-0" title="Retirar" onclick="return confirm('¿Retirar esta entrada?')"><i class="fas fa-times"></i></button></form>
+            </div>
+            <div><strong>Síntoma:</strong> {{ d.symptom }}</div>
+            {% if d.cause %}<div><strong>Causa:</strong> {{ d.cause }}</div>{% endif %}
+            {% if d.solution %}<div><strong>Solución:</strong> {{ d.solution }}</div>{% endif %}
+            {% if d.source_work_order %}<div class="small text-muted">Origen: <a href="{{ url_for('work_orders.view_order', id=d.source_work_order.id) }}">{{ d.source_work_order.number }}</a></div>{% endif %}
+        </div></div>
+        {% else %}<div class="alert alert-info">Sin entradas{{ ' para esa búsqueda' if q }}.</div>{% endfor %}
+    </div>
+    <div class="col-lg-4">
+        <div class="card"><div class="card-header fw-semibold"><i class="fas fa-plus me-1"></i>Nueva entrada</div>
+            <form method="post" action="{{ url_for('metodo.diagnostic_create') }}" class="card-body">
+                <select name="equipment_id" class="form-select mb-2"><option value="">Equipo (opcional)</option>
+                    {% for e in equipment %}<option value="{{ e.id }}">{{ e.code }} · {{ e.name }}</option>{% endfor %}</select>
+                <input name="family" class="form-control mb-2" placeholder="Familia (motores, bombas, SMT…)">
+                <input name="element" class="form-control mb-2" placeholder="Elemento / subconjunto">
+                <textarea name="symptom" class="form-control mb-2" rows="2" placeholder="Síntoma (lo que observa el operario)" required></textarea>
+                <textarea name="cause" class="form-control mb-2" rows="2" placeholder="Causa"></textarea>
+                <textarea name="solution" class="form-control mb-2" rows="2" placeholder="Solución"></textarea>
+                <button class="btn btn-primary w-100"><i class="fas fa-save me-1"></i>Agregar</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -13,6 +13,22 @@ NEW_COLUMNS = [
     ('consumption_records', 'currency_code', 'VARCHAR(3)'),
     ('consumption_records', 'unit_cost_base', 'NUMERIC(20,4)'),
     ('consumption_records', 'rate_to_base', 'NUMERIC(20,10)'),
+    # Método de gestión integral (v2.6)
+    ('work_orders', 'priority_level', 'VARCHAR(4)'),
+    ('work_orders', 'priority_estimated', 'VARCHAR(20)'),
+    ('work_orders', 'priority_due_at', 'DATETIME'),
+    ('work_orders', 'pending_reason', 'VARCHAR(20)'),
+    ('work_orders', 'completion_state', 'VARCHAR(20)'),
+    ('work_orders', 'cause_category', 'VARCHAR(30)'),
+    ('work_orders', 'failure_mechanism', 'VARCHAR(30)'),
+    ('work_orders', 'detected_at', 'DATETIME'),
+    ('work_orders', 'back_in_service_at', 'DATETIME'),
+    ('work_orders', 'maintenance_window_id', 'INTEGER'),
+    ('incidents', 'priority_level', 'VARCHAR(4)'),
+    ('incidents', 'priority_due_at', 'DATETIME'),
+    ('spare_parts', 'stock_class', 'VARCHAR(1)'),
+    ('spare_parts', 'part_role', 'VARCHAR(20)'),
+    ('spare_parts', 'supply_type', 'VARCHAR(20)'),
 ]
 
 
