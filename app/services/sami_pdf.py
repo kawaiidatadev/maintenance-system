@@ -35,18 +35,30 @@ def pdf_settings():
 
 
 class SamiPDF(FPDF):
-    def __init__(self, title, code=None, orientation='P'):
+    def __init__(self, title, code=None, orientation='P', template_key=None, config=None):
         self.cfg = pdf_settings()
+        # Personalización del tipo de documento (Configuración PDF): encabezado y pie por zonas
+        from app.services import pdf_branding
+        self.template_key = template_key
+        self.tpl = config if config is not None else pdf_branding.load_config(template_key)
+        self.tpl_header = pdf_branding.has_section(self.tpl, 'header')
+        self.tpl_footer = pdf_branding.has_section(self.tpl, 'footer')
         super().__init__(orientation=orientation, unit='mm', format=self.cfg['paper'])
         self.doc_title = title
         self.doc_code = f"{self.cfg['prefix']}-{code}" if code else self.cfg['prefix']
-        self.set_auto_page_break(True, margin=18)
+        self.set_auto_page_break(True, margin=26 if self.tpl_footer else 18)
         self.set_title(latin(title))
         self.alias_nb_pages()
 
     def header(self):
+        if self.tpl_header:
+            return self._custom_header()
         r, g, b = self.cfg['color']
         x0 = self.l_margin
+        if self.tpl is not None and not getattr(self.tpl, 'use_company_logo', True):
+            self.cfg = dict(self.cfg, show_logo=False)
+        if self.tpl is not None and not getattr(self.tpl, 'use_company_name', True):
+            self.cfg = dict(self.cfg, header='')
         if self.cfg['show_logo'] and self.cfg['logo']:
             try:
                 from app.storage import static_path
@@ -76,7 +88,43 @@ class SamiPDF(FPDF):
         self.set_text_color(0, 0, 0)
         self.set_y(29)
 
+    def _custom_header(self):
+        from app.services import pdf_branding
+        r, g, b = self.cfg['color']
+        bottom = pdf_branding.draw_zones(self, self.tpl, 'header', 8)
+        y = max(bottom, 14) + 2
+        self.set_draw_color(180, 180, 180)
+        self.set_line_width(0.3)
+        self.line(self.l_margin, y, self.w - self.r_margin, y)
+        self.set_xy(self.l_margin, y + 1.5)
+        self.set_font('Helvetica', 'B', 10)
+        self.set_text_color(r, g, b)
+        self.cell(0, 6, latin(self.doc_title), align='L')
+        self.set_x(self.l_margin)
+        self.set_font('Helvetica', '', 8)
+        self.set_text_color(90, 90, 90)
+        self.cell(0, 6, latin(self.doc_code), align='R', new_x='LMARGIN', new_y='NEXT')
+        self.set_draw_color(r, g, b)
+        self.set_line_width(0.6)
+        self.line(self.l_margin, self.get_y() + 0.5, self.w - self.r_margin, self.get_y() + 0.5)
+        self.set_text_color(0, 0, 0)
+        self.set_y(self.get_y() + 4)
+
     def footer(self):
+        if self.tpl_footer:
+            from app.services import pdf_branding
+            top = self.h - 22
+            self.set_draw_color(200, 200, 200)
+            self.set_line_width(0.2)
+            self.line(self.l_margin, top, self.w - self.r_margin, top)
+            pdf_branding.draw_zones(self, self.tpl, 'footer', top + 2, text_style='I', text_size=7,
+                                    defaults=(20, 25, 20))
+            self.set_y(-9)
+            self.set_font('Helvetica', 'I', 7)
+            self.set_text_color(120, 120, 120)
+            self.cell(0, 5, latin(f'Página {self.page_no()}/{{nb}}'), align='R')
+            self.set_text_color(0, 0, 0)
+            return
         self.set_y(-13)
         self.set_font('Helvetica', 'I', 7)
         self.set_text_color(120, 120, 120)
@@ -134,7 +182,7 @@ def incident_pdf(incident):
     from app.services.common import is_image
     from app.storage import static_path
     from app.utils import format_datetime
-    pdf = SamiPDF(f'Reporte de incidencia {incident.number}', code=incident.number)
+    pdf = SamiPDF(f'Reporte de incidencia {incident.number}', code=incident.number, template_key='incident_report')
     pdf.add_page()
     pdf.heading(incident.title, 12)
     pdf.kv('Estado', incident.status_label)
@@ -168,7 +216,7 @@ def incident_pdf(incident):
 def lockout_pdf(lockout):
     from app.storage import static_path
     from app.utils import format_datetime
-    pdf = SamiPDF(f'Registro de bloqueo LOTO #{lockout.id}', code=f'LOTO-{lockout.id:05d}')
+    pdf = SamiPDF(f'Registro de bloqueo LOTO #{lockout.id}', code=f'LOTO-{lockout.id:05d}', template_key='lockout_report')
     pdf.add_page()
     pdf.heading('Datos del bloqueo', 12)
     pdf.kv('Equipo', f'{lockout.equipment.code} - {lockout.equipment.name}' if lockout.equipment else None)
@@ -201,4 +249,41 @@ def lockout_pdf(lockout):
     pdf.cell(width, 5, latin('Técnico'), align='C')
     pdf.cell(10, 5, '')
     pdf.cell(width, 5, latin('Supervisor'), align='C', new_x='LMARGIN', new_y='NEXT')
+    return pdf.to_bytes()
+
+
+def failure_analysis_pdf(item):
+    """Análisis de fallo (método de gestión integral) con encabezado/pie del tipo 'failure_analysis'."""
+    order = item.work_order
+    pdf = SamiPDF(f'Análisis de fallo {order.number}', code=f'AF-{order.number}', template_key='failure_analysis')
+    pdf.add_page()
+    pdf.heading('Datos de la avería')
+    eq = item.equipment
+    pdf.kv('Orden de trabajo', order.number)
+    pdf.kv('Equipo', f'{eq.code} - {eq.name}' if eq else (order.temporary_location or '-'))
+    pdf.kv('Estado', 'Cerrado' if item.status == 'closed' else 'Abierto')
+    pdf.kv('Motivo del análisis', item.trigger_reason or '-')
+    pdf.kv('Síntomas', item.symptoms or '-')
+    pdf.kv('Relato', item.narrative or '-')
+    pdf.kv('Condiciones externas', item.environment or '-')
+    pdf.kv('Condiciones internas', item.internal_conditions or '-')
+    pdf.ln(2)
+    pdf.heading('Historial')
+    pdf.kv('Últimos preventivos', item.last_preventives or '-')
+    pdf.kv('Otros fallos (12 meses)', item.failure_history or '-')
+    pdf.ln(2)
+    pdf.heading('Causas')
+    pdf.kv('Origen', ', '.join(item.cause_labels) or '-')
+    from app.blueprints.metodo.models import MECHANISMS
+    pdf.kv('Mecanismo', MECHANISMS.get(item.failure_mechanism, '-') if item.failure_mechanism else '-')
+    pdf.kv('Detalle', item.cause_detail or '-')
+    pdf.ln(2)
+    pdf.heading('Medidas preventivas')
+    measures = item.measures or []
+    if not measures:
+        pdf.paragraph('Sin medidas registradas.')
+    for i, m in enumerate(measures, 1):
+        status = 'Hecha' if m.get('done') else 'Pendiente'
+        extra = ' · '.join(x for x in (m.get('owner') or '', m.get('due') or '', status) if x)
+        pdf.paragraph(f"{i}. {m.get('text', '')}  ({extra})")
     return pdf.to_bytes()

@@ -52,7 +52,8 @@ def build_plan_pdf(equipment):
     from app.services.sami_pdf import SamiPDF
     from app.utils import format_date
 
-    pdf = SamiPDF(f'Plan de mantenimiento {equipment.code}', code=f'PLAN-{equipment.code}')
+    pdf = SamiPDF(f'Plan de mantenimiento {equipment.code}', code=f'PLAN-{equipment.code}',
+                  template_key='maintenance_plan')
     pdf.add_page()
     pdf.heading(f'Equipo {equipment.code} - {equipment.name}', 12)
     pdf.kv('Ubicación', equipment.location)

@@ -218,7 +218,7 @@ SEGMENTS = [
             Field('pdf.labels_show_name', 'Mostrar nombre del equipo', 'bool', True),
         ]),
         Section('pdf_templates', 'Plantillas de órdenes, minutas y paros', 'fa-th-large',
-                'Encabezados, logotipos y campos por tipo de documento', link='reports.list_templates'),
+                'Encabezados, logotipos y campos por tipo de documento', link='reports.pdf_documents'),
     ]),
     ('datos', 'Datos y mantenimiento del sistema', 'fa-database', [
         Section('respaldos', 'Respaldos', 'fa-history', 'Automáticos, manuales y restauración', [

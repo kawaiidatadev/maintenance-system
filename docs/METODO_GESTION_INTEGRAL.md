@@ -53,3 +53,17 @@ cause_category, failure_mechanism, detected_at, back_in_service_at, maintenance_
 `incidents`: priority_level, priority_due_at. `spare_parts`: stock_class, part_role, supply_type.
 Tablas nuevas: method_decisions, failure_analyses, diagnostic_entries, maintenance_windows.
 Permisos: módulo «Gestión integral (método)»; técnicos ver/crear/editar, líderes de línea ver.
+
+## Configuración PDF (restaurada y ampliada en 2.6)
+
+Menú **Centro de configuración › Configuración PDF** (sólo administradores): un acceso por documento y
+la página *Todos los documentos* (`/reports/pdf`). Cada documento tiene encabezado y pie en tres zonas
+(izquierda, centro, derecha) con texto o imagen y ancho de imagen, igual que el sistema anterior, con
+vista previa en vivo.
+
+Documentos personalizables: OT correctiva, OT preventiva, minuta, paro de línea, servicio externo
+(los originales) y ahora también **incidencia, bloqueo LOTO, plan de mantenimiento y análisis de fallo**.
+Los documentos nuevos heredan una sola vez el encabezado/pie de la OT correctiva; después se editan por
+separado. Un documento sin personalización usa el *Formato general* (logo, color y textos).
+Las imágenes se guardan en la carpeta de datos compartida (`uploads/pdf_config`), así que todas las PCs
+las ven; al quitar una imagen sólo se borra el archivo si ningún otro documento la usa.

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Configuración PDF{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-1"><i class="fas fa-file-pdf me-2"></i>Configuración PDF</h2>
+        <div class="text-muted">Cada documento tiene su propio encabezado y pie de página en tres zonas (izquierda, centro y derecha),
+            con texto o imagen. Si un documento no tiene personalización usa el formato general (logo, color y textos).</div>
+    </div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('config.section', key='pdf_general') }}"><i class="fas fa-sliders-h me-1"></i>Formato general</a>
+</div>
+<div class="table-responsive"><table class="table align-middle">
+    <thead><tr><th>Documento</th><th>Dónde se genera</th><th>Encabezado</th><th>Pie</th><th>Actualizado</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+        <td><strong>{{ r.template.name }}</strong><div class="small text-muted">{{ r.template.description or '' }}</div></td>
+        <td class="small">{{ r.usage }}</td>
+        <td>{% if r.header %}<span class="badge text-bg-success">Personalizado</span>{% else %}<span class="badge text-bg-light border">General</span>{% endif %}</td>
+        <td>{% if r.footer %}<span class="badge text-bg-success">Personalizado</span>{% else %}<span class="badge text-bg-light border">General</span>{% endif %}</td>
+        <td class="small">{{ r.updated.strftime('%d/%m/%Y') if r.updated }}</td>
+        <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-primary" href="{{ url_for('reports.config', template_key=r.template.key) }}"><i class="fas fa-edit me-1"></i>Personalizar</a>
+            <a class="btn btn-sm btn-outline-secondary" target="_blank" href="{{ url_for('reports.preview', template_key=r.template.key) }}"><i class="fas fa-eye me-1"></i>Vista previa</a>
+        </td>
+    </tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

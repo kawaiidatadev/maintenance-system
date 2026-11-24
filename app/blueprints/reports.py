@@ -31,6 +31,52 @@ def admin_required(func):
     return decorated
 
 
+def _remove_if_unused(rel_path, current_config):
+    """Borra la imagen sólo si ningún otro documento PDF la usa (pueden compartirla)."""
+    if not rel_path:
+        return
+    fields = [f'{s}_{z}_img' for s in ('header', 'footer') for z in ('left', 'center', 'right')]
+    uses = 0
+    for other in PDFTemplateConfig.query.all():
+        for field in fields:
+            if getattr(other, field, None) == rel_path:
+                uses += 1
+    if uses <= 1:
+        full = static_path(rel_path)
+        if os.path.exists(full):
+            os.remove(full)
+
+
+# ------------------ Documentos PDF personalizables ------------------
+PDF_USAGE = {
+    'work_order': 'Órdenes de trabajo › Descargar PDF de una OT correctiva',
+    'preventive_work_order': 'Preventivos › PDF de la OT preventiva con checklist',
+    'minute_report': 'Minutas › PDF de la minuta',
+    'line_stop_report': 'Paros de línea › PDF del paro',
+    'external_service_report': 'Servicios externos › PDF del servicio',
+    'incident_report': 'Incidencias › PDF de la incidencia',
+    'lockout_report': 'Seguridad LOTO › PDF del bloqueo aplicado',
+    'maintenance_plan': 'Equipos / Documentación › Plan de mantenimiento',
+    'failure_analysis': 'Gestión integral › Análisis de fallo › PDF',
+}
+
+
+@reports_bp.route('/pdf')
+@login_required
+@admin_required
+def pdf_documents():
+    """Todos los tipos de documento PDF con su personalización (encabezado y pie por zonas)."""
+    from app.services import pdf_branding
+    rows = []
+    for template in PDFTemplate.query.filter_by(is_active=True).order_by(PDFTemplate.id).all():
+        config = PDFTemplateConfig.query.filter_by(template_id=template.id).first()
+        rows.append({'template': template, 'usage': PDF_USAGE.get(template.key, ''),
+                     'header': pdf_branding.has_section(config, 'header'),
+                     'footer': pdf_branding.has_section(config, 'footer'),
+                     'updated': getattr(config, 'updated_at', None)})
+    return render_template('reports/pdf_documents.html', rows=rows)
+
+
 # ------------------ Listado de plantillas ------------------
 @reports_bp.route('/templates')
 @login_required
@@ -182,9 +228,7 @@ def config(template_key):
                 if request.form.get(f'remove_{img_field}'):
                     old_path = getattr(config, img_field)
                     if old_path:
-                        full_old = static_path(old_path)
-                        if os.path.exists(full_old):
-                            os.remove(full_old)
+                        _remove_if_unused(old_path, config)
                         setattr(config, img_field, None)
 
                 # Subir nueva imagen
@@ -202,9 +246,7 @@ def config(template_key):
                             # Eliminar imagen anterior si existe
                             old = getattr(config, img_field)
                             if old:
-                                full_old = static_path(old)
-                                if os.path.exists(full_old):
-                                    os.remove(full_old)
+                                _remove_if_unused(old, config)
                             setattr(config, img_field, f'uploads/pdf_config/{filename}')
                             # Opcional: limpiar texto si se subió imagen
                             setattr(config, f'{section}_{col}', '')
@@ -241,7 +283,7 @@ def preview_template(template_id):
         db.session.commit()
 
     # Generar vista previa
-    pdf_bytes = generate_preview_pdf(template_id=template_id)
+    pdf_bytes = generate_preview_pdf(template.key)
 
     response = make_response(send_file(
         pdf_bytes,

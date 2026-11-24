@@ -49,6 +49,74 @@ class PDFRegistry:
         return BaseReportPDF(config, company_name, company_logo)
 
 
+# Documentos generados con la base SamiPDF (también personalizables por tipo)
+SAMI_DOCUMENTS = (
+    ('incident_report', 'Reporte de Incidencia', 'Incidencia con fotos, historial y OT relacionada'),
+    ('lockout_report', 'Bloqueo y etiquetado (LOTO)', 'Evidencia del procedimiento de bloqueo aplicado'),
+    ('maintenance_plan', 'Plan de Mantenimiento', 'Plan por equipo: actividades, frecuencias y refacciones'),
+    ('failure_analysis', 'Análisis de Fallo', 'Análisis de avería: causas, historial y medidas preventivas'),
+)
+
+
+BRANDING_FIELDS = tuple(f'{s}_{z}{suffix}' for s in ('header', 'footer') for z in ('left', 'center', 'right')
+                        for suffix in ('', '_img', '_img_width')) + ('use_company_logo', 'use_company_name')
+
+
+def inherit_branding(keys, source_key='work_order'):
+    """Los documentos nuevos nacen con el encabezado/pie ya personalizado de la OT correctiva (una sola vez;
+    después cada documento se edita por separado)."""
+    try:
+        from app import db
+        from app.models.pdf_template import PDFTemplate
+        from app.models.pdf_template_config import PDFTemplateConfig
+        from app.services.pdf_branding import has_section
+        source_tpl = PDFTemplate.query.filter_by(key=source_key).first()
+        source = PDFTemplateConfig.query.filter_by(template_id=source_tpl.id).first() if source_tpl else None
+        if source is None or not (has_section(source, 'header') or has_section(source, 'footer')):
+            return 0
+        created = 0
+        for key in keys:
+            tpl = PDFTemplate.query.filter_by(key=key).first()
+            if tpl is None or PDFTemplateConfig.query.filter_by(template_id=tpl.id).first():
+                continue
+            config = PDFTemplateConfig(template_id=tpl.id)
+            for field in BRANDING_FIELDS:
+                setattr(config, field, getattr(source, field))
+            db.session.add(config)
+            created += 1
+        if created:
+            db.session.commit()
+        return created
+    except Exception as exc:
+        print(f'⚠️ No se pudo heredar la personalización PDF: {exc}')
+        return 0
+
+
+def _sami_preview(key, title):
+    """Generador de vista previa (misma interfaz que las plantillas originales)."""
+    class SamiTemplatePreview:
+        def __init__(self, config, company_name, company_logo):
+            from app.services.sami_pdf import SamiPDF
+            self.pdf = SamiPDF(title, code='VISTA-PREVIA', template_key=key, config=config)
+
+        def draw_report(self, work_order=None, preview_mode=False):
+            pdf = self.pdf
+            pdf.add_page()
+            pdf.heading('Vista previa de ' + title)
+            pdf.kv('Documento', title)
+            pdf.kv('Folio', 'EJEMPLO-0001')
+            pdf.kv('Equipo', 'EQ-001 · Equipo de ejemplo')
+            pdf.ln(2)
+            pdf.heading('Contenido')
+            pdf.paragraph('Así se verán el encabezado y el pie configurados para este tipo de documento. '
+                          'El cuerpo se llena con los datos reales al generar el PDF desde el sistema.')
+
+        def output_to_bytes(self):
+            return self.pdf.to_bytes()
+    SamiTemplatePreview.__name__ = f'Preview_{key}'
+    return SamiTemplatePreview
+
+
 # ============================================
 # FUNCIÓN PARA REGISTRAR TODOS LOS TIPOS DE PDF
 # ============================================
@@ -76,6 +144,9 @@ def register_pdf_types():
         PDFRegistry.register('external_service_report', 'Reporte de Servicio Externo',
                              'Reporte para servicios de mantenimiento externo',
                              generator_class=ExternalServicePDF)
+        for key, name, description in SAMI_DOCUMENTS:
+            PDFRegistry.register(key, name, description, generator_class=_sami_preview(key, name))
+        inherit_branding([k for k, _, _ in SAMI_DOCUMENTS])
         print('✅ Tipos de PDF registrados correctamente')
     except Exception as e:
         print(f"⚠️ Error al registrar tipos de PDF: {e}")

@@ -346,6 +346,16 @@ def analysis(wo_id):
                            mechanisms=MECHANISMS)
 
 
+@metodo_bp.route('/analisis/ot/<int:wo_id>/pdf')
+@login_required
+def analysis_pdf(wo_id):
+    from flask import send_file
+    from app.services.sami_pdf import failure_analysis_pdf
+    item = FailureAnalysis.query.filter_by(work_order_id=wo_id).first() or abort(404)
+    return send_file(failure_analysis_pdf(item), mimetype='application/pdf', as_attachment=False,
+                     download_name=f'analisis_fallo_{item.work_order.number}.pdf')
+
+
 @metodo_bp.route('/analisis/ot/<int:wo_id>/cerrar', methods=['POST'])
 @login_required
 def analysis_close(wo_id):
