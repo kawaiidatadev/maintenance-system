@@ -20,7 +20,7 @@ from flask import current_app
 
 from app import db
 
-APP_VERSION = '2.6.0'
+APP_VERSION = '2.7.0'
 
 # --- Clasificación de tablas para el restablecimiento -----------------------
 # Siempre se conservan (salvo restablecimiento de fábrica): seguridad y configuración
@@ -38,12 +38,20 @@ CATALOG = {
     'equipment_spare_parts', 'activity_spare_parts', 'spare_part_documents', 'tools', 'activity_tools',
     'safety_procedures', 'safety_procedure_links', 'documents', 'document_versions', 'document_links',
     'equipment_qr_tokens', 'autonomous_activities', 'roadmap_tasks', 'roadmap_shared_users',
-    'roadmap_change_logs',
+    'roadmap_change_logs', 'diagnostic_entries', 'implementation_steps', 'maintenance_audits', 'line_stop_members',
 }
 # Subcarpetas de uploads que pertenecen a catálogos / configuración
 CATALOG_UPLOADS = {'equipment', 'tools', 'spare_parts', 'spare_part_docs', 'documents', 'frequency_docs',
                    'barcodes'}
 CONFIG_UPLOADS = {'logo', 'reports_config', 'pdf_config', 'profiles'}
+
+# Punto cero: sólo queda quién entra y cómo se ve el sistema; todo lo demás empieza vacío
+KEEP_ZERO = KEEP_ALWAYS - {'areas', 'area_responsibles', 'custom_alerts', 'custom_alert_recipients', 'login_attempts'}
+# Avances y objetivos guardados como ajustes que también vuelven a cero
+ZERO_SETTINGS = ('metodo.target_availability', 'metodo.target_mttr', 'metodo.target_imc', 'metodo.target_ime',
+                 'metodo.target_compliance')
+# Respaldos que la limpieza automática nunca borra
+PROTECTED_KINDS = ('punto-cero', 'pre-reset', 'pre-restore', 'manual')
 
 SCOPES = {
     'transactions': ('Sólo movimientos e historial',
@@ -176,6 +184,8 @@ def cleanup():
     backups = list_backups()
     removed = 0
     for info in backups[keep_min:]:
+        if any(info['filename'].endswith(f'_{k}.zip') for k in PROTECTED_KINDS):
+            continue
         if info['modified'] < limit:
             try:
                 os.remove(os.path.join(backup_dir(), info['filename']))
@@ -302,12 +312,18 @@ def tables_for_scope(scope):
         return names - KEEP_ALWAYS
     if scope == 'factory':
         return names
+    if scope == 'zero':
+        return names - KEEP_ZERO
     raise ValueError('Alcance inválido')
 
 
 def reset_data(scope, user, zero_stock=False):
     """Borra datos según el alcance. Siempre crea antes un respaldo completo (si falla, no borra nada)."""
-    backup_path = create_backup('pre-reset', user, include_files=True, notes=f'Antes de restablecer: {scope}')
+    backup_path = create_backup('punto-cero' if scope == 'zero' else 'pre-reset', user, include_files=True,
+                                notes=f'Antes de restablecer: {scope}')
+    with zipfile.ZipFile(backup_path) as zf:     # sin respaldo legible no se borra nada
+        if zf.testzip() is not None:
+            raise RuntimeError('El respaldo previo no es válido; no se borró nada.')
     to_delete = tables_for_scope(scope)
     admin_id, admin_username = user.id, user.username
     admin_row = None
@@ -320,7 +336,12 @@ def reset_data(scope, user, zero_stock=False):
     for table in reversed(db.metadata.sorted_tables):
         if table.name in to_delete:
             db.session.execute(table.delete())
+    if scope == 'zero':
+        from app.models.setting import Setting
+        db.session.execute(db.delete(Setting).where(Setting.setting_key.in_(ZERO_SETTINGS)))
     if scope == 'transactions':
+        from app.blueprints.metodo.models import DiagnosticEntry
+        db.session.execute(db.update(DiagnosticEntry).values(source_work_order_id=None))
         from app.blueprints.safety.models import SafetyProcedureLink
         db.session.execute(db.delete(SafetyProcedureLink).where(SafetyProcedureLink.work_order_id.isnot(None)))
         if zero_stock:
@@ -335,7 +356,7 @@ def reset_data(scope, user, zero_stock=False):
     root = current_app.config['UPLOAD_FOLDER']
     if scope == 'transactions':
         _clear_folder(root, keep=CATALOG_UPLOADS | CONFIG_UPLOADS)
-    elif scope == 'all_data':
+    elif scope in ('all_data', 'zero'):
         _clear_folder(root, keep=CONFIG_UPLOADS)
     else:
         _clear_folder(root)
@@ -353,6 +374,10 @@ def reset_data(scope, user, zero_stock=False):
     else:
         sync_all_groups()
     from app.core.access import audit
-    audit('reset', f'Restablecimiento: {SCOPES[scope][0]}', f'Respaldo previo: {os.path.basename(backup_path)}',
+    if scope == 'zero' and _is_sqlite():
+        db.session.commit()
+        with db.engine.connect() as conn:
+            conn.exec_driver_sql('VACUUM')
+    audit('reset', f'Restablecimiento: {SCOPES[scope][0] if scope in SCOPES else "Punto cero"}', f'Respaldo previo: {os.path.basename(backup_path)}',
           user=db.session.get(__import__('app.models.user', fromlist=['User']).User, admin_id))
     return backup_path, admin_username

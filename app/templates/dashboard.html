@@ -1,501 +1,68 @@
 {% extends "base.html" %}
-
+{% block title %}Tablero{% endblock %}
 {% block content %}
-
-<!-- ============================================ -->
-<!-- BANNER DE LICENCIA DEL USUARIO                -->
-<!-- ============================================ -->
-{% if current_user.is_authenticated %}
-    {% if user_license_is_expired %}
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <i class="fas fa-times-circle"></i>
-            <strong>¡Tu suscripción ha expirado!</strong>
-            El sistema está funcionando en modo limitado.
-            <a href="{{ url_for('settings.upgrade') }}" class="alert-link">Renueva tu licencia ahora</a>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    {% elif user_license_is_warning and user_has_unlimited %}
-        <div class="alert alert-warning alert-dismissible fade show" role="alert">
-            <i class="fas fa-exclamation-triangle"></i>
-            <strong>¡Tu suscripción está por vencer!</strong>
-            Te quedan <strong>{{ user_license_days_left }}</strong> días de acceso ilimitado.
-            <a href="{{ url_for('settings.upgrade') }}" class="alert-link">Renueva ahora</a>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    {% elif user_has_unlimited %}
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="fas fa-infinity"></i>
-            <strong>¡Tienes acceso ilimitado!</strong>
-            Tu licencia es válida hasta el <strong>{{ user_license_expires_at }}</strong>.
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    {% endif %}
+{% set meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'] %}{% set dias = ['L','M','M','J','V','S','D'] %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+{% if guide and guide.current and (guide.progress < 100) %}
+<section class="db-next {{ 'db-start' if not d.n_equipment }}">
+    <span class="sami-ring" style="--p:{{ guide.progress }};--s:58px"></span>
+    <div class="db-next-t">
+        <div class="small text-muted">{{ guide.current.phase }} · {{ guide.done }} de {{ guide.total }} pasos</div>
+        <h4 class="mb-1">{{ 'Empieza aquí: ' if not d.n_equipment }}{{ guide.current.title }}</h4>
+        <div>{{ guide.current.why }}</div></div>
+    <div class="d-flex gap-2 flex-wrap">
+        {% if guide.current.endpoint %}<a class="btn btn-primary" href="{{ url_for(guide.current.endpoint, **guide.current.args) }}">{{ guide.current.action }}</a>{% endif %}
+        <a class="btn btn-outline-primary" href="{{ url_for('implantacion.index') }}">Ver la guía</a></div>
+</section>
 {% endif %}
 
-<!-- ============================================ -->
-<!-- BANNER DE LÍMITES DEL SISTEMA                -->
-<!-- ============================================ -->
-{% if not license_is_unlimited %}
-<div class="alert alert-warning alert-dismissible fade show" role="alert">
-    <i class="fas fa-info-circle"></i>
-    Estás usando la <strong>versión gratuita con límites</strong>.
-    Te quedan
-    <strong>
-        {% if remaining_work_orders == inf %}
-            ∞ (Ilimitado)
-        {% else %}
-            {{ remaining_work_orders|int }}
-        {% endif %}
-    </strong> órdenes de trabajo,
-    <strong>
-        {% if remaining_equipment == inf %}
-            ∞ (Ilimitado)
-        {% else %}
-            {{ remaining_equipment|int }}
-        {% endif %}
-    </strong> equipos y
-    <strong>
-        {% if remaining_spare_parts == inf %}
-            ∞ (Ilimitado)
-        {% else %}
-            {{ remaining_spare_parts|int }}
-        {% endif %}
-    </strong> refacciones.
-    <a href="{{ url_for('settings.upgrade') }}" class="alert-link">Actualizar a ilimitado por $15,000 MXN</a>.
-    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-</div>
-{% endif %}
+<section class="db-att" aria-label="Requiere atención">
+    {% for a in d.attention %}<a class="db-chip c-{{ a.color }}" href="{{ url_for(a.ep, **a.args) }}"><i class="fas {{ a.icon }}"></i><strong>{{ a.n }}</strong><span>{{ a.text }}</span></a>
+    {% else %}<div class="db-chip c-success"><i class="fas fa-circle-check"></i><span>{{ 'Nada pendiente por atender' if d.n_equipment else 'Todavía no hay datos: sigue la guía para empezar' }}</span></div>{% endfor %}
+</section>
 
-<!-- ============================================ -->
-<!-- TÍTULO DEL DASHBOARD                         -->
-<!-- ============================================ -->
-<div class="row">
-    <div class="col-12">
-        <h1 class="display-5">
-            <i class="fas fa-tachometer-alt"></i> Dashboard
-        </h1>
-        <p class="lead">Bienvenido, {{ current_user.username }} ({{ current_user.role }})</p>
-        <hr>
-    </div>
-</div>
-
-<!-- ============================================ -->
-<!-- TARJETAS DE KPIs                             -->
-<!-- ============================================ -->
-<div class="row mt-4">
-    <div class="col-md-3 mb-3">
-        <div class="card text-white bg-primary">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <h6 class="card-title">Total Órdenes</h6>
-                        <h2 class="display-6">{{ total_orders }}</h2>
-                    </div>
-                    <i class="fas fa-clipboard-list fa-3x opacity-50"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-3 mb-3">
-        <div class="card text-white bg-warning">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <h6 class="card-title">Abiertas / Pendientes</h6>
-                        <h2 class="display-6">{{ open_orders }}</h2>
-                    </div>
-                    <i class="fas fa-hourglass-half fa-3x opacity-50"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-3 mb-3">
-        <div class="card text-white bg-success">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <h6 class="card-title">Completadas</h6>
-                        <h2 class="display-6">{{ completed_orders }}</h2>
-                    </div>
-                    <i class="fas fa-check-circle fa-3x opacity-50"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-3 mb-3">
-        <div class="card text-white bg-info">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <h6 class="card-title">Equipos Registrados</h6>
-                        <h2 class="display-6">{{ total_equipment }}</h2>
-                    </div>
-                    <i class="fas fa-microchip fa-3x opacity-50"></i>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ============================================ -->
-<!-- TARJETAS POR TIPO DE MANTENIMIENTO           -->
-<!-- ============================================ -->
-<div class="row mt-2">
-    <div class="col-md-6 mb-3">
-        <div class="card border-primary">
-            <div class="card-header bg-primary text-white">
-                <i class="fas fa-wrench"></i> Mantenimiento Correctivo
-            </div>
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-6 text-center">
-                        <h3>{{ total_corrective }}</h3>
-                        <small>Total órdenes</small>
-                    </div>
-                    <div class="col-6 text-center">
-                        <h3 class="text-success">{{ completed_corrective }}</h3>
-                        <small>Completadas</small>
-                    </div>
-                </div>
-                <div class="progress mt-2">
-                    <div class="progress-bar bg-success" style="width: {{ completion_rate_corrective }}%">
-                        {{ completion_rate_corrective }}%
-                    </div>
-                </div>
-                <div class="mt-2 text-center">
-                    <small>Abiertas: <strong>{{ open_corrective }}</strong></small>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-6 mb-3">
-        <div class="card border-info">
-            <div class="card-header bg-info text-white">
-                <i class="fas fa-calendar-check"></i> Mantenimiento Preventivo
-            </div>
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-6 text-center">
-                        <h3>{{ total_preventive }}</h3>
-                        <small>Total órdenes</small>
-                    </div>
-                    <div class="col-6 text-center">
-                        <h3 class="text-success">{{ completed_preventive }}</h3>
-                        <small>Completadas</small>
-                    </div>
-                </div>
-                <div class="progress mt-2">
-                    <div class="progress-bar bg-success" style="width: {{ completion_rate_preventive }}%">
-                        {{ completion_rate_preventive }}%
-                    </div>
-                </div>
-                <div class="mt-2 text-center">
-                    <small>Abiertas: <strong>{{ open_preventive }}</strong></small>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ============================================ -->
-<!-- GRUPOS PREVENTIVOS PRÓXIMOS                 -->
-<!-- ============================================ -->
-<div class="row mt-4">
-    <div class="col-12">
-        <div class="card shadow-sm border-0">
-            <div class="card-header bg-gradient" style="background: linear-gradient(135deg, #ffc107, #ff9800); color: #2c3e50;">
-                <h5 class="mb-0"><i class="fas fa-calendar-alt me-2"></i> Grupos preventivos próximos (próximos 7 días)</h5>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th style="width: 35%">Grupo</th>
-                                <th style="width: 15%">Equipos</th>
-                                <th style="width: 20%">Próxima fecha</th>
-                                <th style="width: 20%">Estado</th>
-                                <th style="width: 10%">Acción</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for g in upcoming_groups %}
-                            <tr>
-                                <td class="align-middle">
-                                    <strong>{{ g.name }}</strong>
-                                    {% if g.days_left < 0 %}
-                                        <span class="badge bg-danger ms-2">Vencido</span>
-                                    {% elif g.days_left == 0 %}
-                                        <span class="badge bg-warning text-dark ms-2">Hoy</span>
-                                    {% endif %}
-                                </td>
-                                <td class="align-middle text-center">{{ g.equipment_count }}</td>
-                                <td class="align-middle">{{ format_date(g.next_date) }}</td>
-                                <td class="align-middle">
-                                    {% if g.days_left < 0 %}
-                                        <span class="text-danger"><i class="fas fa-exclamation-triangle"></i> Atrasado ({{ -g.days_left }} días)</span>
-                                    {% elif g.days_left == 0 %}
-                                        <span class="text-warning"><i class="fas fa-clock"></i> Vence hoy</span>
-                                    {% else %}
-                                        <span class="text-info"><i class="fas fa-hourglass-half"></i> {{ g.days_left }} días</span>
-                                    {% endif %}
-                                </td>
-                                <td class="align-middle">
-                                    <a href="{{ url_for('preventive.dashboard') }}" class="btn btn-sm btn-outline-primary">
-                                        <i class="fas fa-tasks"></i> Ver
-                                    </a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% if not upcoming_groups %}
-                <div class="text-center py-4">
-                    <i class="fas fa-check-circle text-success fa-2x mb-2"></i>
-                    <p class="text-muted mb-0">No hay grupos preventivos programados en los próximos 7 días.</p>
-                </div>
-                {% endif %}
-            </div>
-            <div class="card-footer bg-transparent text-end">
-                <a href="{{ url_for('preventive.dashboard') }}" class="btn btn-link">
-                    Ver todas las actividades <i class="fas fa-arrow-right"></i>
-                </a>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ============================================ -->
-<!-- KPIS ADICIONALES (SOLO ADMIN/SUPERVISOR)    -->
-<!-- ============================================ -->
-{% if current_user.role in ['admin', 'supervisor'] %}
-<div class="row mt-4">
-    <div class="col-md-4 mb-3">
-    <div class="card">
-        <div class="card-header bg-secondary text-white">
-            <i class="fas fa-clock"></i> Tiempos promedio
-        </div>
-        <div class="card-body text-center">
-            <p><strong>Respuesta:</strong> {{ avg_response_time }} días</p>
-            <p><strong>Completado:</strong> {{ avg_completion_time }} días</p>
-        </div>
-    </div>
-</div>
-    <div class="col-md-4 mb-3">
-        <div class="card">
-            <div class="card-header bg-secondary text-white">
-                <i class="fas fa-chart-line"></i> Top 3 equipos con más órdenes
-            </div>
-            <div class="card-body">
-                {% if top_equipment %}
-                <ul class="list-group list-group-flush">
-                    {% for eq in top_equipment %}
-                    <li class="list-group-item d-flex justify-content-between align-items-center">
-                        {{ eq.name }}
-                        <span class="badge bg-primary rounded-pill">{{ eq.order_count }}</span>
-                    </li>
-                    {% endfor %}
-                </ul>
-                {% else %}
-                <p class="text-muted">No hay datos suficientes</p>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4 mb-3">
-        <div class="card">
-            <div class="card-header bg-secondary text-white">
-                <i class="fas fa-chart-simple"></i> Fallas más frecuentes
-            </div>
-            <div class="card-body">
-                {% if orders_by_failure %}
-                <ul class="list-group list-group-flush">
-                    {% for failure in orders_by_failure %}
-                    <li class="list-group-item d-flex justify-content-between align-items-center">
-                        {{ failure.failure_type or 'No especificada' }}
-                        <span class="badge bg-warning rounded-pill">{{ failure.count }}</span>
-                    </li>
-                    {% endfor %}
-                </ul>
-                {% else %}
-                <p class="text-muted">No hay datos suficientes</p>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-</div>
-{% endif %}
-
-<!-- ============================================ -->
-<!-- GRÁFICOS                                     -->
-<!-- ============================================ -->
-<div class="row mt-4">
-    <div class="col-md-6 mb-3">
-        <div class="card">
-            <div class="card-header">
-                <h5><i class="fas fa-chart-pie"></i> Órdenes por Estado</h5>
-            </div>
-            <div class="card-body">
-                <canvas id="statusChart" height="250"></canvas>
-            </div>
-        </div>
-    </div>
-
-    <div class="col-md-6 mb-3">
-        <div class="card">
-            <div class="card-header">
-                <h5><i class="fas fa-chart-bar"></i> Órdenes por Técnico</h5>
-            </div>
-            <div class="card-body">
-                <canvas id="technicianChart" height="250"></canvas>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ============================================ -->
-<!-- ÚLTIMAS ACTIVIDADES                         -->
-<!-- ============================================ -->
-<div class="row mt-4">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-header">
-                <h5><i class="fas fa-history"></i> Últimas Actividades</h5>
-            </div>
-            <div class="card-body">
-                {% if recent_orders %}
-                <div class="table-responsive">
-                    <table class="table table-striped table-hover">
-                        <thead class="table-dark">
-                            <tr>
-                                <th>N° OT</th>
-                                <th>Tipo</th>
-                                <th>Equipo</th>
-                                <th>Problema</th>
-                                <th>Asignado a</th>
-                                <th>Estado</th>
-                                <th>Fecha</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for order in recent_orders %}
-                            <tr>
-                                <td>
-                                    {{ order.number }}
-                                    {% if order.work_type == 'preventive' %}
-                                        <i class="fas fa-calendar-check text-success" title="Preventivo"></i>
-                                    {% else %}
-                                        <i class="fas fa-wrench text-primary" title="Correctivo"></i>
-                                    {% endif %}
-                                 </td>
-                                 <td>
-                                    {% if order.work_type == 'preventive' %}
-                                        <span class="badge bg-success">Preventivo</span>
-                                    {% else %}
-                                        <span class="badge bg-primary">Correctivo</span>
-                                    {% endif %}
-                                 </td>
-                                 <td>
-                                    {% if order.needs_equipment_registration %}
-                                        <span class="badge bg-warning">Pendiente</span>
-                                    {% else %}
-                                        {{ order.equipment.code if order.equipment else '-' }}
-                                    {% endif %}
-                                 </td>
-                                 <td>{{ order.problem_description[:50] }}{% if order.problem_description|length > 50 %}...{% endif %}</td>
-                                 <td>{{ order.assigned_to.username if order.assigned_to else 'No asignado' }}</td>
-                                 <td>
-                                    {% if order.status == 'open' %}
-                                        <span class="badge bg-secondary">Abierta</span>
-                                    {% elif order.status == 'assigned' %}
-                                        <span class="badge bg-info">Asignada</span>
-                                    {% elif order.status == 'in_progress' %}
-                                        <span class="badge bg-warning">En Progreso</span>
-                                    {% elif order.status == 'completed' %}
-                                        <span class="badge bg-success">Completada</span>
-                                    {% elif order.status == 'closed' %}
-                                        <span class="badge bg-dark">Cerrada</span>
-                                    {% else %}
-                                        <span class="badge bg-danger">{{ order.status }}</span>
-                                    {% endif %}
-                                 </td>
-                                 <td>{{ format_datetime(order.created_at) }}</td>
-                                 <td>
-                                    <a href="{{ url_for('work_orders.view_order', id=order.id) }}" class="btn btn-sm btn-info">
-                                        <i class="fas fa-eye"></i>
-                                    </a>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-                {% else %}
-                <p class="text-muted text-center">No hay actividades recientes</p>
-                {% endif %}
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ============================================ -->
-<!-- SCRIPTS PARA GRÁFICOS                       -->
-<!-- ============================================ -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<section class="card mb-3"><div class="card-body"><h5>Flujo del trabajo</h5>
+        <div class="db-flow">{% for f in d.flow %}{% if has_perm(f.mod, 'ver') %}<a class="{{ 'warn' if f.warn and f.n }}" href="{{ url_for(f.ep, **f.get('args', {})) }}"><strong>{{ f.n }}</strong><span>{{ f.label }}</span></a>{% endif %}{% endfor %}</div></div></section>
+<div class="db-cols"><div class="db-col">
+{% if d.mine %}<section class="card"><div class="card-body"><h5>Mi trabajo</h5>
+        <div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>{% for o in d.mine %}<tr>
+            <td style="width:1%">{% if o.priority_level %}<span class="badge text-bg-{{ d.levels_info[o.priority_level][1] }}">{{ o.priority_level }}</span>{% else %}<span class="badge border text-body">—</span>{% endif %}</td>
+            <td><a class="fw-semibold" href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a><div class="small text-muted text-truncate" style="max-width:380px">{{ o.equipment.code ~ ' · ' if o.equipment }}{{ (o.problem_description or '')[:80] }}</div></td>
+            <td class="text-end small text-nowrap {{ 'text-danger fw-bold' if o.id in d.late_ids }}">{{ format_datetime(o.priority_due_at) if o.priority_due_at else '' }}</td></tr>{% endfor %}</tbody></table></div></div></section>{% endif %}
+<section class="card"><div class="card-body"><div class="d-flex justify-content-between"><h5>Indicadores del mes</h5>{% if has_perm('metodo','ver') %}<a class="small" href="{{ url_for('metodo.kpis') }}">Ver todos</a>{% endif %}</div>
+        <div class="db-kpis">{% for c in d.cards %}<div class="db-kpi {{ 'good' if c.ok else ('bad' if c.ok is false) }}">
+            <div class="small text-muted">{{ c.label }}</div>
+            <div class="v">{% if c.value is none %}Sin datos{% else %}{{ c.value }}<small> {{ c.unit }}</small>{% endif %}</div>
+            {% if c.spark %}<svg viewBox="0 0 120 34" aria-hidden="true"><polyline points="{{ c.spark.line }}"/><circle cx="{{ c.spark.x }}" cy="{{ c.spark.y }}" r="3"/></svg>{% endif %}
+            <div class="small">Objetivo {{ '≤' if c.lower else '≥' }} {{ c.goal }} {{ c.unit }}{% if c.prev is not none %}<span class="text-muted"> · mes anterior {{ c.prev }}</span>{% endif %}</div></div>{% endfor %}</div></div></section>
+<section class="card db-plant"><div class="card-body">
+        <div class="d-flex justify-content-between flex-wrap gap-2 mb-2"><h5 class="mb-0">Mapa de la planta</h5>
+            <div class="db-legend">{% for k in ('stop','late','work','plan','ok') %}<button type="button" data-f="{{ k }}" aria-pressed="false"><i class="s-{{ k }}"></i>{{ d.state_label[k] }} <b>{{ d.plant_counts[k] }}</b></button>{% endfor %}</div></div>
+        {% for p in d.plant %}<div class="db-zone"><div class="db-zone-t">{{ p.name }}<small>{{ p.tiles|length }} equipos{{ ' · %s con pendientes'|format(p.bad) if p.bad }}</small></div>
+            <div class="db-tiles">{% for t in p.tiles %}<a class="db-tile s-{{ t.state }}" data-s="{{ t.state }}" href="{{ url_for('equipment.view_equipment', id=t.id) }}" title="{{ t.name }} · {{ d.state_label[t.state] }}{{ ' · criticidad ' ~ t.crit if t.crit }}"><span>{{ t.code }}</span><em>{{ t.name }}</em>{% if t.crit %}<b class="crit">{{ t.crit }}</b>{% endif %}{% if t.open %}<b class="op">{{ t.open }}</b>{% endif %}</a>{% endfor %}</div></div>
+        {% else %}<p class="text-muted mb-0">Aquí verás cada equipo con su estado. <a href="{{ url_for('equipment.list_equipment') }}">Registrar equipos</a></p>{% endfor %}
+    </div></section>
+</div><div class="db-col">
+<section class="card"><div class="card-body"><div class="d-flex justify-content-between"><h5>Próximos 14 días</h5>{% if has_perm('preventive','ver') %}<a class="small" href="{{ url_for('preventive.calendar') }}">Calendario</a>{% endif %}</div>
+        <div class="db-agenda">{% for a in d.agenda %}<div class="{{ 'today' if a.today }} {{ 'we' if a.weekend }}" title="{{ a.date.strftime('%d/%m') }}: {{ a.count }} preventivos"><span class="n">{{ a.count or '' }}</span><span class="b"><i style="height:{{ a.h }}%"></i></span><span class="w">{{ dias[a.date.weekday()] }}</span><span class="dd">{{ a.date.day }}</span></div>{% endfor %}</div>
+        <ul class="list-unstyled small mb-0 mt-3">{% for s in d.upcoming %}<li class="d-flex justify-content-between gap-2 py-1 border-top"><span class="text-truncate">{{ s.equipment.code if s.equipment }} · {{ s.group.name if s.group else '' }}</span><span class="text-nowrap text-muted">{{ s.next_due_date.day }} {{ meses[s.next_due_date.month - 1] }}</span></li>{% else %}<li class="text-muted">Sin preventivos programados.</li>{% endfor %}</ul></div></section>
+<section class="card"><div class="card-body"><h5>Órdenes abiertas por prioridad</h5>
+        <div class="db-bars">{% for x in d.levels %}<div><span>{{ x.label }}</span><span class="t"><i class="bg-{{ x.color }}" style="width:{{ x.w }}%"></i></span><b>{{ x.n }}</b></div>{% endfor %}</div></div></section>
+<section class="card"><div class="card-body"><h5>Carga por técnico</h5>
+        <div class="db-bars">{% for p in d.people %}<div><span class="text-truncate">{{ p.name }}</span><span class="t"><i style="width:{{ p.w }}%"></i></span><b>{{ p.n }}{% if p.late %} <small class="text-danger">{{ p.late }} venc.</small>{% endif %}</b></div>{% else %}<p class="text-muted mb-0">No hay órdenes asignadas.</p>{% endfor %}</div></div></section>
+{% if has_perm('spare_parts','ver') %}<section class="card"><div class="card-body"><div class="d-flex justify-content-between"><h5>Refacciones en el mínimo</h5><a class="small" href="{{ url_for('spare_parts.inventory') }}">Existencias</a></div>
+        <ul class="list-unstyled mb-0 small">{% for p in d.low %}<li class="d-flex justify-content-between gap-2 py-1 border-bottom"><a class="text-truncate" href="{{ url_for('spare_parts.view', id=p.id) }}">{{ p.code }} · {{ p.name }}</a><span class="text-nowrap">{% if p.cls %}<span class="badge text-bg-{{ 'danger' if p.cls == 'A' else 'secondary' }}">{{ p.cls }}</span> {% endif %}{{ '%g'|format(p.stock) }} / {{ '%g'|format(p.min) }}</span></li>{% else %}<li class="text-muted">Ninguna por debajo del mínimo.</li>{% endfor %}</ul></div></section>{% endif %}
+</div></div>
 <script>
-    // Gráfico de estados (dona)
-    const statusCtx = document.getElementById('statusChart').getContext('2d');
-    new Chart(statusCtx, {
-        type: 'doughnut',
-        data: {
-            labels: {{ status_labels|tojson }},
-            datasets: [{
-                data: {{ status_data|tojson }},
-                backgroundColor: {{ status_colors|tojson }},
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: {
-                legend: {
-                    position: 'bottom'
-                }
-            }
-        }
+(function () {
+    var on = null;
+    document.querySelectorAll('.db-legend button').forEach(function (b) {
+        b.addEventListener('click', function () {
+            on = on === b.dataset.f ? null : b.dataset.f;
+            document.querySelectorAll('.db-legend button').forEach(function (x) { x.setAttribute('aria-pressed', x.dataset.f === on); });
+            document.querySelectorAll('.db-tile').forEach(function (t) { t.classList.toggle('off', !!on && t.dataset.s !== on); });
+        });
     });
-
-    // Gráfico de técnicos (barras)
-    const techCtx = document.getElementById('technicianChart').getContext('2d');
-    new Chart(techCtx, {
-        type: 'bar',
-        data: {
-            labels: [{% for tech, count in orders_by_technician %}'{{ tech }}'{% if not loop.last %}, {% endif %}{% endfor %}],
-            datasets: [{
-                label: 'Órdenes asignadas',
-                data: [{% for tech, count in orders_by_technician %}{{ count }}{% if not loop.last %}, {% endif %}{% endfor %}],
-                backgroundColor: '#0d6efd',
-                borderColor: '#0a58ca',
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: {
-                        stepSize: 1
-                    }
-                }
-            }
-        }
-    });
+})();
 </script>
 {% endblock %}

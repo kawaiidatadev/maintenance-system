@@ -76,3 +76,8 @@
 })();
 </script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+<style>
+    :root, [data-bs-theme="light"] { --brand-nav: {{ brand_palette.light.nav }}; --brand-accent: {{ brand_palette.light.accent }}; --brand-tint: {{ brand_palette.light.tint }}; --brand-hover: {{ brand_palette.light.hover }}; --brand-rgb: {{ brand_palette.light.rgb }}; --brand-on: {{ brand_palette.light.on }}; }
+    [data-bs-theme="dark"] { --brand-nav: {{ brand_palette.dark.nav }}; --brand-accent: {{ brand_palette.dark.accent }}; --brand-tint: {{ brand_palette.dark.tint }}; --brand-hover: {{ brand_palette.dark.hover }}; --brand-rgb: {{ brand_palette.dark.rgb }}; --brand-on: {{ brand_palette.dark.on }}; }
+    :root { --sami-primary: var(--brand-accent); }
+</style>

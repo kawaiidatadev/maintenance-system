@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Guía de implantación{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-3 flex-wrap mb-3">
+    <span class="sami-ring" style="--p:{{ data.progress }};--s:64px"></span>
+    <div class="flex-grow-1"><h2 class="mb-0">Guía de implantación</h2><div class="text-muted">{{ data.done }} de {{ data.total }} pasos{% if data.current %} · sigue: <strong>{{ data.current.title }}</strong>{% else %} · ruta completa{% endif %}</div></div>
+    {% if last_audit %}<div class="text-end"><div class="small text-muted">Última auditoría</div><strong class="fs-4">{{ last_audit.total }} %</strong></div>{% endif %}
+</div>
+<nav class="ph" aria-label="Fases">
+    {% for p in data.phases %}<a class="{{ p.state }} {{ 'sel' if p.key == phase.key }}" href="{{ url_for('implantacion.index', fase=p.key) }}" {% if p.key == phase.key %}aria-current="step"{% endif %}>
+        <span class="ph-n">{% if p.state == 'done' %}<i class="fas fa-check"></i>{% else %}{{ p.n }}{% endif %}</span><span><strong>{{ p.title }}</strong><small>{{ p.done }} de {{ p.total }} · {{ p.duration }}</small></span></a>{% endfor %}
+</nav>
+<p class="lead fs-6 mt-3">{{ phase.goal }}{% if phase.state == 'next' %} <span class="text-muted">Puedes adelantarla, pero conviene terminar antes la fase anterior.</span>{% endif %}</p>
+<ol class="st">
+    {% for s in phase.steps %}
+    {% set is_cur = data.current and data.current.key == s.key %}
+    <li id="paso-{{ s.key }}" class="{{ 'ok' if s.done }} {{ 'cur' if is_cur }}">
+        <span class="st-dot">{% if s.done %}<i class="fas {{ 'fa-minus' if s.na else 'fa-check' }}"></i>{% else %}{{ loop.index }}{% endif %}</span>
+        <div class="card"><div class="card-body">
+            <div class="d-flex flex-wrap gap-2 align-items-start">
+                <div class="flex-grow-1" style="min-width:min(100%,320px)"><h5 class="mb-1">{{ s.title }}</h5><div>{{ s.why }}</div></div>
+                {% if s.endpoint and (not s.module or has_perm(s.module, 'ver')) %}<a class="btn {{ 'btn-primary' if is_cur else 'btn-outline-primary' }}" href="{{ url_for(s.endpoint, **s.args) }}">{{ s.action }}</a>{% endif %}
+            </div>
+            <ul class="mt-2 mb-2">{% for h in s.how %}<li>{{ h }}</li>{% endfor %}</ul>
+            <div class="d-flex flex-wrap gap-3 small text-muted align-items-center">
+                {% if s.who %}<span><i class="fas fa-user me-1"></i>{{ s.responsible or s.who }}</span>{% endif %}
+                {% if s.output %}<span><i class="fas fa-file-lines me-1"></i>{{ s.output }}</span>{% endif %}
+                {% if s.due %}<span><i class="far fa-calendar me-1"></i>{{ s.due.strftime('%d/%m/%Y') }}</span>{% endif %}
+                {% if s.auto %}<span class="st-auto"><span class="progress" style="width:90px;height:7px"><span class="progress-bar" style="width:{{ s.pct }}%"></span></span>{{ s.text }}</span>{% endif %}
+                {% if s.na %}<span class="badge text-bg-secondary">No aplica</span>{% endif %}
+            </div>
+            {% if s.notes %}<div class="small mt-2"><strong>Nota:</strong> {{ s.notes }}</div>{% endif %}
+            {% if has_perm('implantacion', 'editar') %}
+            <details class="mt-2"><summary class="small">{{ 'Editar seguimiento' if s.auto or s.done else 'Registrar avance o marcar como hecho' }}</summary>
+                <form method="post" action="{{ url_for('implantacion.step_update', key=s.key) }}" class="row g-2 mt-1">
+                    <input type="hidden" name="fase" value="{{ phase.key }}">
+                    <div class="col-md-4"><label class="form-label small mb-0">Responsable</label><input name="responsible" class="form-control form-control-sm" value="{{ s.responsible or '' }}"></div>
+                    <div class="col-md-3"><label class="form-label small mb-0">Fecha compromiso</label><input type="date" name="due_date" class="form-control form-control-sm" value="{{ s.due.isoformat() if s.due else '' }}"></div>
+                    <div class="col-md-5"><label class="form-label small mb-0">Estado</label><select name="status" class="form-select form-select-sm"><option value="">{{ 'Automático (según los datos)' if s.auto else 'Pendiente' }}</option>{% if not s.auto %}<option value="done" {{ 'selected' if s.done and not s.na }}>Hecho</option>{% endif %}<option value="na" {{ 'selected' if s.na }}>No aplica en esta planta</option></select></div>
+                    <div class="col-12"><label class="form-label small mb-0">Evidencia o motivo</label><textarea name="notes" class="form-control form-control-sm" rows="2">{{ s.notes or '' }}</textarea></div>
+                    <div class="col-12"><button class="btn btn-sm btn-primary">Guardar</button></div></form></details>
+            {% endif %}
+        </div></div>
+    </li>
+    {% endfor %}
+</ol>
+<style>
+.ph { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .5rem; } .ph a { display: flex; gap: .6rem; align-items: center; padding: .65rem .8rem; border-radius: .7rem; border: 1px solid var(--bs-border-color); background: var(--sami-surface); color: var(--bs-body-color); text-decoration: none; }
+.ph a.sel { border-color: var(--brand-accent); box-shadow: inset 0 0 0 1px var(--brand-accent); } .ph strong { display: block; font-size: .88rem; line-height: 1.2; } .ph small { color: var(--bs-secondary-color); font-size: .76rem; }
+.ph-n { width: 30px; height: 30px; border-radius: 50%; flex: 0 0 auto; display: grid; place-items: center; font-weight: 600; font-size: .85rem; background: var(--bs-secondary-bg); } .ph .current .ph-n { background: var(--brand-accent); color: var(--brand-on); } .ph .done .ph-n { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.st { list-style: none; padding: 0; margin: 0; } .st > li { position: relative; padding: 0 0 .9rem 48px; } .st > li::before { content: ''; position: absolute; left: 16px; top: 34px; bottom: -4px; width: 2px; background: var(--bs-border-color); } .st > li:last-child::before { display: none; }
+.st-dot { position: absolute; left: 0; top: 12px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; background: var(--sami-surface); border: 2px solid var(--bs-border-color); z-index: 1; } .st .ok .st-dot { background: var(--bs-success-bg-subtle); border-color: var(--bs-success-border-subtle); color: var(--bs-success-text-emphasis); } .st .cur .st-dot { background: var(--brand-accent); border-color: var(--brand-accent); color: var(--brand-on); } .st .cur .card { border-color: var(--brand-accent); }
+.st-auto { display: inline-flex; gap: .5rem; align-items: center; }
+</style>
+{% endblock %}

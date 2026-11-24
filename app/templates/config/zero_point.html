@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Punto cero{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-xl-9">
+<h2 class="mb-1">Punto cero</h2>
+<p class="text-muted">Vacía el sistema para empezar la implantación desde el primer paso.</p>
+<div class="alert alert-warning">Entorno <strong>{{ env }}</strong> · datos en <code>{{ data_dir }}</code>. Pide a los demás usuarios que cierren SAMI antes de continuar.</div>
+<div class="row g-3 mb-3">
+    <div class="col-md-6"><div class="card h-100"><div class="card-body"><h5>Se borra</h5>
+        <ul class="list-unstyled mb-0">{% for label, n in groups %}<li class="d-flex justify-content-between border-bottom py-1"><span>{{ label }}</span><strong>{{ n }}</strong></li>{% endfor %}
+            <li class="d-flex justify-content-between pt-2"><strong>Registros en total</strong><strong class="text-danger">{{ total }}</strong></li></ul>
+        <div class="small text-muted mt-2">También las fotos y archivos adjuntos, y los objetivos de indicadores.</div></div></div></div>
+    <div class="col-md-6"><div class="card h-100"><div class="card-body"><h5>Se conserva</h5>
+        <ul class="mb-0"><li>{{ users }} usuarios, perfiles y acceso por red</li><li>Personalización: nombre, logo y colores</li><li>Encabezados y pies de los PDF</li><li>Correo, respaldos y demás configuración</li><li>Monedas y tasas de cambio</li><li>Bitácora de auditoría y todos los respaldos</li></ul></div></div></div>
+</div>
+<form method="post" class="card border-danger" onsubmit="return confirm('Se borrarán {{ total }} registros. ¿Continuar?')"><div class="card-body">
+    <p>Primero se crea y se comprueba un respaldo completo; si falla, no se borra nada. Ese respaldo no caduca y se restaura desde <a href="{{ url_for('config.backups') }}">Respaldos</a>.</p>
+    <div class="row g-3">
+        <div class="col-md-4"><label class="form-label">Código: <strong class="font-monospace">{{ code }}</strong></label><input name="code" class="form-control" required autocomplete="off" inputmode="numeric"></div>
+        <div class="col-md-4"><label class="form-label">Escribe: <strong>{{ phrase }}</strong></label><input name="phrase" class="form-control" required autocomplete="off"></div>
+        <div class="col-md-4"><label class="form-label">Tu contraseña</label><input name="password" type="password" class="form-control" required autocomplete="current-password"></div>
+    </div>
+    <div class="form-check my-3"><input class="form-check-input" type="checkbox" name="ack" value="1" id="ack" required><label class="form-check-label" for="ack">Entiendo que todo lo de la lista se borra y que sólo se recupera restaurando el respaldo.</label></div>
+    <button class="btn btn-danger">Borrar todo y empezar de cero</button>
+</div></form>
+</div></div>
+{% endblock %}

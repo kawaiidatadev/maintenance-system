@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Auditoría de mantenimiento{% endblock %}
+{% block content %}
+<h2 class="mb-1">Auditoría y punto de partida</h2>
+<p class="text-muted">Contesta cómo está hoy cada punto, sin adornar. Al guardar se calcula la calificación por área y se conservan los indicadores de ese día como línea base.</p>
+{% if history %}
+{% set last = history[0] %}{% set first = history[-1] %}
+<div class="card mb-3"><div class="card-body"><div class="d-flex justify-content-between flex-wrap"><h5>Resultado del {{ last.created_at.strftime('%d/%m/%Y') }}: {{ last.total }} %</h5>{% if history|length > 1 %}<span>{{ '%+.1f'|format(last.total - first.total) }} puntos desde {{ first.created_at.strftime('%d/%m/%Y') }}</span>{% endif %}</div>
+    <div class="row g-2">{% for key, title, q in sections %}<div class="col-md-6"><div class="d-flex justify-content-between small"><span>{{ title }}</span><strong>{{ last.scores[key] }} %{% if history|length > 1 %} <span class="text-muted fw-normal">antes {{ first.scores[key] }} %</span>{% endif %}</strong></div><div class="progress" style="height:8px"><div class="progress-bar bg-{{ 'danger' if last.scores[key] < 40 else 'warning' if last.scores[key] < 70 else 'success' }}" style="width:{{ last.scores[key] }}%"></div></div></div>{% endfor %}</div>
+    {% if last.notes %}<div class="small mt-2">{{ last.notes }}</div>{% endif %}</div></div>
+{% endif %}
+{% if has_perm('implantacion', 'crear') or has_perm('implantacion', 'editar') %}
+<details {{ 'open' if not history or answers }}><summary class="btn btn-outline-primary mb-3">{{ 'Hacer una nueva auditoría' if history else 'Cuestionario' }}</summary>
+<form method="post">
+    {% for key, title, questions in sections %}
+    <div class="card mb-3"><div class="card-body"><h5>{{ title }}</h5>
+        {% for q in questions %}{% set name = key ~ '_' ~ loop.index0 %}
+        <div class="row g-2 align-items-center py-2 border-top"><div class="col-lg-6">{{ q }}</div><div class="col-lg-6"><div class="btn-group w-100" role="radiogroup" aria-label="{{ q }}">{% for v, label in scale %}<input type="radio" class="btn-check" name="{{ name }}" id="{{ name }}_{{ v }}" value="{{ v }}" required {{ 'checked' if answers.get(name) == v }}><label class="btn btn-sm btn-outline-primary" for="{{ name }}_{{ v }}">{{ label }}</label>{% endfor %}</div></div></div>
+        {% endfor %}</div></div>
+    {% endfor %}
+    <div class="card mb-3"><div class="card-body"><label class="form-label">Oportunidades de mejora encontradas</label><textarea name="notes" class="form-control" rows="3"></textarea></div></div>
+    <button class="btn btn-primary">Guardar auditoría</button>
+</form></details>
+{% endif %}
+{% endblock %}

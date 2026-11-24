@@ -46,9 +46,9 @@ def test_walk_priority_levels():
     tree = TREE_BY_KEY['prioridad']
     assert walk(tree, {'q_seg': 'yes', 'q_inm': 'yes'})['assign']['priority_level'] == 'P0'
     assert walk(tree, {'q_seg': 'no', 'q_prod': 'yes'})['assign']['priority_level'] == 'P1'
-    r = walk(tree, {'q_seg': 'no', 'q_prod': 'no', 'q_parar': 'yes', 'q_fecha': 'no'})
+    r = walk(tree, {'q_seg': 'no', 'q_prod': 'no', 'q_reserva': 'no', 'q_parar': 'yes', 'q_fecha': 'no'})
     assert r['assign']['priority_level'] == 'P4'
-    r = walk(tree, {'q_seg': 'no', 'q_prod': 'no', 'q_parar': 'no', 'q_reserva': 'no', 'q_seguir': 'yes'})
+    r = walk(tree, {'q_seg': 'no', 'q_prod': 'no', 'q_reserva': 'no', 'q_parar': 'no', 'q_seguir': 'yes'})
     assert r['assign']['priority_level'] == 'SEG'
     pending = walk(tree, {'q_seg': 'no'})
     assert pending['end'] is None and pending['pending'] == 'q_prod'
@@ -142,8 +142,8 @@ def test_failure_analysis_flow(app, admin_client, plant):
 def test_spare_part_classification(app, admin_client, plant):
     from app import db
     from app.blueprints.spare_parts.models import SparePart
-    answers = {'rol': 'desgaste', 'apr': 'fabricante', 'q_frec': 'no', 'q_crit': 'yes', 'q_prev': 'no',
-               'q_igual': 'no', 'q_prov': 'no'}
+    answers = {'rol': 'desgaste', 'apr': 'fabricante', 'q_crit': 'yes', 'q_hist': 'no', 'q_prev': 'no',
+               'q_prov': 'no', 'q_igual': 'no'}
     resp = admin_client.post('/metodo/diagrama/repuesto/aplicar',
                              json={'answers': answers, 'record_type': 'spare_part', 'record_id': plant['grease']})
     assert resp.get_json()['ok']
@@ -200,3 +200,36 @@ def test_kpis_math(app, plant):
     assert k['compliance'] == 50.0          # una a tiempo (P2), una tarde (P0)
     assert k['ime'] == round(100 * 4 / 6, 1) and k['imc'] == 100.0
     assert k['emergencies'] == 1
+
+
+def test_spare_part_tree_every_branch():
+    """Contraste de todas las salidas del diagrama de repuesto."""
+    from app.blueprints.metodo.trees import TREE_BY_KEY, walk
+    tree, base = TREE_BY_KEY['repuesto'], {'rol': 'movil', 'apr': 'estandar'}
+    cases = [({'q_crit': 'no', 'q_frec': 'yes'}, 'A'), ({'q_crit': 'no', 'q_frec': 'no'}, 'C'),
+             ({'q_crit': 'yes', 'q_hist': 'yes'}, 'A'),
+             ({'q_crit': 'yes', 'q_hist': 'no', 'q_prev': 'yes', 'q_tiempo': 'yes'}, 'B'),
+             ({'q_crit': 'yes', 'q_hist': 'no', 'q_prev': 'yes', 'q_tiempo': 'no', 'q_prov': 'yes'}, 'B'),
+             ({'q_crit': 'yes', 'q_hist': 'no', 'q_prev': 'no', 'q_prov': 'no', 'q_igual': 'yes'}, 'B'),
+             ({'q_crit': 'yes', 'q_hist': 'no', 'q_prev': 'no', 'q_prov': 'no', 'q_igual': 'no'}, 'A')]
+    for answers, expected in cases:
+        assert walk(tree, {**base, **answers})['assign']['stock_class'] == expected, answers
+
+
+def test_emergency_never_skips_work_permit():
+    from app.blueprints.metodo.trees import TREE_BY_KEY
+    nodes = TREE_BY_KEY['flujo_ot']['by_id']
+    assert nodes['q_pers']['yes'] == 'prep' and nodes['reten']['next'] == 'permiso'
+    assert [n['id'] for n in nodes.values() if n.get('next') == 'ejec'] == ['permiso']
+
+
+def test_no_bibliographic_mentions_in_ui():
+    import os
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'app')
+    for base, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in ('__pycache__', 'uploads', 'vendor')]
+        for f in files:
+            if f.endswith(('.py', '.html', '.js')):
+                text = open(os.path.join(base, f), encoding='utf-8', errors='ignore').read()
+                for bad in ('Libro cap', 'libro cap', 'García Garrido', 'RENOVETEC'):
+                    assert bad not in text, (f, bad)

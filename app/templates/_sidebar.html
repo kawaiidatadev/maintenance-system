@@ -1,83 +1,28 @@
-{# Menú lateral jerárquico: segmento → sección → subsección (app/core/navigation.py) #}
-<style>
-    :root { --sami-primary: {{ ui_primary_color or '#1f4e78' }}; --sami-sidebar-w: 272px;
-            --sami-side-bg: #10273d; --sami-side-fg: #d7e1ec; --sami-side-fg-2: #b9c7d6; --sami-side-fg-3: #a9b9ca;
-            --sami-side-muted: #9fb3c8; --sami-side-hover: rgba(255,255,255,.07); --sami-side-active: rgba(255,255,255,.12); }
-    [data-bs-theme="dark"] { --sami-side-bg: #0a1118; --sami-side-fg: #dbe4ee; --sami-side-fg-2: #c0ccd9;
-            --sami-side-fg-3: #b2c0cf; --sami-side-muted: #8fa4ba; --sami-side-hover: rgba(255,255,255,.06);
-            --sami-side-active: rgba(121,184,255,.14); }
-    .sami-layout { display: flex; min-height: calc(100vh - 56px); }
-    .sami-main { flex: 1 1 auto; min-width: 0; padding-top: 1rem; padding-bottom: 2rem; }
-    /* Bootstrap pone .offcanvas-lg con fondo transparente !important en pantallas anchas: se fija aquí */
-    .sami-sidebar { width: var(--sami-sidebar-w); background-color: var(--sami-side-bg) !important; color: var(--sami-side-fg); }
-    [data-bs-theme="dark"] .sami-sidebar { border-right: 1px solid rgba(255,255,255,.06); }
-    @media (min-width: 992px) {
-        .sami-sidebar { position: sticky; top: 56px; height: calc(100vh - 56px); overflow-y: auto; flex: 0 0 var(--sami-sidebar-w);
-                        visibility: visible !important; transform: none !important; }
-        .sami-collapsed .sami-sidebar { display: none !important; }
-    }
-    .sami-sidebar .offcanvas-body { padding: .5rem 0 1.5rem; display: block; }
-    .sami-sidebar .seg-title { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase;
-                               padding: .9rem 1.1rem .3rem; display: flex; align-items: center; justify-content: space-between; color: var(--sami-side-muted);
-                               cursor: pointer; user-select: none; }
-    .sami-sidebar .seg-title:hover { color: #fff; }
-    .sami-sidebar a.nav-l, .sami-sidebar button.nav-l { display: flex; align-items: center; gap: .55rem; width: 100%; text-align: left;
-        color: var(--sami-side-fg); text-decoration: none; background: none; border: 0; padding: .42rem 1.1rem; font-size: .9rem; border-left: 3px solid transparent; }
-    .sami-sidebar .lvl2 a.nav-l, .sami-sidebar .lvl2 button.nav-l { padding-left: 2.1rem; font-size: .86rem; color: var(--sami-side-fg-2); }
-    .sami-sidebar .lvl3 a.nav-l { padding-left: 3.1rem; font-size: .83rem; color: var(--sami-side-fg-3); }
-    .sami-sidebar .nav-l:hover { background: var(--sami-side-hover); color: #fff; }
-    .sami-sidebar .nav-l:focus-visible { outline: 2px solid #79b8ff; outline-offset: -2px; }
-    .sami-sidebar .nav-l.active { background: var(--sami-side-active); color: #fff; border-left-color: var(--sami-primary); font-weight: 600; }
-    [data-bs-theme="dark"] .sami-sidebar .nav-l.active { border-left-color: #79b8ff; }
-    .sami-sidebar .nav-l .chev { margin-left: auto; transition: transform .2s; font-size: .7rem; }
-    .sami-sidebar .nav-l[aria-expanded="true"] .chev, .sami-sidebar .seg-title[aria-expanded="true"] .chev { transform: rotate(90deg); }
-    .sami-sidebar .nav-l i.ico { width: 18px; text-align: center; opacity: .85; }
-    .sami-sidebar .side-search { margin: .25rem .9rem .5rem; }
-    .sami-sidebar .side-search input { background: rgba(255,255,255,.08); border: 0; color: #fff; }
-    .sami-sidebar .side-search input::placeholder { color: var(--sami-side-muted); }
-    .sami-sidebar .side-search input:focus { background: rgba(255,255,255,.12); color: #fff; box-shadow: 0 0 0 .2rem rgba(121,184,255,.35); }
-</style>
-<aside class="offcanvas-lg offcanvas-start sami-sidebar" tabindex="-1" id="samiSidebar" aria-label="Menú principal">
+{# Barra lateral: muestra sólo el área de trabajo activa (app/core/navigation.py) #}
+<aside class="offcanvas-lg offcanvas-start sami-sidebar" tabindex="-1" id="samiSidebar" aria-label="Menú">
     <div class="offcanvas-header d-lg-none">
-        <h5 class="offcanvas-title text-white">Menú</h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#samiSidebar"></button>
+        <h5 class="offcanvas-title">Menú</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#samiSidebar" aria-label="Cerrar"></button>
     </div>
     <div class="offcanvas-body">
-        <div class="side-search"><input type="search" class="form-control form-control-sm" id="sideSearch" placeholder="Buscar en el menú…"></div>
+        <div class="side-search"><i class="fas fa-search"></i><input type="search" class="form-control form-control-sm" id="sideSearch" placeholder="Buscar en todo el menú" aria-label="Buscar en todo el menú"></div>
         {% for seg in sami_menu %}
-        <div class="side-seg" data-seg="{{ seg.key }}">
-            <div class="seg-title" data-bs-toggle="collapse" data-bs-target="#seg-{{ seg.key }}" aria-expanded="true">
-                <span><i class="fas {{ seg.icon }} me-1"></i>{{ seg.label }}</span><i class="fas fa-chevron-right chev"></i>
-            </div>
-            <div class="collapse show" id="seg-{{ seg.key }}">
+        <div class="side-seg {{ 'current' if seg.open }}" data-seg="{{ seg.key }}">
+            <a class="seg-title" href="{{ seg.url }}"><i class="fas {{ seg.icon }}"></i>{{ seg.label }}</a>
+            <div class="seg-body">
                 {% for item in seg.children %}
                     {% set id2 = 'n-' ~ seg.key ~ '-' ~ loop.index %}
                     {% if item.children %}
-                    <button class="nav-l {{ 'active' if item.active and not item.open }}" type="button" data-bs-toggle="collapse"
-                            data-bs-target="#{{ id2 }}" aria-expanded="{{ 'true' if item.open or item.active else 'false' }}">
-                        <i class="fas {{ item.icon }} ico"></i><span class="lbl">{{ item.label }}</span><i class="fas fa-chevron-right chev"></i>
-                    </button>
-                    <div class="collapse lvl2 {{ 'show' if item.open or item.active }}" id="{{ id2 }}">
+                    <button class="nav-l" type="button" data-bs-toggle="collapse" data-bs-target="#{{ id2 }}" aria-expanded="{{ 'true' if item.open else 'false' }}">
+                        <i class="fas {{ item.icon }} ico"></i><span class="lbl">{{ item.label }}</span><i class="fas fa-chevron-right chev"></i></button>
+                    <div class="collapse lvl2 {{ 'show' if item.open }}" id="{{ id2 }}">
                         {% for sub in item.children %}
-                            {% set id3 = id2 ~ '-' ~ loop.index %}
-                            {% if sub.children %}
-                            <button class="nav-l" type="button" data-bs-toggle="collapse" data-bs-target="#{{ id3 }}"
-                                    aria-expanded="{{ 'true' if sub.open else 'false' }}">
-                                <i class="fas {{ sub.icon }} ico"></i><span class="lbl">{{ sub.label }}</span><i class="fas fa-chevron-right chev"></i>
-                            </button>
-                            <div class="collapse lvl3 {{ 'show' if sub.open }}" id="{{ id3 }}">
-                                {% for leaf in sub.children %}
-                                <a class="nav-l {{ 'active' if leaf.active }}" href="{{ leaf.url }}"><i class="fas {{ leaf.icon }} ico"></i><span class="lbl">{{ leaf.label }}</span></a>
-                                {% endfor %}
-                            </div>
-                            {% else %}
-                            <a class="nav-l {{ 'active' if sub.active }}" href="{{ sub.url }}"><i class="fas {{ sub.icon }} ico"></i><span class="lbl">{{ sub.label }}</span>
-                                {% if sub.badge == 'minutes_pending_tasks' and minutes_pending_tasks %}<span class="badge bg-secondary ms-auto">{{ minutes_pending_tasks }}</span>{% endif %}</a>
-                            {% endif %}
+                        <a class="nav-l {{ 'active' if sub.active }}" href="{{ sub.url }}" {% if sub.active %}aria-current="page"{% endif %}><span class="lbl">{{ sub.label }}</span>
+                            {% if sub.badge == 'minutes_pending_tasks' and minutes_pending_tasks %}<span class="badge text-bg-secondary ms-auto">{{ minutes_pending_tasks }}</span>{% endif %}</a>
                         {% endfor %}
                     </div>
                     {% else %}
-                    <a class="nav-l {{ 'active' if item.active }}" href="{{ item.url }}"><i class="fas {{ item.icon }} ico"></i><span class="lbl">{{ item.label }}</span></a>
+                    <a class="nav-l {{ 'active' if item.active }}" href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}><i class="fas {{ item.icon }} ico"></i><span class="lbl">{{ item.label }}</span></a>
                     {% endif %}
                 {% endfor %}
             </div>
@@ -87,38 +32,24 @@
 </aside>
 <script>
 (function () {
-    const KEY = 'sami.sidebar.closedSegments';
-    let closed = [];
-    try { closed = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
-    document.querySelectorAll('.side-seg').forEach(seg => {
-        const body = seg.querySelector('.collapse');
-        const title = seg.querySelector('.seg-title');
-        const hasActive = seg.querySelector('.nav-l.active');
-        if (closed.includes(seg.dataset.seg) && !hasActive) { body.classList.remove('show'); title.setAttribute('aria-expanded', 'false'); }
-        body.addEventListener('hidden.bs.collapse', e => { if (e.target !== body) return; closed = [...new Set([...closed, seg.dataset.seg])]; save(); });
-        body.addEventListener('shown.bs.collapse', e => { if (e.target !== body) return; closed = closed.filter(s => s !== seg.dataset.seg); save(); });
-    });
-    function save() { try { localStorage.setItem(KEY, JSON.stringify(closed)); } catch (e) {} }
-    // En escritorio el botón contrae/expande el menú en lugar de abrir el offcanvas
-    const toggle = document.getElementById('samiSidebarToggle');
-    if (toggle) toggle.addEventListener('click', ev => {
-        if (window.innerWidth >= 992) {
-            ev.preventDefault(); ev.stopImmediatePropagation();
-            document.querySelector('.sami-layout').classList.toggle('sami-collapsed');
-        }
+    var bar = document.getElementById('samiSidebar'), toggle = document.getElementById('samiSidebarToggle'), search = document.getElementById('sideSearch');
+    if (toggle) toggle.addEventListener('click', function (ev) {
+        if (window.innerWidth < 992) return;
+        ev.preventDefault(); ev.stopImmediatePropagation();
+        document.querySelector('.sami-layout').classList.toggle('sami-collapsed');
     }, true);
-    // Búsqueda en el menú: muestra coincidencias y abre sus contenedores
-    const search = document.getElementById('sideSearch');
-    if (search) search.addEventListener('input', () => {
-        const q = search.value.trim().toLowerCase();
-        document.querySelectorAll('.sami-sidebar a.nav-l').forEach(a => {
-            const ok = !q || a.textContent.toLowerCase().includes(q);
-            a.classList.toggle('d-none', !ok);
-            if (q && ok) { let p = a.parentElement; while (p && !p.classList.contains('offcanvas-body')) { if (p.classList.contains('collapse')) p.classList.add('show'); p = p.parentElement; } }
+    if (search) search.addEventListener('input', function () {
+        var q = search.value.trim().toLowerCase();
+        bar.classList.toggle('searching', !!q);
+        bar.querySelectorAll('a.nav-l').forEach(function (a) {
+            var group = a.closest('.lvl2'), head = group ? bar.querySelector('[data-bs-target="#' + group.id + '"]') : null;
+            var text = (a.textContent + ' ' + (head ? head.textContent : '')).toLowerCase();
+            a.classList.toggle('miss', !!q && text.indexOf(q) < 0);
         });
-        document.querySelectorAll('.sami-sidebar button.nav-l').forEach(b => {
-            const target = document.querySelector(b.dataset.bsTarget);
-            b.classList.toggle('d-none', q && target && !target.querySelector('a.nav-l:not(.d-none)'));
+        bar.querySelectorAll('.side-seg').forEach(function (s) { s.classList.toggle('miss', !!q && !s.querySelector('a.nav-l:not(.miss)')); });
+        bar.querySelectorAll('button.nav-l').forEach(function (b) {
+            var t = bar.querySelector(b.dataset.bsTarget);
+            b.classList.toggle('miss', !!q && !t.querySelector('a.nav-l:not(.miss)'));
         });
     });
 })();

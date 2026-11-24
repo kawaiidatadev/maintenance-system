@@ -1,10 +1,4 @@
-# Gestión integral del mantenimiento (método García Garrido) — SAMI 2.6
-
-Menú **Mantenimiento › Gestión integral**. Aplica a SAMI la metodología de Santiago García Garrido
-(RENOVETEC): libro *Organización y gestión integral de mantenimiento* (análisis de equipos, plan,
-correctivo, repuestos, información e indicadores) actualizada con sus planteamientos recientes del canal
-*Ingeniería del mantenimiento* (prioridades en 7 niveles asignadas por preguntas, «lo crítico son los
-fallos», mantenimiento basado en condición, ventanas de mantenimiento). Los textos son una adaptación.
+# Gestión integral del mantenimiento — SAMI 2.7
 
 ## Cómo funciona
 
@@ -13,15 +7,15 @@ paso sobre el propio diagrama (el camino se ilumina). Al terminar, el resultado 
 (equipo, OT, incidencia o refacción) y queda una **traza** (respuestas, camino, usuario, fecha). Cuando el
 sistema tiene datos, **sugiere** la respuesta (p. ej. «3 correctivos en 90 días»); la persona decide.
 
-| Diagrama | Se aplica a | Resultado que guarda | Fuente |
-|---|---|---|---|
-| Criticidad y modelo | Equipo | A/B/C (la más alta de seguridad, producción, calidad, mantenimiento) → modelo correctivo / condicional / sistemático / alta disponibilidad + legal + subcontratado | Libro 2.6–2.7 |
-| Prioridad | OT / incidencia | P0 Emergencia · P1 Urgente · P2 Corto plazo · P3 Medio plazo · P4 Parada/largo plazo · SEG En seguimiento · ESP En espera, con fecha objetivo | Libro 4.2 + video de prioridades |
-| ¿Requiere análisis? | OT | Abre el análisis de fallo si es repetitiva, de seguridad, con paro largo o costosa | Libro 4.5 |
-| Causa del fallo | OT | Material (desgaste, fatiga, corrosión…) / operación / mantenimiento / condiciones externas + medida sugerida | Libro 4.4–4.5 |
-| Clase de repuesto | Refacción | A en stock · B localizado · C no se prevé (+ papel en el equipo y aprovisionamiento) | Libro 5.1–5.3 |
-| Estrategia por modo de fallo | Equipo o consulta | Condición · sistemática · prueba de fallo oculto · rediseño · correctivo | Videos (RCM, criticidad) |
-| Flujo de la OT (mapa) | OT | Muestra en qué paso está la OT y quién actúa | Libro 9.1 y 4.1 |
+| Diagrama | Se aplica a | Resultado que guarda |
+|---|---|---|
+| Criticidad y modelo | Equipo | A/B/C (la más alta de seguridad, producción, calidad, mantenimiento) → modelo correctivo / condicional / sistemático / alta disponibilidad + legal + subcontratado |
+| Prioridad | OT / incidencia | P0 Emergencia · P1 Urgente · P2 Corto plazo · P3 Medio plazo · P4 Parada/largo plazo · SEG En seguimiento · ESP En espera, con fecha objetivo |
+| ¿Requiere análisis? | OT | Abre el análisis de fallo si es repetitiva, de seguridad, con paro largo o costosa |
+| Causa del fallo | OT | Material (desgaste, fatiga, corrosión…) / operación / mantenimiento / condiciones externas + medida sugerida |
+| Clase de repuesto | Refacción | A en stock · B localizado · C no se prevé (+ papel en el equipo y aprovisionamiento) |
+| Estrategia por modo de fallo | Equipo o consulta | Condición · sistemática · prueba de fallo oculto · rediseño · correctivo |
+| Flujo de la OT (mapa) | OT | Muestra en qué paso está la OT y quién actúa |
 
 ## Separación estimación / asignación de prioridad
 
@@ -56,8 +50,7 @@ Permisos: módulo «Gestión integral (método)»; técnicos ver/crear/editar, l
 
 ## Configuración PDF (restaurada y ampliada en 2.6)
 
-Menú **Centro de configuración › Configuración PDF** (sólo administradores): un acceso por documento y
-la página *Todos los documentos* (`/reports/pdf`). Cada documento tiene encabezado y pie en tres zonas
+Menú **Administrar › Documentos PDF** (sólo administradores, `/reports/pdf`). Cada documento tiene encabezado y pie en tres zonas
 (izquierda, centro, derecha) con texto o imagen y ancho de imagen, igual que el sistema anterior, con
 vista previa en vivo.
 
@@ -67,3 +60,13 @@ Los documentos nuevos heredan una sola vez el encabezado/pie de la OT correctiva
 separado. Un documento sin personalización usa el *Formato general* (logo, color y textos).
 Las imágenes se guardan en la carpeta de datos compartida (`uploads/pdf_config`), así que todas las PCs
 las ven; al quitar una imagen sólo se borra el archivo si ningún otro documento la usa.
+
+## Novedades 2.7
+
+- **Guía de implantación** (Inicio): cinco fases y 28 pasos en orden; los que dependen de datos se marcan solos y los demás piden evidencia.
+  Incluye auditoría inicial de 32 puntos con línea base de indicadores.
+- **Menú por áreas**: Inicio, Equipos, Planificar, Ejecutar, Almacén y taller, Mejorar y Administrar. La barra lateral muestra sólo el área activa.
+- **Tablero** nuevo: siguiente paso, pendientes, flujo del trabajo, mapa de la planta, indicadores con objetivo, agenda de 14 días y carga por técnico.
+- **Punto cero** (Administrar › Datos y seguridad): vacía todo salvo usuarios, personalización y configuración, con respaldo verificado que no caduca.
+- **Personalización** (Administrar): nombre, logo, icono y paleta, con vista previa en claro y oscuro.
+- **Diagramas**: zoom, ajustar, orientación, pantalla completa, imprimir y arrastrar. Se corrigieron prioridad, repuesto y flujo de OT.

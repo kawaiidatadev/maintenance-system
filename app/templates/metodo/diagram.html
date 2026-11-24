@@ -4,10 +4,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/metodo.css') }}">
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>
-        <h2 class="mb-1"><i class="fas {{ tree.icon }} me-2"></i>{{ tree.title }}</h2>
-        <div class="text-muted">{{ tree.description }}</div>
-        <div class="small mt-1"><span class="badge text-bg-light border"><i class="fas fa-user-tie me-1"></i>{{ tree.who }}</span>
-            <span class="badge text-bg-light border"><i class="fas fa-book me-1"></i>{{ tree.source }}</span></div>
+        <h3 class="mb-1"><i class="fas {{ tree.icon }} me-2"></i>{{ tree.title }}</h3>
+        <div class="text-muted small">{{ tree.description }} <span class="text-nowrap"><i class="fas fa-user-tie me-1"></i>{{ tree.who }}</span></div>
     </div>
     <div class="d-flex gap-2">
         <a href="{{ url_for('metodo.trees') }}" class="btn btn-outline-secondary"><i class="fas fa-project-diagram me-1"></i>Diagramas</a>
@@ -16,21 +14,19 @@
 </div>
 
 {% if allowed %}
-<form method="get" class="card card-body mb-3 py-2">
-    <div class="d-flex gap-2 flex-wrap align-items-center">
+<form method="get" class="md-bar">
         <label class="fw-semibold mb-0"><i class="fas fa-crosshairs me-1"></i>Aplicar a</label>
         {% if allowed|length > 1 %}
-        <select name="tipo" class="form-select" style="max-width:190px" onchange="this.form.id.value='';this.form.submit()">
+        <select name="tipo" class="form-select" onchange="this.form.id.value='';this.form.submit()">
             {% for t in allowed %}<option value="{{ t }}" {{ 'selected' if t == record_type }}>{{ record_labels.get(t, t) }}</option>{% endfor %}
         </select>
         {% else %}<input type="hidden" name="tipo" value="{{ record_type }}">{% endif %}
-        <input type="search" class="form-control" id="recordFilter" placeholder="Filtrar…" style="max-width:180px">
-        <select name="id" id="recordSelect" class="form-select flex-grow-1" style="min-width:240px" onchange="this.form.submit()">
+        <input type="search" class="form-control" id="recordFilter" placeholder="Filtrar…">
+        <select name="id" id="recordSelect" class="form-select" onchange="this.form.submit()">
             <option value="">— Sin registro: explorar / consultar —</option>
             {% for rid, label in records %}<option value="{{ rid }}" {{ 'selected' if record and record.id == rid }}>{{ label }}</option>{% endfor %}
         </select>
         {% if record %}<a href="{{ record_url }}" class="btn btn-outline-primary"><i class="fas fa-external-link-alt me-1"></i>Abrir</a>{% endif %}
-    </div>
 </form>
 {% endif %}
 
@@ -43,7 +39,7 @@
             <span><i class="sw" style="border-color:#d39e00;border-radius:8px"></i>Decisión</span>
             <span><i class="sw" style="border-color:#6c757d"></i>Paso (responsable)</span>
         </div>
-        <div class="md-canvas-wrap" id="mdWrap"></div>
+        <div id="mdWrap"></div>
     </div>
     <div class="col-lg-3">
         <div class="card md-wizard"><div class="card-body">
@@ -79,7 +75,7 @@
             <span><i class="sw" style="border-color:#198754;border-width:3px"></i>Resultado</span>
             <span class="text-muted">Clic en un paso ya respondido para regresar a él.</span>
         </div>
-        <div class="md-canvas-wrap" id="mdWrap"></div>
+        <div id="mdWrap"></div>
     </div>
     <div class="col-lg-4 order-1 order-lg-2">
         <div class="card md-wizard">
@@ -203,6 +199,7 @@
     }
     view.canvas.addEventListener('click', function (ev) {
         var d = ev.target.closest('.md-node');
+        if (view.justDragged) return;
         if (d && history.indexOf(d.getAttribute('data-id')) >= 0) goBackTo(d.getAttribute('data-id'));
     });
     document.getElementById('mdBack').addEventListener('click', function () {

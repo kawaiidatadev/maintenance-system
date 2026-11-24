@@ -20,11 +20,11 @@ def test_profiles_seeded_and_menu_by_permission(app, client):
     login(client)
     page = client.get('/').get_data(as_text=True) if False else client.get('/dashboard/').get_data(as_text=True) \
         if client.get('/dashboard/').status_code == 200 else client.get('/', follow_redirects=True).get_data(as_text=True)
-    assert 'Centro de configuración' in page and 'samiSidebar' in page
+    assert 'Todas las configuraciones' in page and 'Punto cero' in page and 'samiSidebar' in page
     client.get('/auth/logout')
     login(client, 'tecnico1', 'Tec123!')
     page = client.get('/', follow_redirects=True).get_data(as_text=True)
-    assert 'Centro de configuración' not in page and 'Incidencias' in page
+    assert 'Todas las configuraciones' not in page and 'Punto cero' not in page and 'Reportar un aviso' in page
     assert client.get('/config/users').status_code == 403
     assert client.get('/config/').status_code == 403
 

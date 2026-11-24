@@ -228,6 +228,8 @@ def create_app(config_class=None):
     app.register_blueprint(config_bp)
     if processes_bp is not None:
         app.register_blueprint(processes_bp)
+    from app.blueprints.implantacion import implantacion_bp
+    app.register_blueprint(implantacion_bp)
     if metodo_bp is not None:
         app.register_blueprint(metodo_bp)
     if informes_bp is not None:
@@ -249,6 +251,11 @@ def create_app(config_class=None):
         except Exception:
             app.logger.exception('No se pudo construir el menú')
             return {'sami_menu': []}
+
+    @app.context_processor
+    def inject_brand():
+        from app.core.branding import context
+        return context()
 
     @app.context_processor
     def inject_ui_settings():

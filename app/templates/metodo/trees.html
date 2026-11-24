@@ -14,7 +14,7 @@
         <div class="card h-100"><div class="card-body">
             <h5 class="card-title"><i class="fas {{ t.icon }} me-2"></i>{{ t.title }}</h5>
             <p class="card-text small">{{ t.description }}</p>
-            <div class="small text-muted mb-2"><i class="fas fa-user-tie me-1"></i>{{ t.who }}<br><i class="fas fa-book me-1"></i>{{ t.source }}</div>
+            <div class="small text-muted mb-2"><i class="fas fa-user-tie me-1"></i>{{ t.who }}</div>
             <a href="{{ url_for('metodo.diagram', key=t.key) }}" class="btn btn-primary btn-sm"><i class="fas fa-play me-1"></i>{{ 'Ver mapa' if t.map else 'Abrir diagrama' }}</a>
             {% for ap in (t.applies_to or '').split('|') if ap and ap != 'none' %}<span class="badge text-bg-light border ms-1">{{ record_labels.get(ap, ap) }}</span>{% endfor %}
         </div></div>

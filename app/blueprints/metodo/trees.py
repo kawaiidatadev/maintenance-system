@@ -1,11 +1,5 @@
 """Diagramas de decisión de la gestión integral del mantenimiento.
 
-Basados en la metodología de Santiago García Garrido (RENOVETEC): libro «Organización y gestión
-integral de mantenimiento» (análisis de equipos, selección del modelo, asignación de prioridades,
-causas de fallo, selección de repuesto) actualizado con sus planteamientos recientes (7 niveles de
-prioridad asignados por preguntas y no a criterio, «lo crítico son los fallos», mantenimiento por
-condición, ventanas de mantenimiento). Textos redactados para SAMI; no son citas del autor.
-
 Tipos de nodo
   question   pregunta Sí/No             -> yes / no
   choice     opción múltiple             -> options[i].next (cada opción puede asignar valores)
@@ -40,7 +34,6 @@ ANALISIS_EQUIPO = {
     'icon': 'fa-microchip',
     'applies_to': 'equipment',
     'who': 'Jefe de mantenimiento / ingeniería',
-    'source': 'Libro cap. 2.6–2.7 (criticidad A/B/C y selección del modelo)',
     'description': 'Valora el equipo en seguridad, producción, calidad y mantenimiento; la categoría más '
                    'alta manda. Después decide el modelo (correctivo, condicional, sistemático o alta '
                    'disponibilidad) y si requiere mantenimiento legal o subcontratado.',
@@ -80,10 +73,10 @@ ANALISIS_EQUIPO = {
          'options': [
              {'value': 'alta', 'label': 'Más del 90 %', 'help': 'Opera de forma continua; una avería cuesta mucho.',
               'next': 'set_alta', 'assign': {'availability_level': 'Mayor a 90%'}},
-             {'value': 'media', 'label': 'Disponibilidad media',
+             {'value': 'media', 'label': 'Disponibilidad media', 'short': 'Media',
               'help': 'No funciona 24 h o tiene épocas paradas, pero cuando trabaja debe ser fiable.',
               'next': 'set_sist', 'assign': {'availability_level': 'Media'}},
-             {'value': 'baja', 'label': 'Poco uso / baja probabilidad de fallo / duplicado',
+             {'value': 'baja', 'label': 'Poco uso / baja probabilidad de fallo / duplicado', 'short': 'Poco uso',
               'help': 'Se usa ocasionalmente o tiene reserva.', 'next': 'set_cond',
               'assign': {'availability_level': 'Poco uso o baja posibilidad de fallo'}},
          ]},
@@ -124,7 +117,6 @@ PRIORIDAD = {
     'icon': 'fa-sort-amount-down',
     'applies_to': 'work_order|incident',
     'who': 'Responsable de mantenimiento (no el solicitante)',
-    'source': 'Libro cap. 4.2 (diagrama de prioridades) + video «Asignación de prioridades en OT» (7 niveles)',
     'description': 'El solicitante sólo ESTIMA la urgencia; la prioridad la ASIGNA mantenimiento respondiendo '
                    'preguntas objetivas (seguridad, producción, parada, reserva, evolución). Así se evita que '
                    'todo sea «urgente».',
@@ -139,29 +131,24 @@ PRIORIDAD = {
         {'id': 'q_prod', 'type': 'question', 'auto': 'production',
          'text': '¿La avería para la producción o afecta al plan de producción / a la calidad entregada?',
          'help': 'Equipos cuello de botella o de los que depende la cantidad producida.',
-         'yes': 'p1', 'no': 'q_parar'},
-        {'id': 'q_parar', 'type': 'question',
-         'text': '¿Repararla exige parar un equipo crítico que ahora puede seguir funcionando?',
-         'help': 'Si puede seguir en marcha, la reparación espera a una parada por otra razón.',
-         'yes': 'q_fecha', 'no': 'q_reserva'},
-        {'id': 'q_fecha', 'type': 'question', 'text': '¿La fecha de la próxima parada es previsible?',
-         'yes': 'p3', 'no': 'p4'},
+         'yes': 'p1', 'no': 'q_reserva'},
         {'id': 'q_reserva', 'type': 'question',
          'text': '¿La avería afecta a un equipo de reserva (se perdió la redundancia)?',
          'help': 'El equipo que queda en servicio pasa a ser crítico temporalmente.',
-         'yes': 'p2', 'no': 'q_seguir'},
+         'yes': 'p2', 'no': 'q_parar'},
+        {'id': 'q_parar', 'type': 'question',
+         'text': '¿Repararla exige parar un equipo crítico que puede permanecer en marcha?',
+         'help': 'Si puede seguir en marcha, la reparación espera a una parada por otra razón.',
+         'yes': 'q_fecha', 'no': 'q_seguir'},
+        {'id': 'q_fecha', 'type': 'question', 'text': '¿La fecha de la parada es previsible?',
+         'yes': 'p3', 'no': 'p4'},
         {'id': 'q_seguir', 'type': 'question',
-         'text': '¿Es prematuro intervenir y conviene vigilar cómo evoluciona el defecto?',
-         'help': 'Se detectó un síntoma incipiente; se monitoriza hasta decidir.',
-         'yes': 'pseg', 'no': 'q_degr'},
-        {'id': 'q_degr', 'type': 'question',
-         'text': 'Si se deja llegar a su máxima degradación, ¿causará daños o costes importantes?',
-         'yes': 'q_dias', 'no': 'q_estetico'},
-        {'id': 'q_dias', 'type': 'question', 'text': '¿Hay que resolverla en días (no puede esperar semanas)?',
-         'yes': 'p2', 'no': 'p3'},
+         'text': '¿Es prematuro intervenir y conviene vigilar cómo evoluciona?',
+         'help': 'Síntoma incipiente: se monitoriza hasta decidir.',
+         'yes': 'pseg', 'no': 'q_estetico'},
         {'id': 'q_estetico', 'type': 'question',
          'text': '¿Es un defecto menor o estético que ya no empeorará?',
-         'yes': 'pesp', 'no': 'p4l'},
+         'yes': 'pesp', 'no': 'p2'},
         {'id': 'p0', 'type': 'end', 'tone': 'danger', 'title': 'P0 · EMERGENCIA',
          'text': 'Deja lo que estés haciendo: atención inmediata. Si no hay personal en planta, llamar a guardia.',
          'assign': {'priority_level': 'P0'}},
@@ -174,9 +161,6 @@ PRIORIDAD = {
          'assign': {'priority_level': 'P3'}},
         {'id': 'p4', 'type': 'end', 'tone': 'secondary', 'title': 'P4 · PENDIENTE DE PARADA',
          'text': 'Esperar a la próxima parada o ventana de mantenimiento del equipo.',
-         'assign': {'priority_level': 'P4'}},
-        {'id': 'p4l', 'type': 'end', 'tone': 'secondary', 'title': 'P4 · LARGO PLAZO',
-         'text': 'Puede resolverse en meses o en la próxima ventana de mantenimiento.',
          'assign': {'priority_level': 'P4'}},
         {'id': 'pseg', 'type': 'end', 'tone': 'dark', 'title': 'SEG · EN SEGUIMIENTO',
          'text': 'No se interviene todavía: se monitoriza la evolución hasta decidir.',
@@ -197,7 +181,6 @@ NECESIDAD_ANALISIS = {
     'icon': 'fa-search-plus',
     'applies_to': 'work_order',
     'who': 'Jefe de mantenimiento',
-    'source': 'Libro cap. 4.5 (análisis de averías repetitivas y de alto coste)',
     'description': 'Las averías repetitivas, costosas, con paro largo o que afectaron a la seguridad deben '
                    'analizarse para eliminar la causa, no sólo el síntoma. El sistema sugiere las respuestas.',
     'start': 'q_seg',
@@ -229,7 +212,6 @@ CAUSA_FALLO = {
     'icon': 'fa-microscope',
     'applies_to': 'work_order',
     'who': 'Técnico que reparó + jefe de mantenimiento',
-    'source': 'Libro cap. 4.4–4.5 (material, operación, mantenimiento, condiciones externas)',
     'description': 'Toda avería se origina en el material, en un error de operación, en un error de '
                    'mantenimiento o en condiciones externas anómalas. Cada origen tiene medidas típicas.',
     'start': 'q_ext',
@@ -296,7 +278,6 @@ REPUESTO = {
     'icon': 'fa-boxes',
     'applies_to': 'spare_part',
     'who': 'Jefe de mantenimiento / almacén',
-    'source': 'Libro cap. 5.1–5.3 (clasificación y diagrama de selección de repuesto)',
     'description': 'Repuesto A: debe estar en stock. B: no se almacena pero debe estar localizado '
                    '(proveedor, teléfono, plazo). C: no es necesario preverlo.',
     'start': 'rol',
@@ -318,29 +299,29 @@ REPUESTO = {
          ]},
         {'id': 'apr', 'type': 'choice', 'text': '¿Cómo se aprovisiona?', 'store': 'supply',
          'options': [
-             {'value': 'estandar', 'label': 'Estándar (varios proveedores)', 'next': 'q_frec',
+             {'value': 'estandar', 'label': 'Estándar (varios proveedores)', 'next': 'q_crit',
               'assign': {'supply_type': 'estandar'}},
-             {'value': 'fabricante', 'label': 'Específica del fabricante', 'next': 'q_frec',
+             {'value': 'fabricante', 'label': 'Específica del fabricante', 'next': 'q_crit',
               'assign': {'supply_type': 'fabricante'}},
-             {'value': 'medida', 'label': 'A medida (bajo plano)', 'next': 'q_frec',
+             {'value': 'medida', 'label': 'A medida (bajo plano)', 'next': 'q_crit',
               'assign': {'supply_type': 'medida'}},
          ]},
-        {'id': 'q_frec', 'type': 'question', 'text': '¿Su uso es muy frecuente (alta rotación o muy estándar)?',
-         'yes': 'cls_a', 'no': 'q_crit'},
         {'id': 'q_crit', 'type': 'question', 'text': '¿Su fallo afecta a un equipo crítico?',
-         'yes': 'q_prev', 'no': 'q_hist'},
+         'yes': 'q_hist', 'no': 'q_frec'},
+        {'id': 'q_frec', 'type': 'question', 'text': '¿Su uso es muy frecuente?',
+         'yes': 'cls_a', 'no': 'cls_c'},
         {'id': 'q_hist', 'type': 'question',
-         'text': '¿Ha habido fallos en el pasado que afectaran a seguridad, producción o calidad?',
-         'yes': 'q_prev', 'no': 'cls_c'},
+         'text': '¿Ha habido fallos que afectaran a seguridad, producción o calidad?',
+         'yes': 'cls_a', 'no': 'q_prev'},
         {'id': 'q_prev', 'type': 'question', 'text': '¿Se puede prever el fallo con inspecciones periódicas?',
-         'yes': 'q_tiempo', 'no': 'q_igual'},
+         'yes': 'q_tiempo', 'no': 'q_prov'},
         {'id': 'q_tiempo', 'type': 'question',
-         'text': 'Una vez detectado el fallo incipiente, ¿se llega a tiempo de comprar el repuesto?',
-         'yes': 'cls_b', 'no': 'cls_a'},
-        {'id': 'q_igual', 'type': 'question', 'text': '¿Se tarda lo mismo en reparar haya o no haya repuesto?',
+         'text': 'Una vez detectado el fallo, ¿se llega a tiempo de adquirir el repuesto?',
          'yes': 'cls_b', 'no': 'q_prov'},
         {'id': 'q_prov', 'type': 'question',
          'text': '¿Es posible una medida provisional mientras llega el repuesto?',
+         'yes': 'cls_b', 'no': 'q_igual'},
+        {'id': 'q_igual', 'type': 'question', 'text': '¿Se tarda lo mismo en reparar haya o no haya repuesto?',
          'yes': 'cls_b', 'no': 'cls_a'},
         {'id': 'cls_a', 'type': 'end', 'tone': 'danger', 'title': 'Repuesto A · mantener en stock',
          'text': 'Define stock mínimo (punto de pedido) y cantidad a pedir; buscar siempre el mínimo imprescindible.',
@@ -362,7 +343,6 @@ ESTRATEGIA_FALLO = {
     'icon': 'fa-project-diagram',
     'applies_to': 'equipment|none',
     'who': 'Ingeniería de mantenimiento / técnico con experiencia',
-    'source': 'Videos «¿Existe la criticidad de equipos?», «RCM: flujograma de decisión», mantenimiento basado en condición',
     'description': 'Para cada modo de fallo importante decide qué tarea lo evita o lo detecta a tiempo: '
                    'condición (predictivo), sistemática, prueba de fallos ocultos, rediseño o correctivo.',
     'start': 'q_oculto',
@@ -412,7 +392,6 @@ FLUJO_OT = {
     'applies_to': 'work_order',
     'map': True,
     'who': 'Producción, jefe de mantenimiento, planificador, técnico',
-    'source': 'Libro cap. 9.1 (diagrama de flujo de OT) y cap. 4.1 (tiempos de una reparación)',
     'description': 'Del aviso al cierre: quién hace cada paso y qué decisiones se toman. Seleccionando una '
                    'OT se ve en qué punto está.',
     'start': 'aviso',
@@ -422,9 +401,9 @@ FLUJO_OT = {
         {'id': 'prio', 'type': 'step', 'who': 'Jefe de mantenimiento', 'text': 'Asignar prioridad (diagrama)',
          'detail': 'P0…ESP según preguntas, no a criterio del solicitante.', 'next': 'q_inm'},
         {'id': 'q_inm', 'type': 'question', 'text': '¿Emergencia (P0)?', 'yes': 'q_pers', 'no': 'q_estado'},
-        {'id': 'q_pers', 'type': 'question', 'text': '¿Hay personal en planta?', 'yes': 'ejec', 'no': 'reten'},
+        {'id': 'q_pers', 'type': 'question', 'text': '¿Hay personal en planta?', 'yes': 'prep', 'no': 'reten'},
         {'id': 'reten', 'type': 'step', 'who': 'Jefe de mantenimiento', 'text': 'Llamar a guardia / retén',
-         'next': 'ejec'},
+         'next': 'permiso'},
         {'id': 'q_estado', 'type': 'question', 'text': '¿Seguimiento o espera (SEG/ESP)?',
          'yes': 'vigilar', 'no': 'q_parada'},
         {'id': 'vigilar', 'type': 'step', 'who': 'Mantenimiento', 'text': 'Vigilar evolución / esperar recursos',
@@ -541,7 +520,7 @@ def edges(tree):
         elif kind == 'choice':
             seen = {}
             for opt in node['options']:
-                seen.setdefault(opt['next'], []).append(opt['value'] if len(opt['value']) <= 3 else opt['label'].split(' (')[0])
+                seen.setdefault(opt['next'], []).append(opt['value'] if len(opt['value']) <= 3 else opt.get('short') or opt['label'].split(' (')[0].split(' /')[0])
             for target, labels in seen.items():
                 out.append((node['id'], target, ' / '.join(labels) if len(labels) < 4 else ''))
         elif kind == 'switch_max':

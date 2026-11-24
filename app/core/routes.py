@@ -568,3 +568,108 @@ def email_test():
     return render_template('config/email_test.html', provider=mailer.provider(), providers=dict(mailer.PROVIDERS),
                            smtp=cfg_view, sender=mailer.sender_email(), result=result,
                            default_to=current_user.email or '')
+
+
+# ---------------------------------------------------------------------------
+# Punto cero
+# ---------------------------------------------------------------------------
+ZERO_PHRASE = 'PUNTO CERO'
+ZERO_GROUPS = (
+    ('Equipos y plan', ('equipment', 'systems', 'frequency_groups', 'preventive_activities', 'preventive_schedules', 'standard_activities')),
+    ('Trabajo', ('incidents', 'work_orders', 'line_stops', 'external_services', 'minutes', 'safety_lockouts')),
+    ('Almacén y taller', ('spare_parts', 'spare_part_movements', 'tools', 'consumption_records')),
+    ('Método y guía', ('failure_analyses', 'diagnostic_entries', 'method_decisions', 'maintenance_windows', 'implementation_steps', 'maintenance_audits')),
+    ('Organización', ('areas', 'area_responsibles', 'line_stop_members', 'documents', 'notifications')),
+)
+
+
+@config_bp.route('/punto-cero', methods=['GET', 'POST'])
+@login_required
+def zero_point():
+    require()
+    if current_user.role != 'admin':
+        abort(403)
+    if request.method == 'POST':
+        errors = []
+        if not _check_code('zero', request.form.get('code')):
+            errors.append('El código no coincide (se generó uno nuevo).')
+        if (request.form.get('phrase') or '').strip() != ZERO_PHRASE:
+            errors.append(f'Escribe exactamente: {ZERO_PHRASE}')
+        if not request.form.get('ack'):
+            errors.append('Marca la casilla de entendimiento.')
+        if not _verify_password(current_user, request.form.get('password')):
+            errors.append('Contraseña incorrecta.')
+        if errors:
+            for err in errors:
+                flash(err, 'danger')
+            audit('reset', 'Punto cero rechazado', '; '.join(errors)[:1000])
+            return redirect(url_for('config.zero_point'))
+        try:
+            path, _ = backup_service.reset_data('zero', current_user)
+        except Exception as exc:
+            db.session.rollback()
+            current_app.logger.exception('Error en punto cero')
+            flash(f'No se completó: {exc}', 'danger')
+            return redirect(url_for('config.zero_point'))
+        flash(f'Sistema en punto cero. Respaldo previo: {os.path.basename(path)}. Empieza por el primer paso de la guía.', 'success')
+        return redirect(url_for('implantacion.index'))
+    counts = backup_service._table_counts()
+    doomed = backup_service.tables_for_scope('zero')
+    groups = [(label, sum(counts.get(t, 0) for t in tables)) for label, tables in ZERO_GROUPS]
+    total = sum(counts.get(t, 0) for t in doomed)
+    groups.append(('Historial y relaciones', total - sum(n for _, n in groups)))
+    from config import SAMI_ENV
+    return render_template('config/zero_point.html', groups=groups, total=total, phrase=ZERO_PHRASE, code=_one_time_code('zero'),
+                           env=SAMI_ENV, data_dir=current_app.config.get('DATA_DIR'), users=counts.get('users', 0))
+
+
+# ---------------------------------------------------------------------------
+# Personalización
+# ---------------------------------------------------------------------------
+@config_bp.route('/personalizacion', methods=['GET', 'POST'])
+@login_required
+def branding():
+    require()
+    from app.core import branding as brand
+    from app.models.setting import Setting
+    from app.storage import upload_dir
+    if request.method == 'POST':
+        import re
+        changes = []
+
+        def put(key, value):
+            if (Setting.get(key) or '') != value:
+                Setting.set(key, value)
+                changes.append(key)
+        name = (request.form.get('company_name') or '').strip()
+        if not name:
+            flash('El nombre de la empresa es obligatorio.', 'danger')
+            return redirect(url_for('config.branding'))
+        put('company_name', name[:120])
+        for key in ('company.tagline', 'company.plant', 'company.address', 'company.phone', 'company.maintenance_email'):
+            put(key, (request.form.get(key) or '').strip()[:250])
+        palette = request.form.get('palette')
+        if palette in brand.PALETTES or palette == 'propia':
+            put('ui.palette', palette)
+        color = request.form.get('primary_color') or ''
+        if re.fullmatch(r'#[0-9a-fA-F]{6}', color):
+            put('ui.primary_color', color)
+        for field, key, allowed in (('logo', 'company_logo', ('png', 'jpg', 'jpeg', 'gif', 'svg')), ('favicon', 'ui.favicon', ('png', 'ico', 'svg'))):
+            if request.form.get(f'remove_{field}'):
+                put(key, '')
+            f = request.files.get(field)
+            if f and f.filename:
+                ext = f.filename.rsplit('.', 1)[-1].lower()
+                if ext not in allowed:
+                    flash(f'Formato no permitido para {field}: usa {", ".join(allowed).upper()}.', 'danger')
+                    continue
+                filename = f'{field}_{datetime.now():%Y%m%d_%H%M%S}.{ext}'
+                f.save(os.path.join(upload_dir('logo'), filename))
+                put(key, f'uploads/logo/{filename}')
+        if changes:
+            audit('settings', 'Personalización', ', '.join(changes))
+        flash('Personalización guardada.' if changes else 'Sin cambios.', 'success' if changes else 'info')
+        return redirect(url_for('config.branding'))
+    get = lambda k, d='': Setting.get(k) or d  # noqa: E731
+    return render_template('config/branding.html', palettes=brand.PALETTES, active=get('ui.palette', brand.DEFAULT), get=get,
+                           color=cfg('ui.primary_color') or '#1d5f9e', favicon=get('ui.favicon'))

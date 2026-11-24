@@ -22,154 +22,159 @@ def I(label, icon='', endpoint='', module='', action='ver', children=None, roles
     return Item(label, icon, endpoint, args, module, action, children or [], roles, badge)
 
 
+# Áreas de trabajo en el orden del ciclo de mantenimiento. La barra lateral sólo muestra la activa.
 MENU = [
-    ('operacion', 'Operación', 'fa-industry', [
-        I('Tablero', 'fa-home', 'dashboard.index', 'dashboard'),
-        I('Incidencias', 'fa-exclamation-triangle', module='incidents', children=[
-            I('Abiertas', 'fa-inbox', 'incidents.index', 'incidents'),
-            I('Reportar incidencia', 'fa-bullhorn', 'incidents.create', 'incidents', 'crear'),
-            I('Mis reportes', 'fa-user', 'incidents.index', 'incidents', mine='1', status='all'),
-            I('Historial completo', 'fa-history', 'incidents.index', 'incidents', status='all'),
+    ('inicio', 'Inicio', 'fa-house', [
+        I('Tablero', 'fa-gauge-high', 'dashboard.index', 'dashboard'),
+        I('Guía de implantación', 'fa-route', 'implantacion.index', 'implantacion'),
+        I('Auditoría y punto de partida', 'fa-clipboard-list', 'implantacion.audit', 'implantacion'),
+        I('Mapa del ciclo', 'fa-map-signs', 'metodo.index', 'metodo'),
+        I('Diagramas de decisión', 'fa-project-diagram', 'metodo.trees', 'metodo'),
+        I('Notificaciones', 'fa-bell', 'notifications.index', 'notifications'),
+        I('Mi perfil', 'fa-user-circle', 'admin.profile'),
+    ]),
+    ('activos', 'Equipos', 'fa-microchip', [
+        I('Lista de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
+        I('Árbol por sistema', 'fa-sitemap', 'equipment.tree_view', 'equipment'),
+        I('Análisis del equipo', 'fa-scale-balanced', module='equipment', children=[
+            I('Criticidad y modelo (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='analisis_equipo'),
+            I('Resumen de criticidad', 'fa-chart-line', 'criticality.index', 'equipment'),
+            I('Estrategia por modo de fallo', 'fa-shield-alt', 'metodo.diagram', 'metodo', key='estrategia_fallo'),
         ]),
-        I('Paros de línea', 'fa-stop-circle', module='line_stops', children=[
-            I('Paros', 'fa-list', 'line_stops.list_stops', 'line_stops'),
-            I('Alertas personalizadas', 'fa-bell', 'line_stops.alerts_list', 'line_stops', 'configurar'),
-            I('Configuración del módulo', 'fa-sliders-h', module='line_stops', action='configurar', children=[
-                I('Miembros y roles del módulo', 'fa-user-tag', 'line_stops.members', 'line_stops', 'configurar'),
-                I('Áreas y responsables', 'fa-sitemap', 'admin.areas', 'line_stops', 'configurar'),
-            ]),
+        I('Códigos QR', 'fa-qrcode', module='equipment', children=[
+            I('Escanear QR', 'fa-camera', 'qr.scan', 'equipment'),
+            I('Etiquetas y llave de ejecución', 'fa-print', 'qr.labels', 'equipment', 'exportar', roles=('admin', 'supervisor')),
+            I('Bitácora de escaneos', 'fa-history', 'qr.scans', 'equipment', roles=('admin', 'supervisor')),
         ]),
-        I('Minutas', 'fa-comments', module='minutes', children=[
-            I('Todas las minutas', 'fa-list', 'minutes.list_minutes', 'minutes'),
-            I('Mis minutas', 'fa-user', 'minutes.my_minutes', 'minutes'),
-            I('Mis pendientes', 'fa-clock', 'minutes.pending_minutes', 'minutes', badge='minutes_pending_tasks'),
-            I('Nueva minuta', 'fa-plus', 'minutes.create', 'minutes', 'crear'),
-            I('Eliminadas', 'fa-trash-alt', 'minutes.deleted_minutes', 'minutes', 'eliminar'),
+        I('Documentación', 'fa-archive', module='documents', children=[
+            I('Archivo', 'fa-folder-open', 'documents.index', 'documents'),
+            I('Archivar documento', 'fa-file-upload', 'documents.create', 'documents', 'crear'),
+            I('Carga masiva', 'fa-upload', 'documents.bulk_upload', 'documents', 'crear'),
         ]),
     ]),
-    ('mantenimiento', 'Mantenimiento', 'fa-tools', [
-        I('Órdenes de trabajo', 'fa-clipboard-list', module='work_orders', children=[
-            I('Todas las órdenes', 'fa-list', 'work_orders.list_orders', 'work_orders'),
-            I('Nueva orden correctiva', 'fa-plus', 'work_orders.create_order', 'work_orders', 'crear'),
+    ('planificar', 'Planificar', 'fa-calendar-check', [
+        I('Calendario', 'fa-calendar-alt', 'preventive.calendar', 'preventive'),
+        I('Programa por equipo', 'fa-tasks', 'preventive.dashboard', 'preventive'),
+        I('Tareas programadas', 'fa-stream', 'preventive.tasks', 'preventive'),
+        I('Plan de mantenimiento', 'fa-drafting-compass', module='preventive', action='crear', children=[
+            I('Grupos y frecuencias', 'fa-layer-group', 'preventive.groups_list', 'preventive', 'crear'),
+            I('Nuevo grupo', 'fa-plus', 'preventive.group_create', 'preventive', 'crear'),
+            I('Tareas estándar', 'fa-book', 'preventive.catalog', 'preventive', 'crear'),
+            I('Planes archivados', 'fa-file-lines', 'documents.index', 'documents', section='plans'),
         ]),
-        I('Preventivos', 'fa-calendar-check', module='preventive', children=[
-            I('Calendario y planificador', 'fa-calendar-alt', 'preventive.calendar', 'preventive'),
-            I('Actividades por equipo', 'fa-tasks', 'preventive.dashboard', 'preventive'),
-            I('Programación', 'fa-stream', 'preventive.tasks', 'preventive'),
-            I('Planeación', 'fa-drafting-compass', module='preventive', action='crear', children=[
-                I('Grupos y reprogramación', 'fa-layer-group', 'preventive.groups_list', 'preventive', 'crear'),
-                I('Nuevo grupo', 'fa-plus', 'preventive.group_create', 'preventive', 'crear'),
-                I('Actividades estándar', 'fa-book', 'preventive.catalog', 'preventive', 'crear'),
-            ]),
-        ]),
+        I('Ventanas de mantenimiento', 'fa-calendar-week', 'metodo.windows', 'metodo'),
         I('Mantenimiento autónomo', 'fa-broom', module='autonomous', children=[
             I('Pendientes', 'fa-clock', 'autonomous.pending', 'autonomous'),
             I('Historial', 'fa-history', 'autonomous.history', 'autonomous'),
-            I('Gestionar actividades', 'fa-cog', 'autonomous.activities', 'autonomous', 'crear'),
-            I('Nueva actividad', 'fa-plus', 'autonomous.activity_create', 'autonomous', 'crear'),
-        ]),
-        I('Servicios externos', 'fa-truck', 'external_services.list_services', 'external_services'),
-        I('Gestión integral', 'fa-sitemap', module='metodo', children=[
-            I('Mapa del proceso', 'fa-map-signs', 'metodo.index', 'metodo'),
-            I('Diagramas de decisión', 'fa-project-diagram', 'metodo.trees', 'metodo'),
-            I('Tablero de prioridades', 'fa-sort-amount-down', 'metodo.priorities', 'metodo'),
-            I('Ventanas de mantenimiento', 'fa-calendar-week', 'metodo.windows', 'metodo'),
-            I('Análisis de fallos', 'fa-microscope', 'metodo.analyses', 'metodo'),
-            I('Ayuda al diagnóstico', 'fa-stethoscope', 'metodo.diagnostics', 'metodo'),
-            I('Indicadores (KPI)', 'fa-tachometer-alt', 'metodo.kpis', 'metodo'),
-        ]),
-        I('Flujos de proceso', 'fa-project-diagram', 'processes.index', 'processes'),
-        I('Aprobaciones', 'fa-check-double', module='workflows', children=[
-            I('Mi bandeja de aprobación', 'fa-inbox', 'workflows.inbox', 'workflows'),
-            I('Documentos en flujo', 'fa-stream', 'workflows.documents', 'workflows'),
-            I('Estrategias de liberación', 'fa-sitemap', 'workflows.definitions', 'workflows', 'configurar'),
+            I('Actividades', 'fa-cog', 'autonomous.activities', 'autonomous', 'crear'),
         ]),
     ]),
-    ('activos', 'Activos e inventario', 'fa-boxes', [
-        I('Equipos', 'fa-microchip', module='equipment', children=[
-            I('Gestión de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
-            I('Árbol por sistema', 'fa-sitemap', 'equipment.tree_view', 'equipment'),
-            I('Criticidad', 'fa-chart-line', 'criticality.index', 'equipment'),
-            I('Códigos QR', 'fa-qrcode', module='equipment', children=[
-                I('Escanear QR', 'fa-camera', 'qr.scan', 'equipment'),
-                I('Etiquetas y llave de ejecución', 'fa-print', 'qr.labels', 'equipment', 'exportar',
-                  roles=('admin', 'supervisor')),
-                I('Bitácora de escaneos', 'fa-history', 'qr.scans', 'equipment', roles=('admin', 'supervisor')),
-            ]),
+    ('ejecutar', 'Ejecutar', 'fa-screwdriver-wrench', [
+        I('1 · Avisos', 'fa-bullhorn', module='incidents', children=[
+            I('Por atender', 'fa-inbox', 'incidents.index', 'incidents'),
+            I('Reportar un aviso', 'fa-plus', 'incidents.create', 'incidents', 'crear'),
+            I('Mis reportes', 'fa-user', 'incidents.index', 'incidents', mine='1', status='all'),
+            I('Historial', 'fa-history', 'incidents.index', 'incidents', status='all'),
         ]),
-        I('Inventario', 'fa-boxes', module='spare_parts', children=[
-            I('Existencias', 'fa-eye', 'spare_parts.inventory', 'spare_parts'),
-            I('Nueva refacción', 'fa-plus', 'spare_parts.create', 'spare_parts', 'crear'),
-            I('Movimientos', 'fa-exchange-alt', module='spare_parts', children=[
-                I('Registrar movimiento', 'fa-arrow-right', 'spare_parts.add_movement', 'spare_parts', 'crear', part_id=0),
-                I('Historial', 'fa-history', 'spare_parts.movements_list', 'spare_parts'),
-                I('Transferencias', 'fa-random', 'spare_parts.transfer', 'spare_parts', 'editar'),
-            ]),
-            I('Consumibles', 'fa-oil-can', module='spare_parts', children=[
-                I('Resumen', 'fa-list', 'consumables.index', 'spare_parts'),
-                I('Importar desde Excel', 'fa-file-excel', 'consumables.import_items', 'spare_parts', 'crear'),
-                I('Vincular a actividades', 'fa-link', 'spare_parts.assign_activity', 'spare_parts', 'editar'),
-            ]),
-            I('Ubicaciones', 'fa-warehouse', module='spare_parts', children=[
-                I('Mapa de ubicaciones', 'fa-sitemap', 'spare_parts.location_map', 'spare_parts'),
-                I('Administrar ubicaciones', 'fa-cog', 'spare_parts.locations_admin', 'spare_parts', 'configurar'),
-            ]),
-            I('Ayuda', 'fa-question-circle', 'spare_parts.help', 'spare_parts'),
+        I('2 · Prioridades', 'fa-sort-amount-down', module='metodo', children=[
+            I('Tablero de prioridades', 'fa-table-columns', 'metodo.priorities', 'metodo'),
+            I('Asignar con el diagrama', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='prioridad'),
+        ]),
+        I('3 · Órdenes de trabajo', 'fa-clipboard-list', module='work_orders', children=[
+            I('Todas las órdenes', 'fa-list', 'work_orders.list_orders', 'work_orders'),
+            I('Nueva orden', 'fa-plus', 'work_orders.create_order', 'work_orders', 'crear'),
+            I('¿En qué paso está?', 'fa-route', 'metodo.diagram', 'metodo', key='flujo_ot'),
+            I('Aprobaciones', 'fa-check-double', 'workflows.inbox', 'workflows'),
+            I('Documentos en flujo', 'fa-stream', 'workflows.documents', 'workflows'),
+        ]),
+        I('4 · Trabajo seguro', 'fa-lock', module='safety', children=[
+            I('Bloqueos activos', 'fa-lock', 'safety.lockouts', 'safety', status='applied'),
+            I('Procedimientos', 'fa-list-ol', 'safety.procedures', 'safety'),
+            I('Nuevo procedimiento', 'fa-plus', 'safety.procedure_create', 'safety', 'crear'),
+            I('Histórico', 'fa-history', 'safety.lockouts', 'safety'),
+        ]),
+        I('Paros de línea', 'fa-stop-circle', module='line_stops', children=[
+            I('Paros', 'fa-list', 'line_stops.list_stops', 'line_stops'),
+            I('Alertas', 'fa-bell', 'line_stops.list_alerts', 'line_stops', 'configurar'),
+            I('Miembros y roles', 'fa-user-tag', 'line_stops.members', 'line_stops', 'configurar'),
+        ]),
+        I('Servicios externos', 'fa-truck', 'external_services.list_services', 'external_services'),
+        I('Minutas', 'fa-comments', module='minutes', children=[
+            I('Todas', 'fa-list', 'minutes.list_minutes', 'minutes'),
+            I('Mis minutas', 'fa-user', 'minutes.my_minutes', 'minutes'),
+            I('Mis pendientes', 'fa-clock', 'minutes.pending_minutes', 'minutes', badge='minutes_pending_tasks'),
+            I('Nueva', 'fa-plus', 'minutes.create', 'minutes', 'crear'),
+            I('Eliminadas', 'fa-trash-alt', 'minutes.deleted_minutes', 'minutes', 'eliminar'),
+        ]),
+    ]),
+    ('almacen', 'Almacén y taller', 'fa-boxes-stacked', [
+        I('Existencias', 'fa-boxes', 'spare_parts.inventory', 'spare_parts'),
+        I('Clasificar repuesto (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='repuesto'),
+        I('Nueva refacción', 'fa-plus', 'spare_parts.create', 'spare_parts', 'crear'),
+        I('Movimientos', 'fa-exchange-alt', module='spare_parts', children=[
+            I('Registrar movimiento', 'fa-arrow-right', 'spare_parts.add_movement', 'spare_parts', 'crear', part_id=0),
+            I('Historial', 'fa-history', 'spare_parts.movements_list', 'spare_parts'),
+            I('Transferencias', 'fa-random', 'spare_parts.transfer', 'spare_parts', 'editar'),
+        ]),
+        I('Consumibles', 'fa-oil-can', module='spare_parts', children=[
+            I('Resumen', 'fa-list', 'consumables.index', 'spare_parts'),
+            I('Consumo de materiales', 'fa-chart-bar', 'consumables.report', 'spare_parts'),
+            I('Importar desde Excel', 'fa-file-excel', 'consumables.import_items', 'spare_parts', 'crear'),
+            I('Vincular a actividades', 'fa-link', 'spare_parts.assign_activity', 'spare_parts', 'editar'),
+        ]),
+        I('Ubicaciones', 'fa-warehouse', module='spare_parts', children=[
+            I('Mapa de ubicaciones', 'fa-sitemap', 'spare_parts.location_map', 'spare_parts'),
+            I('Administrar', 'fa-cog', 'spare_parts.locations_admin', 'spare_parts', 'configurar'),
         ]),
         I('Herramientas', 'fa-wrench', module='tools', children=[
             I('Catálogo', 'fa-th', 'tools.index', 'tools'),
             I('Mis préstamos', 'fa-hand-holding', 'tools.my_loans', 'tools'),
             I('Nueva herramienta', 'fa-plus', 'tools.create', 'tools', 'crear'),
         ]),
-        I('Documentación', 'fa-archive', module='documents', children=[
-            I('Archivo', 'fa-folder-open', 'documents.index', 'documents'),
-            I('Archivar documento', 'fa-file-upload', 'documents.create', 'documents', 'crear'),
-            I('Carga masiva', 'fa-upload', 'documents.bulk_upload', 'documents', 'crear'),
-            I('Planes de mantenimiento', 'fa-calendar-check', 'documents.index', 'documents', section='plans'),
-        ]),
+        I('Ayuda', 'fa-question-circle', 'spare_parts.help', 'spare_parts'),
     ]),
-    ('seguridad', 'Seguridad industrial', 'fa-hard-hat', [
-        I('Bloqueo / etiquetado', 'fa-lock', module='safety', children=[
-            I('Procedimientos', 'fa-list-ol', 'safety.procedures', 'safety'),
-            I('Bloqueos activos', 'fa-lock', 'safety.lockouts', 'safety', status='applied'),
-            I('Registro histórico', 'fa-history', 'safety.lockouts', 'safety'),
-            I('Nuevo procedimiento', 'fa-plus', 'safety.procedure_create', 'safety', 'crear'),
+    ('mejorar', 'Mejorar', 'fa-chart-line', [
+        I('Indicadores', 'fa-tachometer-alt', 'metodo.kpis', 'metodo'),
+        I('Análisis de fallos', 'fa-microscope', 'metodo.analyses', 'metodo'),
+        I('Causa del fallo (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='causa_fallo'),
+        I('¿Requiere análisis? (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='necesidad_analisis'),
+        I('Ayuda al diagnóstico', 'fa-stethoscope', 'metodo.diagnostics', 'metodo'),
+        I('Confiabilidad', 'fa-heartbeat', 'ram_dashboard.index', 'ram'),
+        I('Reportes', 'fa-file-lines', module='informes', children=[
+            I('Reportes en Excel', 'fa-file-excel', 'informes.index', 'informes'),
+            I('Órdenes en PDF', 'fa-file-pdf', 'reports.index', 'reports'),
         ]),
-    ]),
-    ('analisis', 'Análisis y reportes', 'fa-chart-line', [
-        I('Reportes informativos (Excel)', 'fa-file-excel', 'informes.index', 'informes'),
-        I('Confiabilidad (RAM)', 'fa-heartbeat', 'ram_dashboard.index', 'ram'),
-        I('Reportes PDF de órdenes', 'fa-file-pdf', 'reports.index', 'reports'),
-        I('Consumo de materiales', 'fa-chart-bar', 'consumables.report', 'spare_parts'),
+        I('Flujos paso a paso', 'fa-shoe-prints', 'processes.index', 'processes'),
         I('Roadmap', 'fa-road', 'roadmap.index', 'roadmap', roles=('admin', 'supervisor')),
     ]),
-    ('sistema', 'Sistema', 'fa-cogs', [
-        I('Centro de configuración', 'fa-sliders-h', module='settings', children=[
-            I('Inicio', 'fa-th-large', 'config.index', 'settings'),
-            I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
-            I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),
-            I('Correo electrónico', 'fa-envelope-open-text', 'config.email_test', 'settings'),
-            I('Configuración PDF', 'fa-file-pdf', module='reports', action='ver', roles=('admin',), children=[
-                I('Todos los documentos', 'fa-th-list', 'reports.pdf_documents', 'reports', roles=('admin',)),
-                I('Orden de trabajo (correctivo)', 'fa-file-pdf', 'reports.config', 'reports', roles=('admin',), template_key='work_order'),
-                I('Orden de trabajo preventivo', 'fa-file-pdf', 'reports.config', 'reports', roles=('admin',), template_key='preventive_work_order'),
-                I('Minuta', 'fa-file-pdf', 'reports.config', 'reports', roles=('admin',), template_key='minute_report'),
-                I('Paro de línea', 'fa-file-pdf', 'reports.config', 'reports', roles=('admin',), template_key='line_stop_report'),
-                I('Servicio externo', 'fa-file-pdf', 'reports.config', 'reports', roles=('admin',), template_key='external_service_report'),
-                I('Incidencia', 'fa-file-pdf', 'reports.config', 'reports', roles=('admin',), template_key='incident_report'),
-                I('Bloqueo LOTO', 'fa-file-pdf', 'reports.config', 'reports', roles=('admin',), template_key='lockout_report'),
-                I('Plan de mantenimiento', 'fa-file-pdf', 'reports.config', 'reports', roles=('admin',), template_key='maintenance_plan'),
-                I('Análisis de fallo', 'fa-file-pdf', 'reports.config', 'reports', roles=('admin',), template_key='failure_analysis'),
-            ]),
-            I('Tasas de cambio', 'fa-exchange-alt', 'config.exchange_rates', 'settings'),
-            I('Entornos y bases de datos', 'fa-database', 'environments.index', 'settings', 'configurar'),
+    ('administrar', 'Administrar', 'fa-gear', [
+        I('Personalización', 'fa-palette', 'config.branding', 'settings', 'configurar'),
+        I('Zonas y responsables', 'fa-map-location-dot', 'admin.areas', 'line_stops', 'configurar'),
+        I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
+        I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),
+        I('Documentos PDF', 'fa-file-pdf', 'reports.pdf_documents', 'reports', roles=('admin',)),
+        I('Correo electrónico', 'fa-envelope-open-text', 'config.email_test', 'settings'),
+        I('Estrategias de aprobación', 'fa-sitemap', 'workflows.definitions', 'workflows', 'configurar'),
+        I('Tasas de cambio', 'fa-exchange-alt', 'config.exchange_rates', 'settings'),
+        I('Datos y seguridad', 'fa-shield-halved', module='settings', action='configurar', children=[
             I('Respaldos', 'fa-history', 'config.backups', 'settings', 'configurar'),
+            I('Punto cero', 'fa-power-off', 'config.zero_point', 'settings', 'configurar', roles=('admin',)),
+            I('Entornos', 'fa-database', 'environments.index', 'settings', 'configurar'),
             I('Bitácora de auditoría', 'fa-clipboard-check', 'config.audit', 'settings', 'configurar'),
         ]),
-        I('Notificaciones', 'fa-bell', 'notifications.index', 'notifications'),
-        I('Mi perfil', 'fa-user-circle', 'admin.profile'),
+        I('Todas las configuraciones', 'fa-sliders-h', 'config.index', 'settings'),
     ]),
 ]
+
+# Área a la que pertenece cada módulo cuando la pantalla no está en el menú
+BLUEPRINT_AREA = {
+    'dashboard': 'inicio', 'implantacion': 'inicio', 'notifications': 'inicio', 'equipment': 'activos', 'criticality': 'activos',
+    'qr': 'activos', 'documents': 'activos', 'preventive': 'planificar', 'autonomous': 'planificar', 'incidents': 'ejecutar',
+    'work_orders': 'ejecutar', 'attachments': 'ejecutar', 'workflows': 'ejecutar', 'safety': 'ejecutar', 'line_stops': 'ejecutar',
+    'external_services': 'ejecutar', 'minutes': 'ejecutar', 'spare_parts': 'almacen', 'consumables': 'almacen', 'tools': 'almacen',
+    'metodo': 'mejorar', 'ram_dashboard': 'mejorar', 'informes': 'mejorar', 'processes': 'mejorar', 'roadmap': 'mejorar',
+    'config': 'administrar', 'settings': 'administrar', 'environments': 'administrar', 'admin': 'administrar', 'reports': 'administrar',
+}
 
 
 def _visible(item, user, can):
@@ -194,11 +199,39 @@ def _build(items, user, can, path):
         children = _build(item.children, user, can, path)
         if item.children and not children and not url:
             continue
-        active = bool(url) and (url.split('?')[0] == path or (len(url) > 1 and path.startswith(url.split('?')[0] + '/')))
+        score = _match(url, path)
+        best = max([score] + [c['score'] for c in children])
         result.append({'label': item.label, 'icon': item.icon, 'url': url, 'children': children,
-                       'badge': item.badge, 'active': active or any(c['active'] or c['open'] for c in children),
-                       'open': any(c['active'] or c['open'] for c in children)})
+                       'badge': item.badge, 'score': best, 'own': score})
     return result
+
+
+def _match(url, path):
+    """Qué tan bien corresponde un enlace del menú a la pantalla actual (0 = nada)."""
+    if not url:
+        return 0
+    base, _, query = url.partition('?')
+    if base == path:
+        if query:
+            from urllib.parse import parse_qsl
+            return len(base) * 10 + 5 if all(request.args.get(k) == v for k, v in parse_qsl(query)) else 0
+        return len(base) * 10 + 2
+    return len(base) * 10 if len(base) > 1 and path.startswith(base.rstrip('/') + '/') else 0
+
+
+def _flag(items, best):
+    for item in items:
+        item['open'] = any(c['score'] == best for c in item['children']) and best > 0
+        item['active'] = best > 0 and item['own'] == best
+        _flag(item['children'], best)
+
+
+def _first_url(items):
+    for item in items:
+        url = item['url'] or _first_url(item['children'])
+        if url:
+            return url
+    return None
 
 
 def build_menu(user, can):
@@ -209,6 +242,15 @@ def build_menu(user, can):
     for key, label, icon, items in MENU:
         children = _build(items, user, can, path)
         if children:
-            menu.append({'key': key, 'label': label, 'icon': icon, 'children': children,
-                         'open': any(c['active'] or c['open'] for c in children)})
+            menu.append({'key': key, 'label': label, 'icon': icon, 'children': children, 'url': _first_url(children),
+                         'score': max(c['score'] for c in children)})
+    best = max([m['score'] for m in menu] or [0])
+    current = next((m['key'] for m in menu if best > 0 and m['score'] == best), None)
+    if current is None:
+        current = BLUEPRINT_AREA.get((request.endpoint or '').split('.')[0])
+    if current not in {m['key'] for m in menu} and menu:
+        current = menu[0]['key']
+    for m in menu:
+        m['open'] = m['key'] == current
+        _flag(m['children'], best if m['open'] else 0)
     return menu

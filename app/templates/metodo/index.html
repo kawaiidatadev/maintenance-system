@@ -44,16 +44,10 @@
     <div class="col-md-6 col-xl-4">
         <a class="card card-body h-100 text-decoration-none" href="{{ url_for('metodo.diagram', key=t.key) }}">
             <div class="fw-semibold"><i class="fas {{ t.icon }} me-1"></i>{{ t.title }}</div>
-            <div class="small text-muted mt-1">{{ t.source }}</div>
+            <div class="small text-muted mt-1">{{ t.who }}</div>
         </a>
     </div>
     {% endfor %}
 </div>
 
-<div class="card mt-4"><div class="card-body small text-muted">
-    <i class="fas fa-book-open me-1"></i>Basado en la metodología de Santiago García Garrido (RENOVETEC) —
-    <em>Organización y gestión integral de mantenimiento</em> — y sus actualizaciones del canal «Ingeniería del
-    mantenimiento»: prioridad asignada por preguntas en 7 niveles (no por el solicitante), lo crítico son los fallos y no
-    los equipos, mantenimiento basado en condición y ventanas de mantenimiento. Los textos son una adaptación para SAMI.
-</div></div>
 {% endblock %}

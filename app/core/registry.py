@@ -54,6 +54,8 @@ MODULES = [
            description='Grupos, programas por equipo, checklist y calendario'),
     Module('autonomous', 'Mantenimiento autónomo', 'fa-broom', 'mantenimiento', ('autonomous',)),
     Module('external_services', 'Servicios externos', 'fa-truck', 'mantenimiento', ('external_services',)),
+    Module('implantacion', 'Guía de implantación', 'fa-route', 'operacion', ('implantacion',), ('ver', 'crear', 'editar'),
+           'Ruta paso a paso, auditoría y punto de partida'),
     Module('metodo', 'Gestión integral (método)', 'fa-sitemap', 'mantenimiento', ('metodo',),
            ('ver', 'crear', 'editar', 'eliminar', 'aprobar', 'exportar'),
            'Diagramas de decisión: criticidad, prioridades, fallos, repuestos, ventanas e indicadores'),

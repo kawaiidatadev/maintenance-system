@@ -1,4 +1,4 @@
-; ============================================================================
+﻿; ============================================================================
 ;  SAMI · Sistema de Asistencia al Mantenimiento Industrial
 ;  Instalador Windows (Inno Setup 6) — NO requiere administrador.
 ;
@@ -13,7 +13,7 @@
 ; ============================================================================
 #define AppName "SAMI - Mantenimiento"
 #ifndef AppVersion
-  #define AppVersion "2.6.0"
+  #define AppVersion "2.7.0"
 #endif
 #define TaskName "SAMI Servidor"
 
@@ -55,7 +55,7 @@ Name: "server"; Description: "Servidor de red"; Types: server; Flags: exclusive
 Name: "client"; Description: "Acceso de cliente"; Types: client; Flags: exclusive
 
 [Tasks]
-Name: "seeddata"; Description: "Cargar los datos reales del sistema anterior (sólo si la carpeta de datos está vacía)"; Components: production server; Check: SeedAvailable
+Name: "seeddata"; Description: "Cargar los datos reales del sistema anterior (sólo si la carpeta de datos está vacía)"; Components: production server; Check: SeedAvailable; Flags: unchecked
 Name: "envshortcuts"; Description: "Accesos directos a los entornos de Pruebas y Capacitación"; Components: production server
 Name: "firewall"; Description: "Permitir el acceso desde otras computadoras (regla de firewall, requiere administrador)"; Components: server; Check: IsAdminInstallMode
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"

@@ -43,7 +43,7 @@ SEGMENTS = [
             Field('company.address', 'Dirección', default=''),
             Field('company.phone', 'Teléfono', default=''),
             Field('company.maintenance_email', 'Correo del área de mantenimiento', default=''),
-        ], link='settings.index'),
+        ], link='config.branding'),
         Section('regional', 'Regional', 'fa-globe-americas', 'Zona horaria y formatos', [
             Field('timezone', 'Zona horaria', 'select', 'America/Mexico_City', choices=TIMEZONES),
             Field('date_format', 'Formato de fecha', 'select', '%d/%m/%Y',

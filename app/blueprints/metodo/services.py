@@ -454,7 +454,7 @@ def stage_status():
 
 
 # ---------------------------------------------------------------------------
-# Indicadores (libro cap. 9.2)
+# Indicadores
 # ---------------------------------------------------------------------------
 def month_range(year, month):
     start = datetime(year, month, 1)
@@ -472,10 +472,11 @@ def _pct(num, den):
     return round(100.0 * num / den, 1) if den else None
 
 
-def kpis(start, end):
+def kpis(start, end, with_costs=True, orders=None, equipment=None):
     from app.models.equipment import Equipment
     from app.models.work_order import WorkOrder
-    orders = WorkOrder.query.filter(WorkOrder.status != 'cancelled').all()
+    if orders is None:
+        orders = WorkOrder.query.filter(WorkOrder.status != 'cancelled').all()
     created = [o for o in orders if o.created_at and start <= o.created_at < end]
     finished = [o for o in orders if o.completion_date and start <= o.completion_date < end]
     corrective = [o for o in created if o.work_type != 'preventive']
@@ -487,7 +488,8 @@ def kpis(start, end):
 
     period_h = (min(end, now) - start).total_seconds() / 3600.0 if start < now else 0
     period_h *= float(_cfg('metodo.operating_hours_day', 24)) / 24.0
-    equipment = Equipment.query.all()
+    if equipment is None:
+        equipment = Equipment.query.all()
     significant = [e for e in equipment if e.criticality in ('A', 'B')] or equipment
     sig_ids = {e.id for e in significant}
     failures = [o for o in corrective if o.equipment_id in sig_ids]
@@ -515,6 +517,8 @@ def kpis(start, end):
 
     costs = None
     try:
+        if not with_costs:
+            raise LookupError
         from app.services.costs import RUBROS, period_costs
         summary = period_costs(start.date(), (end - timedelta(days=1)).date())
         costs = {'currency': summary.currency, 'total': summary.total,
