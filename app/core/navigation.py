@@ -165,6 +165,7 @@ MENU = [
         I('Datos y seguridad', 'fa-shield-halved', module='settings', action='configurar', children=[
             I('Respaldos', 'fa-history', 'config.backups', 'settings', 'configurar'),
             I('Punto cero', 'fa-power-off', 'config.zero_point', 'settings', 'configurar', roles=('admin',)),
+            I('Conexión y pendientes', 'fa-plug', 'config.sync', 'settings', 'configurar'),
             I('Entornos', 'fa-database', 'environments.index', 'settings', 'configurar'),
             I('Bitácora de auditoría', 'fa-clipboard-check', 'config.audit', 'settings', 'configurar'),
         ]),

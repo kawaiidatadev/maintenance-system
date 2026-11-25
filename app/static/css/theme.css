@@ -413,3 +413,5 @@ input:disabled, textarea:disabled, select:disabled { background-color: var(--bs-
 .seg-help { padding: 0 .7rem .6rem; margin: 0; font-size: .8rem; color: var(--side-muted); }
 .help-off .page-help, .help-off .fh, .help-off .seg-help { display: none; }
 #samiHelpToggle { border: 0; color: rgba(255,255,255,.85); } #samiHelpToggle[aria-pressed="false"] { opacity: .55; }
+
+.offline-bar { background: #8a1f1f; color: #fff; text-align: center; font-size: .86rem; padding: .3rem .8rem; } .offline-bar a { color: #fff; margin-left: .5rem; }

@@ -22,7 +22,7 @@
 <form class="row g-2 mb-3" method="get">
     <div class="col-md-5"><input type="search" name="q" class="form-control" placeholder="Usuario, nombre, correo, departamento…" value="{{ request.args.get('q','') }}"></div>
     <div class="col-md-3"><select name="profile" class="form-select"><option value="">Todos los perfiles</option>{% for p in profiles %}<option value="{{ p.key }}" {{ 'selected' if request.args.get('profile') == p.key }}>{{ p.name }}</option>{% endfor %}</select></div>
-    <div class="col-md-3"><select name="status" class="form-select">{% for k, l in [('active','Activos'),('inactive','Inactivos'),('all','Todos')] %}<option value="{{ k }}" {{ 'selected' if request.args.get('status','active') == k }}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-3"><select name="status" class="form-select">{% for k, l in [('active','Activos'),('inactive','Inactivos'),('all','Todos'),('deleted','Eliminados')] %}<option value="{{ k }}" {{ 'selected' if request.args.get('status','active') == k }}>{{ l }}</option>{% endfor %}</select></div>
     <div class="col-md-1"><button class="btn btn-outline-primary w-100"><i class="fas fa-filter"></i></button></div>
 </form>
 
@@ -49,8 +49,11 @@
             <div class="btn-group btn-group-sm">
                 <a href="{{ url_for('admin.edit_user', id=u.id) }}" class="btn btn-outline-secondary" title="Ficha de personal"><i class="fas fa-id-card"></i></a>
                 <form method="POST" action="{{ url_for('config.user_update', user_id=u.id) }}"><input type="hidden" name="action" value="unlock"><button class="btn btn-outline-warning" title="Desbloquear"><i class="fas fa-unlock"></i></button></form>
-                {% if u.id != current_user.id and u.id not in last_admin %}
+                {% if u.deleted_at %}
+                <form method="POST" action="{{ url_for('config.user_update', user_id=u.id) }}"><input type="hidden" name="action" value="restore"><button class="btn btn-outline-success" title="Restaurar"><i class="fas fa-trash-arrow-up"></i></button></form>
+                {% elif u.id != current_user.id and u.id not in last_admin %}
                 <form method="POST" action="{{ url_for('config.user_update', user_id=u.id) }}"><input type="hidden" name="action" value="toggle"><button class="btn btn-outline-{{ 'danger' if u.is_active else 'success' }}" title="{{ 'Desactivar' if u.is_active else 'Activar' }}"><i class="fas {{ 'fa-user-slash' if u.is_active else 'fa-user-check' }}"></i></button></form>
+                {% if current_user.role == 'admin' %}<a class="btn btn-outline-danger" href="{{ url_for('config.user_delete', user_id=u.id) }}" title="Eliminar"><i class="fas fa-trash"></i></a>{% endif %}
                 {% endif %}
             </div>
         </td>

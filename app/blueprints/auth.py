@@ -75,6 +75,9 @@ def login():
                 flash('Tu cuenta de red es válida pero no está dada de alta en SAMI. Contacta al administrador.',
                       'warning')
                 return _render_login(settings)
+            if user.deleted_at:
+                flash('Esta cuenta fue eliminada de SAMI. Contacta al administrador.', 'danger')
+                return _render_login(settings)
             if not user.is_active:
                 flash('Esta cuenta está desactivada en SAMI. Contacta al administrador.', 'danger')
                 return _render_login(settings)

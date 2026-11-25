@@ -52,6 +52,16 @@ if not IS_FROZEN:
 DATA_DIR = os.environ.get('SAMI_DATA_DIR') or LOCAL_DIR
 if not DATA_DIR.startswith(('\\', '//')):
     DATA_DIR = os.path.abspath(DATA_DIR)
+
+# Elige la dirección del servidor que responda (\\\\mercury o su IP) y nunca impide arrancar
+import data_paths  # noqa: E402
+DATA_PRIMARY = DATA_DIR
+DATA_STATE = data_paths.resolve(DATA_PRIMARY, LOCAL_DIR) if os.environ.get('DB_ENGINE', 'sqlite' if IS_FROZEN else 'mysql').lower() == 'sqlite' \
+    else {'online': True, 'path': DATA_PRIMARY, 'primary': DATA_PRIMARY, 'identity': None, 'tried': []}
+DATA_OFFLINE = not DATA_STATE['online']
+# Sin conexión no se toca la red: todo lo que sea de trabajo va a la carpeta local
+OFFLINE_DIR = os.path.join(LOCAL_DIR, 'espejo')
+DATA_DIR = OFFLINE_DIR if DATA_OFFLINE else DATA_STATE['path']
 BASE_DATA_DIR = DATA_DIR  # carpeta de PRODUCCIÓN
 
 # Configuración COMPARTIDA por todas las PCs que usan la misma carpeta de datos
@@ -147,6 +157,8 @@ def is_network_path(path):
     return False
 
 
+DATA_IS_NETWORK = is_network_path(DATA_DIR)
+
 # SQLite en carpeta de red: WAL no es seguro (requiere memoria compartida local)
 os.environ.setdefault('SAMI_SQLITE_JOURNAL', 'DELETE' if is_network_path(DATA_DIR) else 'WAL')
 
@@ -167,7 +179,7 @@ def build_database_uri(db_name=None):
     if engine == 'sqlite':
         # SQLITE_NAME propio: DB_NAME puede venir de variables globales de otros sistemas
         filename = (db_name or os.environ.get('SQLITE_NAME') or 'sami') + '.db'
-        path = os.path.join(DATA_DIR, filename)
+        path = os.path.join(DATA_DIR, 'consulta.db' if DATA_OFFLINE else filename)
         if not path.startswith(('\\\\', '//')):
             path = path.replace('\\', '/')
         # UNC: se conserva tal cual (sqlite:///\\mercury\Mtto_Prod\SAMI\sami.db)
@@ -232,6 +244,9 @@ def _secret_key():
 
 class Config:
     SECRET_KEY = _secret_key()
+    DATA_OFFLINE = DATA_OFFLINE
+    DATA_PRIMARY = DATA_PRIMARY
+    DATA_TRIED = DATA_STATE['tried']
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     DATA_DIR = DATA_DIR

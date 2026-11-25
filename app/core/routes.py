@@ -144,6 +144,7 @@ def users():
         query = query.filter(or_(User.username.ilike(like), User.full_name.ilike(like), User.email.ilike(like),
                                  User.department.ilike(like)))
     status = request.args.get('status', 'active')
+    query = query.filter(User.deleted_at.isnot(None) if status == 'deleted' else User.deleted_at.is_(None))
     if status == 'active':
         query = query.filter(User.is_active.is_(True))
     elif status == 'inactive':
@@ -213,6 +214,9 @@ def user_update(user_id):
     from app.services import succession
     user = User.query.get_or_404(user_id)
     action = request.form.get('action')
+    if user.deleted_at and action != 'restore':
+        flash('Esa cuenta está eliminada; restáurala primero.', 'warning')
+        return redirect(url_for('config.users', status='deleted'))
     if action == 'profile':
         profile = Profile.query.filter_by(key=request.form.get('profile')).first_or_404()
         if user.id == current_user.id and profile.base_role != 'admin':
@@ -235,12 +239,47 @@ def user_update(user_id):
             db.session.commit()
             audit('users', 'Activar/desactivar usuario', f'{user.username}: {"activo" if user.is_active else "inactivo"}')
             flash(f'{user.username} {"activado" if user.is_active else "desactivado"}.', 'success')
+    elif action == 'restore':
+        from app.services import user_admin
+        try:
+            user_admin.restore(user, current_user)
+            flash(f'{user.username} restaurado.', 'success')
+        except user_admin.UserAdminError as exc:
+            flash(str(exc), 'danger')
     elif action == 'unlock':
         LoginAttempt.query.filter_by(username=user.username.lower(), success=False).delete()
         db.session.commit()
         audit('security', 'Desbloquear cuenta', user.username)
         flash(f'{user.username} desbloqueado.', 'success')
     return redirect(request.referrer or url_for('config.users'))
+
+
+@config_bp.route('/users/<int:user_id>/delete', methods=['GET', 'POST'])
+@login_required
+def user_delete(user_id):
+    require()
+    if current_user.role != 'admin':
+        abort(403)
+    from app.models.user import User
+    from app.services import handover as handover_service
+    from app.services import user_admin
+    user = User.query.get_or_404(user_id)
+    if request.method == 'POST':
+        if (request.form.get('confirm_username') or '').strip().lower() != user.username.lower():
+            flash('El usuario escrito no coincide.', 'danger')
+            return redirect(url_for('config.user_delete', user_id=user.id))
+        name = user.username
+        try:
+            result = user_admin.delete(user, current_user)
+        except user_admin.UserAdminError as exc:
+            db.session.rollback()
+            flash(str(exc), 'danger')
+            return redirect(url_for('config.user_delete', user_id=user_id))
+        flash(f'{name}: cuenta {result}.' + (' Su historial se conserva.' if result == 'retirada' else ''), 'success')
+        return redirect(url_for('config.users'))
+    return render_template('config/user_delete.html', user=user, reason=user_admin.check(user, current_user),
+                           pending=user_admin.open_work(user), loans=handover_service.loans(user),
+                           history=user_admin.history(user))
 
 
 # ---------------------------------------------------------------------------
@@ -541,6 +580,7 @@ def system_info():
 
 
 from app.core import access_routes  # noqa: E402,F401  (sucesión y entrega)
+from app.core import sync_routes  # noqa: E402,F401  (conexión y pendientes)
 from app.core import rates_routes  # noqa: E402,F401  (tasas de cambio)
 
 

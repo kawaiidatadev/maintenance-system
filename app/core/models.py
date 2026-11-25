@@ -66,6 +66,19 @@ class AdminSuccessor(db.Model):
     created_by = db.relationship('User', foreign_keys=[created_by_id])
 
 
+class SyncOperation(db.Model):
+    """Operación capturada sin conexión y ya registrada. El identificador único evita duplicados."""
+    __tablename__ = 'sync_operations'
+
+    id = db.Column(db.Integer, primary_key=True)
+    op_id = db.Column(db.String(40), unique=True, nullable=False)
+    kind = db.Column(db.String(30), nullable=False)
+    target_table = db.Column(db.String(40), nullable=False)
+    target_id = db.Column(db.Integer, nullable=False)
+    username = db.Column(db.String(80))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 class AuditLog(db.Model):
     __tablename__ = 'audit_logs'
 

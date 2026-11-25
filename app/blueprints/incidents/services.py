@@ -33,7 +33,7 @@ def add_attachments(incident, files, user_id):
     return added
 
 
-def create_incident(data, files, user):
+def create_incident(data, files, user, op_id=None):
     from app.core.settings_schema import cfg
     title = (data.get('title') or '').strip()
     if not title:
@@ -58,6 +58,10 @@ def create_incident(data, files, user):
         incident.priority = 'high'
     from app.services.folios import insert_with_folio
     insert_with_folio(incident, 'number', Incident.generate_number)
+    if op_id:  # capturado sin conexión: el identificador se guarda en la misma transacción
+        from app.core.models import SyncOperation
+        db.session.add(SyncOperation(op_id=op_id, kind='incident', target_table='incidents', target_id=incident.id,
+                                     username=user.username))
     add_attachments(incident, files, user.id)
     log(incident, user.id, 'created', to_status='new')
     db.session.commit()

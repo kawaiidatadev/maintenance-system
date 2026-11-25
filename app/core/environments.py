@@ -249,10 +249,16 @@ def reset_environment(key):
     backup = _backup_target(key, 'pre-restablecer')
     path = db_path(key)
     for suffix in ('', '-journal', '-wal', '-shm'):
-        try:
-            os.remove(path + suffix)
-        except FileNotFoundError:
-            pass
+        for attempt in range(20):
+            try:
+                os.remove(path + suffix)
+                break
+            except FileNotFoundError:
+                break
+            except PermissionError:      # antivirus o una conexión que aún se está cerrando
+                if attempt == 19:
+                    raise
+                time.sleep(0.25)
     uploads = get(key)['uploads']
     if os.path.isdir(uploads):
         shutil.rmtree(uploads, ignore_errors=True)

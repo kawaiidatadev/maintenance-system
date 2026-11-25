@@ -30,6 +30,9 @@ class User(UserMixin, db.Model):
     ldap_fields = db.Column(db.String(200), nullable=True)
     ldap_synced_at = db.Column(db.DateTime, nullable=True)
 
+    # Cuenta retirada por un administrador: conserva su historial pero no aparece ni puede entrar
+    deleted_at = db.Column(db.DateTime, nullable=True)
+
     # Último acceso
     last_login = db.Column(db.DateTime, nullable=True, comment='Última fecha y hora de inicio de sesión')
 

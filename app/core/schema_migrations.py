@@ -32,6 +32,7 @@ NEW_COLUMNS = [
     # Acceso sólo por LDAP (v2.9): campos que controla el directorio
     ('users', 'ldap_fields', 'VARCHAR(200)'),
     ('users', 'ldap_synced_at', 'DATETIME'),
+    ('users', 'deleted_at', 'DATETIME'),
 ]
 
 

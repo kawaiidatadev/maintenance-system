@@ -80,8 +80,25 @@ def create_app(config_class=None):
         env = os.environ.get('FLASK_ENV', 'development')
         app.config.from_object(config.get(env, config['default']))
 
-    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     _configure_logging(app)
+    if app.config.get('DATA_OFFLINE'):
+        from app.core import offline
+        with app.app_context():
+            import config as _cfg0
+            work = offline.prepare_working_copy() if _cfg0.SAMI_ENV == 'produccion' else None
+        app.config['DATA_MIRROR'] = bool(work)
+        os.makedirs(app.config['DATA_DIR'], exist_ok=True)
+        app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///' + work.replace('\\', '/') if work else 'sqlite://'
+        app.config['SCHEDULER_ENABLED'] = False
+    try:
+        os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+    except OSError as exc:
+        # La carpeta de datos no respondió: se arranca igual; offline.watch la vigila
+        app.logger.error('No se pudo preparar %s: %s', app.config['UPLOAD_FOLDER'], exc)
+    import config as _cfg
+    if not app.testing and not app.config.get('DATA_OFFLINE') and _cfg.DATA_IS_NETWORK:
+        import data_paths
+        data_paths.ensure_identity(_cfg.BASE_DATA_DIR, _cfg.LOCAL_DIR, _cfg.DATA_PRIMARY)
 
     @app.context_processor
     def license_context():

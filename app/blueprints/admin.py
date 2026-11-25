@@ -55,7 +55,7 @@ def users():
 @login_required
 @admin_required
 def inactive_users():
-    users = User.query.filter_by(is_active=False).order_by(User.username).all()
+    users = User.query.filter_by(is_active=False, deleted_at=None).order_by(User.username).all()
     return render_template('admin/inactive_users.html', users=users)
 
 
@@ -64,6 +64,9 @@ def inactive_users():
 @admin_required
 def edit_user(id):
     user = User.query.get_or_404(id)
+    if user.deleted_at:
+        flash('Esa cuenta está eliminada; restáurala primero.', 'warning')
+        return redirect(url_for('config.users', status='deleted'))
     from app.models.user_email_override import UserEmailOverride
     override = UserEmailOverride.query.filter_by(user_id=user.id).first()
     alternative_email = override.alternative_email if override else ''
@@ -153,6 +156,8 @@ def delete_user(id):
 @admin_required
 def restore_user(id):
     user = User.query.get_or_404(id)
+    if user.deleted_at:
+        return redirect(url_for('config.users', status='deleted'))
     user.is_active = True
     db.session.commit()
 

@@ -413,6 +413,8 @@
 </div></nav>
 {% endif %}
 {% include '_env_banner.html' %}
+{% if sami_offline %}<div class="offline-bar" role="status"><i class="fas fa-plug-circle-xmark me-1"></i><strong>Sin conexión al servidor.</strong> Consultas la copia de hace {{ sami_offline.mirror.age_minutes if sami_offline.mirror else '?' }} min. Puedes reportar avisos y agregar evidencias.
+    {% if current_user.is_authenticated %}<a href="{{ url_for('config.sync') }}">Pendientes: {{ sami_offline.pending }}</a>{% endif %}</div>{% endif %}
 </header>
 
 <!-- ============================================ -->

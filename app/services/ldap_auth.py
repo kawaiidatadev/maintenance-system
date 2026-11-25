@@ -352,6 +352,7 @@ def provision_user(result, settings=None, claim_admin=False):
         if first_admin:
             target = profile_for('admin')
             user.is_active = True
+            user.deleted_at = None
         elif result.role and settings.sync_roles:
             target = profile_for(result.role)
             if target and target.base_role != 'admin' and succession.is_last_admin(user):

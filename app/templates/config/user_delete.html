@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Eliminar usuario{% endblock %}
+{% block content %}
+{% set crumbs = ['Seguridad y acceso', 'Usuarios', 'Eliminar'] %}{% include 'config/_crumbs.html' %}
+<div class="row justify-content-center"><div class="col-lg-8">
+<div class="card"><div class="card-body">
+    <h2 class="h4"><i class="fas fa-user-xmark me-2"></i>Eliminar a {{ user.full_name or user.username }}</h2>
+    {% if reason %}<div class="alert alert-danger">{{ reason }}</div>
+    {% elif pending %}
+    <div class="alert alert-warning">Tiene <strong>{{ pending }} pendiente(s) abierto(s)</strong>. Entrégalos primero a otra persona para que nada quede sin responsable.</div>
+    <a class="btn btn-primary" href="{{ url_for('config.handover', usuario=user.id) }}">Entregar pendientes</a>
+    {% elif loans %}<div class="alert alert-warning">Tiene <strong>{{ loans|length }} herramienta(s) prestada(s)</strong> sin devolver. Regístralas como devueltas en Herramientas.</div>
+    {% else %}
+        {% if history %}
+        <p>Tiene historial, así que su cuenta se <strong>retira</strong>: no podrá entrar y desaparece de listas y selectores, pero estos registros conservan su nombre. Se puede restaurar.</p>
+        <div class="table-responsive mb-3"><table class="table table-sm mb-0"><tbody>{% for label, n in history[:12] %}<tr><td>{{ label }}</td><td class="text-end">{{ n }}</td></tr>{% endfor %}</tbody></table></div>
+        {% else %}
+        <p>No tiene historial: su cuenta se <strong>borra por completo</strong>. Si vuelve a iniciar sesión con su cuenta de red y el alta automática está activa, se creará de nuevo como técnico. Para impedirle entrar, mejor desactívala.</p>
+        {% endif %}
+        <form method="POST">
+            <label class="form-label" for="confirm_username">Para confirmar, escribe <strong>{{ user.username }}</strong></label>
+            <input class="form-control mb-3" name="confirm_username" id="confirm_username" autocomplete="off" required>
+            <button class="btn btn-danger">{{ 'Retirar cuenta' if history else 'Borrar cuenta' }}</button>
+            <a class="btn btn-outline-secondary" href="{{ url_for('config.users') }}">Cancelar</a>
+        </form>
+    {% endif %}
+    {% if reason or pending or loans %}<a class="btn btn-outline-secondary" href="{{ url_for('config.users') }}">Volver</a>{% endif %}
+</div></div>
+</div></div>
+{% endblock %}

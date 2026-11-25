@@ -91,7 +91,19 @@ def _app():
     return create_app(config['production'])
 
 
+def _require_data():
+    """Órdenes que cambian datos: no tienen sentido sin la carpeta de datos."""
+    import config
+    if not config.DATA_OFFLINE:
+        return True
+    reasons = '\n'.join(f"- {t['path']}: {t['reason']}" for t in config.DATA_STATE['tried'])
+    _alert(f'No hay acceso a la carpeta de datos.\n{reasons}\n\nRevisa la red e intenta de nuevo.')
+    return False
+
+
 def cmd_init(seed_dir=None):
+    if not _require_data():
+        return 3
     if seed_dir:
         # Datos reales del sistema anterior: sólo si la carpeta aún no tiene base
         import config as cfg_module
@@ -106,6 +118,8 @@ def cmd_init(seed_dir=None):
 
 
 def cmd_inherit(username):
+    if not _require_data():
+        return 3
     with _app().app_context():
         from app.services.succession import inherit_by_command
         ok, message = inherit_by_command(username)
@@ -115,6 +129,8 @@ def cmd_inherit(username):
 
 
 def cmd_restore_access():
+    if not _require_data():
+        return 3
     with _app().app_context():
         from app.services.ldap_auth import restore_access
         n = restore_access()
@@ -126,6 +142,8 @@ def cmd_restore_access():
 
 
 def cmd_check():
+    if not _require_data():
+        return 3
     from app import db
     app = _app()
     with app.app_context():
@@ -182,6 +200,9 @@ def cmd_serve(wait=False):
     from waitress import serve
     app = _app()
     app.config['SAMI_RESTART'] = _restart
+    from app.core import offline
+    offline.start(app)
+    offline.watch(app)
     # Por omisión 127.0.0.1 (sólo esta PC, no requiere regla de firewall)
     host = os.environ.get('HOST', '127.0.0.1')
     threads = int(os.environ.get('WAITRESS_THREADS', '8'))

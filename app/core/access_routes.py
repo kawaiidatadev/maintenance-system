@@ -102,7 +102,7 @@ def handover():
                     audit('users', 'Activar/desactivar usuario', f'{source.username}: inactivo')
                     flash(f'{source.username} quedó desactivado. Su historial se conserva.', 'success')
         return redirect(url_for('config.handover', usuario=source.id))
-    people = User.query.order_by(User.is_active, User.username).all()
+    people = User.query.filter(User.deleted_at.is_(None)).order_by(User.is_active, User.username).all()
     source = db.session.get(User, request.args.get('usuario', type=int) or 0)
     return render_template('config/handover.html', people=people, source=source,
                            receivers=[u for u in people if u.is_active and (not source or u.id != source.id)],

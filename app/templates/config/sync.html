@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Conexión y pendientes{% endblock %}
+{% block content %}
+{% set crumbs = ['Datos', 'Conexión y pendientes'] %}{% include 'config/_crumbs.html' %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-plug me-2"></i>Conexión y pendientes</h2>
+    <span class="badge text-bg-{{ 'danger' if offline_now else 'success' }} fs-6">{{ 'Sin conexión: modo consulta' if offline_now else 'Conectado' }}</span>
+</div>
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">Pendientes de esta computadora
+                <form method="POST"><input type="hidden" name="action" value="send"><button class="btn btn-sm btn-primary" {{ 'disabled' if offline_now }}><i class="fas fa-rotate me-1"></i>Enviar ahora</button></form></div>
+            <div class="table-responsive"><table class="table align-middle mb-0">
+                <thead><tr><th>Qué</th><th>Quién y cuándo</th><th>Estado</th><th></th></tr></thead><tbody>
+                {% for r in rows %}<tr>
+                    <td><strong>{{ kinds.get(r.kind, r.kind) }}</strong><span class="d-block small text-muted">{{ r.data.title or r.context.number or '' }}{% if r.files %} · {{ r.files|length }} archivo(s){% endif %}</span></td>
+                    <td class="small">{{ r.username }}<span class="d-block text-muted">{{ r.created_at[:16]|replace('T', ' ') }} UTC</span></td>
+                    <td><span class="badge text-bg-{{ states[r.state][1] }}">{{ states[r.state][0] }}</span><span class="d-block small text-muted">{{ r.message }}</span></td>
+                    <td class="text-end">{% if r.state in ('conflicto', 'error', 'pendiente') and not offline_now %}
+                        <form method="POST" class="d-flex gap-1 justify-content-end"><input type="hidden" name="op_id" value="{{ r.id }}">
+                            <button class="btn btn-sm btn-outline-primary" name="action" value="retry">Reintentar</button>
+                            <button class="btn btn-sm btn-outline-danger" name="action" value="discard" onclick="return confirm('¿Descartar esta captura? No se registrará.')">Descartar</button></form>{% endif %}</td>
+                </tr>{% else %}<tr><td colspan="4" class="text-center text-muted py-4">No hay pendientes.</td></tr>{% endfor %}
+            </tbody></table></div>
+        </div>
+        <div class="card"><div class="card-body small">
+            <h6>Qué se puede hacer sin conexión</h6>
+            <p class="mb-1"><strong>Sí:</strong> consultar la última copia, reportar avisos con fotos y agregar evidencias a órdenes. Se envían solos al volver la conexión y nunca dos veces.</p>
+            <p class="mb-0"><strong>No:</strong> cerrar órdenes, mover existencias, cambiar planes o configuración. Dos personas podrían cambiar lo mismo sin saberlo.</p>
+        </div></div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card mb-3">
+            <div class="card-header fw-semibold d-flex justify-content-between align-items-center">Servidor de datos <a class="btn btn-sm btn-outline-secondary" href="?probar=1">Probar ahora</a></div>
+            <ul class="list-group list-group-flush">
+            {% for p in paths %}<li class="list-group-item"><div class="d-flex justify-content-between gap-2"><code class="text-break">{{ p.path }}</code>
+                <span class="badge align-self-start text-bg-{{ 'success' if p.ok and p.exists and (not known or p.identity == known) else 'secondary' }}">{% if p.path == current and not offline_now %}En uso{% elif p.ok and p.exists %}Disponible{% else %}No disponible{% endif %}</span></div>
+                {% if p.reason %}<span class="small text-muted">{{ p.reason }}</span>{% endif %}</li>
+            {% else %}<li class="list-group-item"><code class="text-break">{{ current }}</code></li>{% endfor %}
+            </ul>
+            <div class="card-body small">{% if mirror %}Copia local para consulta: hace {{ mirror.age_minutes }} min ({{ (mirror.size / 1048576)|round(1) }} MB).{% elif network %}Todavía no hay copia local; se crea a los pocos minutos de conectarse.{% else %}Los datos están en esta computadora; no hace falta copia local.{% endif %}</div>
+        </div>
+        {% if can_paths %}
+        <form method="POST" class="card card-body">
+            <input type="hidden" name="action" value="paths">
+            <p class="small text-muted">Principal: <code>{{ primary }}</code>. Se prueba primero; si no responde, se usan las demás en orden.</p>
+            <label class="form-label" for="data_alternates">Otras direcciones de la misma carpeta</label>
+            <textarea class="form-control mb-2" name="data_alternates" id="data_alternates" rows="2" placeholder="\\10.0.0.9\Mtto_Prod\SAMI">{{ alternates }}</textarea>
+            <label class="form-label" for="server_aliases">Servidores equivalentes</label>
+            <textarea class="form-control mb-2" name="server_aliases" id="server_aliases" rows="2" placeholder="mercury=10.0.0.9">{{ alias_text }}</textarea>
+            <div><button class="btn btn-primary">Guardar</button></div>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
