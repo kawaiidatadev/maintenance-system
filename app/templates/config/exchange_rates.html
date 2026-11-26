@@ -93,7 +93,7 @@
                     </ol>
                     <label class="form-label small mb-1" for="banxico_token">Token del SIE de Banxico (opcional)</label>
                     <div class="input-group input-group-sm">
-                        <input type="password" class="form-control" name="banxico_token" id="banxico_token" autocomplete="off"
+                        <input type="text" spellcheck="false" class="form-control font-monospace" name="banxico_token" id="banxico_token" autocomplete="off"
                                placeholder="{{ 'Guardado · escribe otro para reemplazarlo' if auto.banxico else '64 caracteres' }}" {{ 'disabled' if not can_edit }}>
                         {% if auto.banxico and can_edit %}<button class="btn btn-outline-danger" name="banxico_clear" value="1" type="submit" title="Quitar el token">Quitar</button>{% endif %}
                     </div>
