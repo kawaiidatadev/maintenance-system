@@ -280,6 +280,14 @@ def edit_order(id):
 
             new_status = request.form.get('status')
             if new_status and new_status != order.status:
+                from app.core.states import can_transition, state_label
+                if not can_transition('work_order', order.status, new_status):
+                    if current_user.role != 'admin' or not (request.form.get('state_reason') or '').strip():
+                        db.session.rollback()
+                        flash(f'No se puede pasar de «{state_label("work_order", order.status)[0]}» a '
+                              f'«{state_label("work_order", new_status)[0]}». Sólo un administrador puede hacerlo, escribiendo el motivo.',
+                              'danger')
+                        return redirect(request.url)
                 order.status = new_status
                 if new_status == 'in_progress' and not order.start_date:
                     order.start_date = datetime.utcnow()

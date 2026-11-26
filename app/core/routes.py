@@ -582,6 +582,7 @@ def system_info():
 from app.core import access_routes  # noqa: E402,F401  (sucesión y entrega)
 from app.core import sync_routes  # noqa: E402,F401  (conexión y pendientes)
 from app.core import catalog_routes  # noqa: E402,F401  (listas de valores)
+from app.core import tag_routes  # noqa: E402,F401  (estados y etiquetas)
 from app.core import rates_routes  # noqa: E402,F401  (tasas de cambio)
 
 

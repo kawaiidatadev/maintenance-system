@@ -1,0 +1,139 @@
+"""Jerarquía navegable de la planta, ubicaciones técnicas, componentes e historial."""
+import re
+
+from flask import abort, flash, redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+from sqlalchemy import func
+
+from app import db
+from app.blueprints.assets import assets_bp
+from app.blueprints.assets.models import ASSET_LEVEL_LABELS, LEVELS, AssetChange, AssetLocation
+from app.models.equipment import Equipment
+
+
+def _can_edit():
+    return current_user.can('equipment', 'editar')
+
+
+def _tree():
+    nodes = AssetLocation.query.order_by(AssetLocation.code).all()
+    equipment = Equipment.query.order_by(Equipment.code).all()
+    by_location, children = {}, {}
+    for e in equipment:
+        if e.parent_id:
+            children.setdefault(e.parent_id, []).append(e)
+        else:
+            by_location.setdefault(e.location_id, []).append(e)
+    return nodes, by_location, children
+
+
+@assets_bp.route('/')
+@login_required
+def hierarchy():
+    nodes, by_location, children = _tree()
+    roots = [n for n in nodes if n.parent_id is None]
+    unlinked = len(by_location.get(None, []))
+    edit = db.session.get(AssetLocation, request.args.get('editar', type=int) or 0)
+    return render_template('assets/hierarchy.html', roots=roots, by_location=by_location, children=children,
+                           levels=LEVELS, nodes=nodes, edit=edit, unlinked=unlinked, can_edit=_can_edit(),
+                           asset_levels=ASSET_LEVEL_LABELS, parent=db.session.get(AssetLocation, request.args.get('padre', type=int) or 0))
+
+
+@assets_bp.route('/ubicaciones/guardar', methods=['POST'])
+@login_required
+def location_save():
+    if not _can_edit():
+        abort(403)
+    from app.core.access import audit
+    node = db.session.get(AssetLocation, request.form.get('location_id', type=int) or 0) or AssetLocation()
+    parent_id = request.form.get('parent_id', type=int)
+    if node.id and parent_id and parent_id in node.descendants_ids():
+        flash('Una ubicación no puede quedar dentro de sí misma.', 'danger')
+        return redirect(url_for('assets.hierarchy'))
+    node.parent_id = parent_id or None
+    node.level = request.form.get('level') if request.form.get('level') in dict(LEVELS) else 'area'
+    node.code = request.form.get('code')
+    node.name = request.form.get('name')
+    node.description = request.form.get('description') or None
+    is_new = not node.id
+    if is_new:
+        db.session.add(node)
+    db.session.commit()
+    audit('assets', 'Ubicación técnica ' + ('creada' if is_new else 'modificada'), f'{node.code} · {node.name}')
+    flash(f'Ubicación {node.code} guardada.', 'success')
+    return redirect(url_for('assets.hierarchy'))
+
+
+@assets_bp.route('/ubicaciones/<int:location_id>/borrar', methods=['POST'])
+@login_required
+def location_delete(location_id):
+    if not _can_edit():
+        abort(403)
+    from app.core.access import audit
+    node = AssetLocation.query.get_or_404(location_id)
+    if node.children or Equipment.query.filter_by(location_id=node.id).first():
+        flash('Tiene ubicaciones o equipos dentro: muévelos antes, o desactívala.', 'danger')
+    else:
+        db.session.delete(node)
+        db.session.commit()
+        audit('assets', 'Ubicación técnica borrada', f'{node.code} · {node.name}')
+        flash(f'Ubicación {node.code} borrada.', 'success')
+    return redirect(url_for('assets.hierarchy'))
+
+
+def _slug(text, size=4):
+    text = re.sub(r'[^A-Z0-9]', '', (text or '').upper().translate(str.maketrans('ÁÉÍÓÚÜÑ', 'AEIOUUN')))
+    return text[:size] or 'X'
+
+
+@assets_bp.route('/ubicaciones/desde-textos', methods=['POST'])
+@login_required
+def locations_from_texts():
+    """Crea ubicaciones a partir de los textos «Ubicación» y «Sección» ya capturados y liga los equipos.
+
+    No borra ni cambia esos textos: sólo agrega la ubicación técnica a los equipos que aún no la tienen.
+    Antes se guarda un respaldo."""
+    if current_user.role != 'admin':
+        abort(403)
+    from app.core import backup
+    from app.core.access import audit
+    pending = Equipment.query.filter(Equipment.location_id.is_(None), Equipment.parent_id.is_(None)).all()
+    if not pending:
+        flash('Todos los equipos ya tienen ubicación técnica.', 'info')
+        return redirect(url_for('assets.hierarchy'))
+    name = backup.create_backup('pre-jerarquia', current_user, include_files=False,
+                                notes='Antes de crear ubicaciones técnicas a partir de los textos')
+    created, linked = 0, 0
+
+    def get_node(code, label, level, parent):
+        nonlocal created
+        node = AssetLocation.query.filter(func.lower(AssetLocation.code) == code.lower()).first()
+        if not node:
+            node = AssetLocation(code=code, name=label, level=level, parent_id=parent.id if parent else None)
+            db.session.add(node)
+            db.session.flush()
+            created += 1
+        return node
+
+    for e in pending:
+        loc = (e.location or '').strip()
+        sec = (e.plant_section or '').strip()
+        if not loc and not sec:
+            continue
+        top = get_node(_slug(loc, 6), loc, 'planta', None) if loc else None
+        node = get_node(f'{top.code if top else "SIN"}-{_slug(sec, 6)}', sec, 'area', top) if sec else top
+        e.location_id = node.id
+        linked += 1
+    db.session.commit()
+    audit('assets', 'Ubicaciones creadas desde textos', f'{created} ubicaciones, {linked} equipos ligados; respaldo {name}')
+    flash(f'Se crearon {created} ubicaciones y se ligaron {linked} equipos. Los textos originales no se modificaron. '
+          'Respaldo previo guardado.', 'success')
+    return redirect(url_for('assets.hierarchy'))
+
+
+@assets_bp.route('/equipo/<int:equipment_id>/historial')
+@login_required
+def history(equipment_id):
+    equipment = Equipment.query.get_or_404(equipment_id)
+    changes = AssetChange.query.filter_by(equipment_id=equipment.id).order_by(AssetChange.id.desc()).limit(500).all()
+    return render_template('assets/history.html', equipment=equipment, changes=changes)

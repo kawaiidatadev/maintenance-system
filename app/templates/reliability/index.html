@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Análisis RCM / FMEA{% endblock %}
+{% block content %}
+<h2 class="mb-2"><i class="fas fa-diagram-project me-2"></i>Análisis RCM / FMEA</h2>
+<p class="text-muted">Para cada equipo: qué debe hacer (funciones), cómo puede dejar de hacerlo (fallas funcionales), por qué (modos y causas), qué pasa y qué tan grave es, y qué tarea lo evita. Empieza por los equipos críticos.</p>
+{% if top %}
+<div class="card mb-3"><div class="card-header fw-semibold">Mayor riesgo</div><div class="table-responsive">
+<table class="table align-middle mb-0" data-list="off"><thead><tr><th>Equipo</th><th>Modo de falla</th><th class="text-end">Riesgo (RPN)</th><th>Estado</th></tr></thead><tbody>
+{% for m in top %}<tr><td><a href="{{ url_for('reliability.analysis', equipment_id=m.failure.function.equipment_id) }}">{{ m.failure.function.equipment.code }}</a></td>
+    <td>{{ m.mode }}</td><td class="text-end"><span class="badge text-bg-{{ m.risk[1] }}">{{ m.rpn }}</span></td>
+    <td><span class="badge text-bg-{{ m.status_label[1] }}">{{ m.status_label[0] }}</span></td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endif %}
+<div class="card"><div class="table-responsive">
+<table class="table align-middle mb-0" data-list="on">
+    <thead><tr><th>Equipo</th><th>Criticidad</th><th class="text-end">Funciones</th><th class="text-end">Modos de falla</th><th class="text-end">Por validar</th><th class="text-end">Riesgo alto</th><th data-sort="off"></th></tr></thead>
+    <tbody>{% for e in equipment %}{% set r = by_equipment.get(e.id, {}) %}<tr>
+        <td><strong>{{ e.code }}</strong> · {{ e.name }}</td>
+        <td>{% if e.criticality %}<span class="badge text-bg-{{ 'danger' if e.criticality == 'A' else 'warning' if e.criticality == 'B' else 'secondary' }}">{{ e.criticality }}</span>{% else %}—{% endif %}</td>
+        <td class="text-end">{{ counts.get(e.id, 0) }}</td><td class="text-end">{{ r.get('modes', 0) }}</td>
+        <td class="text-end">{{ r.get('pending', 0) }}</td><td class="text-end">{{ r.get('high', 0) }}</td>
+        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('reliability.analysis', equipment_id=e.id) }}">Abrir</a></td>
+    </tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

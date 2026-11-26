@@ -150,6 +150,10 @@ def install(app):
     offline.install(app)
     from app.core import data_quality
     data_quality.install(app)
+    from app.core import states
+    states.install(app)
+    from app.blueprints.assets.models import install_tracking
+    install_tracking()
     from app.models.user import User
     User.can = lambda self, module, action='ver': can(self, module, action)
     User.profile = property(lambda self: profile_of(self))

@@ -38,8 +38,9 @@ MENU = [
         I('Glosario y ayuda', 'fa-book-open', 'config.help_center', 'dashboard'),
     ]),
     ('activos', 'Equipos', 'fa-microchip', [
+        I('Jerarquía de la planta', 'fa-sitemap', 'assets.hierarchy', 'equipment'),
         I('Lista de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
-        I('Árbol por sistema', 'fa-sitemap', 'equipment.tree_view', 'equipment'),
+        I('Árbol por sistema', 'fa-diagram-project', 'equipment.tree_view', 'equipment'),
         I('Sistemas', 'fa-diagram-project', 'equipment.systems', 'equipment'),
         I('Análisis del equipo', 'fa-scale-balanced', module='equipment', children=[
             I('Criticidad y modelo (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='analisis_equipo'),
@@ -141,6 +142,7 @@ MENU = [
     ('mejorar', 'Mejorar', 'fa-chart-line', [
         I('Indicadores', 'fa-tachometer-alt', 'metodo.kpis', 'metodo'),
         I('Análisis de fallos', 'fa-microscope', 'metodo.analyses', 'metodo'),
+        I('Análisis RCM / FMEA', 'fa-diagram-project', 'reliability.index', 'reliability'),
         I('Causa del fallo (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='causa_fallo'),
         I('¿Requiere análisis? (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='necesidad_analisis'),
         I('Ayuda al diagnóstico', 'fa-stethoscope', 'metodo.diagnostics', 'metodo'),
@@ -167,6 +169,7 @@ MENU = [
             I('Respaldos', 'fa-history', 'config.backups', 'settings', 'configurar'),
             I('Punto cero', 'fa-power-off', 'config.zero_point', 'settings', 'configurar', roles=('admin',)),
             I('Conexión y pendientes', 'fa-plug', 'config.sync', 'settings', 'configurar'),
+            I('Estados y etiquetas', 'fa-tags', 'config.tags', 'settings'),
             I('Listas de valores', 'fa-list-check', 'config.catalog_lists', 'settings'),
             I('Entornos', 'fa-database', 'environments.index', 'settings', 'configurar'),
             I('Bitácora de auditoría', 'fa-clipboard-check', 'config.audit', 'settings', 'configurar'),
@@ -182,7 +185,7 @@ BLUEPRINT_AREA = {
     'work_orders': 'ejecutar', 'attachments': 'ejecutar', 'workflows': 'ejecutar', 'safety': 'ejecutar', 'line_stops': 'ejecutar',
     'external_services': 'ejecutar', 'minutes': 'ejecutar', 'spare_parts': 'almacen', 'consumables': 'almacen', 'tools': 'almacen',
     'metodo': 'mejorar', 'ram_dashboard': 'mejorar', 'informes': 'mejorar', 'processes': 'mejorar', 'roadmap': 'mejorar',
-    'config': 'administrar', 'settings': 'administrar', 'environments': 'administrar', 'admin': 'administrar', 'reports': 'administrar',
+    'assets': 'activos', 'reliability': 'mejorar', 'config': 'administrar', 'settings': 'administrar', 'environments': 'administrar', 'admin': 'administrar', 'reports': 'administrar',
 }
 
 

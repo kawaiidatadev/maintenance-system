@@ -159,6 +159,9 @@ def ensure_schema():
     import app.blueprints.consumables.models  # noqa: F401
     import app.core.models  # noqa: F401
     import app.core.catalogs  # noqa: F401
+    import app.core.states  # noqa: F401
+    import app.blueprints.assets.models  # noqa: F401
+    import app.blueprints.reliability.models  # noqa: F401
     try:
         import app.blueprints.line_stops.membership  # noqa: F401
     except ImportError:

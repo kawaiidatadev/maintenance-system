@@ -100,7 +100,22 @@ def _fill_equipment(equipment, form):
     for name in ('manufacturer', 'model', 'serial_number', 'recommended_specialty'):
         if name in form:
             setattr(equipment, name, form.get(name) or None)
-    for name in ('installation_date', 'commissioning_date', 'last_maintenance_date'):
+    if 'asset_level' in form:
+        equipment.asset_level = form.get('asset_level') if form.get('asset_level') in ('equipo', 'subconjunto', 'componente') else 'equipo'
+    if 'parent_id' in form:
+        parent_id = form.get('parent_id')
+        parent_id = int(parent_id) if parent_id and parent_id.isdigit() else None
+        if parent_id and equipment.id and (parent_id == equipment.id or equipment.id in [a.id for a in _ancestors_of(parent_id)]):
+            raise ValueError('Un equipo no puede pertenecer a sí mismo ni a uno de sus componentes.')
+        equipment.parent_id = parent_id
+        if parent_id and equipment.asset_level == 'equipo':
+            equipment.asset_level = 'subconjunto'
+    if 'location_id' in form:
+        location_id = form.get('location_id')
+        equipment.location_id = int(location_id) if location_id and location_id.isdigit() else None
+    if 'warranty_notes' in form:
+        equipment.warranty_notes = form.get('warranty_notes') or None
+    for name in ('installation_date', 'commissioning_date', 'last_maintenance_date', 'warranty_until'):
         if name in form:
             setattr(equipment, name, _date(form.get(name)))
     if 'estimated_life_hours' in form:
@@ -123,9 +138,18 @@ def _fill_equipment(equipment, form):
         equipment.life_remaining_hours = None
 
 
+def _ancestors_of(equipment_id):
+    node = db.session.get(Equipment, equipment_id)
+    return ([node] + node.ancestors) if node else []
+
+
 def _form_page(equipment):
+    from app.blueprints.assets.models import ASSET_LEVELS, AssetLocation
+    parents = [p for p in Equipment.query.filter(Equipment.status != 'Retirado').order_by(Equipment.code)
+               if not equipment.id or (p.id != equipment.id and equipment.id not in [a.id for a in p.ancestors])]
     return render_template('equipment/form.html', equipment=equipment, systems=System.query.order_by(System.code).all(),
-                           currency_choices=get_currency_choices(include_empty=False))
+                           currency_choices=get_currency_choices(include_empty=False), asset_levels=ASSET_LEVELS,
+                           parents=parents, locations=AssetLocation.query.filter_by(is_active=True).order_by(AssetLocation.code).all())
 
 
 @equipment_bp.route('/create', methods=['GET', 'POST'])
@@ -133,9 +157,18 @@ def _form_page(equipment):
 @admin_or_supervisor_required
 @check_limit('equipment', redirect_url='equipment.list_equipment')
 def create_equipment():
-    equipment = Equipment(status='Operativo', currency_code='MXN')
+    equipment = Equipment(status='Operativo', currency_code='MXN', asset_level='equipo')
+    parent = db.session.get(Equipment, request.args.get('padre', type=int) or 0)
+    if parent and request.method == 'GET':   # alta de un componente desde la ficha del equipo
+        equipment.parent_id, equipment.asset_level = parent.id, 'componente'
+        equipment.location_id, equipment.system_id = parent.location_id, parent.system_id
+        equipment.location, equipment.plant_section = parent.location, parent.plant_section
     if request.method == 'POST':
-        _fill_equipment(equipment, request.form)
+        try:
+            _fill_equipment(equipment, request.form)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+            return _form_page(equipment)
         if not equipment.code:
             equipment.code = Equipment.generate_code(category=equipment.category, location=equipment.location,
                                                      plant_section=equipment.plant_section)
@@ -160,7 +193,12 @@ def create_equipment():
 def edit_equipment(id):
     equipment = Equipment.query.get_or_404(id)
     if request.method == 'POST':
-        _fill_equipment(equipment, request.form)
+        try:
+            _fill_equipment(equipment, request.form)
+        except ValueError as exc:
+            db.session.rollback()
+            flash(str(exc), 'danger')
+            return redirect(url_for('equipment.edit_equipment', id=id))
         equipment.update_operating_hours()
         equipment.updated_at = datetime.utcnow()
         db.session.commit()
@@ -187,6 +225,8 @@ def delete_equipment(id):
     equipment = Equipment.query.get_or_404(id)
     code = equipment.code
     history = _history_of(id)
+    if equipment.components:
+        history.append(('componentes', len(equipment.components)))
     if history:
         equipment.status = 'Retirado'
         db.session.commit()

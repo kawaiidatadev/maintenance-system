@@ -99,7 +99,7 @@
                                         <span class="badge bg-secondary">-</span>
                                     {% endif %}
                                 </td>
-                                <td>{{ order.problem_description[:80] }}{% if order.problem_description|length > 80 %}...{% endif %}</td>
+                                <td>{{ order.problem_description[:80] }}{% if order.problem_description|length > 80 %}...{% endif %}<div>{{ sami_tags(order, 3) }}</div></td>
                                 <td>
                                     {% if order.assigned_to %}
                                         {{ order.assigned_to.username }}

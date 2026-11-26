@@ -27,6 +27,19 @@
 
     <fieldset class="form-section"><legend><span class="num">2</span>Dónde está</legend>
         <div class="row">
+            <div class="col-md-4 mb-3"><label class="form-label" for="asset_level">Nivel del activo</label>
+                <select class="form-select" id="asset_level" name="asset_level">
+                    {% for k, l in asset_levels %}<option value="{{ k }}" {{ 'selected' if (e.asset_level or 'equipo') == k }}>{{ l }}</option>{% endfor %}
+                </select></div>
+            <div class="col-md-8 mb-3"><label class="form-label" for="parent_id">Pertenece al equipo</label>
+                <select class="form-select" id="parent_id" name="parent_id"><option value="">Ninguno (es un equipo principal)</option>
+                    {% for p in parents %}<option value="{{ p.id }}" {{ 'selected' if e.parent_id == p.id }}>{{ p.code }} · {{ p.name }}</option>{% endfor %}</select></div>
+            <div class="col-md-12 mb-3"><label class="form-label" for="location_id">Ubicación técnica</label>
+                <div class="input-group">
+                    <select class="form-select" id="location_id" name="location_id"><option value="">Sin ubicación técnica</option>
+                        {% for n in locations %}<option value="{{ n.id }}" {{ 'selected' if e.location_id == n.id }}>{% for p in n.path() %}{{ p.name }}{{ ' › ' if not loop.last }}{% endfor %}</option>{% endfor %}</select>
+                    <a class="btn btn-outline-secondary" href="{{ url_for('assets.hierarchy') }}" target="_blank" rel="noopener" title="Administrar ubicaciones"><i class="fas fa-sitemap"></i></a>
+                </div></div>
             <div class="col-md-6 mb-3"><label class="form-label" for="system_id">Sistema al que pertenece</label>
                 <div class="input-group">
                     <select class="form-select" id="system_id" name="system_id"><option value="">Ninguno</option>
@@ -57,6 +70,10 @@
                 <input type="date" class="form-control" id="installation_date" name="installation_date" value="{{ e.installation_date or '' }}"></div>
             <div class="col-md-4 mb-3"><label class="form-label" for="commissioning_date">Puesta en marcha</label>
                 <input type="date" class="form-control" id="commissioning_date" name="commissioning_date" value="{{ e.commissioning_date or '' }}"></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="warranty_until">Garantía hasta</label>
+                <input type="date" class="form-control" id="warranty_until" name="warranty_until" value="{{ e.warranty_until or '' }}"></div>
+            <div class="col-md-8 mb-3"><label class="form-label" for="warranty_notes">Condiciones de la garantía</label>
+                <input class="form-control" id="warranty_notes" name="warranty_notes" value="{{ e.warranty_notes or '' }}" maxlength="200"></div>
         </div>
     </fieldset>
 

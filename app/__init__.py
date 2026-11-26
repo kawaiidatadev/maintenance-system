@@ -196,6 +196,8 @@ def create_app(config_class=None):
     from app.blueprints.qr import qr_bp
     from app.blueprints.consumables import consumables_bp
     from app.core.routes import config_bp
+    from app.blueprints.assets import assets_bp
+    from app.blueprints.reliability import reliability_bp
     try:
         from app.blueprints.processes import processes_bp
     except ImportError:  # módulo opcional
@@ -243,6 +245,8 @@ def create_app(config_class=None):
     app.register_blueprint(qr_bp)
     app.register_blueprint(consumables_bp)
     app.register_blueprint(config_bp)
+    app.register_blueprint(assets_bp)
+    app.register_blueprint(reliability_bp)
     if processes_bp is not None:
         app.register_blueprint(processes_bp)
     from app.blueprints.implantacion import implantacion_bp

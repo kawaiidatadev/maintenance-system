@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}RCM / FMEA · {{ equipment.code }}{% endblock %}
+{% macro score(name, value, label, uid) %}
+<div class="col-4 col-md-2 mb-2"><label class="form-label small" for="{{ name }}-{{ uid }}">{{ label }}</label>
+    <select class="form-select form-select-sm" name="{{ name }}" id="{{ name }}-{{ uid }}"><option value="">—</option>{% for i in range(1, 11) %}<option {{ 'selected' if value == i }}>{{ i }}</option>{% endfor %}</select></div>
+{% endmacro %}
+{% macro mode_form(failure, m=none) %}{% set uid = (m.id if m else 'n' ~ failure.id) %}
+<form method="POST" action="{{ url_for('reliability.save', equipment_id=equipment.id) }}" class="border rounded p-2 mt-2 bg-body-tertiary">
+    <input type="hidden" name="kind" value="mode"><input type="hidden" name="failure_id" value="{{ failure.id }}"><input type="hidden" name="item_id" value="{{ m.id if m else '' }}">
+    <div class="row g-2">
+        <div class="col-md-6 mb-2"><label class="form-label small" for="mode-{{ uid }}">Modo de falla</label><input class="form-control form-control-sm" name="mode" id="mode-{{ uid }}" value="{{ m.mode if m else '' }}" required maxlength="300" placeholder="Rodamiento desgastado"></div>
+        <div class="col-md-6 mb-2"><label class="form-label small" for="component_id-{{ uid }}">Componente</label>
+            <select class="form-select form-select-sm" name="component_id" id="component_id-{{ uid }}">{% for c in components %}<option value="{{ c.id }}" {{ 'selected' if m and m.component_id == c.id }}>{{ c.code }} · {{ c.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-6 mb-2"><label class="form-label small" for="cause-{{ uid }}">Causa</label><textarea class="form-control form-control-sm" rows="2" name="cause" id="cause-{{ uid }}">{{ m.cause or '' if m }}</textarea></div>
+        <div class="col-md-6 mb-2"><label class="form-label small" for="effect-{{ uid }}">Efecto (qué pasa cuando ocurre)</label><textarea class="form-control form-control-sm" rows="2" name="effect" id="effect-{{ uid }}">{{ m.effect or '' if m }}</textarea></div>
+        <div class="col-md-4 mb-2"><label class="form-label small" for="consequence-{{ uid }}">Consecuencia</label>
+            <select class="form-select form-select-sm" name="consequence" id="consequence-{{ uid }}">{% for k, (l, h) in consequences.items() %}<option value="{{ k }}" title="{{ h }}" {{ 'selected' if m and m.consequence == k }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-8 mb-2"><label class="form-label small" for="detection-{{ uid }}">Cómo se detecta</label><input class="form-control form-control-sm" name="detection" id="detection-{{ uid }}" value="{{ m.detection or '' if m }}" maxlength="300"></div>
+        {{ score('severity', m.severity if m, 'Severidad', uid) }}{{ score('occurrence', m.occurrence if m, 'Ocurrencia', uid) }}{{ score('detectability', m.detectability if m, 'Detección', uid) }}
+        <div class="col-md-6 mb-2"><label class="form-label small" for="task_type-{{ uid }}">Tipo de tarea propuesta</label>
+            <select class="form-select form-select-sm" name="task_type" id="task_type-{{ uid }}"><option value="">—</option>{% for k, (l, h) in task_types.items() %}<option value="{{ k }}" title="{{ h }}" {{ 'selected' if m and m.task_type == k }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-8 mb-2"><label class="form-label small" for="task-{{ uid }}">Tarea</label><input class="form-control form-control-sm" name="task" id="task-{{ uid }}" value="{{ m.task or '' if m }}" placeholder="Medir vibración del rodamiento"></div>
+        <div class="col-md-2 mb-2"><label class="form-label small" for="frequency-{{ uid }}">Frecuencia</label><input class="form-control form-control-sm" name="frequency" id="frequency-{{ uid }}" value="{{ m.frequency or '' if m }}" placeholder="Mensual"></div>
+        <div class="col-md-2 mb-2"><label class="form-label small" for="specialty-{{ uid }}">Especialidad</label><input class="form-control form-control-sm" name="specialty" id="specialty-{{ uid }}" value="{{ m.specialty or '' if m }}"></div>
+        <div class="col-12"><button class="btn btn-sm btn-primary">{{ 'Guardar cambios' if m else 'Agregar modo de falla' }}</button></div>
+    </div>
+</form>
+{% endmacro %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-diagram-project me-2"></i>RCM / FMEA · {{ equipment.code }}</h2>
+    <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{{ url_for('equipment.view_equipment', id=equipment.id) }}">Ficha del equipo</a>
+        <a class="btn btn-outline-secondary" href="{{ url_for('reliability.index') }}">Todos los equipos</a></div>
+</div>
+<p class="text-muted">{{ equipment.name }}{% if equipment.criticality %} · criticidad {{ equipment.criticality }}{% endif %}. Riesgo (RPN) = severidad × ocurrencia × detección (1 a 10 cada uno). Cada modo nace como borrador y sólo cuenta cuando una persona autorizada lo valida.</p>
+
+{% for f in functions %}
+<div class="card mb-3">
+    <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+        <span class="badge text-bg-primary">Función {{ loop.index }}</span>
+        <strong class="flex-grow-1">{{ f.description }}</strong>
+        {% if f.standard %}<span class="small text-muted">Estándar: {{ f.standard }}</span>{% endif %}
+        {% if can_edit %}<button class="btn btn-sm btn-link" data-bs-toggle="collapse" data-bs-target="#ef-{{ f.id }}">Editar</button>{% endif %}
+    </div>
+    <div class="card-body">
+        {% if can_edit %}
+        <form method="POST" action="{{ url_for('reliability.save', equipment_id=equipment.id) }}" class="collapse mb-3" id="ef-{{ f.id }}">
+            <input type="hidden" name="kind" value="function"><input type="hidden" name="item_id" value="{{ f.id }}">
+            <div class="row g-2"><div class="col-md-7"><input class="form-control form-control-sm" name="description" value="{{ f.description }}" aria-label="Función"></div>
+                <div class="col-md-3"><input class="form-control form-control-sm" name="standard" value="{{ f.standard or '' }}" aria-label="Estándar de desempeño"></div>
+                <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Guardar</button></div></div>
+        </form>
+        {% endif %}
+        {% for ff in f.failures %}
+        <div class="border-start border-3 border-warning ps-3 mb-3">
+            <div class="fw-semibold mb-1"><i class="fas fa-circle-exclamation text-warning me-1"></i>Falla funcional: {{ ff.description }}</div>
+            {% for m in ff.modes %}
+            <div class="border rounded p-2 mb-2">
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <strong>{{ m.mode }}</strong>
+                    {% if m.component and m.component.id != equipment.id %}<span class="badge text-bg-light border">{{ m.component.code }}</span>{% endif %}
+                    <span class="badge text-bg-{{ m.risk[1] }}" title="Riesgo">{{ m.risk[0] }}{% if m.rpn %} · {{ m.rpn }}{% endif %}</span>
+                    <span class="badge text-bg-{{ m.status_label[1] }}">{{ m.status_label[0] }}</span>
+                    {% if m.activity %}<span class="badge text-bg-success"><i class="fas fa-calendar-check me-1"></i>En el plan</span>{% endif %}
+                    <span class="ms-auto d-flex gap-1">
+                        {% if can_edit %}<button class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#em-{{ m.id }}">Editar</button>{% endif %}
+                        {% if can_approve and m.status != 'validado' %}<form method="POST" action="{{ url_for('reliability.mode_status', mode_id=m.id) }}"><input type="hidden" name="status" value="validado"><button class="btn btn-sm btn-success">Validar</button></form>{% endif %}
+                        {% if can_edit and m.status == 'borrador' %}<form method="POST" action="{{ url_for('reliability.mode_status', mode_id=m.id) }}"><input type="hidden" name="status" value="revision"><button class="btn btn-sm btn-outline-info">Enviar a revisión</button></form>{% endif %}
+                    </span>
+                </div>
+                <div class="small mt-1">
+                    {% if m.cause %}<div><b>Causa:</b> {{ m.cause }}</div>{% endif %}
+                    {% if m.effect %}<div><b>Efecto:</b> {{ m.effect }}</div>{% endif %}
+                    <div><b>Consecuencia:</b> {{ consequences[m.consequence][0] if m.consequence in consequences else '—' }}{% if m.detection %} · <b>Detección:</b> {{ m.detection }}{% endif %}</div>
+                    {% if m.task_type %}<div><b>Tarea:</b> {{ task_types[m.task_type][0] }}{% if m.task %}: {{ m.task }}{% endif %}{% if m.frequency %} · {{ m.frequency }}{% endif %}</div>{% endif %}
+                    {% if m.validated_by %}<div class="text-muted">Validó {{ m.validated_by.full_name or m.validated_by.username }} el {{ format_datetime(m.validated_at) }}</div>{% endif %}
+                </div>
+                {% if can_approve and m.status == 'validado' and not m.activity and m.task and m.task_type not in ('correctivo', 'rediseno') %}
+                <form method="POST" action="{{ url_for('reliability.to_plan', mode_id=m.id) }}" class="d-flex gap-2 mt-2 align-items-center">
+                    <label class="small" for="group_id-{{ m.id }}">Llevar al plan:</label>
+                    <select class="form-select form-select-sm" style="max-width:320px" name="group_id" id="group_id-{{ m.id }}">{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select>
+                    <button class="btn btn-sm btn-outline-success" {{ 'disabled' if not groups }}>Agregar actividad</button>
+                </form>
+                {% endif %}
+                {% if can_edit %}<div class="collapse" id="em-{{ m.id }}">{{ mode_form(ff, m) }}
+                    <form method="POST" action="{{ url_for('reliability.delete', equipment_id=equipment.id) }}" class="mt-1"><input type="hidden" name="kind" value="mode"><input type="hidden" name="item_id" value="{{ m.id }}"><button class="btn btn-sm btn-link text-danger" onclick="return confirm('¿Borrar este modo de falla?')">Borrar modo</button></form></div>{% endif %}
+            </div>
+            {% endfor %}
+            {% if can_edit %}<button class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#nm-{{ ff.id }}"><i class="fas fa-plus me-1"></i>Modo de falla</button>
+            <div class="collapse" id="nm-{{ ff.id }}">{{ mode_form(ff) }}</div>{% endif %}
+        </div>
+        {% endfor %}
+        {% if can_edit %}
+        <form method="POST" action="{{ url_for('reliability.save', equipment_id=equipment.id) }}" class="d-flex gap-2">
+            <input type="hidden" name="kind" value="failure"><input type="hidden" name="function_id" value="{{ f.id }}">
+            <input class="form-control form-control-sm" name="description" placeholder="Nueva falla funcional, p. ej. «No entrega presión»" aria-label="Nueva falla funcional" required>
+            <button class="btn btn-sm btn-outline-warning text-nowrap"><i class="fas fa-plus me-1"></i>Falla funcional</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% else %}<div class="alert alert-light border">Aún no hay funciones. Empieza por lo que el equipo debe hacer, por ejemplo «Entregar aire a 7 bar».</div>{% endfor %}
+{% if can_edit %}
+<form method="POST" action="{{ url_for('reliability.save', equipment_id=equipment.id) }}" class="card card-body">
+    <input type="hidden" name="kind" value="function">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-6"><label class="form-label" for="description">Nueva función</label><input class="form-control" name="description" id="description" required placeholder="Entregar aire comprimido"></div>
+        <div class="col-md-4"><label class="form-label" for="standard">Estándar de desempeño</label><input class="form-control" name="standard" id="standard" placeholder="7 bar, 300 m³/h"></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100">Agregar</button></div>
+    </div>
+</form>
+{% endif %}
+{% endblock %}

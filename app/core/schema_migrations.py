@@ -33,6 +33,12 @@ NEW_COLUMNS = [
     ('users', 'ldap_fields', 'VARCHAR(200)'),
     ('users', 'ldap_synced_at', 'DATETIME'),
     ('users', 'deleted_at', 'DATETIME'),
+    # Jerarquía de activos (v2.11)
+    ('equipment', 'location_id', 'INTEGER'),
+    ('equipment', 'parent_id', 'INTEGER'),
+    ('equipment', 'asset_level', 'VARCHAR(20)'),
+    ('equipment', 'warranty_until', 'DATE'),
+    ('equipment', 'warranty_notes', 'VARCHAR(200)'),
 ]
 
 

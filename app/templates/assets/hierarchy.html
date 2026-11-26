@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Jerarquía de la planta{% endblock %}
+{% macro equipment_rows(items, depth) %}
+    {% for e in items %}
+    <li class="ah-item">
+        <a href="{{ url_for('equipment.view_equipment', id=e.id) }}" class="ah-eq"><i class="fas {{ 'fa-microchip' if e.asset_level in (none, 'equipo') else 'fa-puzzle-piece' }} me-1"></i><strong>{{ e.code }}</strong> · {{ e.name }}</a>
+        <span class="badge text-bg-light border">{{ asset_levels.get(e.asset_level or 'equipo') }}</span>
+        {{ sami_tags(e) }}
+        {% if children.get(e.id) and depth < 6 %}<ul class="ah-list">{{ equipment_rows(children[e.id], depth + 1) }}</ul>{% endif %}
+    </li>
+    {% endfor %}
+{% endmacro %}
+{% macro node_rows(items, depth) %}
+    {% for n in items %}
+    <li class="ah-item">
+        <details {{ 'open' if depth < 2 }}>
+            <summary><span class="badge text-bg-primary me-1">{{ n.level_label }}</span><strong>{{ n.code }}</strong> · {{ n.name }}
+                {% if not n.is_active %}<span class="badge text-bg-secondary">Inactiva</span>{% endif %}
+                {% if can_edit %}<a class="ms-2 small" href="{{ url_for('assets.hierarchy', editar=n.id) }}#locForm">editar</a>
+                <a class="ms-1 small" href="{{ url_for('assets.hierarchy', padre=n.id) }}#locForm">+ dentro</a>{% endif %}</summary>
+            <ul class="ah-list">
+                {{ node_rows(n.children, depth + 1) }}
+                {{ equipment_rows(by_location.get(n.id, []), depth) }}
+            </ul>
+        </details>
+    </li>
+    {% endfor %}
+{% endmacro %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-sitemap me-2"></i>Jerarquía de la planta</h2>
+    <div class="d-flex gap-2">
+        {% if can_edit %}<a class="btn btn-primary" href="#locForm" data-bs-toggle="collapse"><i class="fas fa-plus me-1"></i>Nueva ubicación</a>{% endif %}
+        <a class="btn btn-outline-secondary" href="{{ url_for('equipment.list_equipment') }}">Lista de equipos</a>
+    </div>
+</div>
+<p class="text-muted">Planta › edificio › área › línea › zona › equipo › subconjunto › componente. Abre cada nivel para ver lo que contiene.</p>
+{% if unlinked and current_user.role == 'admin' %}
+<div class="alert alert-info d-flex flex-wrap gap-2 align-items-center">
+    <span class="flex-grow-1">{{ unlinked }} equipo(s) aún no tienen ubicación técnica. SAMI puede crear las ubicaciones a partir de los textos «Ubicación» y «Sección» que ya tienen, sin modificarlos (se respalda antes).</span>
+    <form method="POST" action="{{ url_for('assets.locations_from_texts') }}"><button class="btn btn-sm btn-primary" onclick="return confirm('Se creará un respaldo y luego las ubicaciones. ¿Continuar?')">Crear ubicaciones</button></form>
+</div>
+{% endif %}
+{% if can_edit %}
+<form method="POST" action="{{ url_for('assets.location_save') }}" class="card card-body mb-3 collapse {{ 'show' if edit or parent }}" id="locForm">
+    <input type="hidden" name="location_id" value="{{ edit.id if edit else '' }}">
+    <div class="row g-2">
+        <div class="col-md-3"><label class="form-label" for="level">Nivel</label>
+            <select class="form-select" name="level" id="level">{% for k, l in levels %}<option value="{{ k }}" {{ 'selected' if (edit and edit.level == k) or (not edit and k == 'area') }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="form-label" for="code">Código</label><input class="form-control" name="code" id="code" value="{{ edit.code if edit else '' }}" placeholder="P1-SMT"></div>
+        <div class="col-md-6"><label class="form-label" for="name">Nombre</label><input class="form-control" name="name" id="name" value="{{ edit.name if edit else '' }}"></div>
+        <div class="col-md-6"><label class="form-label" for="parent_id">Está dentro de</label>
+            <select class="form-select" name="parent_id" id="parent_id"><option value="">Ninguna (nivel superior)</option>
+                {% for n in nodes if not edit or n.id != edit.id %}<option value="{{ n.id }}" {{ 'selected' if (edit and edit.parent_id == n.id) or (parent and parent.id == n.id) }}>{{ n.code }} · {{ n.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="form-label" for="description">Descripción</label><input class="form-control" name="description" id="description" value="{{ edit.description if edit and edit.description else '' }}"></div>
+        <div class="col-12 d-flex gap-2"><button class="btn btn-success">Guardar</button>
+            {% if edit %}<a class="btn btn-outline-secondary" href="{{ url_for('assets.hierarchy') }}">Cancelar</a>{% endif %}</div>
+    </div>
+</form>
+{% if edit %}<form method="POST" action="{{ url_for('assets.location_delete', location_id=edit.id) }}" class="mb-3"><button class="btn btn-sm btn-outline-danger" onclick="return confirm('¿Borrar la ubicación {{ edit.code }}?')">Borrar ubicación</button> <span class="small text-muted">Sólo si está vacía.</span></form>{% endif %}
+{% endif %}
+<div class="card"><div class="card-body">
+    <ul class="ah-list ah-root">
+        {{ node_rows(roots, 0) }}
+        {% if by_location.get(none) %}
+        <li class="ah-item"><details><summary><span class="badge text-bg-secondary me-1">Sin ubicación técnica</span>{{ by_location.get(none)|length }} equipo(s)</summary>
+            <ul class="ah-list">{{ equipment_rows(by_location.get(none), 0) }}</ul></details></li>
+        {% endif %}
+    </ul>
+    {% if not roots and not by_location.get(none) %}<p class="text-muted mb-0">Aún no hay ubicaciones ni equipos.</p>{% endif %}
+</div></div>
+<style>
+.ah-list { list-style: none; padding-left: 1.3rem; margin: .2rem 0; border-left: 1px dashed var(--bs-border-color); }
+.ah-root { padding-left: 0; border-left: 0; }
+.ah-item { margin: .25rem 0; }
+.ah-item summary { cursor: pointer; }
+.ah-eq { text-decoration: none; }
+</style>
+{% endblock %}

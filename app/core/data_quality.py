@@ -189,6 +189,8 @@ _EQUIPMENT = {
     'estimated_life_hours': R('Vida útil estimada', kind='number', min=0, max=2_000_000),
     'installation_date': R('Fecha de instalación', kind='date'),
     'commissioning_date': R('Puesta en marcha', kind='date', not_before='installation_date'),
+    'warranty_until': R('Garantía hasta', kind='date'),
+    'warranty_notes': R('Condiciones de la garantía', False, 200),
     'last_maintenance_date': R('Último mantenimiento mayor', kind='date'),
     'daily_operating_hours': R('Horas por día', kind='number', min=0, max=24, when=('operating_time_method', 'manual_fixed')),
     'operating_days_per_week': R('Días por semana', kind='int', min=0, max=7, when=('operating_time_method', 'manual_fixed')),
@@ -229,6 +231,9 @@ _PERIOD = {'date_from': R('Desde', kind='date'), 'date_to': R('Hasta', kind='dat
 RULES = {
     'equipment.create_equipment': _EQUIPMENT,
     'equipment.edit_equipment': _EQUIPMENT,
+    'assets.location_save': {'code': R('Código de la ubicación', True, 40,
+                                       unique=('app.blueprints.assets.models:AssetLocation', 'code', 'location_id')),
+                             'name': R('Nombre de la ubicación', True, 150)},
     'equipment.add_reading': {'reading_value': R('Lectura del horómetro', True, kind='number', min=0, max=10_000_000)},
     'spare_parts.create': _SPARE,
     'spare_parts.edit': _SPARE,
@@ -377,7 +382,7 @@ def client_rules(endpoint):
 # ---------------------------------------------------------------------------
 _STASH = {}
 # A dónde regresar si el formulario no tiene pantalla propia (sólo recibe el envío)
-BACK = {'equipment.system_save': 'equipment.systems'}
+BACK = {'equipment.system_save': 'equipment.systems', 'assets.location_save': 'assets.hierarchy'}
 
 
 def _stash(data):

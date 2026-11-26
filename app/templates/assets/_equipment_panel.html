@@ -1,0 +1,23 @@
+{# Ubicación en la jerarquía, componentes, garantía y etiquetas del equipo #}
+<div class="card mb-3 asset-panel"><div class="card-body py-2">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <nav aria-label="Ubicación en la planta" class="flex-grow-1"><ol class="breadcrumb small mb-0">
+            <li class="breadcrumb-item"><a href="{{ url_for('assets.hierarchy') }}">Planta</a></li>
+            {% if equipment.location_node %}{% for n in equipment.location_node.path() %}<li class="breadcrumb-item">{{ n.name }}</li>{% endfor %}
+            {% elif not equipment.parent_id %}<li class="breadcrumb-item text-muted">Sin ubicación técnica</li>{% endif %}
+            {% for p in equipment.ancestors %}<li class="breadcrumb-item"><a href="{{ url_for('equipment.view_equipment', id=p.id) }}">{{ p.code }}</a></li>{% endfor %}
+            <li class="breadcrumb-item active">{{ equipment.code }}</li>
+        </ol></nav>
+        {{ sami_tags(equipment) }}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('assets.history', equipment_id=equipment.id) }}"><i class="fas fa-clock-rotate-left me-1"></i>Historial</a>
+        {% if has_perm('reliability', 'ver') %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('reliability.analysis', equipment_id=equipment.id) }}"><i class="fas fa-diagram-project me-1"></i>RCM / FMEA</a>{% endif %}
+        {% if has_perm('equipment', 'crear') %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('equipment.create_equipment', padre=equipment.id) }}"><i class="fas fa-plus me-1"></i>Componente</a>{% endif %}
+    </div>
+    {% if equipment.components or equipment.warranty_until %}
+    <div class="d-flex flex-wrap gap-3 mt-2 small">
+        {% if equipment.warranty_until %}<span><i class="fas fa-shield-halved me-1"></i>Garantía hasta {{ format_date(equipment.warranty_until) }}{% if equipment.warranty_notes %} · {{ equipment.warranty_notes }}{% endif %}</span>{% endif %}
+        {% if equipment.components %}<span><i class="fas fa-puzzle-piece me-1"></i>Contiene:
+            {% for c in equipment.components %}<a href="{{ url_for('equipment.view_equipment', id=c.id) }}">{{ c.code }}</a>{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+    </div>
+    {% endif %}
+</div></div>

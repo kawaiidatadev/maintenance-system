@@ -43,7 +43,7 @@
                         <td>
                             <span class="badge bg-{{ 'success' if eq.status == 'Operativo' else 'warning' if eq.status == 'Mantenimiento' else 'danger' }}">
                                 {{ eq.status }}
-                            </span>
+                            </span> {{ sami_tags(eq, 2) }}
                         </td>
                         <td>
                             <!-- Botón VER (nueva vista de detalle) -->

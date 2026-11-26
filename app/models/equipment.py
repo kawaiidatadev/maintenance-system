@@ -35,6 +35,30 @@ class Equipment(db.Model, CurrencyMixin):
     last_maintenance_date = db.Column(db.Date)
     total_operating_hours = db.Column(db.Float, default=0)
 
+    # Jerarquía (v2.11): ubicación técnica, equipo padre (subconjunto/componente), nivel y garantía
+    location_id = db.Column(db.Integer, db.ForeignKey('asset_locations.id'), nullable=True)
+    parent_id = db.Column(db.Integer, db.ForeignKey('equipment.id'), nullable=True)
+    asset_level = db.Column(db.String(20), default='equipo')
+    warranty_until = db.Column(db.Date, nullable=True)
+    warranty_notes = db.Column(db.String(200), nullable=True)
+    location_node = db.relationship('AssetLocation', foreign_keys=[location_id])
+    parent = db.relationship('Equipment', remote_side=[id], foreign_keys=[parent_id],
+                             backref=db.backref('components', order_by='Equipment.code'))
+
+    @property
+    def ancestors(self):
+        """Equipos padre, del más alto al inmediato (para la ruta en la jerarquía)."""
+        out, node, seen = [], self.parent, set()
+        while node is not None and node.id not in seen:
+            seen.add(node.id)
+            out.append(node)
+            node = node.parent
+        return list(reversed(out))
+
+    @property
+    def root_equipment(self):
+        return self.ancestors[0] if self.ancestors else self
+
     # Foto del equipo
     photo_filename = db.Column(db.String(200), nullable=True)
 
