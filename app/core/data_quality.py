@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 # ---------------------------------------------------------------------------
 # Formato
 # ---------------------------------------------------------------------------
-_INVISIBLE = re.compile(r'[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f​-‏  ⁠﻿]')
-_SPACES = re.compile(r'[ \t  -   　]+')
+_INVISIBLE = re.compile(r'[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u2028\u2029\u2060\ufeff]')
+_SPACES = re.compile(r'[ \t\u00a0\u2000-\u200a\u202f\u205f\u3000]+')
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$')
 
 LONG_TEXT = {'description', 'notes', 'comment', 'comments', 'instructions', 'problem_description', 'root_cause',

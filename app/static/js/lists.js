@@ -123,7 +123,7 @@
             var esc = function (v) { return '"' + v.replace(/"/g, '""') + '"'; };
             var lines = [cols.map(function (i) { return esc(text(headers[i])); }).join(',')];
             visible().forEach(function (r) { lines.push(cols.map(function (i) { return esc(text(r.cells[i])); }).join(',')); });
-            var blob = new Blob(['﻿' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'});
+            var blob = new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'});
             var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
             a.download = (document.title.split('·')[0].trim() || 'listado').replace(/[^\w\-áéíóúñ ]+/gi, '') + '.csv';
             document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);

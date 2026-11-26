@@ -11,9 +11,9 @@
     var LONG = /^(description|notes|comments?|instructions|problem_description|root_cause|work_performed|parts_used|resolution(_summary)?|closure_notes|general_notes|symptoms?|narrative|cause|solution|steps|release_steps|energy_sources|required_ppe|reason|initial_comment)$|_(notes|comment|description)$/;
     var CODE = /^(code|serial_number|barcode|supplier_part_number|system_code)$/;
     function clean(v, multi) {
-        v = (v || '').normalize('NFC').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f​-‏  ⁠﻿]/g, '');
-        if (multi) return v.replace(/\r\n?/g, '\n').split('\n').map(function (l) { return l.replace(/[ \t ]+/g, ' ').replace(/\s+$/, ''); }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-        return v.replace(/[\s ]+/g, ' ').trim();
+        v = (v || '').normalize('NFC').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u2028\u2029\u2060\ufeff]/g, '');
+        if (multi) return v.replace(/\r\n?/g, '\n').split('\n').map(function (l) { return l.replace(/[ \t\u00a0]+/g, ' ').replace(/\s+$/, ''); }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+        return v.replace(/[\s\u00a0]+/g, ' ').trim();
     }
     function fmtCode(v) { return clean(v).toUpperCase().replace(/\s*-\s*/g, '-').replace(/\s+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, ''); }
     function fmtPhone(v) {

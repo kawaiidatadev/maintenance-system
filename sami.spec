@@ -4,7 +4,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy
 
 hidden = (collect_submodules('app') + collect_submodules('waitress') + collect_submodules('ldap3') + collect_submodules('cheroot')
           + collect_submodules('pymysql') + collect_submodules('apscheduler')
-          + ['sqlalchemy.dialects.sqlite', 'sqlalchemy.dialects.mysql', 'logging.handlers', 'config'])
+          + ['sqlalchemy.dialects.sqlite', 'sqlalchemy.dialects.mysql', 'logging.handlers', 'config', 'data_paths'])
 
 datas = [
     ('app/templates', 'app/templates'),

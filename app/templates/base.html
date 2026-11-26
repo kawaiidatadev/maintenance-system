@@ -683,8 +683,8 @@
         return div.innerHTML;
     }
 
-    setInterval(updateNotifications, 10000);
-    document.addEventListener('DOMContentLoaded', updateNotifications);
+    {% if current_user.is_authenticated %}setInterval(updateNotifications, 10000);
+    document.addEventListener('DOMContentLoaded', updateNotifications);{% endif %}
 </script>
 
 <script>

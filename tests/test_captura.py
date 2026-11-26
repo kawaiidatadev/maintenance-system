@@ -158,3 +158,24 @@ def test_spare_part_form_sections_and_stock_order(app, admin_client):
                                                         'criticality': 'medium', 'minimum_stock': '5', 'reorder_point': '2',
                                                         'maximum_stock': '10'}, follow_redirects=True)
     assert 'no puede ser menor que «Stock mínimo»' in r.get_data(as_text=True)
+
+
+def test_browser_scripts_are_valid_javascript():
+    """Los scripts propios deben poder ejecutarse (un carácter invisible literal rompió una expresión regular)."""
+    import os
+    import re
+    import shutil
+    import subprocess
+    import pytest
+    root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'app', 'static', 'js')
+    invisible = re.compile('[\u2000-\u200f\u2028\u2029\u202f\u205f\u2060\ufeff]')
+    for name in os.listdir(root):
+        if name.endswith('.js'):
+            assert not invisible.search(open(os.path.join(root, name), encoding='utf-8').read()), name
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('sin Node.js para revisar la sintaxis')
+    for name in os.listdir(root):
+        if name.endswith('.js'):
+            out = subprocess.run([node, '--check', os.path.join(root, name)], capture_output=True, text=True)
+            assert out.returncode == 0, (name, out.stderr[-400:])
