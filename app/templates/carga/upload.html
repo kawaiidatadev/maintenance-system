@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Cargar {{ importer.title }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
+    <li class="breadcrumb-item"><a href="{{ url_for('carga.index') }}">Carga masiva</a></li>
+    <li class="breadcrumb-item active">{{ importer.title }}</li>
+</ol></nav>
+<h2 class="mb-1"><i class="fas {{ importer.icon }} me-2 text-primary"></i>Cargar {{ importer.title|lower }} desde Excel</h2>
+<p class="text-muted small">{{ importer.description }}</p>
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-body">
+                <h6 class="fw-semibold">1. Descarga la plantilla</h6>
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <a class="btn btn-sm btn-outline-success" href="{{ url_for('carga.template', key=importer.key) }}"><i class="fas fa-download me-1"></i>Plantilla vacía</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('carga.template', key=importer.key, datos=1) }}"><i class="fas fa-table me-1"></i>Con mis datos actuales</a>
+                </div>
+                <h6 class="fw-semibold">2. Llénala y súbela</h6>
+                <form method="POST" enctype="multipart/form-data" data-no-modal>
+                    <input type="file" name="archivo" class="form-control mb-2" accept=".xlsx,.xlsm" required>
+                    <button class="btn btn-success"><i class="fas fa-search me-1"></i>Revisar archivo</button>
+                    <div class="form-text">Todavía no se guarda nada: primero verás la vista previa.</div>
+                </form>
+            </div>
+        </div>
+        {% if importer.notes %}<div class="alert alert-info small mt-3 mb-0">{% for n in importer.notes %}<div>{{ n }}</div>{% endfor %}</div>{% endif %}
+    </div>
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-header small fw-semibold">Columnas de la plantilla</div>
+            <div class="table-responsive">
+                <table class="table table-sm small mb-0">
+                    <thead><tr><th>Columna</th><th>Qué va</th></tr></thead>
+                    <tbody>
+                    {% for c in importer.columns %}
+                    <tr>
+                        <td class="text-nowrap">{{ c.label }}{% if c.required %} <span class="text-danger">*</span>{% endif %}</td>
+                        <td class="text-muted">
+                            {% if c.help %}{{ c.help }} {% endif %}
+                            {% if c.kind == 'date' %}Fecha dd/mm/aaaa.{% elif c.kind == 'bool' %}Sí / No.{% elif c.kind in ['num', 'money', 'int'] %}Número.{% elif c.kind == 'ref' %}Código existente o de otra fila.{% elif c.kind in ['choice', 'multi'] %}Opciones: {{ c.options()|map('last')|join(', ')|truncate(110) }}{% endif %}
+                            {% if c.example not in ['', None] %}<span class="text-body-secondary">Ej.: {{ c.example }}</span>{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

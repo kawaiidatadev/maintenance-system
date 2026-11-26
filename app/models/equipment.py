@@ -190,7 +190,7 @@ class Equipment(db.Model, CurrencyMixin):
     def calculate_repair_cost(self):
         """Calcula repair_cost como 50% del equipment_cost"""
         if self.equipment_cost is not None:
-            self.repair_cost = self.equipment_cost * 0.5
+            self.repair_cost = float(self.equipment_cost) * 0.5   # puede venir como Decimal desde la base
         else:
             self.repair_cost = None
 

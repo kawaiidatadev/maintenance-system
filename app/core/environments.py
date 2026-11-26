@@ -69,10 +69,10 @@ def _launch_command(key):
     return [sys.executable, os.path.join(config.BASE_DIR, 'sami_server.py'), '--env', key]
 
 
-def start(key, wait=60):
-    """Arranca el entorno en segundo plano (si no corre) y espera a que responda."""
-    if key == config.SAMI_ENV or is_running(key):
-        return True
+def spawn(key):
+    """Lanza el entorno en segundo plano sin esperar (la página «Encendiendo…» consulta su estado)."""
+    if key == config.SAMI_ENV or is_running(key, timeout=1.0):
+        return False
     env = dict(os.environ)
     env['SAMI_ENV'] = key
     env.setdefault('PYTHONPATH', config.BASE_DIR)
@@ -80,6 +80,15 @@ def start(key, wait=60):
         | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
     subprocess.Popen(_launch_command(key), env=env, cwd=config.BASE_DIR, creationflags=flags, close_fds=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
+def start(key, wait=180):
+    """Arranca el entorno (si no corre) y espera a que responda. La primera vez crea su base, y con
+    la carpeta de datos en la red puede tardar más de un minuto."""
+    if key == config.SAMI_ENV or is_running(key):
+        return True
+    spawn(key)
     deadline = time.time() + wait
     while time.time() < deadline:
         if is_running(key, timeout=1.5):
@@ -90,8 +99,10 @@ def start(key, wait=60):
 
 def _listening_pids(port):
     try:
-        out = subprocess.run(['netstat', '-ano', '-p', 'tcp'], capture_output=True, text=True, timeout=15,
-                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
+        raw = subprocess.run(['netstat', '-ano', '-p', 'tcp'], capture_output=True, timeout=15,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout or b''
+        # Windows en español responde en la página de códigos OEM: nunca fallar por acentos
+        out = raw.decode('mbcs' if os.name == 'nt' else 'utf-8', errors='replace')
     except Exception:
         return set()
     pids = set()

@@ -4,6 +4,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1><i class="fas fa-microchip"></i> Equipos</h1>
     {% if current_user.role in ['admin', 'supervisor'] %}
+    {% set carga_key = 'equipos' %}{% set carga_btn_class = 'btn-outline-success' %}{% include '_carga_btn.html' %}
     <a href="{{ url_for('equipment.create_equipment') }}" class="btn btn-primary">
         <i class="fas fa-plus"></i> Nuevo Equipo
     </a>

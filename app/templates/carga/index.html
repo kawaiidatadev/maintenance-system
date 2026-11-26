@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Carga masiva desde Excel{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0"><i class="fas fa-file-excel me-2 text-success"></i>Carga masiva desde Excel</h2>
+        <div class="text-muted small">Descarga la plantilla, llénala con tus datos y súbela. Antes de guardar verás una vista previa con los errores de cada fila, y SAMI hace un respaldo automático.</div>
+    </div>
+</div>
+<div class="alert alert-light border small">
+    <strong>Cómo funciona:</strong> si el código ya existe, la fila <em>actualiza</em> ese registro; si no, lo <em>crea</em>. Nada se borra.
+    Celda vacía = ese dato no cambia; para borrar un dato escribe un guion <code>-</code>.
+    Las relaciones (padre, ubicación, sistema, refacción…) se escriben con el código del otro registro.
+    Con <strong>«Con mis datos»</strong> descargas lo que ya tienes, lo corriges en Excel y lo vuelves a subir.
+</div>
+<div class="row g-3">
+{% for imp, can_load in items %}
+    <div class="col-md-6 col-xl-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title"><i class="fas {{ imp.icon }} me-2 text-primary"></i>{{ imp.title }}</h5>
+                <p class="card-text small text-muted mb-2">{{ imp.description }}</p>
+                <div class="small text-muted">{{ imp.columns|length }} columnas · obligatorias: {{ imp.columns|selectattr('required')|map(attribute='label')|join(', ') }}</div>
+            </div>
+            <div class="card-footer d-flex flex-wrap gap-2">
+                <a class="btn btn-sm btn-outline-success" href="{{ url_for('carga.template', key=imp.key) }}"><i class="fas fa-download me-1"></i>Plantilla vacía</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('carga.template', key=imp.key, datos=1) }}"><i class="fas fa-table me-1"></i>Con mis datos</a>
+                {% if can_load %}<a class="btn btn-sm btn-success" href="{{ url_for('carga.upload', key=imp.key) }}"><i class="fas fa-upload me-1"></i>Subir</a>{% endif %}
+            </div>
+        </div>
+    </div>
+{% endfor %}
+</div>
+<p class="small text-muted mt-3">Orden recomendado para una carga inicial: ubicaciones técnicas → sistemas → equipos → refacciones → refacciones por equipo → herramientas → actividades estándar.
+Puedes cargarlos en otro orden si los códigos relacionados ya existen.</p>
+{% endblock %}

@@ -5,6 +5,7 @@
         <h4>Catálogo de Actividades Estándar</h4>
     </div>
     <div class="card-body">
+        {% set carga_key = 'actividades' %}{% set carga_btn_class = 'btn-outline-success' %}{% include '_carga_btn.html' %}
         <a href="{{ url_for('preventive.catalog_create') }}" class="btn btn-success mb-3">Nueva actividad estándar</a>
         <div class="table-responsive">
             <table class="table table-striped">

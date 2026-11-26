@@ -3,6 +3,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h2 class="mb-0"><i class="fas fa-sitemap me-2"></i>Sistemas</h2>
+    {% set carga_key = 'sistemas' %}{% set carga_btn_class = 'btn-outline-success' %}{% include '_carga_btn.html' %}
     {% if can_edit %}<button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#sysForm"><i class="fas fa-plus me-1"></i>Nuevo sistema</button>{% endif %}
 </div>
 <p class="text-muted">Un sistema agrupa equipos que trabajan juntos (por ejemplo «Aire comprimido»). Sirve para la jerarquía de la planta.</p>

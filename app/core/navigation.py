@@ -48,6 +48,7 @@ MENU = [
         I('Lista de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
         I('Árbol por sistema', 'fa-diagram-project', 'equipment.tree_view', 'equipment'),
         I('Sistemas', 'fa-diagram-project', 'equipment.systems', 'equipment'),
+        I('Carga masiva (Excel)', 'fa-file-excel', 'carga.index', 'equipment'),
         I('Análisis del equipo', 'fa-scale-balanced', module='equipment', children=[
             I('Criticidad y modelo (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='analisis_equipo'),
             I('Resumen de criticidad', 'fa-chart-line', 'criticality.index', 'equipment'),
@@ -192,7 +193,7 @@ BLUEPRINT_AREA = {
     'work_orders': 'ejecutar', 'attachments': 'ejecutar', 'workflows': 'ejecutar', 'safety': 'ejecutar', 'line_stops': 'ejecutar',
     'external_services': 'ejecutar', 'minutes': 'ejecutar', 'spare_parts': 'almacen', 'consumables': 'almacen', 'tools': 'almacen',
     'metodo': 'mejorar', 'ram_dashboard': 'mejorar', 'informes': 'mejorar', 'processes': 'mejorar', 'roadmap': 'mejorar',
-    'assets': 'activos', 'reliability': 'mejorar', 'config': 'administrar', 'settings': 'administrar', 'environments': 'administrar', 'admin': 'administrar', 'reports': 'administrar',
+    'assets': 'activos', 'carga': 'activos', 'reliability': 'mejorar', 'config': 'administrar', 'settings': 'administrar', 'environments': 'administrar', 'admin': 'administrar', 'reports': 'administrar',
 }
 
 

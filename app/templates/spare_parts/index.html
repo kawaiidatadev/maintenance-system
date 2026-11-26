@@ -8,6 +8,7 @@
             <a href="{{ url_for('spare_parts.assign_activity') }}" class="btn btn-info me-2">
                 <i class="fas fa-link"></i> Asignar refacciones a actividades
             </a>
+            {% set carga_key = 'refacciones' %}{% set carga_btn_class = 'btn-light' %}{% include '_carga_btn.html' %}
             <a href="{{ url_for('spare_parts.create') }}" class="btn btn-light">
                 <i class="fas fa-plus"></i> Nueva refacción
             </a>

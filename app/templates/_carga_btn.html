@@ -1,0 +1,16 @@
+{# Botón «Excel» de carga masiva. Uso: {% set carga_key = 'equipos' %}{% include '_carga_btn.html' %} #}
+{% if carga_key and has_perm is defined %}{% set _ci = carga_catalogs.get(carga_key) if carga_catalogs is defined else None %}
+{% if _ci and has_perm(_ci.module, 'ver') %}
+<div class="btn-group">
+    <a href="{{ url_for('carga.upload', key=carga_key) if has_perm(_ci.module, 'crear') else url_for('carga.template', key=carga_key, datos=1) }}"
+       class="btn {{ carga_btn_class|default('btn-outline-success') }}" title="Cargar o descargar {{ _ci.title|lower }} con Excel"><i class="fas fa-file-excel me-1"></i>Excel</a>
+    <button type="button" class="btn {{ carga_btn_class|default('btn-outline-success') }} dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false"><span class="visually-hidden">Más opciones</span></button>
+    <ul class="dropdown-menu dropdown-menu-end">
+        {% if has_perm(_ci.module, 'crear') %}<li><a class="dropdown-item" href="{{ url_for('carga.upload', key=carga_key) }}"><i class="fas fa-upload me-2"></i>Subir Excel</a></li>{% endif %}
+        <li><a class="dropdown-item" href="{{ url_for('carga.template', key=carga_key) }}"><i class="fas fa-download me-2"></i>Plantilla vacía</a></li>
+        <li><a class="dropdown-item" href="{{ url_for('carga.template', key=carga_key, datos=1) }}"><i class="fas fa-table me-2"></i>Descargar con mis datos</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item" href="{{ url_for('carga.index') }}"><i class="fas fa-file-excel me-2"></i>Todas las cargas</a></li>
+    </ul>
+</div>
+{% endif %}{% endif %}

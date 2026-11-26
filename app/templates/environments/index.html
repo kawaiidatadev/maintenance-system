@@ -22,7 +22,7 @@
                 <span class="fw-semibold"><i class="fas fa-database me-1"></i>{{ e.label }}</span>
                 {% if c.current %}<span class="badge bg-light text-dark">estás aquí</span>
                 {% elif c.running %}<span class="badge bg-light text-dark"><i class="fas fa-circle text-success me-1"></i>en ejecución</span>
-                {% else %}<span class="badge bg-light text-dark"><i class="fas fa-circle text-secondary me-1"></i>detenido</span>{% endif %}
+                {% else %}<span class="badge bg-light text-dark"><i class="fas fa-circle text-secondary me-1"></i>apagado · se enciende al abrir</span>{% endif %}
             </div>
             <div class="card-body small">
                 <p class="text-muted">{{ e.description }}</p>

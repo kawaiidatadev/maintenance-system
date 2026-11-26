@@ -1,7 +1,7 @@
 """Entornos y bases de datos: Producción, Pruebas y Capacitación."""
 import os
 
-from flask import abort, current_app, flash, redirect, render_template, request, url_for
+from flask import abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app.blueprints.environments import environments_bp
@@ -59,15 +59,32 @@ def go(key):
         abort(404)
     if env['key'] == envs.current()['key']:
         return redirect(url_for('dashboard.index'))
-    if not envs.start(env['key']):
-        flash(f"No se pudo iniciar el entorno {env['label']} (puerto {env['port']}). Revisa la bitácora.", 'danger')
+    if envs.is_running(env['key'], timeout=1.5):
+        return redirect(envs.url_for_env(env['key']))
+    try:
+        envs.spawn(env['key'])
+    except Exception as exc:
+        current_app.logger.exception('No se pudo lanzar el entorno %s', env['key'])
+        flash(f"No se pudo encender {env['label']}: {exc}", 'danger')
         return redirect(request.referrer or url_for('dashboard.index'))
-    return redirect(envs.url_for_env(env['key']))
+    # No se bloquea la petición: la página consulta el estado y entra sola cuando responde.
+    log_dir = os.path.join(os.environ.get('SAMI_LOCAL_DIR', ''), 'logs')
+    return render_template('environments/starting.html', env=env, target=envs.url_for_env(env['key']),
+                           log_dir=log_dir)
+
+
+def status(key):
+    try:
+        env = envs.get(key)
+    except StopIteration:
+        abort(404)
+    return jsonify(running=envs.is_running(env['key'], timeout=1.5), url=envs.url_for_env(env['key']))
 
 
 @environments_bp.record_once
 def _register_app_routes(state):
     state.app.add_url_rule('/env/<key>', 'env_go', login_required(go))
+    state.app.add_url_rule('/env/<key>/estado', 'env_status', login_required(status))
 
 
 @environments_bp.route('/<key>/copy', methods=['POST'])

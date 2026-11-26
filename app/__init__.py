@@ -199,6 +199,7 @@ def create_app(config_class=None):
     from app.blueprints.assets import assets_bp
     from app.blueprints.reliability import reliability_bp
     from app.blueprints.tableros import tableros_bp
+    from app.blueprints.carga import carga_bp
     try:
         from app.blueprints.processes import processes_bp
     except ImportError:  # módulo opcional
@@ -249,6 +250,7 @@ def create_app(config_class=None):
     app.register_blueprint(assets_bp)
     app.register_blueprint(reliability_bp)
     app.register_blueprint(tableros_bp)
+    app.register_blueprint(carga_bp)
     if processes_bp is not None:
         app.register_blueprint(processes_bp)
     from app.blueprints.implantacion import implantacion_bp

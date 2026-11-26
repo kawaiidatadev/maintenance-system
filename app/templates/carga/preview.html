@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Vista previa · {{ importer.title }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
+    <li class="breadcrumb-item"><a href="{{ url_for('carga.index') }}">Carga masiva</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('carga.upload', key=importer.key) }}">{{ importer.title }}</a></li>
+    <li class="breadcrumb-item active">Vista previa</li>
+</ol></nav>
+<h2 class="mb-1">Vista previa: {{ importer.title|lower }}</h2>
+<p class="text-muted small mb-3">Archivo <strong>{{ filename }}</strong>. Todavía no se ha guardado nada.</p>
+{% set c = preview.counts %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <span class="badge text-bg-success fs-6">{{ c.nuevo }} nuevos</span>
+    <span class="badge text-bg-primary fs-6">{{ c.actualizar }} se actualizan</span>
+    <span class="badge text-bg-{{ 'danger' if c.error else 'secondary' }} fs-6">{{ c.error }} con error</span>
+</div>
+{% if preview.missing %}<div class="alert alert-warning small">Faltan columnas obligatorias en el archivo: <strong>{{ preview.missing|join(', ') }}</strong>. Las filas nuevas no se podrán crear.</div>{% endif %}
+{% if preview.ignored %}<div class="alert alert-light border small">Columnas que no se reconocieron y se ignoran: {{ preview.ignored|join(', ') }}.</div>{% endif %}
+{% if c.nuevo + c.actualizar %}
+<form method="POST" action="{{ url_for('carga.confirm', key=importer.key) }}" class="d-flex flex-wrap gap-2 align-items-center mb-3" data-no-modal>
+    <input type="hidden" name="token" value="{{ token }}">
+    <button class="btn btn-success" onclick="this.disabled=true;this.form.submit();"><i class="fas fa-check me-1"></i>Guardar {{ c.nuevo + c.actualizar }} fila(s) válida(s)</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('carga.upload', key=importer.key) }}">Corregir y subir otra vez</a>
+    {% if c.error %}<span class="small text-muted">Las filas con error no se guardan.</span>{% endif %}
+    <span class="small text-muted">Se hará un respaldo automático antes de guardar.</span>
+</form>
+{% else %}
+<div class="alert alert-danger small">No hay filas válidas. Corrige el archivo y <a href="{{ url_for('carga.upload', key=importer.key) }}">vuelve a subirlo</a>.</div>
+{% endif %}
+<div class="mb-2">
+    <div class="btn-group btn-group-sm flex-wrap" role="group" id="previewFilter">
+        <button type="button" class="btn btn-outline-secondary active" data-f="">Todas</button>
+        <button type="button" class="btn btn-outline-danger" data-f="error">Con error</button>
+        <button type="button" class="btn btn-outline-success" data-f="nuevo">Nuevas</button>
+        <button type="button" class="btn btn-outline-primary" data-f="actualizar">Se actualizan</button>
+    </div>
+</div>
+<div class="table-responsive">
+<table class="table table-sm table-hover small align-middle" id="previewTable">
+    <thead><tr><th>Fila</th><th>Resultado</th><th>Clave</th><th>Detalle</th></tr></thead>
+    <tbody>
+    {% for r in preview.rows %}
+    <tr data-a="{{ r.action }}">
+        <td>{{ r.line }}</td>
+        <td>{% if r.action == 'error' %}<span class="badge text-bg-danger">Error</span>{% elif r.action == 'nuevo' %}<span class="badge text-bg-success">Nuevo</span>{% else %}<span class="badge text-bg-primary">Actualiza</span>{% endif %}</td>
+        <td class="text-nowrap"><code>{{ r.key or '—' }}</code></td>
+        <td>
+            {% for e in r.errors %}<div class="text-danger"><i class="fas fa-times-circle me-1"></i>{{ e }}</div>{% endfor %}
+            {% for w in r.warnings %}<div class="text-warning-emphasis"><i class="fas fa-exclamation-triangle me-1"></i>{{ w }}</div>{% endfor %}
+            {% if not r.errors and not r.warnings %}<span class="text-muted">{{ r.data|length }} dato(s)</span>{% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+<script>
+document.querySelectorAll('#previewFilter button').forEach(function (b) {
+    b.addEventListener('click', function () {
+        document.querySelectorAll('#previewFilter button').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        document.querySelectorAll('#previewTable tbody tr').forEach(function (tr) {
+            tr.style.display = !b.dataset.f || tr.dataset.a === b.dataset.f ? '' : 'none';
+        });
+    });
+});
+</script>
+{% endblock %}

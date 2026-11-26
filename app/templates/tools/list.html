@@ -5,6 +5,7 @@
     <h2 class="mb-0"><i class="fas fa-wrench me-2"></i>Herramientas</h2>
     <div class="d-flex gap-2">
         <a href="{{ url_for('tools.my_loans') }}" class="btn btn-outline-secondary"><i class="fas fa-hand-holding me-1"></i>Mis préstamos</a>
+        {% set carga_key = 'herramientas' %}{% set carga_btn_class = 'btn-outline-success' %}{% include '_carga_btn.html' %}
         {% if can_manage %}<a href="{{ url_for('tools.create') }}" class="btn btn-primary"><i class="fas fa-plus me-1"></i>Nueva herramienta</a>{% endif %}
     </div>
 </div>

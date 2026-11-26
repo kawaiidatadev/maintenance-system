@@ -44,6 +44,10 @@ FIELDS = {
     'tableros': {
         'mes': 'Mes que se calcula en el tablero de dirección.',
     },
+    'carga': {
+        'archivo': 'Excel (.xlsx) con la plantilla de SAMI llena. Al subirlo sólo se revisa; se guarda hasta que confirmas.',
+        'token': 'Identificador interno de la vista previa.',
+    },
     'reliability': {
         'description': 'Qué debe hacer el equipo, o cómo deja de hacerlo, en palabras sencillas.',
         'standard': 'Cuánto o cómo de bien debe hacerlo (presión, flujo, velocidad…).',
