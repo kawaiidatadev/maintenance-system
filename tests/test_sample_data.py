@@ -64,3 +64,27 @@ def test_sample_page(app, admin_client, monkeypatch):
     assert admin_client.get('/tableros/supervision').status_code == 200
     assert admin_client.get('/work-orders/').status_code == 200
     assert admin_client.get('/spare-parts/faltantes').status_code == 200
+
+
+def test_switching_environment_does_not_block(app, admin_client, monkeypatch):
+    """Cambiar a Pruebas: se lanza en segundo plano y la página «Encendiendo…» entra sola cuando responde."""
+    from app.core import environments as envs
+    launched = []
+    monkeypatch.setattr(envs, 'is_running', lambda key, timeout=2.0: False)
+    monkeypatch.setattr(envs, 'spawn', lambda key: launched.append(key) or True)
+    page = admin_client.get('/env/pruebas').get_data(as_text=True)
+    assert launched == ['pruebas'] and 'Encendiendo Pruebas' in page and '/env/pruebas/estado' in page
+    status = admin_client.get('/env/pruebas/estado').get_json()
+    assert status['running'] is False and status['url'].endswith(':%d/' % envs.get('pruebas')['port'])
+    monkeypatch.setattr(envs, 'is_running', lambda key, timeout=2.0: True)
+    assert admin_client.get('/env/pruebas').status_code == 302
+
+
+def test_netstat_output_in_spanish_never_breaks(monkeypatch):
+    import subprocess
+    from app.core import environments as envs
+
+    class R:
+        stdout = '  TCP    0.0.0.0:5051    0.0.0.0:0    ESCUCHANDO    4321\r\n  Conexión  ñ'.encode('cp850')
+    monkeypatch.setattr(subprocess, 'run', lambda *a, **k: R())
+    assert envs._listening_pids(5051) == {4321}

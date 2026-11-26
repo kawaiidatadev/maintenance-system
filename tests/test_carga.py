@@ -119,3 +119,14 @@ def test_technician_cannot_load(app, client):
     from conftest import login
     login(client, 'tecnico1', 'Tec123!')
     assert client.get('/carga/equipos').status_code == 403
+
+
+def test_pages_inside_a_window_have_no_chrome(app, admin_client):
+    """Ventanas emergentes: dentro del iframe la página se dibuja sin encabezado ni menú lateral."""
+    normal = admin_client.get('/equipment/').get_data(as_text=True)
+    assert 'id="samiTop"' in normal and 'js/windows.js' in normal and 'samiWinToggle' in normal
+    inside = admin_client.get('/equipment/', headers={'Sec-Fetch-Dest': 'iframe'}).get_data(as_text=True)
+    assert 'id="samiTop"' not in inside and 'id="samiSidebar"' not in inside and 'class="sami-window"' in inside
+    assert 'Equipos' in inside
+    fallback = admin_client.get('/equipment/?_ventana=1').get_data(as_text=True)
+    assert 'id="samiTop"' not in fallback

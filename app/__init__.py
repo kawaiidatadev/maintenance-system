@@ -267,6 +267,8 @@ def create_app(config_class=None):
     # Control de acceso por perfiles (módulo × acción) y menú jerárquico
     from app.core import access
     access.install(app)
+    from app.core import windows
+    windows.install(app)
 
     @app.context_processor
     def inject_menu():
