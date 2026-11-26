@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Sistemas{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-sitemap me-2"></i>Sistemas</h2>
+    {% if can_edit %}<button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#sysForm"><i class="fas fa-plus me-1"></i>Nuevo sistema</button>{% endif %}
+</div>
+<p class="text-muted">Un sistema agrupa equipos que trabajan juntos (por ejemplo «Aire comprimido»). Sirve para la jerarquía de la planta.</p>
+{% if can_edit %}
+<form method="POST" action="{{ url_for('equipment.system_save') }}" class="card card-body mb-3 collapse {{ 'show' if edit }}" id="sysForm">
+    <input type="hidden" name="system_id" value="{{ edit.id if edit else '' }}">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3"><label class="form-label" for="code">Código del sistema</label><input class="form-control" id="code" name="code" value="{{ edit.code if edit else '' }}" placeholder="SIS-AIRE"></div>
+        <div class="col-md-4"><label class="form-label" for="name">Nombre</label><input class="form-control" id="name" name="name" value="{{ edit.name if edit else '' }}"></div>
+        <div class="col-md-3"><label class="form-label" for="location">Ubicación</label><input class="form-control" id="location" name="location" value="{{ edit.location if edit and edit.location else '' }}"></div>
+        <div class="col-md-2"><button class="btn btn-success w-100">{{ 'Guardar' if edit else 'Crear' }}</button></div>
+        <div class="col-12"><label class="form-label" for="description">Descripción</label><textarea class="form-control" id="description" name="description" rows="2">{{ edit.description if edit and edit.description else '' }}</textarea></div>
+    </div>
+</form>
+{% endif %}
+<div class="card"><div class="table-responsive">
+<table class="table align-middle mb-0" data-list="on">
+    <thead><tr><th>Código</th><th>Nombre</th><th>Ubicación</th><th class="text-end">Equipos</th><th class="text-end" data-sort="off">Acciones</th></tr></thead>
+    <tbody>{% for s in systems %}<tr>
+        <td><strong>{{ s.code }}</strong></td><td>{{ s.name }}<span class="d-block small text-muted">{{ s.description or '' }}</span></td><td>{{ s.location or '' }}</td>
+        <td class="text-end">{{ s.equipment|length }}</td>
+        <td class="text-end">{% if can_edit %}<div class="btn-group btn-group-sm">
+            <a class="btn btn-outline-secondary" href="{{ url_for('equipment.systems', editar=s.id) }}" title="Editar"><i class="fas fa-pen"></i></a>
+            {% if not s.equipment %}<form method="POST" action="{{ url_for('equipment.system_delete', system_id=s.id) }}"><button class="btn btn-outline-danger" title="Borrar" onclick="return confirm('¿Borrar el sistema {{ s.code }}?')"><i class="fas fa-trash"></i></button></form>{% endif %}
+        </div>{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="5" class="text-center text-muted py-4">Aún no hay sistemas.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

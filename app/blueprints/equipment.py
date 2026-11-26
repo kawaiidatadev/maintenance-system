@@ -76,67 +76,82 @@ def view_equipment(id):
                            ram_data=ram_data)
 
 
+def _date(value):
+    try:
+        return datetime.strptime(value, '%Y-%m-%d').date() if value else None
+    except ValueError:
+        return None
+
+
+def _num(value):
+    return safe_float(value) if value not in (None, '') else None
+
+
+def _fill_equipment(equipment, form):
+    """Copia el formulario al equipo (ya validado y con formato en app/core/data_quality.py)."""
+    for name in ('name', 'category', 'location', 'plant_section'):
+        setattr(equipment, name, form.get(name) or None)
+    equipment.code = form.get('code') or equipment.code
+    system_id = form.get('system_id')
+    equipment.system_id = int(system_id) if system_id and system_id.isdigit() else None
+    if form.get('status') in ('Operativo', 'Mantenimiento', 'Fuera de Servicio', 'Retirado'):
+        equipment.status = form.get('status')
+    equipment.description = form.get('description') or None
+    for name in ('manufacturer', 'model', 'serial_number', 'recommended_specialty'):
+        if name in form:
+            setattr(equipment, name, form.get(name) or None)
+    for name in ('installation_date', 'commissioning_date', 'last_maintenance_date'):
+        if name in form:
+            setattr(equipment, name, _date(form.get(name)))
+    if 'estimated_life_hours' in form:
+        equipment.estimated_life_hours = _num(form.get('estimated_life_hours'))
+    equipment.currency_code = form.get('currency_code') or equipment.currency_code or 'MXN'
+    equipment.equipment_cost = _num(form.get('equipment_cost'))
+    equipment.downtime_cost = _num(form.get('downtime_cost'))
+    equipment.calculate_repair_cost()
+    if 'operating_time_method' in form:
+        method = form.get('operating_time_method') or None
+        equipment.operating_time_method = method
+        equipment.daily_operating_hours = _num(form.get('daily_operating_hours')) if method == 'manual_fixed' else None
+        days = _num(form.get('operating_days_per_week')) if method == 'manual_fixed' else None
+        equipment.operating_days_per_week = int(days) if days is not None else None
+        equipment.initial_counter_value = _num(form.get('initial_counter_value')) if method == 'counter_reading' else None
+        equipment.last_counter_value = _num(form.get('last_counter_value')) if method == 'counter_reading' else None
+    if equipment.estimated_life_hours and equipment.total_operating_hours is not None:
+        equipment.life_remaining_hours = max(0, safe_float(equipment.estimated_life_hours) - safe_float(equipment.total_operating_hours))
+    else:
+        equipment.life_remaining_hours = None
+
+
+def _form_page(equipment):
+    return render_template('equipment/form.html', equipment=equipment, systems=System.query.order_by(System.code).all(),
+                           currency_choices=get_currency_choices(include_empty=False))
+
+
 @equipment_bp.route('/create', methods=['GET', 'POST'])
 @login_required
 @admin_or_supervisor_required
 @check_limit('equipment', redirect_url='equipment.list_equipment')
 def create_equipment():
+    equipment = Equipment(status='Operativo', currency_code='MXN')
     if request.method == 'POST':
-        code = request.form.get('code')
-        name = request.form.get('name')
-        category = request.form.get('category')
-        location = request.form.get('location')
-        plant_section = request.form.get('plant_section')
-        system_id = request.form.get('system_id')
-        system_id = int(system_id) if system_id and system_id != '' else None
-        status = request.form.get('status')
-        description = request.form.get('description')
-
-        if Equipment.query.filter_by(code=code).first():
-            flash('El código de equipo ya existe', 'danger')
-            return redirect(url_for('equipment.create_equipment'))
-
-        # ✅ CONVERSIÓN SEGURA A FLOAT
-        equipment_cost_value = request.form.get('equipment_cost')
-        downtime_cost_value = request.form.get('downtime_cost')
-
-        equipment = Equipment(
-            code=code,
-            name=name,
-            category=category,
-            location=location,
-            plant_section=plant_section,
-            system_id=system_id,
-            status=status,
-            description=description,
-            currency_code=request.form.get('currency_code') or 'MXN',
-            equipment_cost=safe_float(
-                equipment_cost_value) if equipment_cost_value and equipment_cost_value != '' else None,
-            downtime_cost=safe_float(downtime_cost_value) if downtime_cost_value and downtime_cost_value != '' else None
-        )
-        # Calcular repair_cost automáticamente
-        equipment.calculate_repair_cost()
-
+        _fill_equipment(equipment, request.form)
+        if not equipment.code:
+            equipment.code = Equipment.generate_code(category=equipment.category, location=equipment.location,
+                                                     plant_section=equipment.plant_section)
+        if Equipment.query.filter(func.lower(Equipment.code) == equipment.code.lower()).first():
+            flash(f'El código {equipment.code} ya existe. Escribe otro o usa «Sugerir».', 'danger')
+            return _form_page(equipment)
         db.session.add(equipment)
+        equipment.update_operating_hours()
         db.session.commit()
-
-        # Incrementar contador de licencia
         LicenseService.increment_count('equipment')
-
-        # Mostrar advertencia si quedan pocos registros
         remaining = LicenseService.get_remaining('equipment')
-        if remaining <= 3 and remaining > 0 and not LicenseService.is_unlimited():
-            flash(
-                f'⚠️ Te quedan {remaining} equipos disponibles en el plan gratuito. Considera actualizar a ilimitado.',
-                'info')
-
-        flash(f'Equipo {code} - {name} creado exitosamente', 'success')
-        return redirect(url_for('equipment.list_equipment'))
-
-    # GET: Mostrar formulario
-    systems = System.query.order_by(System.code).all()
-    currency_choices = get_currency_choices(include_empty=False)
-    return render_template('equipment/create.html', systems=systems, currency_choices=currency_choices)
+        if 0 < remaining <= 3 and not LicenseService.is_unlimited():
+            flash(f'Te quedan {remaining} equipos disponibles en el plan gratuito.', 'info')
+        flash(f'Equipo {equipment.code} · {equipment.name} registrado.', 'success')
+        return redirect(url_for('equipment.view_equipment', id=equipment.id))
+    return _form_page(equipment)
 
 
 @equipment_bp.route('/edit/<int:id>', methods=['GET', 'POST'])
@@ -144,130 +159,89 @@ def create_equipment():
 @admin_or_supervisor_required
 def edit_equipment(id):
     equipment = Equipment.query.get_or_404(id)
-
     if request.method == 'POST':
-        # ============================================
-        # CAMPOS BÁSICOS
-        # ============================================
-        equipment.code = request.form.get('code')
-        equipment.name = request.form.get('name')
-        equipment.category = request.form.get('category')
-        equipment.location = request.form.get('location')
-        equipment.plant_section = request.form.get('plant_section')
-
-        system_id = request.form.get('system_id')
-        equipment.system_id = int(system_id) if system_id and system_id != '' else None
-
-        equipment.status = request.form.get('status')
-        equipment.description = request.form.get('description')
-
-        # ============================================
-        # ATRIBUTOS TÉCNICOS
-        # ============================================
-        equipment.manufacturer = request.form.get('manufacturer') or None
-        equipment.model = request.form.get('model') or None
-        equipment.serial_number = request.form.get('serial_number') or None
-        inst_date = request.form.get('installation_date')
-        equipment.installation_date = datetime.strptime(inst_date, '%Y-%m-%d').date() if inst_date else None
-
-        # ============================================
-        # ATRIBUTOS AVANZADOS
-        # ============================================
-        estimated_life = request.form.get('estimated_life_hours')
-        equipment.estimated_life_hours = safe_float(estimated_life) if estimated_life and estimated_life != '' else None
-
-        commissioning_date = request.form.get('commissioning_date')
-        equipment.commissioning_date = datetime.strptime(commissioning_date,
-                                                         '%Y-%m-%d').date() if commissioning_date else None
-
-        equipment.recommended_specialty = request.form.get('recommended_specialty') or None
-
-        last_maintenance = request.form.get('last_maintenance_date')
-        equipment.last_maintenance_date = datetime.strptime(last_maintenance,
-                                                            '%Y-%m-%d').date() if last_maintenance else None
-
-        # ============================================
-        # DATOS ECONÓMICOS Y MONEDA (CONVERSIÓN SEGURA)
-        # ============================================
-        equipment.currency_code = request.form.get('currency_code') or 'MXN'
-
-        equipment_cost_value = request.form.get('equipment_cost')
-        equipment.equipment_cost = safe_float(
-            equipment_cost_value) if equipment_cost_value and equipment_cost_value != '' else None
-
-        downtime_cost_value = request.form.get('downtime_cost')
-        equipment.downtime_cost = safe_float(
-            downtime_cost_value) if downtime_cost_value and downtime_cost_value != '' else None
-
-        # Calcular repair_cost automáticamente
-        equipment.calculate_repair_cost()
-
-        # ============================================
-        # MEDICIÓN DE TIEMPO DE OPERACIÓN
-        # ============================================
-        operating_method = request.form.get('operating_time_method')
-        equipment.operating_time_method = operating_method if operating_method else None
-
-        if operating_method == 'manual_fixed':
-            daily_hours = request.form.get('daily_operating_hours')
-            equipment.daily_operating_hours = safe_float(daily_hours) if daily_hours and daily_hours != '' else None
-            days_per_week = request.form.get('operating_days_per_week')
-            equipment.operating_days_per_week = int(days_per_week) if days_per_week and days_per_week != '' else None
-            equipment.initial_counter_value = None
-            equipment.last_counter_value = None
-        elif operating_method == 'counter_reading':
-            initial_value = request.form.get('initial_counter_value')
-            equipment.initial_counter_value = safe_float(
-                initial_value) if initial_value and initial_value != '' else None
-            last_value = request.form.get('last_counter_value')
-            equipment.last_counter_value = safe_float(last_value) if last_value and last_value != '' else None
-            equipment.daily_operating_hours = None
-            equipment.operating_days_per_week = None
-        else:
-            equipment.daily_operating_hours = None
-            equipment.operating_days_per_week = None
-            equipment.initial_counter_value = None
-            equipment.last_counter_value = None
-
-        # ============================================
-        # CÁLCULOS AUTOMÁTICOS
-        # ============================================
-        if equipment.estimated_life_hours and equipment.total_operating_hours is not None:
-            equipment.life_remaining_hours = max(0, safe_float(equipment.estimated_life_hours) - safe_float(
-                equipment.total_operating_hours))
-        else:
-            equipment.life_remaining_hours = None
-
+        _fill_equipment(equipment, request.form)
         equipment.update_operating_hours()
         equipment.updated_at = datetime.utcnow()
         db.session.commit()
-
         flash(f'Equipo {equipment.code} actualizado', 'success')
         return redirect(url_for('equipment.view_equipment', id=equipment.id))
-
-    # GET: Mostrar formulario
-    systems = System.query.order_by(System.code).all()
-    currency_choices = get_currency_choices(include_empty=False)
-    return render_template('equipment/edit.html',
-                           equipment=equipment,
-                           systems=systems,
-                           currency_choices=currency_choices)
+    return _form_page(equipment)
 
 
-@equipment_bp.route('/delete/<int:id>')
+def _history_of(equipment_id):
+    """Registros que dependen del equipo (no se borra si tiene historia)."""
+    from app.models.preventive_schedule import PreventiveSchedule
+    from app.blueprints.incidents.models import Incident
+    checks = (('órdenes de trabajo', WorkOrder.query.filter_by(equipment_id=equipment_id)),
+              ('avisos', Incident.query.filter_by(equipment_id=equipment_id)),
+              ('lecturas', EquipmentReading.query.filter_by(equipment_id=equipment_id)),
+              ('programas preventivos', PreventiveSchedule.query.filter_by(equipment_id=equipment_id)))
+    return [(label, q.count()) for label, q in checks if q.count()]
+
+
+@equipment_bp.route('/delete/<int:id>', methods=['POST'])
 @login_required
 @admin_or_supervisor_required
 def delete_equipment(id):
     equipment = Equipment.query.get_or_404(id)
     code = equipment.code
-    db.session.delete(equipment)
-    db.session.commit()
-
-    # Decrementar contador de licencia
+    history = _history_of(id)
+    if history:
+        equipment.status = 'Retirado'
+        db.session.commit()
+        flash(f'{code} tiene historial ({", ".join(f"{n} {l}" for l, n in history)}): se marcó como «Retirado» en lugar de '
+              'borrarlo, para no perder ese historial.', 'warning')
+        return redirect(url_for('equipment.view_equipment', id=id))
+    try:
+        db.session.delete(equipment)
+        db.session.commit()
+    except Exception as exc:
+        db.session.rollback()
+        current_app.logger.exception('Borrar equipo')
+        flash(f'No se pudo borrar {code}: está relacionado con otros registros. Márcalo como «Retirado».', 'danger')
+        return redirect(url_for('equipment.view_equipment', id=id))
     LicenseService.decrement_count('equipment')
-
     flash(f'Equipo {code} eliminado', 'success')
     return redirect(url_for('equipment.list_equipment'))
+
+
+@equipment_bp.route('/systems')
+@login_required
+def systems():
+    edit = db.session.get(System, request.args.get('editar', type=int) or 0)
+    return render_template('equipment/systems.html', systems=System.query.order_by(System.code).all(), edit=edit,
+                           can_edit=current_user.role in ('admin', 'supervisor'))
+
+
+@equipment_bp.route('/systems/save', methods=['POST'])
+@login_required
+@admin_or_supervisor_required
+def system_save():
+    system = db.session.get(System, request.form.get('system_id', type=int) or 0) or System()
+    system.code = request.form.get('code')
+    system.name = request.form.get('name')
+    system.location = request.form.get('location') or None
+    system.description = request.form.get('description') or None
+    if not system.id:
+        db.session.add(system)
+    db.session.commit()
+    flash(f'Sistema {system.code} guardado.', 'success')
+    return redirect(url_for('equipment.systems'))
+
+
+@equipment_bp.route('/systems/<int:system_id>/delete', methods=['POST'])
+@login_required
+@admin_or_supervisor_required
+def system_delete(system_id):
+    system = System.query.get_or_404(system_id)
+    if system.equipment:
+        flash('Tiene equipos: muévelos a otro sistema antes de borrarlo.', 'danger')
+    else:
+        db.session.delete(system)
+        db.session.commit()
+        flash(f'Sistema {system.code} borrado.', 'success')
+    return redirect(url_for('equipment.systems'))
 
 
 @equipment_bp.route('/suggest_code', methods=['POST'])
@@ -342,8 +316,15 @@ def add_reading(id):
         reading_value = request.form.get('reading_value')
         notes = request.form.get('notes')
 
+        previous = equipment.last_counter_value
+        if reading_value and previous is not None and safe_float(reading_value) < safe_float(previous) \
+                and not request.form.get('counter_replaced'):
+            flash(f'La lectura ({reading_value} h) es menor que la anterior ({previous:g} h). Si se cambió o reinició el '
+                  'horómetro, marca «Se cambió el horómetro».', 'danger')
+            return redirect(url_for('equipment.add_reading', id=equipment.id))
         if reading_value and reading_value != '':
-            # ✅ Conversión segura a float
+            if request.form.get('counter_replaced') and previous is not None:
+                notes = ((notes or '') + f' [Cambio de horómetro; lectura anterior {previous:g} h]').strip()
             reading = EquipmentReading(
                 equipment_id=equipment.id,
                 reading_value=safe_float(reading_value),

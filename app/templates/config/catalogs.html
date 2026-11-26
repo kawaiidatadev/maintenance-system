@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Listas de valores{% endblock %}
+{% block content %}
+{% set crumbs = ['Datos', 'Listas de valores'] %}{% include 'config/_crumbs.html' %}
+<h2 class="mb-3"><i class="fas fa-list-check me-2"></i>Listas de valores</h2>
+<div class="row g-3">
+    <div class="col-lg-3">
+        <div class="list-group">
+            {% for li in lists %}<a class="list-group-item list-group-item-action {{ 'active' if li.key == lista.key }}" href="{{ url_for('config.catalog_lists', lista=li.key) }}">{{ li.label }}</a>{% endfor %}
+        </div>
+    </div>
+    <div class="col-lg-9">
+        <div class="card mb-3"><div class="card-body">
+            <h5 class="mb-1">{{ lista.label }}</h5>
+            <p class="text-muted small mb-3">{{ lista.help }} Se sugiere al escribir y, si alguien la escribe distinto (mayúsculas, acentos, espacios), se usa la escritura de esta lista.</p>
+            {% if has_perm('settings', 'configurar') %}
+            <form method="POST" class="d-flex gap-2 flex-wrap">
+                <input type="hidden" name="lista" value="{{ lista.key }}"><input type="hidden" name="action" value="add">
+                <input class="form-control" style="max-width:360px" name="new_value" id="new_value" placeholder="Nuevo valor" required maxlength="200">
+                <button class="btn btn-primary"><i class="fas fa-plus me-1"></i>Agregar</button>
+            </form>
+            {% endif %}
+        </div></div>
+        {% if duplicates and has_perm('settings', 'configurar') %}
+        <div class="card border-warning mb-3"><div class="card-body">
+            <h6><i class="fas fa-clone me-1 text-warning"></i>Escritos distinto, parecen lo mismo</h6>
+            {% for group in duplicates %}
+            <form method="POST" class="border-top pt-2 mt-2">
+                <input type="hidden" name="lista" value="{{ lista.key }}"><input type="hidden" name="action" value="merge">
+                {% for r in group %}<input type="hidden" name="values" value="{{ r.value }}">{% endfor %}
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <span class="small">Unificar como</span>
+                    <select class="form-select form-select-sm" style="max-width:260px" name="target" aria-label="Valor que se conserva">
+                        {% for r in group|sort(attribute='uses', reverse=True) %}<option value="{{ r.value }}">«{{ r.value }}» ({{ r.uses }} uso{{ 's' if r.uses != 1 }})</option>{% endfor %}
+                    </select>
+                    <button class="btn btn-sm btn-warning" onclick="return confirm('Se cambiará el texto en todos los registros que usan estas variantes. Antes se guarda un respaldo. ¿Continuar?')">Unificar</button>
+                </div>
+            </form>
+            {% endfor %}
+        </div></div>
+        {% endif %}
+        <div class="card"><div class="table-responsive">
+            <table class="table align-middle mb-0" data-list="on">
+                <thead><tr><th>Valor</th><th class="text-end">Registros que lo usan</th><th>Estado</th><th class="text-end" data-sort="off">Acciones</th></tr></thead>
+                <tbody>
+                {% for r in rows %}
+                <tr class="{{ 'text-muted' if not r.active }}">
+                    <td>{{ r.value }}</td>
+                    <td class="text-end">{{ r.uses }}</td>
+                    <td>{% if r.active %}<span class="badge text-bg-success">Se sugiere</span>{% else %}<span class="badge text-bg-secondary">Oculto</span>{% endif %}</td>
+                    <td class="text-end">{% if has_perm('settings', 'configurar') %}
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#ren-{{ loop.index }}" title="Corregir escritura"><i class="fas fa-pen"></i></button>
+                            <form method="POST"><input type="hidden" name="lista" value="{{ lista.key }}"><input type="hidden" name="value" value="{{ r.value }}">
+                                <button class="btn btn-outline-secondary" name="action" value="{{ 'hide' if r.active else 'show' }}" title="{{ 'Ocultar' if r.active else 'Mostrar' }}"><i class="fas {{ 'fa-eye-slash' if r.active else 'fa-eye' }}"></i></button>
+                                {% if not r.uses %}<button class="btn btn-outline-danger" name="action" value="delete" title="Borrar" onclick="return confirm('¿Borrar «{{ r.value }}» de la lista?')"><i class="fas fa-trash"></i></button>{% endif %}
+                            </form>
+                        </div>{% endif %}
+                    </td>
+                </tr>
+                {% if has_perm('settings', 'configurar') %}
+                <tr class="collapse" id="ren-{{ loop.index }}"><td colspan="4">
+                    <form method="POST" class="d-flex flex-wrap gap-2 align-items-center">
+                        <input type="hidden" name="lista" value="{{ lista.key }}"><input type="hidden" name="action" value="rename"><input type="hidden" name="value" value="{{ r.value }}">
+                        <input class="form-control form-control-sm" style="max-width:300px" name="new_value" value="{{ r.value }}" required maxlength="200" aria-label="Nueva escritura">
+                        {% if r.uses %}<div class="form-check"><input class="form-check-input" type="checkbox" name="apply_records" id="ap-{{ loop.index }}" value="1"><label class="form-check-label small" for="ap-{{ loop.index }}">Cambiar también en los {{ r.uses }} registro(s) (se respalda antes)</label></div>{% endif %}
+                        <button class="btn btn-sm btn-primary">Guardar</button>
+                    </form>
+                </td></tr>
+                {% endif %}
+                {% else %}<tr><td colspan="4" class="text-center text-muted py-4">Aún no hay valores.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div></div>
+    </div>
+</div>
+{% endblock %}

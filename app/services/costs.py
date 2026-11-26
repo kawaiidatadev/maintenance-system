@@ -210,7 +210,12 @@ def _in_range(when, date_from, date_to):
     if when is None:
         return date_from is None and date_to is None
     if isinstance(when, datetime):
-        when = when.date()
+        # Se guardan en UTC: lo que se cerró a las 19:00 cuenta en el día local, no en el siguiente
+        try:
+            from app.utils import localize_datetime
+            when = localize_datetime(when).date()
+        except Exception:
+            when = when.date()
     if date_from and when < date_from:
         return False
     if date_to and when > date_to:

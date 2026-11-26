@@ -40,6 +40,7 @@ MENU = [
     ('activos', 'Equipos', 'fa-microchip', [
         I('Lista de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
         I('Árbol por sistema', 'fa-sitemap', 'equipment.tree_view', 'equipment'),
+        I('Sistemas', 'fa-diagram-project', 'equipment.systems', 'equipment'),
         I('Análisis del equipo', 'fa-scale-balanced', module='equipment', children=[
             I('Criticidad y modelo (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='analisis_equipo'),
             I('Resumen de criticidad', 'fa-chart-line', 'criticality.index', 'equipment'),
@@ -166,6 +167,7 @@ MENU = [
             I('Respaldos', 'fa-history', 'config.backups', 'settings', 'configurar'),
             I('Punto cero', 'fa-power-off', 'config.zero_point', 'settings', 'configurar', roles=('admin',)),
             I('Conexión y pendientes', 'fa-plug', 'config.sync', 'settings', 'configurar'),
+            I('Listas de valores', 'fa-list-check', 'config.catalog_lists', 'settings'),
             I('Entornos', 'fa-database', 'environments.index', 'settings', 'configurar'),
             I('Bitácora de auditoría', 'fa-clipboard-check', 'config.audit', 'settings', 'configurar'),
         ]),

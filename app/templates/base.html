@@ -691,7 +691,11 @@
     // Al regresar con «Atrás» el navegador puede mostrar una copia vieja: se vuelve a pedir
     window.addEventListener('pageshow', function (e) { if (e.persisted) window.location.reload(); });
 </script>
+{% if form_rules %}<script type="application/json" id="sami-form-rules">{{ form_rules|tojson }}</script>{% endif %}
+{% if form_restore %}<script type="application/json" id="sami-form-restore">{{ form_restore|tojson }}</script>{% endif %}
 <script src="{{ url_for('static', filename='js/shell.js', v=app_version) }}"></script>
+{% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/forms.js', v=app_version) }}"></script>
+<script src="{{ url_for('static', filename='js/lists.js', v=app_version) }}"></script>{% endif %}
 
 </body>
 </html>

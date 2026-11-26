@@ -102,6 +102,9 @@ FIELDS = {
         'data_alternates': 'Una por línea. Deben llevar a la misma carpeta por otra dirección; se comprueba antes de guardar.',
         'server_aliases': 'Una por línea, nombre=dirección. Sirve para probar la IP cuando el nombre del servidor no responde.',
         'confirm_username': 'Evita eliminar a alguien por error.',
+        'new_value': 'Texto exactamente como debe verse siempre.',
+        'apply_records': 'Además de la lista, cambia el texto en los registros que lo usan. Antes se guarda un respaldo.',
+        'target': 'La escritura que se conserva; las demás se cambian por ésta.',
         'successor_id': 'Persona a la que se ofrecerá administrar SAMI si ya no queda ningún administrador.',
         'successor_notes': 'Por qué esta persona: puesto, turno, etc.',
         'usuario': 'Persona cuyos pendientes se van a pasar a otra.',
@@ -112,6 +115,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Equipos
     'equipment': {
+        'counter_replaced': 'Márcalo si se cambió o reinició el horómetro; así se acepta una lectura menor y queda anotado.',
         'category': 'Familia del equipo (motor, compresor, SMT…). Agrupa las ayudas al diagnóstico y forma parte del código.',
         'location': 'Lugar físico donde está. Forma parte del código y ayuda a encontrarlo.',
         'plant_section': 'Sección o proceso de la planta.',

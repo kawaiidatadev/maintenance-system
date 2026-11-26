@@ -1,3 +1,10 @@
+/* Enlaces que modifican datos: se envían como POST (no se pueden abrir por accidente ni desde el historial) */
+document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-post]');
+    if (!a || e.defaultPrevented) return;
+    e.preventDefault();
+    var f = document.createElement('form'); f.method = 'POST'; f.action = a.dataset.post; document.body.appendChild(f); f.submit();
+}, false);
 /* Encabezado que se aparta al bajar, y botón de menú. Sólo usa transform: nunca cambia el alto de la página. */
 (function () {
     'use strict';

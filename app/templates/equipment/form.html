@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar ' ~ equipment.code if equipment.id else 'Nuevo equipo' }}{% endblock %}
+{% set e = equipment %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-xl-9">
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-microchip me-2"></i>{{ 'Editar equipo ' ~ e.code if e.id else 'Nuevo equipo' }}</h2>
+    <a class="btn btn-outline-secondary" href="{{ url_for('equipment.view_equipment', id=e.id) if e.id else url_for('equipment.list_equipment') }}">Cancelar</a>
+</div>
+<form method="POST" id="equipmentForm" novalidate>
+    <fieldset class="form-section"><legend><span class="num">1</span>Qué es</legend>
+        <div class="row">
+            <div class="col-md-7 mb-3"><label class="form-label" for="name">Nombre del equipo</label>
+                <input class="form-control" id="name" name="name" value="{{ e.name or '' }}" placeholder="Compresor de aire principal"></div>
+            <div class="col-md-5 mb-3"><label class="form-label" for="category">Tipo de equipo</label>
+                <input class="form-control" id="category" name="category" value="{{ e.category or '' }}" placeholder="Compresor, bomba, motor…"></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="status">Estado</label>
+                <select class="form-select" id="status" name="status">
+                    {% for v, l in [('Operativo', 'Operativo'), ('Mantenimiento', 'En mantenimiento'), ('Fuera de Servicio', 'Fuera de servicio'), ('Retirado', 'Retirado (ya no se usa)')] %}<option value="{{ v }}" {{ 'selected' if (e.status or 'Operativo') == v }}>{{ l }}</option>{% endfor %}
+                </select></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="recommended_specialty">Especialidad que lo atiende</label>
+                <select class="form-select" id="recommended_specialty" name="recommended_specialty"><option value="">Sin definir</option>
+                    {% for s in ['Electromecánico', 'Eléctrico', 'Mecánico', 'Electrónico', 'Neumático', 'Hidráulico'] %}<option {{ 'selected' if e.recommended_specialty == s }}>{{ s }}</option>{% endfor %}
+                </select></div>
+        </div>
+    </fieldset>
+
+    <fieldset class="form-section"><legend><span class="num">2</span>Dónde está</legend>
+        <div class="row">
+            <div class="col-md-6 mb-3"><label class="form-label" for="system_id">Sistema al que pertenece</label>
+                <div class="input-group">
+                    <select class="form-select" id="system_id" name="system_id"><option value="">Ninguno</option>
+                        {% for s in systems %}<option value="{{ s.id }}" {{ 'selected' if e.system_id == s.id }}>{{ s.code }} · {{ s.name }}</option>{% endfor %}</select>
+                    <a class="btn btn-outline-secondary" href="{{ url_for('equipment.systems') }}" title="Administrar sistemas" target="_blank" rel="noopener"><i class="fas fa-sitemap"></i></a>
+                </div></div>
+            <div class="col-md-3 mb-3"><label class="form-label" for="location">Ubicación</label>
+                <input class="form-control" id="location" name="location" value="{{ e.location or '' }}" placeholder="Planta 1"></div>
+            <div class="col-md-3 mb-3"><label class="form-label" for="plant_section">Sección o línea</label>
+                <input class="form-control" id="plant_section" name="plant_section" value="{{ e.plant_section or '' }}" placeholder="Línea SMT"></div>
+        </div>
+    </fieldset>
+
+    <fieldset class="form-section"><legend><span class="num">3</span>Identificación</legend>
+        <div class="row">
+            <div class="col-md-5 mb-3"><label class="form-label" for="code">Código</label>
+                <div class="input-group">
+                    <input class="form-control" id="code" name="code" value="{{ e.code or '' }}" placeholder="Se sugiere con tipo, ubicación y sección" autocomplete="off">
+                    <button type="button" class="btn btn-outline-secondary" id="suggestCode"><i class="fas fa-wand-magic-sparkles me-1"></i>Sugerir</button>
+                </div></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="serial_number">Número de serie</label>
+                <input class="form-control" id="serial_number" name="serial_number" value="{{ e.serial_number or '' }}"></div>
+            <div class="col-md-3 mb-3"><label class="form-label" for="manufacturer">Fabricante</label>
+                <input class="form-control" id="manufacturer" name="manufacturer" value="{{ e.manufacturer or '' }}"></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="model">Modelo</label>
+                <input class="form-control" id="model" name="model" value="{{ e.model or '' }}"></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="installation_date">Fecha de instalación</label>
+                <input type="date" class="form-control" id="installation_date" name="installation_date" value="{{ e.installation_date or '' }}"></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="commissioning_date">Puesta en marcha</label>
+                <input type="date" class="form-control" id="commissioning_date" name="commissioning_date" value="{{ e.commissioning_date or '' }}"></div>
+        </div>
+    </fieldset>
+
+    <fieldset class="form-section"><legend><span class="num">4</span>Horas de operación</legend>
+        <div class="row">
+            <div class="col-md-5 mb-3"><label class="form-label" for="operating_time_method">Cómo se cuentan</label>
+                <select class="form-select" id="operating_time_method" name="operating_time_method">
+                    <option value="">No se cuentan</option>
+                    <option value="manual_fixed" {{ 'selected' if e.operating_time_method == 'manual_fixed' }}>Por horario fijo</option>
+                    <option value="counter_reading" {{ 'selected' if e.operating_time_method == 'counter_reading' }}>Con horómetro (lecturas)</option>
+                </select></div>
+            <div class="col-md-3 mb-3"><label class="form-label" for="estimated_life_hours">Vida útil estimada (h)</label>
+                <input type="number" step="any" class="form-control" id="estimated_life_hours" name="estimated_life_hours" value="{{ e.estimated_life_hours or '' }}"></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="last_maintenance_date">Último mantenimiento mayor</label>
+                <input type="date" class="form-control" id="last_maintenance_date" name="last_maintenance_date" value="{{ e.last_maintenance_date or '' }}"></div>
+        </div>
+        <div class="row" data-method="manual_fixed">
+            <div class="col-md-4 mb-3"><label class="form-label" for="daily_operating_hours">Horas por día</label>
+                <input type="number" step="0.5" class="form-control" id="daily_operating_hours" name="daily_operating_hours" value="{{ e.daily_operating_hours or '' }}"></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="operating_days_per_week">Días por semana</label>
+                <input type="number" step="1" class="form-control" id="operating_days_per_week" name="operating_days_per_week" value="{{ e.operating_days_per_week or '' }}"></div>
+        </div>
+        <div class="row" data-method="counter_reading">
+            <div class="col-md-4 mb-3"><label class="form-label" for="initial_counter_value">Lectura inicial (h)</label>
+                <input type="number" step="any" class="form-control" id="initial_counter_value" name="initial_counter_value" value="{{ e.initial_counter_value if e.initial_counter_value is not none else '' }}"></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="last_counter_value">Última lectura (h)</label>
+                <input type="number" step="any" class="form-control" id="last_counter_value" name="last_counter_value" value="{{ e.last_counter_value if e.last_counter_value is not none else '' }}"></div>
+            {% if e.id %}<div class="col-md-4 mb-3 d-flex align-items-end"><a class="btn btn-outline-secondary w-100" href="{{ url_for('equipment.reading_history', id=e.id) }}">Historial de lecturas</a></div>{% endif %}
+        </div>
+    </fieldset>
+
+    <fieldset class="form-section"><legend><span class="num">5</span>Costos</legend>
+        <div class="row">
+            <div class="col-md-4 mb-3"><label class="form-label" for="currency_code">Moneda</label>
+                <select class="form-select" id="currency_code" name="currency_code">
+                    {% for value, label in currency_choices %}<option value="{{ value }}" {{ 'selected' if (e.currency_code or 'MXN') == value }}>{{ label }}</option>{% endfor %}
+                </select></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="equipment_cost">Costo del equipo</label>
+                <input type="number" step="0.01" class="form-control" id="equipment_cost" name="equipment_cost" value="{{ e.equipment_cost if e.equipment_cost is not none else '' }}"></div>
+            <div class="col-md-4 mb-3"><label class="form-label" for="downtime_cost">Costo de parada por hora</label>
+                <input type="number" step="0.01" class="form-control" id="downtime_cost" name="downtime_cost" value="{{ e.downtime_cost if e.downtime_cost is not none else '' }}"></div>
+        </div>
+        <p class="small text-muted mb-2">El costo de reparación se calcula solo (50 % del costo del equipo).</p>
+    </fieldset>
+
+    <fieldset class="form-section"><legend><span class="num">6</span>Notas</legend>
+        <div class="mb-3"><label class="form-label" for="description">Descripción</label>
+            <textarea class="form-control" id="description" name="description" rows="3">{{ e.description or '' }}</textarea></div>
+    </fieldset>
+
+    <div class="d-flex gap-2 mb-4">
+        <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>{{ 'Guardar cambios' if e.id else 'Registrar equipo' }}</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('equipment.view_equipment', id=e.id) if e.id else url_for('equipment.list_equipment') }}">Cancelar</a>
+    </div>
+</form>
+</div></div>
+<script>
+(function () {
+    var method = document.getElementById('operating_time_method');
+    function toggle() { document.querySelectorAll('[data-method]').forEach(function (r) { r.style.display = r.dataset.method === method.value ? '' : 'none'; }); }
+    method.addEventListener('change', toggle); toggle();
+    document.getElementById('suggestCode').addEventListener('click', function () {
+        var data = {category: category.value.trim(), location: location_.value.trim(), plant_section: plant_section.value.trim()};
+        if (!data.category || !data.location || !data.plant_section) { alert('Primero escribe el tipo de equipo, la ubicación y la sección.'); return; }
+        fetch({{ url_for('equipment.suggest_code')|tojson }}, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)})
+            .then(function (r) { return r.json(); }).then(function (d) { var c = document.getElementById('code'); c.value = d.code; c.dispatchEvent(new Event('change', {bubbles: true})); })
+            .catch(function () { alert('No se pudo sugerir el código.'); });
+    });
+    var location_ = document.getElementById('location');
+})();
+</script>
+{% endblock %}

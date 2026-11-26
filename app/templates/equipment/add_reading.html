@@ -18,6 +18,8 @@
                         <label for="notes" class="form-label">Notas (opcional)</label>
                         <textarea class="form-control" id="notes" name="notes" rows="3"></textarea>
                     </div>
+                    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="counter_replaced" id="counter_replaced" value="1">
+                        <label class="form-check-label" for="counter_replaced">Se cambió o reinició el horómetro</label></div>
                     <button type="submit" class="btn btn-primary">Guardar lectura</button>
                     <a href="{{ url_for('equipment.reading_history', id=equipment.id) }}" class="btn btn-secondary">Cancelar</a>
                 </form>

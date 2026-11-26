@@ -312,7 +312,7 @@
                                                 <i class="fas fa-download"></i>
                                             </a>
                                             {% if current_user.role in ['admin', 'supervisor'] %}
-                                            <a href="{{ url_for('attachments.delete_file', id=att.id) }}" class="btn btn-sm btn-danger" onclick="return confirm('¿Eliminar este archivo?')">
+                                            <a href="#" data-post="{{ url_for('attachments.delete_file', id=att.id) }}" class="btn btn-sm btn-danger" onclick="return confirm('¿Eliminar este archivo?')">
                                                 <i class="fas fa-trash"></i>
                                             </a>
                                             {% endif %}

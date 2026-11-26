@@ -72,7 +72,7 @@ def upload_file(order_id):
     return redirect(url_for('work_orders.view_order', id=order_id))
 
 
-@attachments_bp.route('/delete/<int:id>')
+@attachments_bp.route('/delete/<int:id>', methods=['POST'])
 @login_required
 def delete_file(id):
     attachment = Attachment.query.get_or_404(id)
