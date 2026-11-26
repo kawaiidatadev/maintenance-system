@@ -331,6 +331,17 @@ def start_scheduler(app):
     except ImportError:
         pass
 
+    # 10. Tasas de cambio: revisa cada hora si ya toca actualizarlas (la primera vez, a los 30 s de arrancar)
+    from app.services.rates_updater import scheduled_check
+    scheduler.add_job(
+        func=lambda: run_with_context(app, scheduled_check),
+        trigger="interval",
+        hours=1,
+        id='exchange_rates',
+        next_run_time=datetime.now() + timedelta(seconds=30),
+        replace_existing=True
+    )
+
     # Iniciar el scheduler
     scheduler.start()
     print(f"[{datetime.now()}] ✅ Scheduler iniciado correctamente")

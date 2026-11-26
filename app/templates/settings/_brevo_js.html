@@ -1,0 +1,144 @@
+{# Configuración de Brevo (proveedor opcional de correo): formulario en settings/_brevo.html #}
+<script>
+(function () {
+    // ============================================
+    // CONFIGURACIÓN BREVO
+    // ============================================
+    const brevoEnabled = document.getElementById('brevo_enabled');
+    const brevoFields = document.getElementById('brevoFields');
+    const brevoApiKey = document.getElementById('brevo_api_key');
+    const brevoFromEmail = document.getElementById('brevo_from_email');
+    const brevoFromName = document.getElementById('brevo_from_name');
+    const centralNotificationEmail = document.getElementById('central_notification_email');
+
+    function toggleBrevoFields() {
+        brevoFields.style.display = brevoEnabled.checked ? 'block' : 'none';
+    }
+    brevoEnabled.addEventListener('change', toggleBrevoFields);
+
+    async function loadBrevoConfig() {
+        try {
+            const response = await fetch('/settings/get_brevo_config');
+            const data = await response.json();
+            if (data.success) {
+                brevoEnabled.checked = data.enabled;
+                brevoApiKey.value = data.api_key || '';
+                brevoFromEmail.value = data.from_email || '';
+                brevoFromName.value = data.from_name || '';
+                centralNotificationEmail.value = data.central_email || '';
+                toggleBrevoFields();
+            }
+        } catch (error) {
+            console.error('Error al cargar configuración Brevo:', error);
+        }
+    }
+    loadBrevoConfig();
+
+    document.getElementById('saveBrevoBtn').addEventListener('click', async () => {
+        const payload = {
+            enabled: brevoEnabled.checked,
+            api_key: brevoApiKey.value,
+            from_email: brevoFromEmail.value,
+            from_name: brevoFromName.value,
+            central_email: centralNotificationEmail.value
+        };
+        try {
+            const response = await fetch('/settings/update_brevo_config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await response.json();
+            if (data.success) {
+                alert('✅ Configuración de Brevo guardada correctamente');
+            } else {
+                alert('❌ Error: ' + data.error);
+            }
+        } catch (error) {
+            console.error('Error al guardar:', error);
+            alert('❌ Error al guardar la configuración');
+        }
+    });
+
+    document.getElementById('testBrevoBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('testBrevoBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
+
+        const api_key = brevoApiKey.value;
+        const from_email = brevoFromEmail.value;
+        const from_name = brevoFromName.value || 'Sistema de Mantenimiento';
+
+        if (!api_key || !from_email) {
+            alert('❌ Completa la API Key y el correo remitente antes de probar');
+            btn.disabled = false;
+            btn.innerHTML = 'Enviar correo de prueba';
+            return;
+        }
+
+        try {
+            const response = await fetch('/settings/test_brevo', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ api_key, from_email, from_name })
+            });
+            const data = await response.json();
+            if (data.success) {
+                document.getElementById('testResult').innerHTML = '<span class="text-success">✅ ' + data.message + '</span>';
+            } else {
+                document.getElementById('testResult').innerHTML = '<span class="text-danger">❌ ' + data.error + '</span>';
+            }
+        } catch (error) {
+            document.getElementById('testResult').innerHTML = '<span class="text-danger">❌ Error de conexión</span>';
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = 'Enviar correo de prueba';
+            setTimeout(() => document.getElementById('testResult').innerHTML = '', 5000);
+        }
+    });
+
+    async function loadEmailStats() {
+        try {
+            const response = await fetch('/settings/get_email_stats');
+            const data = await response.json();
+            if (data.success) {
+                document.getElementById('email_today_count').textContent = data.today_count;
+                document.getElementById('email_daily_limit').textContent = data.daily_limit;
+                document.getElementById('email_remaining').textContent = `${data.remaining} restantes`;
+                const progressBar = document.getElementById('email_progress_bar');
+                progressBar.style.width = `${data.percentage}%`;
+                if (data.percentage >= 90) {
+                    progressBar.classList.remove('bg-info');
+                    progressBar.classList.add('bg-danger');
+                    document.getElementById('email_remaining').className = 'badge bg-danger';
+                } else if (data.percentage >= 70) {
+                    progressBar.classList.remove('bg-info');
+                    progressBar.classList.add('bg-warning');
+                    document.getElementById('email_remaining').className = 'badge bg-warning';
+                } else {
+                    progressBar.classList.remove('bg-danger', 'bg-warning');
+                    progressBar.classList.add('bg-info');
+                    document.getElementById('email_remaining').className = 'badge bg-success';
+                }
+                if (data.remaining === 0) {
+                    let alertDiv = document.querySelector('#emailStatsContainer .alert-warning');
+                    if (!alertDiv) {
+                        alertDiv = document.createElement('div');
+                        alertDiv.className = 'alert alert-warning mt-2 mb-0';
+                        alertDiv.innerHTML = '<i class="fas fa-exclamation-triangle"></i> ⚠️ Has alcanzado el límite diario de 300 correos. Los nuevos correos no se enviarán hasta mañana.';
+                        document.getElementById('emailStatsContainer').appendChild(alertDiv);
+                    }
+                } else {
+                    const alertDiv = document.querySelector('#emailStatsContainer .alert-warning');
+                    if (alertDiv) alertDiv.remove();
+                }
+            }
+        } catch (error) {
+            console.error('Error cargando estadísticas de correo:', error);
+        }
+    }
+
+    loadEmailStats();
+    setInterval(loadEmailStats, 60000);
+})();
+</script>

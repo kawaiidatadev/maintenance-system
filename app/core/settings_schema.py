@@ -53,8 +53,8 @@ SEGMENTS = [
                            ('%d/%m/%Y %I:%M %p', '31/12/2026 02:30 PM'))),
             Field('calendar.week_start', 'La semana inicia en', 'select', '1', choices=(('1', 'Lunes'), ('0', 'Domingo'))),
         ]),
-        Section('tasas', 'Monedas y tasas de cambio', 'fa-exchange-alt',
-                'Tasas por fecha para convertir montos (necesarias sin internet)', link='config.exchange_rates'),
+        Section('tasas', 'Monedas y tasas de cambio', 'fa-coins',
+                'Moneda base, monedas activas, actualización automática y captura manual por fecha', link='config.exchange_rates'),
         Section('apariencia', 'Apariencia', 'fa-palette', 'Aspecto de la interfaz', [
             Field('ui.primary_color', 'Color principal', 'color', '#1f4e78'),
             Field('ui.sidebar_collapsed', 'Menú lateral contraído por defecto', 'bool', False),
@@ -156,7 +156,7 @@ SEGMENTS = [
             Field('qr_base_url', 'URL base para etiquetas', default='', help='Ej.: http://mercury:5000'),
         ], link='qr.labels'),
         Section('correo', 'Correo electrónico (SMTP / Outlook)', 'fa-envelope-open-text',
-                'Enviar notificaciones con el servidor de correo de la empresa; Brevo queda opcional', [
+                'Proveedor de envío: servidor de la empresa (SMTP) o Brevo, y correo de prueba', [
             Field('email.provider', 'Proveedor de envío', 'select', 'disabled',
                   choices=(('smtp', 'SMTP de la empresa (Outlook / Microsoft 365 / Exchange)'),
                            ('brevo', 'Brevo (servicio externo)'), ('disabled', 'Desactivado'))),
@@ -174,7 +174,7 @@ SEGMENTS = [
             Field('smtp.verify_cert', 'Verificar certificado del servidor', 'bool', True,
                   help='Desactívalo sólo si el servidor interno usa un certificado propio.'),
         ], link='config.email_test'),
-        Section('notificaciones', 'Notificaciones, reglas y Brevo', 'fa-envelope', 'Reglas, destinatarios y configuración de Brevo',
+        Section('notificaciones', 'Notificaciones y avisos', 'fa-bell', 'Qué avisos se generan, sus umbrales y a quién llegan por correo',
                 link='settings.index'),
         Section('flujos', 'Flujos de trabajo y aprobaciones', 'fa-check-double',
                 'Reglas que piden autorización según documento, monto y prioridad', link='workflows.definitions'),

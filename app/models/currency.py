@@ -41,6 +41,7 @@ class ExchangeRate(db.Model):
     to_currency_id = db.Column(db.Integer, db.ForeignKey('currencies.id'), nullable=False)
     rate = db.Column(db.Numeric(20, 10), nullable=False)                 # Tasa de cambio (1 from = rate * to)
     date = db.Column(db.Date, nullable=False, default=datetime.utcnow)
+    source = db.Column(db.String(20), default='manual')                  # manual | banxico | ecb | erapi
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

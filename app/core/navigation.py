@@ -171,8 +171,9 @@ MENU = [
         I('Entrega de pendientes', 'fa-right-left', 'config.handover', 'settings', 'configurar', roles=('admin',)),
         I('Documentos PDF', 'fa-file-pdf', 'reports.pdf_documents', 'reports', roles=('admin',)),
         I('Correo electrónico', 'fa-envelope-open-text', 'config.email_test', 'settings'),
+        I('Notificaciones y avisos', 'fa-bell', 'settings.index', 'settings', 'configurar', roles=('admin',)),
         I('Reglas de aprobación', 'fa-stamp', 'workflows.definitions', 'workflows', 'configurar'),
-        I('Tasas de cambio', 'fa-exchange-alt', 'config.exchange_rates', 'settings'),
+        I('Monedas y tasas de cambio', 'fa-coins', 'config.exchange_rates', 'settings'),
         I('Datos y seguridad', 'fa-shield-halved', module='settings', action='configurar', children=[
             I('Respaldos', 'fa-history', 'config.backups', 'settings', 'configurar'),
             I('Punto cero', 'fa-power-off', 'config.zero_point', 'settings', 'configurar', roles=('admin',)),

@@ -170,7 +170,8 @@ def fetch_and_save_rate(from_currency, to_currency, rate_date=None):
                 from_currency_id=from_currency.id,
                 to_currency_id=to_currency.id,
                 rate=rate_decimal,
-                date=rate_date or date.today()
+                date=rate_date or date.today(),
+                source='forex'
             )
             db.session.add(er)
             db.session.commit()

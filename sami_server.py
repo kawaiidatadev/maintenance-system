@@ -5,6 +5,7 @@ Uso:
     SAMI.exe --open             abre el navegador; si el servidor no corre, lo inicia en segundo plano
     SAMI.exe --init             prepara la base de datos (sin usuarios: el primero que entra es administrador)
     SAMI.exe --check            valida configuración y conexión a la BD (diagnóstico)
+    SAMI.exe --tasas            actualiza las tasas de cambio si ya toca (lo usa el instalador, oculto)
     SAMI.exe --heredar usuario  último recurso: hace administrador a una cuenta de red, sólo si ya no queda
                                 ningún administrador disponible
     SAMI.exe --restaurar-acceso olvida la configuración LDAP guardada y vuelve a la de la instalación
@@ -164,6 +165,21 @@ def cmd_restore_access():
     return 0
 
 
+def cmd_rates():
+    """Instalación: actualiza las tasas de cambio en segundo plano (oculto). Sin internet no hace nada."""
+    import config
+    if config.DATA_OFFLINE:          # sin carpeta de datos: en silencio (no hay ventana a quién avisar)
+        return 0
+    try:
+        app = _app()
+        with app.app_context():
+            from app.services.rates_updater import update_now
+            print(update_now(force=False).get('message', ''))
+    except Exception as exc:   # noqa: BLE001 - nunca debe mostrar errores al terminar la instalación
+        print(f'Tasas: {exc}')
+    return 0
+
+
 def cmd_check():
     if not _require_data():
         return 3
@@ -288,6 +304,7 @@ def main(argv=None):
     parser.add_argument('--puertos', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--espera', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--tasas', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--env', metavar='ENTORNO', help='produccion | pruebas | capacitacion')
     parser.add_argument('--seed', metavar='CARPETA', help='datos iniciales (sólo instalación nueva)')
     args = parser.parse_args(argv)
@@ -309,6 +326,8 @@ def main(argv=None):
         return cmd_restore_access()
     if args.check:
         return cmd_check()
+    if args.tasas:
+        return cmd_rates()
     if args.open:
         return cmd_open()
     return cmd_serve(args.espera)

@@ -182,14 +182,11 @@ def index():
 @login_required
 @admin_required
 def update():
-    # Configuración general
-    timezone = request.form.get('timezone')
-    date_format = request.form.get('date_format')
-    datetime_format = request.form.get('datetime_format')
-
-    Setting.set('timezone', timezone)
-    Setting.set('date_format', date_format)
-    Setting.set('datetime_format', datetime_format)
+    # Zona horaria y formatos sólo si vienen en el formulario (la pantalla de notificaciones no los trae y antes
+    # los dejaba vacíos al guardar). Hoy se configuran en Configuración › Regional.
+    for key in ('timezone', 'date_format', 'datetime_format'):
+        if request.form.get(key):
+            Setting.set(key, request.form.get(key))
 
     # Preferencias de notificaciones y umbrales
     rules = NotificationRule.query.filter_by(is_active=True).all()
@@ -763,7 +760,7 @@ def create_currency_page():
         db.session.add(currency)
         db.session.commit()
         flash(f'Moneda {code} creada correctamente', 'success')
-        return redirect(url_for('settings.index') + '#currencies')
+        return redirect(url_for('config.exchange_rates'))
 
     return render_template('settings/currency_form.html', title='Nueva moneda', currency=None)
 
@@ -800,7 +797,7 @@ def edit_currency_page(id):
         currency.is_active = is_active
         db.session.commit()
         flash(f'Moneda {code} actualizada correctamente', 'success')
-        return redirect(url_for('settings.index') + '#currencies')
+        return redirect(url_for('config.exchange_rates'))
 
     return render_template('settings/currency_form.html', title='Editar moneda', currency=currency)
 
@@ -816,28 +813,11 @@ def update_exchange_rates():
     Actualiza todas las tasas de cambio usando forex-python.
     Solo para administradores.
     """
-    from app.utils.currency_utils import update_all_exchange_rates, FOREX_AVAILABLE
-
-    if not FOREX_AVAILABLE:
-        return jsonify({
-            'success': False,
-            'error': 'forex-python no está disponible. Instala con: pip install forex-python'
-        }), 400
-
-    try:
-        update_all_exchange_rates()
-        # Guardar fecha de última actualización
-        Setting.set('last_rate_update', datetime.now().isoformat())
-        return jsonify({
-            'success': True,
-            'message': 'Tasas de cambio actualizadas correctamente.'
-        })
-    except Exception as e:
-        current_app.logger.error(f"Error actualizando tasas: {e}")
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+    # Compatibilidad: la actualización vive en app/services/rates_updater.py (varias fuentes, en segundo plano)
+    from app.services.rates_updater import update_now
+    result = update_now(force=True)
+    return jsonify({'success': bool(result.get('ok')), 'message': result.get('message', ''),
+                    'error': None if result.get('ok') else result.get('message', '')}), (200 if result.get('ok') else 503)
 
 
 @settings_bp.route('/currency_info/<code>')

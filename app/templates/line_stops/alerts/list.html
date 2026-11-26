@@ -31,7 +31,7 @@
                         <button class="btn btn-sm btn-outline-primary me-2" type="button" data-bs-toggle="collapse" data-bs-target="#emailHelpCollapse">
                             <i class="fas fa-info-circle me-1"></i> Ver más información
                         </button>
-                        <a href="{{ url_for('settings.index') }}#brevo" class="btn btn-sm btn-outline-secondary">
+                        <a href="{{ url_for('config.email_test') }}#brevoCard" class="btn btn-sm btn-outline-secondary">
                             <i class="fas fa-cog me-1"></i> Configurar Brevo
                         </a>
                     </div>
@@ -45,7 +45,7 @@
                             </p>
                             <p class="mb-1"><strong>✅ ¿Qué puedes hacer?</strong></p>
                             <ul class="mb-0">
-                                <li>Verifica que <strong>Brevo</strong> esté configurado en <a href="{{ url_for('settings.index') }}#brevo">Configuración → Correo (Brevo)</a>.</li>
+                                <li>Verifica que <strong>Brevo</strong> esté configurado en <a href="{{ url_for('config.email_test') }}#brevoCard">Administrar › Correo electrónico</a>.</li>
                                 <li>Pide al administrador del dominio <code>sistemabea.mx</code> que agregue los registros <strong>SPF</strong> y <strong>DKIM</strong> que Brevo proporciona.</li>
                                 <li>También puedes recibir las alertas en tu correo <strong>@gmail.com</strong> como alternativa temporal.</li>
                             </ul>

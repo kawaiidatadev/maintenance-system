@@ -564,6 +564,8 @@ begin
         RunHidden(ExpandConstant('{sys}\schtasks.exe'),
           '/Create /F /TN "{#TaskName}" /SC ONSTART /RU SYSTEM /RL HIGHEST /TR "\"' + Exe + '\""');
     end;
+    // Tasas de cambio en segundo plano (oculto, sin esperar): al abrir SAMI ya están al día si hay internet
+    Exec(Exe, '--tasas', ExpandConstant('{app}'), SW_HIDE, ewNoWait, Code);
     if IsServer() and IsAdminInstallMode then
       RunHidden(ExpandConstant('{sys}\schtasks.exe'), '/Run /TN "{#TaskName}"')
     else

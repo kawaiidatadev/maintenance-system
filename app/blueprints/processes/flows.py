@@ -588,7 +588,7 @@ FLOWS = [
          'Lista guiada para dejar SAMI configurado y operando en la planta.',
          None, '', [
              Step('Datos de la empresa', 'fa-building', 'Administrador',
-                  'Nombre, logotipo y datos que aparecen en pantallas, correos y PDF.', 'settings.index', None, g_company),
+                  'Nombre, logotipo y datos que aparecen en pantallas, correos y PDF.', 'config.branding', None, g_company),
              Step('Inicio de sesión con LDAP', 'fa-network-wired', 'Administrador',
                   'Conecta el Active Directory para que cada persona use su cuenta de Windows.', 'auth.ldap_test', None, g_ldap),
              Step('Perfiles y permisos', 'fa-id-badge', 'Administrador',

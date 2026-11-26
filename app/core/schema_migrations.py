@@ -41,6 +41,8 @@ NEW_COLUMNS = [
     ('equipment', 'warranty_notes', 'VARCHAR(200)'),
     ('equipment', 'strategies', 'VARCHAR(200)'),
     ('frequency_groups', 'plan_status', 'VARCHAR(20)'),
+    # Origen de cada tasa de cambio (v2.12): manual o fuente automática
+    ('exchange_rates', 'source', 'VARCHAR(20)'),
 ]
 
 
