@@ -224,6 +224,13 @@ class _Generator:
     # --- pasos -----------------------------------------------------------------------------------------
     def run(self):
         from app import db
+        from app.services.bootstrap import ensure_base_catalogs
+        from app.services.money import base_code
+        ensure_base_catalogs()                     # base nueva sin monedas: los equipos las exigen (llave foránea)
+        try:
+            self.cur = base_code() or 'MXN'
+        except Exception:   # noqa: BLE001
+            self.cur = 'MXN'
         self.people()
         self.structure()
         self.equipment()
@@ -325,7 +332,7 @@ class _Generator:
                               category=cat, location='Planta de ejemplo', plant_section=line.name, location_id=line.id,
                               system_id=self.systems[sys_key].id if sys_key else None, manufacturer=maker, model=model,
                               serial_number=f'SN{self.rnd.randint(100000, 999999)}', recommended_specialty=spec,
-                              status='Operativo', criticality=self._criticality(weight), currency_code='MXN',
+                              status='Operativo', criticality=self._criticality(weight), currency_code=self.cur,
                               equipment_cost=float(cost), downtime_cost=float(stop_cost), asset_level='equipo',
                               installation_date=date.today() - timedelta(days=self.rnd.randint(400, 3000)),
                               estimated_life_hours=float(self.rnd.choice((40000, 60000, 80000))),
@@ -341,7 +348,7 @@ class _Generator:
             e = Equipment(code=self.code(f'{cat[:3].upper()}-01'), name=f'{name} 1', category=cat, location='Planta de ejemplo',
                           plant_section=self.loc[where].name, location_id=self.loc[where].id, system_id=self.systems[sys_key].id,
                           manufacturer=maker, model=model, recommended_specialty=spec, status='Operativo',
-                          criticality=self._criticality(weight), currency_code='MXN', equipment_cost=float(cost),
+                          criticality=self._criticality(weight), currency_code=self.cur, equipment_cost=float(cost),
                           downtime_cost=float(stop_cost), asset_level='equipo', operating_time_method='manual_fixed',
                           daily_operating_hours=24.0, operating_days_per_week=7,
                           installation_date=date.today() - timedelta(days=self.rnd.randint(800, 4000)),
@@ -356,7 +363,7 @@ class _Generator:
             comp = Equipment(code=f'{e.code}-M1', name=f'Motor principal de {e.name.lower()}', category='Motor eléctrico',
                              location=e.location, plant_section=e.plant_section, location_id=e.location_id, parent_id=e.id,
                              asset_level='componente', manufacturer='WEG', status='Operativo', criticality='A',
-                             currency_code='MXN', strategies='predictivo')
+                             currency_code=self.cur, strategies='predictivo')
             db.session.add(comp)
             self.count('componentes')
         for e in self.eqs:
@@ -380,7 +387,7 @@ class _Generator:
                                  unit='pieza' if not consumable else 'cubeta', category=category, brand=brand,
                                  supplier=self.rnd.choice(['Refacciones Industriales del Norte', 'Suministros del Bajío',
                                                            'Distribuidora Técnica de Occidente']),
-                                 currency_code='MXN', unit_price=Decimal(str(price)), is_active=True,
+                                 currency_code=self.cur, unit_price=Decimal(str(price)), is_active=True,
                                  criticality=self.rnd.choice(['medium', 'high', 'critical', 'low']),
                                  stock_class=self.rnd.choice(['A', 'A', 'B', 'C']))
                 db.session.add(part)

@@ -351,6 +351,8 @@ def create_app(config_class=None):
                 seed_default_procedure()
                 from app.core.access import seed_profiles
                 seed_profiles()
+                from app.services.bootstrap import ensure_base_catalogs
+                ensure_base_catalogs()      # base nueva de Pruebas/Capacitación: monedas, ajustes y reglas
                 from app.blueprints.line_stops.membership import seed_members
                 seed_members()
                 from app.services.schedule_service import sync_all_groups

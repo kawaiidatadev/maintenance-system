@@ -184,7 +184,9 @@ def sample_data():
             from app import db
             db.session.rollback()
             current_app.logger.exception('Datos de ejemplo')
-            flash(f'No se pudieron generar los datos de ejemplo: {exc}', 'danger')
+            reason = str(getattr(exc, 'orig', None) or exc).splitlines()[0][:160]
+            flash(f'No se pudieron generar los datos de ejemplo y no se guardó nada ({reason}). '
+                  'El detalle quedó en la bitácora del servidor; el respaldo previo está en Respaldos.', 'danger')
             return redirect(url_for('environments.sample_data'))
         detail = ', '.join(f'{v} {k}' for k, v in summary.items() if k != 'prefijo')
         _audit('Datos de ejemplo cargados', f"{sd.SCENARIOS[opts.scenario][0]}: {detail}; respaldo {os.path.basename(backup)}")

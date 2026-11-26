@@ -250,6 +250,24 @@ def create_admin(username, password, email=None):
     return admin
 
 
+def ensure_base_catalogs():
+    """Base recién creada (p. ej. al abrir Pruebas o Capacitación por primera vez): carga los catálogos mínimos que
+    el instalador sí carga en Producción (monedas, moneda base, ajustes, reglas de aviso y límites). Sólo actúa si
+    no hay ninguna moneda, así que en una base con datos no cambia nada. Devuelve True si sembró."""
+    from app.models.currency import Currency
+    if Currency.query.first() is not None:
+        return False
+    from app.services import seed_data
+    from app.services.license_service import LicenseService
+    LicenseService.init_default_limits()
+    seed_data.seed_settings()
+    seed_data.seed_currencies()
+    seed_data.seed_base_currency()
+    seed_data.seed_notification_rules()
+    db.session.commit()
+    return True
+
+
 def initialize(admin_user=None, admin_pass=None, admin_email=None, with_roadmap=True, examples=True):
     """Siembra completa e idempotente. ``examples=False``: sin zonas de ejemplo ni roadmap (instalación nueva)."""
     from app.services import seed_data

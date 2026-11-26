@@ -88,3 +88,29 @@ def test_netstat_output_in_spanish_never_breaks(monkeypatch):
         stdout = '  TCP    0.0.0.0:5051    0.0.0.0:0    ESCUCHANDO    4321\r\n  Conexión  ñ'.encode('cp850')
     monkeypatch.setattr(subprocess, 'run', lambda *a, **k: R())
     assert envs._listening_pids(5051) == {4321}
+
+
+def test_fresh_environment_without_catalogs(app, monkeypatch):
+    """Base de Pruebas recién creada (sin monedas): antes fallaba con FOREIGN KEY al insertar equipos."""
+    from app import db
+    from app.models.currency import Currency, UserCurrencyPreference
+    from app.models.setting import Setting
+    from app.services import bootstrap
+    UserCurrencyPreference.query.delete()
+    Currency.query.delete()
+    Setting.set('base_currency_id', '')
+    db.session.commit()
+    summary = _gen(monkeypatch, scenario='critica')
+    assert summary['equipos'] >= 8 and Currency.query.filter_by(code='MXN').first() is not None
+    assert bootstrap.ensure_base_catalogs() is False          # con monedas ya no vuelve a sembrar
+
+
+def test_new_database_gets_base_catalogs(app):
+    from app import db
+    from app.models.currency import Currency, UserCurrencyPreference
+    from app.services import bootstrap
+    UserCurrencyPreference.query.delete()
+    Currency.query.delete()
+    db.session.commit()
+    assert bootstrap.ensure_base_catalogs() is True
+    assert Currency.query.filter_by(code='MXN').first() is not None
