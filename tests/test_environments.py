@@ -143,7 +143,7 @@ def test_banner_selector_and_switch(app, admin_client, client, monkeypatch):
     assert 'base aparte' in login_page
     login(admin_client)
     monkeypatch.setattr(config, 'SAMI_ENV', 'produccion')
-    monkeypatch.setattr(envs, 'start', lambda key, wait=60: True)
+    monkeypatch.setattr(envs, 'is_running', lambda key, timeout=2.0: True)   # ya encendido: entra directo
     resp = admin_client.get('/env/pruebas')
     assert resp.status_code == 302 and resp.headers['Location'].endswith(f":{envs.get('pruebas')['port']}/")
     assert admin_client.get('/env/produccion').headers['Location'].endswith('/dashboard/') or \
