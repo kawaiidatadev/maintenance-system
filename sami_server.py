@@ -49,15 +49,38 @@ def _is_sami(port):
 
 
 def _redirect_output(data_dir):
-    """En el exe sin consola stdout/stderr son None: los mandamos a un log."""
-    if sys.stdout is None or sys.stderr is None:
-        log_dir = os.path.join(data_dir, 'logs')
-        os.makedirs(log_dir, exist_ok=True)
-        env = (os.environ.get('SAMI_ENV') or 'produccion').lower()
-        name = 'servidor.log' if env in ('', 'produccion') else f'servidor_{env}.log'
-        stream = open(os.path.join(log_dir, name), 'a', encoding='utf-8', buffering=1)
-        sys.stdout = sys.stdout or stream
-        sys.stderr = sys.stderr or stream
+    """En el exe sin consola stdout/stderr son None: los mandamos a un log.
+
+    Nunca impide arrancar: si el log lo creó otra cuenta (p. ej. el instalador como administrador en
+    C:\\ProgramData\\SAMI) y este usuario no puede escribirlo, se usa un log propio del usuario, luego su
+    carpeta local o TEMP y, como último recurso, se descarta la salida.
+    """
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    stream = _open_log(data_dir)
+    sys.stdout = sys.stdout or stream
+    sys.stderr = sys.stderr or stream
+
+
+def _open_log(data_dir):
+    env = (os.environ.get('SAMI_ENV') or 'produccion').lower()
+    base = 'servidor' if env in ('', 'produccion') else f'servidor_{env}'
+    user = ''.join(c for c in (os.environ.get('USERNAME') or '') if c.isalnum() or c in '._-') or 'usuario'
+    local = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'SAMI')
+    temp = os.environ.get('TEMP') or os.environ.get('TMP') or os.path.expanduser('~')
+    candidates = [
+        os.path.join(data_dir, 'logs', base + '.log'),
+        os.path.join(data_dir, 'logs', f'{base}_{user}.log'),
+        os.path.join(local, 'logs', base + '.log'),
+        os.path.join(temp, 'SAMI', base + '.log'),
+    ]
+    for path in candidates:
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            return open(path, 'a', encoding='utf-8', buffering=1)
+        except OSError:
+            continue
+    return open(os.devnull, 'w', encoding='utf-8')
 
 
 def _port():

@@ -11,7 +11,7 @@
 ; ============================================================================
 #define AppName "SAMI - Mantenimiento"
 #ifndef AppVersion
-  #define AppVersion "2.11.0"
+  #define AppVersion "2.11.1"
 #endif
 #define TaskName "SAMI Servidor"
 
@@ -485,6 +485,16 @@ begin
   Exec(FileName, Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
+// Instalación para todos: el instalador (administrador) crea la carpeta y sus archivos, pero SAMI corre
+// con la cuenta de cada usuario. Sin esto, un usuario normal no puede escribir el log ni sami.env.
+// S-1-5-32-545 = grupo Usuarios (funciona en Windows en cualquier idioma).
+procedure GrantUsers();
+begin
+  if IsAdminInstallMode then
+    RunHidden(ExpandConstant('{sys}\icacls.exe'),
+      '"' + LocalDir() + '" /grant *S-1-5-32-545:(OI)(CI)M /T /C /Q');
+end;
+
 procedure OpenFirewall();
 var
   Params: String;
@@ -538,6 +548,8 @@ begin
       if (not Exec(Exe, Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code)) or (Code <> 0) then
         SuppressibleMsgBox('No se pudo preparar la base de datos. Revisa ' + LocalDir() + '\logs\servidor.log', mbError, MB_OK, IDOK);
     end;
+    // Después de --puertos/--init, que crean archivos como administrador (también corrige instalaciones previas)
+    GrantUsers();
 
     if IsServer() and WizardIsTaskSelected('firewall') then
       OpenFirewall();

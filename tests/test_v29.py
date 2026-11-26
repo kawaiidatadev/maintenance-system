@@ -426,3 +426,34 @@ def test_package_never_includes_uploaded_files():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     spec = open(os.path.join(root, 'sami.spec'), encoding='utf-8').read()
     assert "('app/static', 'app/static')" not in spec and "('app/static/uploads'" not in spec
+
+
+def test_server_log_never_blocks_startup(tmp_path, monkeypatch):
+    """Instalado «para todos», el log de C:\ProgramData\SAMI lo crea el administrador; si el usuario no puede
+    escribirlo, SAMI debe usar otro log y arrancar (antes: PermissionError y ventana de error)."""
+    import builtins
+    import sys
+    import sami_server
+    blocked = str(tmp_path / 'data' / 'logs' / 'servidor.log')
+    real_open = builtins.open
+
+    def fake_open(path, *a, **k):
+        if str(path) == blocked:
+            raise PermissionError(13, 'Permission denied', path)
+        return real_open(path, *a, **k)
+
+    monkeypatch.setattr(builtins, 'open', fake_open)
+    monkeypatch.setenv('USERNAME', 'operador1')
+    monkeypatch.setattr(sys, 'stdout', None)
+    monkeypatch.setattr(sys, 'stderr', None)
+    sami_server._redirect_output(str(tmp_path / 'data'))
+    assert sys.stdout is not None and sys.stderr is not None
+    assert sys.stdout.name.endswith('servidor_operador1.log')
+    sys.stdout.close()
+
+
+def test_installer_grants_users_on_programdata():
+    import os
+    iss = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'installer', 'sami.iss'),
+               encoding='utf-8').read()
+    assert '*S-1-5-32-545:(OI)(CI)M' in iss and 'GrantUsers();' in iss
