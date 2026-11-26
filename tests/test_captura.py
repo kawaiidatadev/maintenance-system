@@ -149,3 +149,12 @@ def test_lists_and_forms_scripts_are_loaded(app, admin_client):
     assert 'js/forms.js' in page and 'js/lists.js' in page and 'sami-form-rules' in page
     for section in ('Qué es', 'Dónde está', 'Identificación', 'Horas de operación', 'Costos', 'Notas'):
         assert section in page
+
+
+def test_spare_part_form_sections_and_stock_order(app, admin_client):
+    page = admin_client.get('/spare-parts/create').get_data(as_text=True)
+    assert page.count('class="form-section') >= 5 and 'Fabricante y proveedor' in page
+    r = admin_client.post('/spare-parts/create', data={'code': 'REF-9', 'name': 'Balero', 'item_type': 'spare',
+                                                        'criticality': 'medium', 'minimum_stock': '5', 'reorder_point': '2',
+                                                        'maximum_stock': '10'}, follow_redirects=True)
+    assert 'no puede ser menor que «Stock mínimo»' in r.get_data(as_text=True)
