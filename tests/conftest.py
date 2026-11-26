@@ -14,6 +14,67 @@ os.environ['SCHEDULER_ENABLED'] = '0'
 os.environ.pop('LDAP_ENABLED', None)
 os.environ['SAMI_DEV_LOCAL_LOGIN'] = '1'  # sólo pruebas: el programa instalado ignora esta variable
 
+# ---------------------------------------------------------------------------------------------------------
+# Una sola corrida de pruebas a la vez en esta PC. Dos o más suites simultáneas (p. ej. una que se quedó en
+# segundo plano) compiten por disco, red y candados de la base y producen cientos de errores falsos.
+# SAMI_TEST_PARALLEL=1 lo desactiva a propósito.
+# ---------------------------------------------------------------------------------------------------------
+_LOCK = os.path.join(tempfile.gettempdir(), 'sami_pytest.lock')
+
+
+def _pid_alive(pid):
+    if pid <= 0:
+        return False
+    if os.name == 'nt':
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x1000, False, pid)        # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return code.value == 259                                  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def pytest_configure(config):
+    if os.environ.get('SAMI_TEST_PARALLEL') == '1' or hasattr(config, 'workerinput'):
+        return
+    for _ in range(2):
+        try:
+            fd = os.open(_LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, f'{os.getpid()}\n{ROOT}'.encode())
+            os.close(fd)
+            config._sami_lock = True
+            return
+        except FileExistsError:
+            try:
+                owner = int(open(_LOCK, encoding='utf-8').read().split()[0])
+            except (OSError, ValueError, IndexError):
+                owner = 0
+            if _pid_alive(owner) and owner != os.getpid():
+                pytest.exit(f'Ya hay otra corrida de pruebas de SAMI en esta PC (proceso {owner}). Espera a que termine '
+                            f'o deténla; dos corridas a la vez dan errores falsos. (SAMI_TEST_PARALLEL=1 para omitir)',
+                            returncode=4)
+            try:
+                os.remove(_LOCK)                                  # candado viejo de una corrida que ya murió
+            except OSError:
+                pass
+
+
+def pytest_unconfigure(config):
+    if getattr(config, '_sami_lock', False):
+        try:
+            os.remove(_LOCK)
+        except OSError:
+            pass
+
+
 PNG = (b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89'
        b'\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x35\x81\x84\x00\x00\x00\x00IEND\xaeB`\x82')
 
