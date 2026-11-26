@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Datos de ejemplo{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2">
+    <li class="breadcrumb-item"><a href="{{ url_for('environments.index') }}">Entornos</a></li>
+    <li class="breadcrumb-item active">Datos de ejemplo</li>
+</ol></nav>
+<h2 class="mb-1"><i class="fas fa-wand-magic-sparkles me-2 text-{{ sami_env.color if sami_env else 'primary' }}"></i>Cargar una planta de ejemplo</h2>
+<p class="text-muted small mb-3">Elige en qué situación quieres que esté la planta y SAMI genera equipos, planes, órdenes, paros e inventario
+    con varios meses de historia para que practiques como si el sistema llevara tiempo en uso. Sólo en {{ sami_env.label if sami_env else 'este entorno' }}; Producción no se toca.</p>
+{% if not empty %}
+<div class="alert alert-warning small"><i class="fas fa-info-circle me-1"></i>Este entorno ya tiene datos. Los de ejemplo se <strong>agregan</strong> con su propio prefijo de código (E1-, E2-…) y no reemplazan nada.
+    Si quieres empezar en limpio, primero usa <a href="{{ url_for('environments.index') }}">Entornos › Restablecer</a> desde otro entorno.</div>
+{% endif %}
+<form method="POST" id="sampleForm" data-no-modal>
+    <h6 class="fw-semibold">1. Situación de la planta</h6>
+    <div class="row g-2 mb-3">
+        {% for key, (label, icon, color, desc, knobs) in sd.SCENARIOS.items() %}
+        <div class="col-md-6 col-xl-4">
+            <label class="card h-100 sample-scenario" style="cursor:pointer">
+                <div class="card-body py-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="escenario" value="{{ key }}" {{ 'checked' if loop.first }}
+                               data-knobs='{{ knobs|tojson }}'>
+                        <span class="fw-semibold"><i class="fas {{ icon }} text-{{ color }} me-1"></i>{{ label }}</span>
+                    </div>
+                    <div class="small text-muted ms-4">{{ desc }}</div>
+                </div>
+            </label>
+        </div>
+        {% endfor %}
+    </div>
+    <h6 class="fw-semibold">2. Ajusta los detalles <span class="small text-muted fw-normal">(se llenan solos según la situación; puedes cambiarlos)</span></h6>
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label small mb-1" for="tamano">Tamaño de la planta</label>
+            <select class="form-select form-select-sm" name="tamano" id="tamano">
+                {% for k, (label, lines, per) in sd.SIZES.items() %}<option value="{{ k }}" {{ 'selected' if k == 'mediana' }}>{{ label }} · {{ lines }} líneas, ~{{ lines * per + 5 }} equipos</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label small mb-1" for="meses">Meses de historia</label>
+            <select class="form-select form-select-sm" name="meses" id="meses">
+                {% for m in sd.MONTHS %}<option value="{{ m }}" {{ 'selected' if m == 6 }}>{{ m }} meses</option>{% endfor %}
+            </select>
+        </div>
+        {% for key, label, help in sd.KNOBS %}
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label small mb-1" for="{{ key }}" title="{{ help }}">{{ label }}</label>
+            <select class="form-select form-select-sm" name="{{ key }}" id="{{ key }}">
+                {% for lv in sd.LEVELS %}<option value="{{ lv }}">{{ sd.LEVEL_LABELS[lv] }}</option>{% endfor %}
+            </select>
+            <div class="form-text small">{{ help }}</div>
+        </div>
+        {% endfor %}
+        <div class="col-sm-6 col-lg-3">
+            <label class="form-label small mb-1" for="semilla">Número de variante (opcional)</label>
+            <input class="form-control form-control-sm" type="number" min="0" name="semilla" id="semilla" placeholder="al azar">
+            <div class="form-text small">El mismo número genera la misma planta (útil para un curso).</div>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <button class="btn btn-primary" onclick="this.disabled=true;this.innerHTML='<span class=&quot;spinner-border spinner-border-sm me-1&quot;></span>Generando…';this.form.submit();">
+            <i class="fas fa-wand-magic-sparkles me-1"></i>Generar planta de ejemplo</button>
+        <span class="small text-muted">Antes se hace un respaldo de este entorno. Puede tardar un minuto si los datos están en la red.</span>
+    </div>
+</form>
+<script>
+(function () {
+    function apply(radio) {
+        var knobs = JSON.parse(radio.dataset.knobs || '{}');
+        Object.keys(knobs).forEach(function (k) { var el = document.getElementById(k); if (el) el.value = knobs[k]; });
+        document.querySelectorAll('.sample-scenario').forEach(function (c) { c.classList.remove('border-primary', 'shadow-sm'); });
+        radio.closest('.sample-scenario').classList.add('border-primary', 'shadow-sm');
+    }
+    document.querySelectorAll('input[name=escenario]').forEach(function (r) {
+        r.addEventListener('change', function () { apply(r); });
+        if (r.checked) apply(r);
+    });
+})();
+</script>
+{% endblock %}

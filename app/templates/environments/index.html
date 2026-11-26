@@ -43,6 +43,9 @@
                 {% if not c.current %}
                 <a href="{{ url_for('env_go', key=e.key) }}" class="btn btn-sm btn-primary"><i class="fas fa-external-link-alt me-1"></i>Abrir</a>
                 {% endif %}
+                {% if c.current and not e.is_production and is_admin %}
+                <a href="{{ url_for('environments.sample_data') }}" class="btn btn-sm btn-primary"><i class="fas fa-wand-magic-sparkles me-1"></i>Datos de ejemplo</a>
+                {% endif %}
                 {% if is_admin and not e.is_production %}
                     {% if sqlite %}
                     <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#copy_{{ e.key }}"><i class="fas fa-copy me-1"></i>Copiar Producción aquí</button>

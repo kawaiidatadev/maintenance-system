@@ -177,6 +177,7 @@ PAGES = {
     'carga.upload': ('Subir un Excel con registros de este catálogo.', 'Descarga la plantilla, llénala y elige el archivo; después revisa la vista previa.', 'Subir sólo revisa el archivo; todavía no guarda.'),
     'carga.confirm': ('Guardar las filas válidas de la vista previa.', 'Revisa los errores y pulsa Guardar.', 'Crea o actualiza registros (nunca borra) y antes hace un respaldo automático.'),
     'carga.template': ('Descarga de la plantilla de Excel.', 'Llena una fila por registro.', 'No modifica datos.'),
+    'environments.sample_data': ('Genera una planta ficticia con historia para practicar (sólo Pruebas y Capacitación).', 'Elige la situación de la planta, ajusta los detalles y pulsa Generar.', 'Agrega datos de ejemplo con su propio prefijo; antes hace un respaldo. Producción nunca se toca.'),
     'env_go': ('Encendido de otro entorno (pruebas o capacitación) en esta PC.', 'Espera a que termine; entrarás solo.', 'No modifica datos; la primera vez crea la base vacía del entorno.'),
     'env_status': ('Estado de un entorno mientras se enciende.', 'Se consulta solo.', 'No modifica datos.'),
     'tableros.catalog': ('Qué mide cada indicador, su fórmula, de dónde salen los datos y su meta.', 'Consúltalo para interpretar los tableros.', 'No modifica datos.'),

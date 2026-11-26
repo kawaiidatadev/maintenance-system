@@ -230,6 +230,15 @@ FIELDS = {
         'phrase': 'Escribe la palabra indicada para confirmar. La copia sólo reemplaza datos del entorno de prueba elegido.',
         'source': 'Entorno del que se copian los datos.', 'include_files': 'Copia también fotos y documentos.',
         'key': 'Entorno al que quieres cambiar.',
+        'escenario': 'Situación de mantenimiento que se simula en la planta de ejemplo.',
+        'tamano': 'Cuántas líneas y equipos tendrá la planta de ejemplo.',
+        'meses': 'Cuántos meses hacia atrás se genera historia (órdenes, preventivos, paros).',
+        'cumplimiento': 'Qué tanto se hicieron los preventivos en su fecha.',
+        'fallas': 'Cuántas averías correctivas hubo por equipo.',
+        'inventario': 'Bajo = muchas refacciones por debajo del mínimo y órdenes esperando material.',
+        'paros': 'Cuántos paros de línea reportó producción.',
+        'backlog': 'Cuántas órdenes quedaron abiertas o atrasadas.',
+        'semilla': 'El mismo número genera la misma planta; vacío = al azar.',
     },
     # ------------------------------------------------------------------ Servicios externos
     'external_services': {

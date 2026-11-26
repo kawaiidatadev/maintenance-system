@@ -12,6 +12,9 @@
     {% endif %}
     {% if current_user.is_authenticated %}
     · <a href="{{ url_for('env_go', key='produccion') }}" class="{{ 'link-dark' if sami_env.color in ['warning', 'info', 'light'] else 'link-light' }}">ir a Producción</a>
+    {% if current_user.role == 'admin' %}
+    · <a href="{{ url_for('environments.sample_data') }}" class="{{ 'link-dark' if sami_env.color in ['warning', 'info', 'light'] else 'link-light' }}"><i class="fas fa-wand-magic-sparkles me-1"></i>cargar datos de ejemplo</a>
+    {% endif %}
     {% endif %}
 </div>
 {% endif %}

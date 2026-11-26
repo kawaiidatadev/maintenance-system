@@ -156,3 +156,38 @@ def stop(key):
     _audit(f"Entorno {env['label']} detenido", f'{count} proceso(s) en esta PC')
     flash(f"Entorno {env['label']} detenido en esta PC.", 'info')
     return redirect(url_for('environments.index'))
+
+
+@environments_bp.route('/datos-ejemplo', methods=['GET', 'POST'])
+@login_required
+def sample_data():
+    """Pruebas y Capacitación: generar una planta de ejemplo según la situación que se quiera simular."""
+    from app.services import sample_data as sd
+    if current_user.role != 'admin':
+        abort(403)
+    if not sd.allowed():
+        flash('Los datos de ejemplo sólo se cargan en Pruebas o Capacitación. Cambia de entorno con el selector de arriba.', 'warning')
+        return redirect(url_for('environments.index'))
+    if request.method == 'POST':
+        opts = sd.Options.from_form(request.form)
+        try:
+            from app.core.backup import create_backup
+            backup = create_backup(kind='pre-ejemplo', user=current_user, include_files=False,
+                                   notes=f'Antes de cargar datos de ejemplo ({sd.SCENARIOS[opts.scenario][0]})')
+        except Exception as exc:
+            current_app.logger.exception('Respaldo previo a datos de ejemplo')
+            flash(f'No se cargó nada: no se pudo hacer el respaldo previo ({exc}).', 'danger')
+            return redirect(url_for('environments.sample_data'))
+        try:
+            summary = sd.generate(opts, current_user)
+        except Exception as exc:
+            from app import db
+            db.session.rollback()
+            current_app.logger.exception('Datos de ejemplo')
+            flash(f'No se pudieron generar los datos de ejemplo: {exc}', 'danger')
+            return redirect(url_for('environments.sample_data'))
+        detail = ', '.join(f'{v} {k}' for k, v in summary.items() if k != 'prefijo')
+        _audit('Datos de ejemplo cargados', f"{sd.SCENARIOS[opts.scenario][0]}: {detail}; respaldo {os.path.basename(backup)}")
+        flash(f"Planta de ejemplo «{sd.SCENARIOS[opts.scenario][0]}» lista (códigos {summary['prefijo']}…): {detail}.", 'success')
+        return redirect(url_for('dashboard.index'))
+    return render_template('environments/sample_data.html', sd=sd, empty=sd.is_empty())
