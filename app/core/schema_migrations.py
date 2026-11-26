@@ -39,6 +39,8 @@ NEW_COLUMNS = [
     ('equipment', 'asset_level', 'VARCHAR(20)'),
     ('equipment', 'warranty_until', 'DATE'),
     ('equipment', 'warranty_notes', 'VARCHAR(200)'),
+    ('equipment', 'strategies', 'VARCHAR(200)'),
+    ('frequency_groups', 'plan_status', 'VARCHAR(20)'),
 ]
 
 

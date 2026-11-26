@@ -171,6 +171,8 @@ PAGES = {
     'config.catalog_lists': ('Los valores que se repiten al capturar: fabricantes, marcas, proveedores, ubicaciones…', 'Agrega, corrige la escritura, une duplicados u oculta lo que ya no se usa.', 'Se sugieren al escribir. Corregir con «cambiar también en los registros» modifica esos registros (se respalda antes).'),
     'reliability.index': ('Análisis de confiabilidad por equipo (RCM / FMEA).', 'Abre un equipo, empezando por los críticos.', 'No modifica datos.'),
     'reliability.analysis': ('Funciones, fallas, modos de falla y tareas de un equipo.', 'Agrega funciones, sus fallas y modos; califica el riesgo y propone la tarea. Un responsable valida.', 'Una tarea validada puede pasar al plan preventivo.'),
+    'preventive.plan_versions': ('Historial y estado de un plan.', 'Revisa qué cambió en cada versión; suspende, reactiva u obsoleta el plan con su motivo.', 'Suspender detiene sus programas sin borrar historial.'),
+    'spare_parts.shortages': ('Material reservado y lo que piden los próximos preventivos.', 'Revisa qué falta y consume o libera reservas.', 'Consumir genera la salida de almacén ligada a la orden.'),
     'assets.hierarchy': ('La planta de lo general a lo particular: planta, áreas, líneas, equipos y componentes.', 'Crea ubicaciones técnicas y abre cada nivel para ver lo que contiene.', 'Ordena los equipos; sus códigos y datos no cambian.'),
     'assets.history': ('Todos los cambios a los datos de un equipo.', 'Revisa qué cambió, quién y cuándo.', 'No se puede modificar.'),
     'config.tags': ('Estados del proceso y etiquetas automáticas.', 'Ajusta nombre, color, prioridad y plazos de cada etiqueta.', 'Las etiquetas se calculan solas en todas las pantallas.'),

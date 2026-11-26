@@ -113,6 +113,9 @@ def _fill_equipment(equipment, form):
     if 'location_id' in form:
         location_id = form.get('location_id')
         equipment.location_id = int(location_id) if location_id and location_id.isdigit() else None
+    if 'strategies' in form or 'asset_level' in form:
+        from app.blueprints.assets.models import STRATEGY_LABELS
+        equipment.strategies = ','.join(s for s in form.getlist('strategies') if s in STRATEGY_LABELS) or None
     if 'warranty_notes' in form:
         equipment.warranty_notes = form.get('warranty_notes') or None
     for name in ('installation_date', 'commissioning_date', 'last_maintenance_date', 'warranty_until'):
@@ -144,11 +147,11 @@ def _ancestors_of(equipment_id):
 
 
 def _form_page(equipment):
-    from app.blueprints.assets.models import ASSET_LEVELS, AssetLocation
+    from app.blueprints.assets.models import ASSET_LEVELS, STRATEGIES, AssetLocation
     parents = [p for p in Equipment.query.filter(Equipment.status != 'Retirado').order_by(Equipment.code)
                if not equipment.id or (p.id != equipment.id and equipment.id not in [a.id for a in p.ancestors])]
     return render_template('equipment/form.html', equipment=equipment, systems=System.query.order_by(System.code).all(),
-                           currency_choices=get_currency_choices(include_empty=False), asset_levels=ASSET_LEVELS,
+                           currency_choices=get_currency_choices(include_empty=False), asset_levels=ASSET_LEVELS, strategies=STRATEGIES,
                            parents=parents, locations=AssetLocation.query.filter_by(is_active=True).order_by(AssetLocation.code).all())
 
 

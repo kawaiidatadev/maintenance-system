@@ -191,3 +191,68 @@ def test_rcm_permissions(app, client, plant):
     assert client.get(f'/confiabilidad/equipo/{plant["a"]}').status_code == 200
     client.post(f'/confiabilidad/modo/{m.id}/estado', data={'status': 'validado'})
     assert db.session.get(FailureMode, m.id).status == 'borrador'          # el técnico propone, no valida
+
+
+# ---------------------------------------------------------------- fase 6
+def test_plan_versions_idempotent_and_lifecycle(app, admin_client, plant):
+    from app import db
+    from app.blueprints.preventive.plan_versions import PlanVersion, save_version
+    from app.models.frequency_group import FrequencyGroup
+    group = db.session.get(FrequencyGroup, plant['group'])
+    with app.test_request_context('/'):
+        assert save_version(group).version == 1
+        assert save_version(group) is None                          # sin cambios no hay versión nueva
+    admin_client.post(f'/preventive/groups/activity/add/{group.id}', data={'name': 'Revisar mangueras'})
+    versions = PlanVersion.query.filter_by(group_id=group.id).order_by(PlanVersion.version).all()
+    assert len(versions) == 2 and any(a['name'] == 'Revisar mangueras' for a in versions[-1].data['activities'])
+    r = admin_client.post(f'/preventive/plan/{group.id}/versiones', data={'action': 'suspendido'}, follow_redirects=True)
+    assert 'Escribe el motivo' in r.get_data(as_text=True) and db.session.get(FrequencyGroup, group.id).is_active
+    admin_client.post(f'/preventive/plan/{group.id}/versiones', data={'action': 'suspendido', 'reason': 'Equipo en reparación mayor'})
+    g = db.session.get(FrequencyGroup, group.id)
+    assert g.plan_status == 'suspendido' and not g.is_active
+    page = admin_client.get(f'/preventive/plan/{group.id}/versiones').get_data(as_text=True)
+    assert '+ Actividad: Revisar mangueras' in page and 'Equipo en reparación mayor' in page
+    admin_client.post(f'/preventive/plan/{group.id}/versiones', data={'action': 'activo'})
+    assert db.session.get(FrequencyGroup, group.id).is_active
+
+
+def test_strategy_per_asset(app, admin_client):
+    from app.models.equipment import Equipment
+    base = {'name': 'Bomba', 'category': 'Bomba', 'location': 'P1', 'plant_section': 'S', 'code': 'B-1', 'status': 'Operativo',
+            'asset_level': 'equipo', 'strategies': ['condicion', 'oportunidad', 'inventada']}
+    admin_client.post('/equipment/create', data=base)
+    e = Equipment.query.filter_by(code='B-1').one()
+    assert e.strategies == 'condicion,oportunidad'
+    assert 'Basado en condición' in admin_client.get(f'/equipment/{e.id}').get_data(as_text=True)
+
+
+# ---------------------------------------------------------------- fase 9
+def test_reservations_and_shortages(app, admin_client, plant):
+    from app import db
+    from app.blueprints.spare_parts.models import InventoryStock
+    from app.blueprints.spare_parts.reservations import MaterialReservation, available, shortages_for_order
+    from app.core.states import tags_for
+    from app.models.work_order import WorkOrder
+    part = plant['grease']                         # 10 en General + 5 en Almacén 2
+    o1 = WorkOrder(number='OT-R1', problem_description='x', status='assigned', equipment_id=plant['a'])
+    o2 = WorkOrder(number='OT-R2', problem_description='x', status='assigned', equipment_id=plant['a'])
+    db.session.add_all([o1, o2])
+    db.session.commit()
+    admin_client.post(f'/spare-parts/reservas/orden/{o1.id}', data={'spare_part_id': part, 'quantity': '12'})
+    assert available(part) == 3
+    r = admin_client.post(f'/spare-parts/reservas/orden/{o2.id}', data={'spare_part_id': part, 'quantity': '5'}, follow_redirects=True)
+    assert 'faltan 2' in r.get_data(as_text=True)
+    assert not shortages_for_order(o1) and len(shortages_for_order(o2)) == 1   # la reserva más antigua tiene preferencia
+    with app.test_request_context('/'):
+        assert 'wo_parts' in {t['key'] for t in tags_for(db.session.get(WorkOrder, o2.id))}
+    res1 = MaterialReservation.query.filter_by(work_order_id=o1.id).one()
+    admin_client.post(f'/spare-parts/reservas/{res1.id}/liberar')
+    assert db.session.get(MaterialReservation, res1.id).status == 'liberada' and not shortages_for_order(o2)
+    res2 = MaterialReservation.query.filter_by(work_order_id=o2.id).one()
+    before = sum(float(s.current_stock) for s in InventoryStock.query.filter_by(spare_part_id=part))
+    admin_client.post(f'/spare-parts/reservas/{res2.id}/consumir')
+    after = sum(float(s.current_stock) for s in InventoryStock.query.filter_by(spare_part_id=part))
+    assert db.session.get(MaterialReservation, res2.id).status == 'consumida' and before - after == 5
+    page = admin_client.get('/spare-parts/faltantes?dias=90').get_data(as_text=True)
+    assert 'Material que piden los preventivos' in page and 'Grasa EP2' in page
+    assert 'Materiales reservados' in admin_client.get(f'/work-orders/{o2.id}').get_data(as_text=True)

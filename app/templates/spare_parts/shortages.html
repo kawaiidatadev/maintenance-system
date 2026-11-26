@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Reservas y faltantes{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-truck-ramp-box me-2"></i>Reservas y faltantes</h2>
+    <form class="d-flex gap-2 align-items-center" method="get"><label class="small" for="dias">Preventivos de los próximos</label>
+        <input class="form-control form-control-sm" style="width:80px" type="number" name="dias" id="dias" min="1" max="180" value="{{ days }}"><span class="small">días</span>
+        <button class="btn btn-sm btn-outline-primary">Ver</button></form>
+</div>
+<div class="card mb-3"><div class="card-header fw-semibold">Material que piden los preventivos programados</div><div class="table-responsive">
+<table class="table align-middle mb-0" data-list="on">
+    <thead><tr><th>Refacción</th><th class="text-end">Se necesita</th><th class="text-end">Disponible</th><th class="text-end">Falta</th><th>Para</th></tr></thead>
+    <tbody>{% for n in needs %}<tr class="{{ 'table-danger' if n.missing }}">
+        <td>{% if n.part %}<a href="{{ url_for('spare_parts.view', id=n.part.id) }}">{{ n.part.code }}</a> · {{ n.part.name }}{% endif %}</td>
+        <td class="text-end">{{ '%g'|format(n.need) }}</td><td class="text-end">{{ '%g'|format(n.available) }}</td>
+        <td class="text-end">{% if n.missing %}<strong>{{ '%g'|format(n.missing) }}</strong>{% else %}—{% endif %}</td>
+        <td class="small">{{ n.uses[:6]|join(', ') }}{% if n.uses|length > 6 %} y {{ n.uses|length - 6 }} más{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="5" class="text-center text-muted py-4">Ningún preventivo próximo tiene refacciones asignadas.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+<div class="card"><div class="card-header fw-semibold">Reservas abiertas</div><div class="table-responsive">
+<table class="table align-middle mb-0" data-list="on">
+    <thead><tr><th>Refacción</th><th>Orden</th><th class="text-end">Cantidad</th><th>Fecha</th><th data-sort="off"></th></tr></thead>
+    <tbody>{% for r in reservations %}{% set short = short_orders|selectattr('r', 'equalto', r)|list %}<tr class="{{ 'table-warning' if short }}">
+        <td>{{ r.spare_part.code }} · {{ r.spare_part.name }}{% if short %} <span class="badge text-bg-warning">No alcanza</span>{% endif %}</td>
+        <td>{% if r.work_order %}<a href="{{ url_for('work_orders.view_order', id=r.work_order.id) }}">{{ r.work_order.number }}</a>{% endif %}</td>
+        <td class="text-end">{{ '%g'|format(r.quantity|float) }}</td><td class="small">{{ format_datetime(r.created_at) }}</td>
+        <td class="text-end"><div class="btn-group btn-group-sm">
+            <form method="POST" action="{{ url_for('spare_parts.reservation_close', reservation_id=r.id, action='consumir') }}"><button class="btn btn-outline-success">Consumir</button></form>
+            <form method="POST" action="{{ url_for('spare_parts.reservation_close', reservation_id=r.id, action='liberar') }}"><button class="btn btn-outline-secondary">Liberar</button></form></div></td>
+    </tr>{% else %}<tr><td colspan="5" class="text-center text-muted py-4">Sin reservas abiertas.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

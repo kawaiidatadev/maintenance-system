@@ -41,6 +41,7 @@ class Equipment(db.Model, CurrencyMixin):
     asset_level = db.Column(db.String(20), default='equipo')
     warranty_until = db.Column(db.Date, nullable=True)
     warranty_notes = db.Column(db.String(200), nullable=True)
+    strategies = db.Column(db.String(200), nullable=True)   # estrategias de mantenimiento (lista separada por comas)
     location_node = db.relationship('AssetLocation', foreign_keys=[location_id])
     parent = db.relationship('Equipment', remote_side=[id], foreign_keys=[parent_id],
                              backref=db.backref('components', order_by='Equipment.code'))

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Versiones del plan{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-code-branch me-2"></i>{{ group.name }} <span class="badge text-bg-{{ statuses[status][1] }} align-middle fs-6">{{ statuses[status][0] }}</span></h2>
+    <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="{{ url_for('preventive.group_activities', group_id=group.id) }}">Actividades</a>
+        <a class="btn btn-outline-secondary" href="{{ url_for('preventive.groups_list') }}">Planes</a></div>
+</div>
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card"><div class="card-header fw-semibold">Historial de versiones</div>
+        <ul class="list-group list-group-flush">
+            {% for r in rows %}<li class="list-group-item">
+                <div class="d-flex justify-content-between flex-wrap gap-2"><strong>Versión {{ r.v.version }}</strong>
+                    <span class="small text-muted">{{ format_datetime(r.v.created_at) }} · {{ r.v.created_by_name or 'Sistema' }}</span></div>
+                {% if r.v.note %}<div class="small fst-italic">{{ r.v.note }}</div>{% endif %}
+                <ul class="small mb-0">{% for c in r.changes %}<li>{{ c }}</li>{% endfor %}</ul>
+            </li>{% else %}<li class="list-group-item text-muted">Aún sin versiones. Se crean solas al guardar cambios.</li>{% endfor %}
+        </ul></div>
+    </div>
+    <div class="col-lg-4">
+        {% if can_approve %}
+        <form method="POST" class="card card-body">
+            <label class="form-label" for="reason">Motivo</label>
+            <input class="form-control mb-2" name="reason" id="reason" maxlength="250" placeholder="Por ejemplo: equipo fuera de servicio">
+            <div class="d-grid gap-2">
+                {% if status != 'activo' %}<button class="btn btn-success" name="action" value="activo">Reactivar</button>{% endif %}
+                {% if status == 'activo' %}<button class="btn btn-warning" name="action" value="suspendido">Suspender</button>{% endif %}
+                {% if status != 'obsoleto' %}<button class="btn btn-outline-secondary" name="action" value="obsoleto">Marcar obsoleto</button>{% endif %}
+                <button class="btn btn-outline-primary" name="action" value="snapshot">Guardar versión ahora</button>
+            </div>
+            <p class="small text-muted mt-2 mb-0">Suspender u obsoletar detiene sus programas sin borrar el historial. Las versiones no se pueden editar ni borrar.</p>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

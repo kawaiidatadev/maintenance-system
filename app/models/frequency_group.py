@@ -26,6 +26,7 @@ class FrequencyGroup(db.Model):
     is_legal_requirement = db.Column(db.Boolean, default=False)
     legal_reference = db.Column(db.String(100))
     is_active = db.Column(db.Boolean, default=True)
+    plan_status = db.Column(db.String(20), default='activo')   # activo | suspendido | obsoleto
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     assigned_to_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     assigned_to = db.relationship('User', foreign_keys=[assigned_to_id])

@@ -3,6 +3,20 @@ from flask import Blueprint
 
 spare_parts_bp = Blueprint('spare_parts', __name__, url_prefix='/spare-parts')
 
+from . import reservations  # noqa: E402,F401  (reservas y faltantes)
+
+
+@spare_parts_bp.app_context_processor
+def _reservation_helpers():
+    def order_reservations(order):
+        from flask_login import current_user
+        from app.blueprints.spare_parts.models import SparePart
+        items = reservations.MaterialReservation.query.filter_by(work_order_id=order.id).order_by(reservations.MaterialReservation.id).all()
+        return {'rows': items, 'short': {r.id for r, _ in reservations.shortages_for_order(order)}, 'statuses': reservations.STATUSES,
+                'parts': SparePart.query.filter_by(is_active=True).order_by(SparePart.code).all(),
+                'can_edit': current_user.can('spare_parts', 'crear') or current_user.can('work_orders', 'editar')}
+    return {'order_reservations': order_reservations}
+
 try:
     from . import routes
     print("✅ Rutas de spare_parts importadas correctamente")

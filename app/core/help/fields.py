@@ -150,6 +150,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Equipos
     'equipment': {
+        'strategies': 'Cómo se mantiene este activo. Se pueden combinar; cada equipo o componente puede tener las suyas.',
         'asset_level': 'Equipo principal, subconjunto (parte de un equipo) o componente (pieza que se cambia).',
         'parent_id': 'Equipo del que forma parte. Vacío si es un equipo principal.',
         'location_id': 'Lugar de la planta en la jerarquía (planta › área › línea). Se administra en Jerarquía de la planta.',
@@ -507,6 +508,8 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Almacén
     'spare_parts': {
+        'dias': 'Cuántos días hacia adelante se revisan los preventivos programados.',
+        'spare_part_id': 'Refacción que se aparta para la orden.',
         'code': 'Clave única de la pieza.', 'name': 'Nombre con el que se pide.',
         'description': 'Para qué sirve y en qué se usa.',
         'item_type': 'Refacción: se cambia al fallar o desgastarse. Consumible: se gasta con el uso (aceite, filtro, trapo).',

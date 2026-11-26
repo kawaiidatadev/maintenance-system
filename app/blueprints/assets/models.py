@@ -11,13 +11,20 @@ LEVELS = (('planta', 'Planta'), ('edificio', 'Edificio'), ('area', 'Área'), ('l
 LEVEL_LABELS = dict(LEVELS)
 ASSET_LEVELS = (('equipo', 'Equipo'), ('subconjunto', 'Subconjunto'), ('componente', 'Componente'))
 ASSET_LEVEL_LABELS = dict(ASSET_LEVELS)
+# Estrategias que se pueden combinar en cada activo o componente (no se impone una sola para todos)
+STRATEGIES = (('sistematico', 'Preventivo sistemático (por tiempo o uso)'), ('condicion', 'Basado en condición / inspección'),
+              ('predictivo', 'Predictivo (mediciones y tendencias)'), ('correctivo', 'Correctivo (operar hasta la falla)'),
+              ('oportunidad', 'De oportunidad (en paradas)'), ('reglamentario', 'Reglamentario o legal'),
+              ('autonomo', 'Autónomo / TPM (lo hace el operador)'), ('rcm', 'Definido por análisis RCM'),
+              ('mejora', 'Mejora o rediseño de ingeniería'))
+STRATEGY_LABELS = dict(STRATEGIES)
 # Campos del equipo que se guardan en el historial cuando cambian
 TRACKED = {
     'code': 'Código', 'name': 'Nombre', 'category': 'Tipo', 'status': 'Estado', 'location': 'Ubicación (texto)',
     'plant_section': 'Sección', 'system_id': 'Sistema', 'location_id': 'Ubicación técnica', 'parent_id': 'Pertenece a',
     'asset_level': 'Nivel', 'manufacturer': 'Fabricante', 'model': 'Modelo', 'serial_number': 'Número de serie',
     'criticality': 'Criticidad', 'maintenance_model': 'Estrategia', 'warranty_until': 'Garantía hasta',
-    'equipment_cost': 'Costo', 'downtime_cost': 'Costo de parada',
+    'equipment_cost': 'Costo', 'downtime_cost': 'Costo de parada', 'strategies': 'Estrategias',
 }
 
 

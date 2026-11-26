@@ -31,6 +31,7 @@
 <div class="card">
     <div class="card-header bg-info text-white d-flex justify-content-between align-items-center">
         <h4>Actividades del grupo: {{ group.name }}</h4>
+        <a class="btn btn-sm btn-light" href="{{ url_for('preventive.plan_versions', group_id=group.id) }}"><i class="fas fa-code-branch me-1"></i>Versiones y estado</a>
         <div>
             <button type="button" class="btn btn-success btn-lg" data-bs-toggle="modal" data-bs-target="#assignAllModal">
                 <i class="fas fa-users-cog"></i> Asignar responsables a todas

@@ -12,3 +12,4 @@ from . import responsibles
 from app.blueprints.preventive import schedule_routes
 from app.blueprints.preventive import reschedule  # noqa: E402,F401
 from app.blueprints.preventive import calendar_routes  # noqa: E402,F401
+from app.blueprints.preventive import plan_versions  # noqa: E402,F401

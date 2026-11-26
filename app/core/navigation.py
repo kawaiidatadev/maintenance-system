@@ -117,6 +117,7 @@ MENU = [
         I('Existencias', 'fa-boxes', 'spare_parts.inventory', 'spare_parts'),
         I('Clasificar repuesto (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='repuesto'),
         I('Nueva refacción', 'fa-plus', 'spare_parts.create', 'spare_parts', 'crear'),
+        I('Reservas y faltantes', 'fa-truck-ramp-box', 'spare_parts.shortages', 'spare_parts'),
         I('Movimientos', 'fa-exchange-alt', module='spare_parts', children=[
             I('Registrar movimiento', 'fa-arrow-right', 'spare_parts.add_movement', 'spare_parts', 'crear', part_id=0),
             I('Historial', 'fa-history', 'spare_parts.movements_list', 'spare_parts'),

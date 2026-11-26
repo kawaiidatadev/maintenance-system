@@ -147,7 +147,7 @@ def test_attachment_delete_needs_post(app, admin_client):
 def test_lists_and_forms_scripts_are_loaded(app, admin_client):
     page = admin_client.get('/equipment/create').get_data(as_text=True)
     assert 'js/forms.js' in page and 'js/lists.js' in page and 'sami-form-rules' in page
-    for section in ('Qué es', 'Dónde está', 'Identificación', 'Horas de operación', 'Costos', 'Notas'):
+    for section in ('Qué es', 'Dónde está', 'Identificación', 'horas de operación', 'Costos', 'Notas'):
         assert section in page
 
 

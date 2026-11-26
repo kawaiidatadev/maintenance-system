@@ -162,6 +162,8 @@ def ensure_schema():
     import app.core.states  # noqa: F401
     import app.blueprints.assets.models  # noqa: F401
     import app.blueprints.reliability.models  # noqa: F401
+    import app.blueprints.preventive.plan_versions  # noqa: F401
+    import app.blueprints.spare_parts.reservations  # noqa: F401
     try:
         import app.blueprints.line_stops.membership  # noqa: F401
     except ImportError:

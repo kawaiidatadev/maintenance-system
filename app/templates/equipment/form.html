@@ -77,7 +77,12 @@
         </div>
     </fieldset>
 
-    <fieldset class="form-section"><legend><span class="num">4</span>Horas de operación</legend>
+    <fieldset class="form-section"><legend><span class="num">4</span>Estrategia y horas de operación</legend>
+        <div class="mb-3"><span class="form-label d-block">Estrategias de mantenimiento</span>
+            <div class="row">{% set chosen = (e.strategies or '').split(',') %}
+                {% for k, l in strategies %}<div class="col-md-6"><div class="form-check"><input class="form-check-input" type="checkbox" name="strategies" value="{{ k }}" id="st-{{ k }}" {{ 'checked' if k in chosen }}>
+                    <label class="form-check-label" for="st-{{ k }}">{{ l }}</label></div></div>{% endfor %}
+            </div></div>
         <div class="row">
             <div class="col-md-5 mb-3"><label class="form-label" for="operating_time_method">Cómo se cuentan</label>
                 <select class="form-select" id="operating_time_method" name="operating_time_method">
