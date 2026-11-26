@@ -175,7 +175,12 @@ def test_browser_scripts_are_valid_javascript():
     node = shutil.which('node')
     if not node:
         pytest.skip('sin Node.js para revisar la sintaxis')
-    for name in os.listdir(root):
-        if name.endswith('.js'):
-            out = subprocess.run([node, '--check', os.path.join(root, name)], capture_output=True, text=True)
-            assert out.returncode == 0, (name, out.stderr[-400:])
+    import tempfile
+    # Se revisa una copia local: en rutas de red Node busca package.json hasta la raíz del servidor
+    # (\\servidor\package.json) y falla aunque el script sea válido.
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in os.listdir(root):
+            if name.endswith('.js'):
+                copy = shutil.copy(os.path.join(root, name), os.path.join(tmp, name))
+                out = subprocess.run([node, '--check', copy], capture_output=True, text=True)
+                assert out.returncode == 0, (name, out.stderr[-400:])
