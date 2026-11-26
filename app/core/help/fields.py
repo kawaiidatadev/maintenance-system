@@ -41,6 +41,9 @@ FIELDS = {
         'parent_id': 'Ubicación que la contiene. Vacío si es el nivel superior.',
         'description': 'Qué abarca o aclaraciones.',
     },
+    'tableros': {
+        'mes': 'Mes que se calcula en el tablero de dirección.',
+    },
     'reliability': {
         'description': 'Qué debe hacer el equipo, o cómo deja de hacerlo, en palabras sencillas.',
         'standard': 'Cuánto o cómo de bien debe hacerlo (presión, flujo, velocidad…).',

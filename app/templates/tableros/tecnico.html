@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Mi trabajo{% endblock %}
+{% block content %}
+{% include 'tableros/_tabs.html' %}
+<h2 class="mb-3"><i class="fas fa-helmet-safety me-2"></i>Mi trabajo</h2>
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold">Órdenes asignadas a mí</div><ul class="list-group list-group-flush">
+        {% for o in mine %}<li class="list-group-item"><a href="{{ url_for('work_orders.view_order', id=o.id) }}"><strong>{{ o.number }}</strong></a> · {{ o.equipment.code if o.equipment else '' }}
+            <div class="small">{{ o.problem_description[:90] }}</div><div>{{ state_badge('work_order', o.status) }} {{ sami_tags(o, 3) }}</div></li>
+        {% else %}<li class="list-group-item text-muted">No tienes órdenes abiertas.</li>{% endfor %}</ul></div></div>
+    <div class="col-lg-6">
+        <div class="card mb-3"><div class="card-header fw-semibold">Próximos preventivos (14 días)</div><ul class="list-group list-group-flush">
+            {% for s in upcoming %}<li class="list-group-item small d-flex justify-content-between"><span>{{ s.equipment.code if s.equipment else '' }} · {{ s.group.name }}</span><span>{{ format_date(s.next_due_date) }}</span></li>
+            {% else %}<li class="list-group-item text-muted small">Nada programado.</li>{% endfor %}</ul></div>
+        <div class="card mb-3"><div class="card-header fw-semibold">Refacciones apartadas para mis órdenes</div><ul class="list-group list-group-flush">
+            {% for r in reserved %}<li class="list-group-item small">{{ r.spare_part.code }} × {{ '%g'|format(r.quantity|float) }} · {{ r.work_order.number }}</li>
+            {% else %}<li class="list-group-item text-muted small">Sin reservas.</li>{% endfor %}</ul></div>
+        <div class="card mb-3"><div class="card-header fw-semibold">Órdenes sin evidencia</div><ul class="list-group list-group-flush">
+            {% for o in no_evidence %}<li class="list-group-item small"><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a> · sube fotos del trabajo</li>
+            {% else %}<li class="list-group-item text-muted small">Todo con evidencia.</li>{% endfor %}</ul></div>
+        <div class="card"><div class="card-header fw-semibold">Mis últimos trabajos</div><ul class="list-group list-group-flush">
+            {% for o in history %}<li class="list-group-item small"><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a> · {{ o.equipment.code if o.equipment else '' }} · {{ format_date(o.completion_date) if o.completion_date else '' }}</li>
+            {% else %}<li class="list-group-item text-muted small">Aún sin trabajos terminados.</li>{% endfor %}</ul></div>
+    </div>
+</div>
+{% endblock %}

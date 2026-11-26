@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Catálogo de indicadores{% endblock %}
+{% block content %}
+{% include 'tableros/_tabs.html' %}
+<h2 class="mb-2"><i class="fas fa-book me-2"></i>Catálogo de indicadores</h2>
+<p class="text-muted">Qué mide cada indicador, cómo se calcula y de dónde salen los datos. Si faltan datos, el tablero lo advierte en lugar de mostrar un número engañoso. Las metas se ajustan en Administrar › Todas las configuraciones › Gestión integral.</p>
+<div class="card"><div class="table-responsive">
+<table class="table align-middle mb-0" data-list="on">
+    <thead><tr><th>Indicador</th><th>Fórmula</th><th>Datos</th><th>Mejor si es</th><th>Meta</th></tr></thead>
+    <tbody>{% for k in catalog %}<tr>
+        <td><strong>{{ k.name }}</strong>{% if k.note %}<div class="small text-muted fst-italic">{{ k.note }}</div>{% endif %}</td>
+        <td class="small">{{ k.formula }}</td><td class="small">{{ k.source }}</td>
+        <td>{{ 'Alto' if k.better == 'alto' else 'Bajo' }}</td>
+        <td>{% if k.target_key and targets.get(k.target_key) is not none %}{{ targets[k.target_key] }} {{ k.unit }}{% else %}—{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

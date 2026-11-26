@@ -169,6 +169,11 @@ PAGES = {
     'config.zero_point': ('Vaciado completo para empezar de cero.', 'Lee qué se borra, confirma y escribe tu contraseña.', 'Borra los datos de todos. Antes guarda una copia verificada.'),
     'config.reset': ('Borrado parcial o total.', 'Elige cuánto borrar y confirma.', 'Borra datos. Antes guarda una copia.'),
     'config.catalog_lists': ('Los valores que se repiten al capturar: fabricantes, marcas, proveedores, ubicaciones…', 'Agrega, corrige la escritura, une duplicados u oculta lo que ya no se usa.', 'Se sugieren al escribir. Corregir con «cambiar también en los registros» modifica esos registros (se respalda antes).'),
+    'tableros.index': ('Abre el tablero que corresponde a tu puesto.', 'Te lleva a dirección, supervisión o a tu trabajo.', 'No modifica datos.'),
+    'tableros.direction': ('Indicadores del mes para dirección: disponibilidad, MTBF, MTTR, cumplimiento, costos y paros.', 'Elige el mes. Pasa el cursor sobre cada indicador para ver su fórmula; las advertencias amarillas dicen cuando faltan datos.', 'No modifica datos.'),
+    'tableros.supervision': ('Órdenes abiertas, vencidas y en espera, preventivos del día y carga por técnico.', 'Asigna las órdenes sin técnico y revisa las vencidas primero.', 'No modifica datos.'),
+    'tableros.technician': ('Tus órdenes, próximos preventivos, refacciones apartadas y trabajos sin evidencia.', 'Abre una orden para trabajarla o subir fotos.', 'No modifica datos.'),
+    'tableros.catalog': ('Qué mide cada indicador, su fórmula, de dónde salen los datos y su meta.', 'Consúltalo para interpretar los tableros.', 'No modifica datos.'),
     'reliability.index': ('Análisis de confiabilidad por equipo (RCM / FMEA).', 'Abre un equipo, empezando por los críticos.', 'No modifica datos.'),
     'reliability.analysis': ('Funciones, fallas, modos de falla y tareas de un equipo.', 'Agrega funciones, sus fallas y modos; califica el riesgo y propone la tarea. Un responsable valida.', 'Una tarea validada puede pasar al plan preventivo.'),
     'preventive.plan_versions': ('Historial y estado de un plan.', 'Revisa qué cambió en cada versión; suspende, reactiva u obsoleta el plan con su motivo.', 'Suspender detiene sus programas sin borrar historial.'),
@@ -193,6 +198,7 @@ PAGES = {
 
 # Grupos del menú que se despliegan
 GROUPS = {
+    'Tableros por nivel': 'Lo que cada puesto necesita ver: dirección, supervisión y tu propio trabajo, con las fórmulas de cada indicador.',
     'Análisis del equipo': 'Decide qué tan crítico es cada equipo y cómo mantenerlo.',
     'Códigos QR': 'Etiquetas para identificar equipos y comprobar visitas.',
     'Documentación': 'Manuales, planos y planes.',

@@ -256,3 +256,55 @@ def test_reservations_and_shortages(app, admin_client, plant):
     page = admin_client.get('/spare-parts/faltantes?dias=90').get_data(as_text=True)
     assert 'Material que piden los preventivos' in page and 'Grasa EP2' in page
     assert 'Materiales reservados' in admin_client.get(f'/work-orders/{o2.id}').get_data(as_text=True)
+
+
+# ---------------------------------------------------------------- fase 12
+def test_dashboards_by_level(app, admin_client, plant):
+    from app import db
+    from app.models.user import User
+    from app.models.work_order import WorkOrder
+    tech = User.query.filter_by(username='tecnico1').one()
+    now = datetime.utcnow()
+    db.session.add_all([
+        WorkOrder(number='OT-D1', problem_description='Fuga', status='assigned', equipment_id=plant['a'], assigned_to_id=tech.id,
+                  created_at=now - timedelta(days=3), priority_due_at=now - timedelta(days=1)),
+        WorkOrder(number='OT-D2', problem_description='Ruido', status='open', equipment_id=plant['a'], created_at=now - timedelta(days=1)),
+    ])
+    db.session.commit()
+    page = admin_client.get('/tableros/direccion').get_data(as_text=True)
+    assert 'Disponibilidad' in page and 'Reincidencia' in page
+    assert 'Sin fallas' not in page or 'falla(s)' in page
+    sup = admin_client.get('/tableros/supervision').get_data(as_text=True)
+    assert 'OT-D1' in sup and 'OT-D2' in sup and 'Carga por técnico' in sup
+    cat = admin_client.get('/tableros/indicadores').get_data(as_text=True)
+    assert 'Fórmula' in cat and 'backlog' in cat.lower()
+    assert admin_client.get('/tableros/direccion?mes=2020-13').status_code == 200    # mes inválido no truena
+    assert admin_client.get('/tableros/').status_code == 302
+
+
+def test_recurrence_and_limits(app, plant):
+    from app import db
+    from app.blueprints.tableros import kpis
+    from app.models.work_order import WorkOrder
+    now = datetime.utcnow()
+    start, end = kpis.month_bounds()
+    assert kpis.recurrence(start, end)[0] is None                      # sin fallas: no inventa un número
+    db.session.add_all([WorkOrder(number=f'OT-F{i}', problem_description='x', status='closed', equipment_id=plant['a'],
+                                  created_at=max(start, now - timedelta(days=2)) + timedelta(minutes=i)) for i in range(2)])
+    db.session.commit()
+    value, failures, _ = kpis.recurrence(start, end)
+    assert failures == 2 and value == 50.0
+
+
+def test_technician_dashboard(app, client, plant):
+    from app import db
+    from app.models.user import User
+    from app.models.work_order import WorkOrder
+    tech = User.query.filter_by(username='tecnico1').one()
+    db.session.add(WorkOrder(number='OT-T1', problem_description='Cambiar banda', status='in_progress', equipment_id=plant['a'],
+                             assigned_to_id=tech.id))
+    db.session.commit()
+    login(client, 'tecnico1', 'Tec123!')
+    page = client.get('/tableros/tecnico').get_data(as_text=True)
+    assert 'OT-T1' in page and 'sube fotos' in page
+    assert client.get('/tableros/').headers['Location'].endswith('/tableros/tecnico')

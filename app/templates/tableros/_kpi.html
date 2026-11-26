@@ -1,0 +1,12 @@
+{% macro kpi(key, value, unit, target=none, limits=none, extra='') %}{% set c = catalog[key] %}
+<div class="col-6 col-lg-3"><div class="card h-100 kpi-card"><div class="card-body">
+    <div class="small text-muted" title="{{ c.formula }}">{{ c.name }} <i class="fas fa-circle-info"></i></div>
+    {% if value is none %}<div class="fs-4 fw-semibold text-muted">Sin datos</div>
+    {% else %}<div class="fs-3 fw-semibold">{{ value }}<span class="fs-6 ms-1">{{ unit }}</span></div>{% endif %}
+    {% if target is not none %}<div class="small text-muted">Objetivo: {{ '≥' if c.better == 'alto' else '≤' }} {{ target }} {{ unit }}
+        {% if value is not none %}{% set ok = (value >= target) if c.better == 'alto' else (value <= target) %}<span class="badge text-bg-{{ 'success' if ok else 'danger' }} ms-1">{{ 'En meta' if ok else 'Fuera de meta' }}</span>{% endif %}</div>{% endif %}
+    {% if extra %}<div class="small text-muted">{{ extra }}</div>{% endif %}
+    {% for l in limits or [] %}<div class="small text-warning-emphasis"><i class="fas fa-triangle-exclamation me-1"></i>{{ l }}</div>{% endfor %}
+    {% if c.note %}<div class="small text-muted fst-italic">{{ c.note }}</div>{% endif %}
+</div></div></div>
+{% endmacro %}

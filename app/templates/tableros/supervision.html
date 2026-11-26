@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from 'tableros/_kpi.html' import kpi with context %}
+{% block title %}Tablero de supervisión{% endblock %}
+{% block content %}
+{% include 'tableros/_tabs.html' %}
+<h2 class="mb-3"><i class="fas fa-clipboard-list me-2"></i>Tablero de supervisión</h2>
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">OT abiertas</div><div class="fs-3 fw-semibold">{{ orders|length }}</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">Sin técnico</div><div class="fs-3 fw-semibold">{{ unassigned|length }}</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">Vencidas</div><div class="fs-3 fw-semibold {{ 'text-danger' if overdue }}">{{ overdue|length }}</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body"><div class="small text-muted">En espera</div><div class="fs-3 fw-semibold">{{ waiting|length }}</div></div></div></div>
+    {{ kpi('backlog', backlog, 'semanas', none, backlog_limits) }}
+</div>
+<div class="row g-3">
+    <div class="col-lg-7"><div class="card h-100"><div class="card-header fw-semibold">Órdenes abiertas</div><div class="table-responsive">
+        <table class="table align-middle mb-0" data-list="on"><thead><tr><th>Folio</th><th>Equipo</th><th>Técnico</th><th>Estado</th><th>Etiquetas</th></tr></thead><tbody>
+        {% for o in orders %}<tr><td><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a></td><td>{{ o.equipment.code if o.equipment else '—' }}</td>
+            <td>{{ o.assigned_to.username if o.assigned_to else '—' }}</td><td>{{ state_badge('work_order', o.status) }}</td><td>{{ sami_tags(o, 3) }}</td></tr>
+        {% else %}<tr><td colspan="5" class="text-center text-muted py-4">Sin órdenes abiertas.</td></tr>{% endfor %}</tbody></table></div></div></div>
+    <div class="col-lg-5">
+        <div class="card mb-3"><div class="card-header fw-semibold">Preventivos de hoy y atrasados</div><ul class="list-group list-group-flush">
+            {% for s in today[:12] %}<li class="list-group-item small d-flex justify-content-between"><span>{{ s.equipment.code if s.equipment else '' }} · {{ s.group.name if s.group else '' }}</span>
+                <span class="{{ 'text-danger' if s.next_due_date < now }}">{{ format_date(s.next_due_date) }}</span></li>
+            {% else %}<li class="list-group-item text-muted small">Nada para hoy.</li>{% endfor %}</ul></div>
+        <div class="card"><div class="card-header fw-semibold">Carga por técnico</div><ul class="list-group list-group-flush">
+            {% for t in techs %}<li class="list-group-item small d-flex justify-content-between"><span>{{ t.full_name or t.username }}</span>
+                <span class="badge text-bg-{{ 'danger' if load.get(t.id, 0) >= 6 else 'warning' if load.get(t.id, 0) >= 3 else 'success' }}">{{ load.get(t.id, 0) }} OT</span></li>
+            {% else %}<li class="list-group-item text-muted small">Sin técnicos activos.</li>{% endfor %}</ul></div>
+    </div>
+</div>
+{% endblock %}

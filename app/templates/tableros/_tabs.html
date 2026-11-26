@@ -1,0 +1,6 @@
+<ul class="nav nav-pills mb-3 gap-1">
+    {% if has_perm('metodo', 'ver') %}<li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == 'tableros.direction' }}" href="{{ url_for('tableros.direction') }}">Dirección</a></li>{% endif %}
+    {% if has_perm('work_orders', 'ver') %}<li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == 'tableros.supervision' }}" href="{{ url_for('tableros.supervision') }}">Supervisión</a></li>{% endif %}
+    <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == 'tableros.technician' }}" href="{{ url_for('tableros.technician') }}">Mi trabajo</a></li>
+    <li class="nav-item"><a class="nav-link {{ 'active' if request.endpoint == 'tableros.catalog' }}" href="{{ url_for('tableros.catalog') }}">Indicadores</a></li>
+</ul>

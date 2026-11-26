@@ -39,7 +39,7 @@ SEGMENTS = {
 }
 
 MODULES = [
-    Module('dashboard', 'Tablero', 'fa-home', 'operacion', ('dashboard',), ('ver',), 'Indicadores generales'),
+    Module('dashboard', 'Tablero', 'fa-home', 'operacion', ('dashboard', 'tableros'), ('ver',), 'Indicadores generales'),
     Module('incidents', 'Incidencias', 'fa-exclamation-triangle', 'operacion', ('incidents',),
            description='Reporte de anomalías y conversión a OT'),
     Module('line_stops', 'Paros de línea', 'fa-stop-circle', 'operacion', ('line_stops',),

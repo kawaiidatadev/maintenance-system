@@ -9,21 +9,21 @@ termina con pruebas automáticas, revisión en pantalla, respaldo previo si toca
 | 1 | Protección de datos y disponibilidad de red | **Hecha** | Copia verificada antes de empezar; SAMI arranca sin servidor; usa la IP si el nombre falla; nunca mezcla carpetas; pendientes sin duplicados ni pérdidas (pruebas `test_red.py`). |
 | 2 | Usuarios y permisos | **Hecha** | Sólo administradores eliminan; nunca el último administrador; historial conservado (`test_usuarios.py`). |
 | 3 | Formularios, validaciones y listados | **Avanzada** | Validación y formato centralizados; listas de valores; listados con búsqueda, orden, columnas y exportación; equipos y refacciones por secciones. Pendiente: reordenar el resto de formularios con el mismo patrón. |
-| 4 | Activos y jerarquía | Pendiente (requiere D2) | Árbol navegable de 6–7 niveles, códigos configurables sin duplicados, migración aditiva de los equipos actuales sin cambiar sus identificadores. |
-| 5 | Estados y etiquetas | Pendiente | Motor reutilizable con transiciones válidas e historial; etiquetas automáticas (vencida, prioridad alta, requiere refacción). |
-| 6 | Planes y estrategias | Pendiente | Gamas versionadas con aprobación; frecuencia por tiempo, horas, ciclos o condición; generación idempotente. |
+| 4 | Activos y jerarquía | **Hecha** | Ubicaciones técnicas (planta › edificio › área › línea › zona) y equipo › subconjunto › componente; historial de cambios; ubicaciones creadas a partir de los textos existentes con respaldo previo, sin cambiar identificadores (`test_fases.py`). D2 sigue abierta para la codificación definitiva. |
+| 5 | Estados y etiquetas | **Hecha** | Historial de cambios de estado; transiciones válidas en OT (saltos sólo administrador con motivo); etiquetas automáticas configurables (vencida, sin evidencia, falta material, con OT abierta, crítico). |
+| 6 | Planes y estrategias | **Avanzada** | Versiones automáticas del plan con diferencias; suspender/obsoletar con motivo; estrategias combinables por activo. Pendiente: aprobación formal del cambio y frecuencia por ciclos o condición. |
 | 7 | Solicitudes y OT | Pendiente | Ciclo completo con autorización y validación; varios técnicos; tiempos reales. |
 | 8 | Calendario y programación | Parcial (calendario existe) | Capacidad por técnico, conflictos y materiales faltantes al arrastrar, con regreso visual si falla. |
-| 9 | Inventario y recursos | Pendiente | Reservas por OT, inventario físico, proveedores; competencias y turnos. |
-| 10 | Confiabilidad | Pendiente | RCM/FMEA por componente según SAE JA1011, con validación humana. |
+| 9 | Inventario y recursos | **Avanzada** | Reservas por OT que respetan antigüedad, consumo que descuenta inventario, faltantes de preventivos próximos. Pendiente: inventario físico, competencias y turnos. |
+| 10 | Confiabilidad | **Hecha** | Funciones, fallas funcionales y modos de falla por componente con RPN; nace en borrador y sólo cuenta validado por persona autorizada; tarea validada pasa al plan. |
 | 11 | Seguridad y calidad | Parcial (LOTO existe) | Permisos de trabajo, análisis de riesgo, no conformidades. |
-| 12 | Indicadores y tableros | Parcial | Catálogo de indicadores con fórmula y advertencia de datos incompletos; tableros por nivel. |
+| 12 | Indicadores y tableros | **Hecha** | Tableros de dirección, supervisión y técnico; catálogo con fórmula, fuente y meta; tarjetas «Sin datos» con la razón en lugar de cifras engañosas. Backlog marcado como aproximación (no hay horas estimadas por OT). |
 | 13 | Automatización e IA | Pendiente (requiere D4) | Sugerencias con evidencia e incertidumbre; nunca decisiones críticas automáticas. |
-| 14 | Documentación | **Iniciada** | Manual de usuario (16 procesos, capturas reales). Pendiente: Manual maestro de gestión del mantenimiento. |
-| 15 | Pruebas integrales y producción | Por fase | Instalador probado, respaldo previo, verificación en una copia de producción. |
+| 14 | Documentación | **Avanzada** | Manual de usuario 2.11.0 con 21 procesos y capturas reales de datos de ejemplo (DOCX y PDF). Pendiente: Manual maestro de gestión del mantenimiento. |
+| 15 | Pruebas integrales y producción | Por fase | Suite automática completa; migración verificada sobre una copia de la base de producción: sólo agrega tablas/columnas, ninguna fila existente cambia (salvo el registro de módulos conocidos para permisos). Falta: instalador 2.11.0 probado en una PC. |
 
 ## Siguiente fase recomendada
 
-**Fase 4 (activos y jerarquía)** en cuanto se decida D2, porque las fases 5 a 10 dependen de saber qué es un activo y cómo
-se codifica. Mientras tanto se puede avanzar la fase 3 en los demás formularios y la fase 12 (catálogo de indicadores), que
-no cambian la estructura de datos.
+**Fase 8 (calendario con capacidad)**: ya existen las piezas que necesita (jerarquía, reservas, estados y tableros), así que
+falta unirlas en el calendario: carga por técnico, material faltante y ventanas de producción al mover un trabajo. En
+paralelo conviene cerrar **D1–D6** (sobre todo D2, codificación de activos) y probar el instalador 2.11.0 en una PC de planta.

@@ -90,7 +90,12 @@ def ficha(doc, p):
 
 def steps(doc, items):
     for i, text in enumerate(items, 1):
-        para = doc.add_paragraph(style='List Number')
+        # Numeración escrita (no automática): cada proceso empieza en 1
+        para = doc.add_paragraph()
+        para.paragraph_format.left_indent = Cm(0.8)
+        para.paragraph_format.first_line_indent = Cm(-0.6)
+        para.paragraph_format.space_after = Pt(3)
+        para.add_run(f'{i}.  ').bold = True
         # Los [n] del texto corresponden a los números rojos de las capturas
         parts = text.replace(']', '[').split('[')
         for k, part in enumerate(parts):
@@ -204,13 +209,9 @@ def build():
 
     doc.add_heading('Funciones pendientes de implementación', level=1)
     doc.add_paragraph('Estas funciones forman parte del plan por fases y todavía NO existen en el sistema; no se documentan como si existieran:')
-    for text in ('Jerarquía completa de activos (planta › área › línea › equipo › subconjunto › componente) con ubicaciones técnicas.',
-                 'Análisis RCM/FMEA por modo de fallo vinculados a componentes, y estrategias por activo (hoy: criticidad y modelo de mantenimiento por equipo).',
-                 'Motor central de estados y etiquetas configurables para todos los registros.',
-                 'Calendario con detección de sobrecarga de técnicos, materiales faltantes y ventanas de producción.',
-                 'Planes versionados con aprobación, y frecuencias por horas, ciclos o condición.',
-                 'Gestión de competencias, turnos y capacidad del personal.',
-                 'Tableros por nivel (dirección, supervisión, técnico) y catálogo de indicadores con fórmulas.',
+    for text in ('Calendario con detección de sobrecarga de técnicos y de ventanas de producción (las reservas ya avisan del material que falta).',
+                 'Aprobación formal de cambios al plan (hoy cada cambio se versiona y suspender u obsoletar pide motivo), y frecuencias por ciclos o condición.',
+                 'Gestión de competencias, turnos y capacidad del personal (el indicador de trabajo pendiente usa una capacidad estimada).',
                  'Asistencia con inteligencia artificial y mantenimiento predictivo con sensores.'):
         doc.add_paragraph(text, style='List Bullet')
     doc.save(OUT)

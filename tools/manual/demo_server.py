@@ -137,6 +137,66 @@ def seed():
     for g in (g1, g2):
         schedule_service.sync_group_schedules(g)
     db.session.commit()
+    _seed_cmms(people, eqs, g1)
+
+
+def _seed_cmms(people, eqs, g1):
+    """Jerarquía, componentes, análisis RCM/FMEA, versiones del plan y reservas (pantallas de la gestión integral)."""
+    from app import db
+    from app.blueprints.assets.models import AssetLocation
+    from app.blueprints.preventive.plan_versions import save_version
+    from app.blueprints.reliability.models import AssetFunction, FailureMode, FunctionalFailure
+    from app.blueprints.spare_parts.models import SparePart
+    from app.blueprints.spare_parts.reservations import MaterialReservation
+    from app.models.equipment import Equipment
+    from app.models.preventive_activity import PreventiveActivity
+    from app.models.work_order import WorkOrder
+    plant = AssetLocation(level='planta', code='P1', name='Planta 1')
+    db.session.add(plant)
+    db.session.flush()
+    nodes = {}
+    for code, name, level in (('P1-CM', 'Cuarto de máquinas', 'area'), ('P1-SUB', 'Subestación', 'area'),
+                              ('P1-L1', 'Línea 1 · Ensamble', 'linea'), ('P1-L2', 'Línea 2 · Pruebas', 'linea')):
+        nodes[code] = AssetLocation(level=level, code=code, name=name, parent_id=plant.id)
+        db.session.add(nodes[code])
+    db.session.flush()
+    for eq, node in zip(eqs, ('P1-CM', 'P1-CM', 'P1-SUB', 'P1-L1', 'P1-L2')):
+        eq.location_id = nodes[node].id
+        eq.asset_level = 'equipo'
+    eqs[0].strategies = 'sistematico,condicion,rcm'
+    eqs[2].strategies = 'predictivo,reglamentario'
+    motor = Equipment(code='CMP-01-M1', name='Motor principal del compresor', category='Motor eléctrico', location='Planta 1',
+                      plant_section='Cuarto de máquinas', parent_id=eqs[0].id, asset_level='componente', location_id=nodes['P1-CM'].id,
+                      manufacturer='WEG', status='Operativo', criticality='A', currency_code='MXN', strategies='predictivo')
+    db.session.add(motor)
+    db.session.flush()
+    fn = AssetFunction(equipment_id=eqs[0].id, description='Suministrar aire comprimido a 7 bar a las líneas 1 y 2',
+                       standard='Presión entre 6.5 y 7.5 bar, caudal mínimo 5 m³/min', created_by_id=people['luis.mendez'].id)
+    db.session.add(fn)
+    db.session.flush()
+    ff = FunctionalFailure(function_id=fn.id, description='No entrega presión suficiente (menos de 6.5 bar)')
+    db.session.add(ff)
+    db.session.flush()
+    db.session.add_all([
+        FailureMode(failure_id=ff.id, mode='Filtro de admisión obstruido', cause='Polvo del ambiente', effect='Baja el caudal y sube la temperatura',
+                    consequence='operacional', detection='Indicador de presión diferencial', severity=6, occurrence=5, detectability=3,
+                    task_type='condicion', task='Revisar presión diferencial del filtro', frequency='Semanal', specialty='Mecánico',
+                    status='validado', validated_by_id=people['luis.mendez'].id, validated_at=datetime.utcnow(), created_by_id=people['carlos.ruiz'].id),
+        FailureMode(failure_id=ff.id, component_id=motor.id, mode='Rodamiento del motor desgastado', cause='Lubricación insuficiente',
+                    effect='Vibración, ruido y paro del compresor', consequence='operacional', detection='Análisis de vibraciones',
+                    severity=8, occurrence=3, detectability=4, task_type='condicion', task='Medir vibración del motor',
+                    frequency='Mensual', specialty='Predictivo', status='borrador', created_by_id=people['carlos.ruiz'].id),
+    ])
+    db.session.commit()
+    save_version(g1, 'Versión inicial del plan')
+    db.session.add(PreventiveActivity(code='ACT-005', name='Revisar presión diferencial del filtro', group_id=g1.id, is_active=True))
+    db.session.commit()
+    save_version(g1, 'Se agrega la revisión del filtro que propuso el análisis RCM')
+    order = WorkOrder.query.filter_by(number='OT-0001').first()
+    bearing = SparePart.query.filter_by(code='REF-0002').first()
+    db.session.add(MaterialReservation(spare_part_id=bearing.id, work_order_id=order.id, quantity=2, note='Para el cilindro principal',
+                                       created_by_id=people['luis.mendez'].id))
+    db.session.commit()
 
 
 if __name__ == '__main__':

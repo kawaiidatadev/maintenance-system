@@ -28,6 +28,12 @@ def I(label, icon='', endpoint='', module='', action='ver', children=None, roles
 MENU = [
     ('inicio', 'Inicio', 'fa-house', [
         I('Tablero', 'fa-gauge-high', 'dashboard.index', 'dashboard'),
+        I('Tableros por nivel', 'fa-chart-line', module='dashboard', children=[
+            I('Dirección', 'fa-chart-line', 'tableros.direction', 'metodo'),
+            I('Supervisión', 'fa-clipboard-list', 'tableros.supervision', 'work_orders'),
+            I('Mi trabajo', 'fa-helmet-safety', 'tableros.technician', 'dashboard'),
+            I('Catálogo de indicadores', 'fa-book', 'tableros.catalog', 'dashboard'),
+        ]),
         I('Guía de implantación', 'fa-route', 'implantacion.index', 'implantacion'),
         I('Auditoría y punto de partida', 'fa-clipboard-list', 'implantacion.audit', 'implantacion'),
         I('Mapa del ciclo', 'fa-map-signs', 'metodo.index', 'metodo'),
@@ -181,7 +187,7 @@ MENU = [
 
 # Área a la que pertenece cada módulo cuando la pantalla no está en el menú
 BLUEPRINT_AREA = {
-    'dashboard': 'inicio', 'implantacion': 'inicio', 'notifications': 'inicio', 'equipment': 'activos', 'criticality': 'activos',
+    'dashboard': 'inicio', 'tableros': 'inicio', 'implantacion': 'inicio', 'notifications': 'inicio', 'equipment': 'activos', 'criticality': 'activos',
     'qr': 'activos', 'documents': 'activos', 'preventive': 'planificar', 'autonomous': 'planificar', 'incidents': 'ejecutar',
     'work_orders': 'ejecutar', 'attachments': 'ejecutar', 'workflows': 'ejecutar', 'safety': 'ejecutar', 'line_stops': 'ejecutar',
     'external_services': 'ejecutar', 'minutes': 'ejecutar', 'spare_parts': 'almacen', 'consumables': 'almacen', 'tools': 'almacen',

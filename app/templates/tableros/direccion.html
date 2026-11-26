@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from 'tableros/_kpi.html' import kpi with context %}
+{% block title %}Tablero de dirección{% endblock %}
+{% block content %}
+{% include 'tableros/_tabs.html' %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-chart-line me-2"></i>Tablero de dirección</h2>
+    <form class="d-flex gap-2" method="get"><input class="form-control" type="month" name="mes" value="{{ month }}" aria-label="Mes"><button class="btn btn-outline-primary">Ver</button></form>
+</div>
+{% set k = d.k %}
+<div class="row g-3 mb-3">
+    {{ kpi('availability', k.availability, '%', d.targets.availability, d.limits.get('availability')) }}
+    {{ kpi('mtbf', k.mtbf, 'h', none, d.limits.get('mtbf'), k.failures ~ ' falla(s)') }}
+    {{ kpi('mttr', k.mttr, 'h', d.targets.mttr, d.limits.get('mttr')) }}
+    {{ kpi('pm_compliance', d.pm, '%', d.targets.compliance, d.limits.get('pm_compliance'), d.pm_ok ~ ' de ' ~ d.pm_due) }}
+    {{ kpi('compliance', k.compliance, '%', d.targets.compliance, d.limits.get('compliance'), k.due_count ~ ' vencían') }}
+    {{ kpi('imc', k.imc, '%', d.targets.imc, d.limits.get('imc')) }}
+    {{ kpi('recurrence', d.recurrence, '%', none, d.limits.get('recurrence')) }}
+    {{ kpi('downtime', k.downtime, 'h') }}
+</div>
+<div class="row g-3">
+    <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-semibold">Costo del mes</div><div class="card-body">
+        {% if k.costs %}<div class="fs-3 fw-semibold">{{ format_amount(k.costs.total.amount, k.costs.currency) if format_amount else k.costs.total.amount }}</div>
+            <ul class="small mb-0">{% for name, t in k.costs.rubros %}<li>{{ name }}: {{ t.amount }} {{ k.costs.currency }}</li>{% endfor %}</ul>
+            {% if k.costs.total.missing %}<div class="small text-warning-emphasis mt-2"><i class="fas fa-triangle-exclamation me-1"></i>Hay importes en otras monedas sin tasa de cambio: no se sumaron.</div>{% endif %}
+        {% else %}<span class="text-muted">Sin costos registrados.</span>{% endif %}
+    </div></div></div>
+    <div class="col-lg-3"><div class="card h-100"><div class="card-header fw-semibold">Paros de línea</div><div class="card-body">
+        <div class="fs-3 fw-semibold">{{ d.stops }}</div><div class="small text-muted">{{ d.stop_hours }} h perdidas</div></div></div></div>
+    <div class="col-lg-3"><div class="card h-100"><div class="card-header fw-semibold">Equipos críticos</div><div class="card-body">
+        <div class="fs-3 fw-semibold">{{ d.critical|length }}</div>
+        <div class="small text-muted">{{ d.critical_open|length }} con orden abierta</div>
+        {% for e in d.critical_open[:5] %}<div class="small"><a href="{{ url_for('equipment.view_equipment', id=e.id) }}">{{ e.code }}</a> · {{ e.name }}</div>{% endfor %}
+    </div></div></div>
+</div>
+<p class="small text-muted mt-3">Pasa el cursor sobre el nombre de cada indicador para ver su fórmula. <a href="{{ url_for('tableros.catalog') }}">Catálogo de indicadores</a>.</p>
+{% endblock %}
