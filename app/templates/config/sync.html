@@ -41,7 +41,7 @@
             </ul>
             <div class="card-body small">{% if mirror %}Copia local para consulta: hace {{ mirror.age_minutes }} min ({{ (mirror.size / 1048576)|round(1) }} MB).{% elif network %}Todavía no hay copia local; se crea a los pocos minutos de conectarse.{% else %}Los datos están en esta computadora; no hace falta copia local.{% endif %}</div>
         </div>
-        {% if can_paths %}
+        {% if can_paths and network %}
         <form method="POST" class="card card-body">
             <input type="hidden" name="action" value="paths">
             <p class="small text-muted">Principal: <code>{{ primary }}</code>. Se prueba primero; si no responde, se usan las demás en orden.</p>

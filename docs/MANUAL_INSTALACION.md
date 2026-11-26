@@ -95,3 +95,14 @@ de la empresa**. Brevo queda como opción y se puede desactivar.
 | "El puerto 5000 lo está usando otra aplicación" | Cambia `PORT` en `%LOCALAPPDATA%\SAMI\sami.env` (p. ej. 5050) |
 | No abre / no hay red | SAMI necesita llegar a `\\mercury\Mtto_Prod`; revisa que la carpeta abra en el Explorador |
 | Diagnóstico | `"%LOCALAPPDATA%\Programs\SAMI\SAMI.exe" --check` muestra la base en uso y los usuarios |
+
+## 8. Si el servidor de archivos no responde (2.10)
+
+- SAMI prueba primero `\mercury\...` y, si no responde, la misma carpeta por IP (`\10.0.0.9\...`). Antes de usarla comprueba
+  que sea **la misma carpeta** (archivo `sami_id`), para no escribir nunca en dos bases distintas.
+- Otras direcciones se configuran en `sami.env` (`SAMI_DATA_ALTERNATES`, `SAMI_SERVER_ALIASES`) o en
+  Administrar › Datos y seguridad › Conexión y pendientes.
+- Si ninguna responde, SAMI arranca igual en **modo consulta** con la última copia local (se actualiza cada 10 minutos
+  mientras hay conexión). Sin conexión se pueden reportar avisos y agregar evidencias a órdenes; se envían solos al volver,
+  una sola vez, y sólo se marcan como enviados después de comprobar que quedaron guardados.
+- Cuando el servidor vuelve, SAMI se reconecta solo.

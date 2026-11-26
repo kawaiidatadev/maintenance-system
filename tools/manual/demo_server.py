@@ -17,7 +17,7 @@ os.makedirs(DATA, exist_ok=True)
 os.environ.update({'SAMI_LOCAL_DIR': os.path.join(DATA, 'local'), 'SAMI_DATA_DIR': os.path.join(DATA, 'datos'),
                    'DB_ENGINE': 'sqlite', 'SCHEDULER_ENABLED': '0', 'PORT': str(PORT),
                    'SECRET_KEY': 'solo-capturas-del-manual', 'LDAP_SERVER': 'ldap://servidor-de-ejemplo',
-                   'LDAP_NETBIOS_DOMAIN': 'EMPRESA', 'BASE_URL': f'http://localhost:{PORT}'})
+                   'LDAP_NETBIOS_DOMAIN': 'EMPRESA', 'BASE_URL': f'http://localhost:{PORT}', 'HOST': '127.0.0.1', 'NET_SHARE': 'no'})
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 PASSWORD = 'Ejemplo123!'

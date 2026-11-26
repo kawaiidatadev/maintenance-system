@@ -86,7 +86,7 @@
             <div class="card-body">
                 {% if record %}<div class="alert alert-primary py-2 small mb-2"><i class="fas fa-crosshairs me-1"></i>{{ record_labels.get(record_type) }}: <strong>{{ record_title }}</strong>
                     {% if record_type == 'incident' and record.priority %}<br>Urgencia estimada por quien reportó: <strong>{{ record.priority_label }}</strong>{% endif %}
-                    {% if record_type == 'work_order' and record.priority_estimated %}<br>Urgencia estimada por el solicitante: <strong>{{ record.priority_estimated }}</strong>{% endif %}
+                    {% if record_type == 'work_order' and record.priority_estimated %}<br>Urgencia estimada por el solicitante: <strong>{{ {'low': 'Baja', 'medium': 'Media', 'high': 'Alta', 'critical': 'Crítica', 'urgent': 'Urgente'}.get(record.priority_estimated, record.priority_estimated) }}</strong>{% endif %}
                 </div>{% endif %}
                 {% if previous %}<div class="small text-muted mb-2"><i class="fas fa-history me-1"></i>Última decisión: <strong>{{ previous.outcome }}</strong> · {{ previous.created_at|default('') }}{% if previous.user %} · {{ previous.user.username }}{% endif %}</div>{% endif %}
                 <div id="mdPanel"></div>
