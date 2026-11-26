@@ -124,6 +124,7 @@ def test_settings_sections_in_order(app, admin_client):
         mail_url = url_for('config.email_test')
     mail = admin_client.get(mail_url).get_data(as_text=True)
     assert 'brevo_api_key' in mail and 'Notificaciones y avisos' in mail
+    assert mail.count('id="brevo_api_key"') == 1 and '<title>Correo electrónico · SAMI' in mail
     # Guardar notificaciones ya no borra la zona horaria ni los formatos
     from app.models.setting import Setting
     Setting.set('timezone', 'America/Monterrey')
