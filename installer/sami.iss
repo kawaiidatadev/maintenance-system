@@ -11,7 +11,7 @@
 ; ============================================================================
 #define AppName "SAMI - Mantenimiento"
 #ifndef AppVersion
-  #define AppVersion "2.12.0"
+  #define AppVersion "2.12.1"
 #endif
 #define TaskName "SAMI Servidor"
 
