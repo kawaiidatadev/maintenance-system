@@ -1,0 +1,26 @@
+{# Mano de obra por técnico #}
+{% set lab = labor_panel(order) %}
+<div class="card mb-3" id="mano-de-obra"><div class="card-header fw-semibold d-flex justify-content-between">
+  <span><i class="fas fa-user-clock me-1"></i>Mano de obra por técnico</span>
+  <span class="small">{% if order.estimated_hours %}Estimadas: {{ '%g'|format(order.estimated_hours) }} h · {% endif %}Registradas: {{ '%g'|format(lab.total) }} h{% if lab.cost and lab.cost.ok %} · {{ fmt_money(lab.cost.amount, lab.cost.to_code) }}{% endif %}</span></div>
+<div class="card-body">
+  {% if lab.rows %}<table class="table table-sm align-middle" data-list="off"><thead><tr><th>Fecha</th><th>Técnico</th><th class="text-end">Horas</th><th>Notas</th><th></th></tr></thead><tbody>
+  {% for r in lab.rows %}<tr><td>{{ r.work_date.strftime('%d/%m/%Y') }}</td><td>{{ r.user.full_name or r.user.username if r.user }}{% if r.overtime %} <span class="badge text-bg-warning">Extra</span>{% endif %}</td>
+    <td class="text-end">{{ '%g'|format(r.hours) }}</td><td class="small">{{ r.notes or '' }}</td>
+    <td class="text-end">{% if lab.editable and (current_user.role in ('admin', 'supervisor') or r.created_by_id == current_user.id) %}
+      <form method="POST" action="{{ url_for('work_orders.labor_withdraw', entry_id=r.id) }}" onsubmit="return confirm('¿Quitar este renglón de horas?')"><button class="btn btn-sm btn-link text-danger" aria-label="Quitar"><i class="fas fa-times"></i></button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% if lab.note %}<p class="small text-muted mb-2">Costo: {{ lab.note }}</p>{% endif %}
+  {% else %}<p class="small text-muted">Sin horas por técnico. Si varias personas trabajaron, registra las horas de cada una: el costo usa la nómina de cada quien.</p>{% endif %}
+  {% if lab.editable %}
+  <form method="POST" action="{{ url_for('work_orders.labor_add', id=order.id) }}" class="row g-2 align-items-end">
+    <div class="col-md-4"><label class="form-label small" for="labor_user_id">Técnico</label>
+      <select class="form-select form-select-sm" name="labor_user_id" id="labor_user_id">{% for u in lab.people %}<option value="{{ u.id }}" {{ 'selected' if u.id == current_user.id }}>{{ u.full_name or u.username }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="labor_date">Fecha</label><input type="date" class="form-control form-control-sm" name="labor_date" id="labor_date" value="{{ lab.today.isoformat() }}"></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="labor_entry_hours">Horas</label><input class="form-control form-control-sm" name="labor_entry_hours" id="labor_entry_hours" inputmode="decimal"></div>
+    <div class="col-6 col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="labor_overtime" id="labor_overtime" value="1"><label class="form-check-label small" for="labor_overtime">Tiempo extra</label></div></div>
+    <div class="col-6 col-md-2"><button class="btn btn-sm btn-outline-primary w-100">Agregar</button></div>
+    <div class="col-12"><input class="form-control form-control-sm" name="labor_notes" maxlength="200" placeholder="Nota (opcional)" aria-label="Nota de las horas"></div>
+  </form>
+  {% endif %}
+</div></div>

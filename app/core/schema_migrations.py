@@ -78,6 +78,8 @@ NEW_COLUMNS = [
     ('users', 'weekly_hours', 'FLOAT'),
     ('areas', 'location_id', 'INTEGER'),
     ('standard_activities', 'task_source', 'VARCHAR(20)'),
+    ('frequency_groups', 'estimated_minutes', 'INTEGER'),
+    ('frequency_groups', 'counter_interval_hours', 'FLOAT'),
 ]
 
 

@@ -1,6 +1,8 @@
 """Mano de obra: horas de cada orden × costo por hora de quien la hizo (según la nómina vigente en esa fecha).
 
 Horas de una OT, en este orden:
+  0. Las horas por técnico (``WorkOrderLabor``): cada renglón se valúa con el costo de esa persona en esa fecha y,
+     si es tiempo extra, con su factor de tiempo extra.
   1. Las horas hombre capturadas al terminarla (``labor_hours``).
   2. Para preventivos, la duración registrada en la ejecución del checklist.
   3. Lo que pasó entre el inicio y el fin de la OT, si es menos de una jornada larga (16 h); si fue más, no se
@@ -42,9 +44,19 @@ def current_rates():
     return sorted(latest.values(), key=lambda r: r.label.lower())
 
 
+def labor_entries(order):
+    from app.models.personnel import WorkOrderLabor
+    if not getattr(order, 'id', None):
+        return []
+    return WorkOrderLabor.query.filter_by(work_order_id=order.id).order_by(WorkOrderLabor.work_date, WorkOrderLabor.id).all()
+
+
 def order_hours(order):
     """(horas, id de la persona, de dónde salió) de una OT."""
     person = order.assigned_to_id or order.closed_by_id
+    entries = labor_entries(order)
+    if entries:
+        return sum(float(e.hours or 0) for e in entries), person, 'por técnico'
     if order.labor_hours:
         return float(order.labor_hours), person, 'capturadas'
     if order.work_type == 'preventive':
@@ -61,6 +73,26 @@ def order_hours(order):
 
 def labor_conversion(order, target=None):
     """(conversión, descripción) de la mano de obra de una OT, o (None, motivo) si no se puede valuar."""
+    entries = labor_entries(order)
+    if entries:
+        target = target or base_code()
+        total, parts, missing = D(0), [], 0
+        for e in entries:
+            rate = rate_for(e.user_id, e.work_date)
+            if not rate:
+                missing += 1
+                continue
+            amount = D(e.hours) * rate.hourly_cost * (D(rate.overtime_factor or 1) if e.overtime else D(1))
+            conv = convert(amount, rate.currency_code or base_code(), target, on_date=e.work_date)
+            if not conv.ok:
+                missing += 1
+                continue
+            total += conv.amount
+            parts.append(f'{rate.label} {float(e.hours):.1f} h' + (' extra' if e.overtime else ''))
+        if not parts:
+            return None, 'sin costo de nómina de quien la hizo'
+        note = ' + '.join(parts) + (f' ({missing} renglón(es) sin costo de nómina)' if missing else '')
+        return convert(total, target, target), note
     hours, person_id, how = order_hours(order)
     if not hours:
         return None, 'sin horas registradas'
@@ -89,6 +121,24 @@ def month_summary(year, month, target=None):
                                     WorkOrder.completion_date < end).all()
     unassigned = 0
     for o in orders:
+        entries = labor_entries(o)
+        if entries:            # horas por técnico: cada persona suma lo suyo
+            touched = set()
+            for e in entries:
+                entry = people.get(e.user_id)
+                if entry is None:
+                    continue
+                entry['hours'] += float(e.hours or 0)
+                if e.user_id not in touched:
+                    entry['orders'] += 1
+                    touched.add(e.user_id)
+                rate = rate_for(e.user_id, e.work_date)
+                if rate:
+                    amount = D(e.hours) * rate.hourly_cost * (D(rate.overtime_factor or 1) if e.overtime else D(1))
+                    entry['charged'].add(convert(amount, rate.currency_code or base_code(), target, on_date=e.work_date), o.number)
+            if not touched:
+                unassigned += 1
+            continue
         hours, person_id, _ = order_hours(o)
         entry = people.get(person_id)
         if entry is None:

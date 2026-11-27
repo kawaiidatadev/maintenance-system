@@ -273,7 +273,8 @@ def execute_group_for_equipment(group_id, equipment_id):
         completion_date=now,
         closed_by_id=current_user.id,
         closed_at=now,
-        resolution_summary=general_notes
+        resolution_summary=general_notes,
+        estimated_hours=round(group.estimated_minutes / 60.0, 2) if group.estimated_minutes else None,
     )
     from app.services.folios import insert_with_folio
     insert_with_folio(work_order, 'number', _next_preventive_number)

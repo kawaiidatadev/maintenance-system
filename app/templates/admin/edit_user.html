@@ -38,6 +38,12 @@
                 <input type="date" class="form-control" id="hire_date" name="hire_date" value="{{ user.hire_date.strftime('%Y-%m-%d') if user.hire_date else '' }}"></div>
             <div class="col-md-6 mb-3"><label for="birth_date" class="form-label">Fecha de nacimiento</label>
                 <input type="date" class="form-control" id="birth_date" name="birth_date" value="{{ user.birth_date.strftime('%Y-%m-%d') if user.birth_date else '' }}"></div>
+            <div class="col-md-4 mb-3"><label for="shift" class="form-label">Turno</label>
+                <input class="form-control" id="shift" name="shift" maxlength="30" value="{{ user.shift or '' }}" placeholder="Matutino, 1.º, mixto…"></div>
+            <div class="col-md-4 mb-3"><label for="weekly_hours" class="form-label">Horas disponibles por semana</label>
+                <input type="number" step="0.5" min="0" max="84" class="form-control" id="weekly_hours" name="weekly_hours" value="{{ user.weekly_hours if user.weekly_hours else '' }}" placeholder="48"></div>
+            <div class="col-md-4 mb-3"><label for="skills" class="form-label">Especialidades</label>
+                <input class="form-control" id="skills" name="skills" maxlength="300" value="{{ user.skills or '' }}" placeholder="Eléctrica, neumática, PLC…"></div>
         </div>
         <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="is_active" id="is_active" {{ 'checked' if user.is_active }}><label class="form-check-label" for="is_active">Puede entrar a SAMI</label></div>
         <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button>

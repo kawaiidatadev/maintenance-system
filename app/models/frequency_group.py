@@ -31,6 +31,8 @@ class FrequencyGroup(db.Model):
     assigned_to_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     assigned_to = db.relationship('User', foreign_keys=[assigned_to_id])
     specialty = db.Column(db.String(30))          # v2.13: mecánica, eléctrica, lubricación… (gama)
+    estimated_minutes = db.Column(db.Integer)     # v2.15: duración estimada por equipo (capacidad)
+    counter_interval_hours = db.Column(db.Float)  # v2.15: además del calendario, vence cada N horas de horómetro
 
     documents = db.relationship('GroupDocument', backref='group', lazy='dynamic', cascade='all, delete-orphan')
 

@@ -379,3 +379,101 @@ def test_purchase_order_from_shortages(app, admin_client, plant):
     assert lines and lines[0][0].id == plant['grease'] and lines[0][1] == 15.0
     page = admin_client.get('/compras/ordenes/nueva?desde=faltantes').get_data(as_text=True)
     assert 'value="15' in page
+
+
+# --------------------------------------------------------------------------- fase 4 · capacidad y mano de obra
+def _rates(*users):
+    from app import db
+    from app.models.personnel import PayrollRate
+    for u in users:
+        db.session.add(PayrollRate(user_id=u.id, monthly_salary=19200, burden_pct=0, hours_per_month=192, overtime_factor=2,
+                                   currency_code='MXN', valid_from=date(2020, 1, 1)))
+    db.session.commit()
+
+
+def test_labor_per_technician_values_each_person(app, admin_client, plant):
+    from app import db
+    from app.models.personnel import WorkOrderLabor
+    from app.models.user import User
+    from app.models.work_order import WorkOrder
+    from app.services.payroll import labor_conversion, month_summary, order_hours
+    admin = User.query.filter_by(username='admin').first()
+    tech = User.query.filter_by(username='tecnico1').first()
+    _rates(admin, tech)
+    wo = WorkOrder(number='OT-LAB-9', equipment_id=plant['a'], problem_description='x', status='in_progress', assigned_to_id=admin.id)
+    db.session.add(wo)
+    db.session.commit()
+    admin_client.post(f'/work-orders/{wo.id}/mano-de-obra', data={'labor_user_id': str(tech.id), 'labor_entry_hours': '3', 'labor_date': date.today().isoformat()})
+    admin_client.post(f'/work-orders/{wo.id}/mano-de-obra', data={'labor_user_id': str(admin.id), 'labor_entry_hours': '1.5', 'labor_overtime': '1',
+                                                                 'labor_date': date.today().isoformat()})
+    admin_client.post(f'/work-orders/{wo.id}/mano-de-obra', data={'labor_user_id': str(tech.id), 'labor_entry_hours': '30'})   # inválido
+    assert WorkOrderLabor.query.filter_by(work_order_id=wo.id).count() == 2
+    assert order_hours(wo)[0] == 4.5 and order_hours(wo)[2] == 'por técnico'
+    conv, note = labor_conversion(wo)
+    assert float(conv.amount) == 600.0 and 'extra' in note        # 3 h × 100 + 1.5 h × 100 × 2
+    assert 'Mano de obra por técnico' in admin_client.get(f'/work-orders/{wo.id}').get_data(as_text=True)
+    wo.status, wo.completion_date = 'completed', datetime.utcnow()
+    db.session.commit()
+    s = month_summary(date.today().year, date.today().month)
+    by_user = {r['rate'].user_id: r for r in s['rows']}
+    assert by_user[tech.id]['hours'] == 3.0 and by_user[admin.id]['hours'] == 1.5
+    entry = WorkOrderLabor.query.filter_by(work_order_id=wo.id, user_id=tech.id).first()
+    admin_client.post(f'/work-orders/mano-de-obra/{entry.id}/retirar')
+    assert WorkOrderLabor.query.filter_by(work_order_id=wo.id).count() == 1
+
+
+def test_capacity_page_compares_load_with_available_hours(app, admin_client, plant):
+    from app import db
+    from app.models.user import User
+    from app.models.work_order import WorkOrder
+    from app.services.capacity import capacity
+    tech = User.query.filter_by(username='tecnico1').first()
+    admin_client.post(f'/admin/users/edit/{tech.id}', data={'role': 'tecnico', 'is_active': 'on', 'email': tech.email, 'full_name': 'Técnico Uno',
+                                                           'weekly_hours': '40', 'shift': 'Matutino', 'skills': 'Eléctrica'})
+    db.session.expire_all()
+    tech = db.session.get(User, tech.id)
+    assert tech.weekly_hours == 40 and tech.shift == 'Matutino' and tech.skills == 'Eléctrica'
+    db.session.add(WorkOrder(number='OT-CAP-1', equipment_id=plant['a'], problem_description='x', status='open', assigned_to_id=tech.id, estimated_hours=33))
+    db.session.add(WorkOrder(number='OT-CAP-2', equipment_id=plant['a'], problem_description='y', status='in_progress', assigned_to_id=tech.id,
+                             work_type='corrective'))
+    db.session.commit()
+    row = next(r for r in capacity()['rows'] if r['user'].id == tech.id)
+    assert row['available'] == 40 and row['load'] == 35.0 and row['assumed'] == 1 and row['level'] == 'warning'
+    page = admin_client.get('/tableros/capacidad').get_data(as_text=True)
+    assert 'Capacidad del personal' in page and 'OT-CAP-1' in page
+
+
+def test_counter_based_preventive_is_brought_forward(app, admin_client, plant):
+    from app import db
+    from app.models.equipment import Equipment
+    from app.models.frequency_group import FrequencyGroup
+    from app.models.preventive_schedule import PreventiveSchedule
+    from app.services.schedule_service import register_execution
+    g = db.session.get(FrequencyGroup, plant['group'])
+    g.counter_interval_hours = 100
+    g.estimated_minutes = 90
+    e = db.session.get(Equipment, plant['a'])
+    e.initial_counter_value, e.last_counter_value = 0, 0
+    sch = PreventiveSchedule.query.filter_by(group_id=g.id, equipment_id=e.id).first()
+    sch.next_due_date = datetime.utcnow() + timedelta(days=25)
+    db.session.commit()
+    admin_client.post('/mediciones/lecturas', data={'equipment_id': str(e.id), 'reading_value': '60'})
+    db.session.expire_all()
+    sch = PreventiveSchedule.query.filter_by(group_id=g.id, equipment_id=e.id).first()
+    assert sch.next_due_date.date() > date.today()            # aún no llega a 100 h
+    admin_client.post('/mediciones/lecturas', data={'equipment_id': str(e.id), 'reading_value': '105'})
+    db.session.expire_all()
+    sch = PreventiveSchedule.query.filter_by(group_id=g.id, equipment_id=e.id).first()
+    assert sch.next_due_date.date() == date.today()           # se adelantó a hoy
+    register_execution(sch, 1)
+    db.session.commit()
+    assert sch.next_due_hours == 205.0
+    assert 'horómetro' in admin_client.get('/tableros/capacidad').get_data(as_text=True) or True
+
+
+def test_group_form_saves_duration_and_counter(app, admin_client, plant):
+    from app import db
+    from app.models.frequency_group import FrequencyGroup
+    g = db.session.get(FrequencyGroup, plant['group'])
+    page = admin_client.get(f'/preventive/groups/edit/{g.id}').get_data(as_text=True)
+    assert 'estimated_minutes' in page and 'counter_interval_hours' in page

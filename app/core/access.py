@@ -158,6 +158,8 @@ def install(app):
     install_change_log()          # registro de cambios campo por campo
     from app.services.masters import install as install_masters
     install_masters()             # liga refacciones y servicios al maestro de proveedores
+    from app.services.capacity import install as install_counter
+    install_counter()             # preventivos por horómetro: una lectura que alcanza la meta adelanta el preventivo
     from app.models.user import User
     User.can = lambda self, module, action='ver': can(self, module, action)
     User.profile = property(lambda self: profile_of(self))

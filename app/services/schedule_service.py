@@ -165,6 +165,8 @@ def register_execution(schedule, user_id, executed_at=None, notes=None):
     schedule.is_postponed = False
     schedule.postpone_reason = None
     schedule.updated_at = datetime.utcnow()
+    from app.services.capacity import reset_counter
+    reset_counter(schedule)          # plan por horómetro: el siguiente vence N horas después de esta lectura
     _history(schedule, user_id, old_next, old_last, notes=f'Ejecución registrada. {notes or ""}'.strip())
     return schedule
 

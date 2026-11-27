@@ -319,6 +319,9 @@ def edit_order(id):
                 order.parts_used = request.form.get('parts_used') or None
                 order.downtime_hours = safe_float(request.form.get('downtime_hours'))
 
+            raw_est = (request.form.get('estimated_hours') or '').strip()
+            if raw_est or 'estimated_hours' in request.form:
+                order.estimated_hours = safe_float(raw_est, default=None) if raw_est else None   # capacidad del personal
             order.resolution_summary = request.form.get('resolution_summary') or None
             order.updated_at = datetime.utcnow()
 
@@ -1004,3 +1007,73 @@ def api_search_orders():
         })
 
     return jsonify({'orders': results})
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Mano de obra por técnico (varias personas y días por OT)
+# ---------------------------------------------------------------------------------------------------------
+def _labor_people():
+    return User.query.filter(User.is_active.is_(True)).order_by(User.full_name, User.username).all()
+
+
+@work_orders_bp.app_context_processor
+def _labor_helpers():
+    def labor_panel(order):
+        from app.models.personnel import WorkOrderLabor
+        from app.services.payroll import labor_conversion
+        rows = WorkOrderLabor.query.filter_by(work_order_id=order.id).order_by(WorkOrderLabor.work_date, WorkOrderLabor.id).all()
+        conv, note = labor_conversion(order) if rows else (None, '')
+        editable = order.status not in ('closed', 'cancelled') and (
+            current_user.role in ('admin', 'supervisor') or order.assigned_to_id == current_user.id)
+        return {'rows': rows, 'total': sum(float(r.hours or 0) for r in rows), 'cost': conv, 'note': note, 'editable': editable,
+                'people': _labor_people() if editable else [], 'today': datetime.utcnow().date()}
+    return {'labor_panel': labor_panel}
+
+
+@work_orders_bp.route('/<int:id>/mano-de-obra', methods=['POST'])
+@login_required
+def labor_add(id):
+    from app.models.personnel import WorkOrderLabor
+    order = WorkOrder.query.get_or_404(id)
+    if order.status in ('closed', 'cancelled') or not (current_user.role in ('admin', 'supervisor') or order.assigned_to_id == current_user.id):
+        flash('No puedes registrar horas en esta orden.', 'warning')
+        return redirect(url_for('work_orders.view_order', id=id))
+    try:
+        hours = float((request.form.get('labor_entry_hours') or '').replace(',', ''))
+    except ValueError:
+        hours = 0
+    user_id = request.form.get('labor_user_id', type=int) or current_user.id
+    try:
+        work_date = datetime.strptime(request.form.get('labor_date') or '', '%Y-%m-%d').date()
+    except ValueError:
+        work_date = datetime.utcnow().date()
+    if hours <= 0 or hours > 24:
+        flash('Escribe las horas trabajadas (entre 0 y 24 por renglón).', 'danger')
+        return redirect(url_for('work_orders.view_order', id=id))
+    if work_date > datetime.utcnow().date() + timedelta(days=1):
+        flash('La fecha del trabajo no puede ser futura.', 'danger')
+        return redirect(url_for('work_orders.view_order', id=id))
+    db.session.add(WorkOrderLabor(work_order_id=order.id, user_id=user_id, work_date=work_date, hours=hours,
+                                  overtime=request.form.get('labor_overtime') == '1',
+                                  notes=(request.form.get('labor_notes') or '').strip()[:200] or None, created_by_id=current_user.id))
+    db.session.commit()
+    flash('Horas registradas.', 'success')
+    return redirect(url_for('work_orders.view_order', id=id) + '#mano-de-obra')
+
+
+@work_orders_bp.route('/mano-de-obra/<int:entry_id>/retirar', methods=['POST'])
+@login_required
+def labor_withdraw(entry_id):
+    """Quita un renglón capturado por error (quien lo capturó o un supervisor), mientras la OT no esté cerrada."""
+    from app.models.personnel import WorkOrderLabor
+    entry = WorkOrderLabor.query.get_or_404(entry_id)
+    order = entry.work_order
+    if order.status in ('closed', 'cancelled') or not (current_user.role in ('admin', 'supervisor') or entry.created_by_id == current_user.id):
+        flash('No puedes quitar ese renglón.', 'warning')
+        return redirect(url_for('work_orders.view_order', id=order.id))
+    from app.core.access import audit
+    audit('work_orders', 'Horas retiradas', f'{order.number}: {entry.hours:g} h de {entry.user.username if entry.user else entry.user_id} ({entry.work_date})')
+    db.session.delete(entry)
+    db.session.commit()
+    flash('Renglón de horas quitado.', 'info')
+    return redirect(url_for('work_orders.view_order', id=order.id) + '#mano-de-obra')

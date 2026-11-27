@@ -141,6 +141,13 @@ def _apply_gama_fields(group, form):
     group.is_legal_requirement = 'is_legal_requirement' in form
     group.legal_reference = form.get('legal_reference', '') if group.is_legal_requirement else ''
     group.assigned_to_id = form.get('assigned_to_id', type=int) or None
+    raw_min = str(form.get('estimated_minutes') or '').strip()
+    group.estimated_minutes = int(raw_min) if raw_min.isdigit() and int(raw_min) > 0 else None
+    try:
+        hours = float(str(form.get('counter_interval_hours') or '').replace(',', '') or 0)
+    except ValueError:
+        hours = 0
+    group.counter_interval_hours = hours if hours > 0 else None
 
 
 def _selected_equipment(form):

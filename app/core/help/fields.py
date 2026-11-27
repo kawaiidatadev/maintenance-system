@@ -231,6 +231,9 @@ FIELDS = {
         'group_id': 'Grupo del plan preventivo donde se agregará la tarea.',
     },
     'admin': {
+        'shift': 'Turno en que trabaja la persona (informativo para repartir el trabajo).',
+        'weekly_hours': 'Horas que la persona tiene disponibles por semana para órdenes y preventivos. Si se deja vacío se suponen 48.',
+        'skills': 'Especialidades de la persona (eléctrica, mecánica, PLC…), separadas por coma.',
         'name': 'Nombre con el que todos conocen la zona o línea. Aparece al registrar paros y en reportes.',
         'parent_id': 'Zona más grande que la contiene. Sirve para armar el árbol; vacío = zona principal.',
         'description': 'Aclara qué abarca la zona.',
@@ -567,6 +570,8 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Preventivo
     'preventive': {
+        'estimated_minutes': 'Minutos que toma la gama en cada equipo. Con ellos se calcula la carga de trabajo de quien la tiene asignada.',
+        'counter_interval_hours': 'Además del calendario, la gama vence cada tantas horas de horómetro: cuando una lectura alcanza la meta, el preventivo se adelanta a hoy.',
         'task_source': 'De dónde sale la tarea: instrucciones del fabricante, protocolo genérico, análisis RCM, experiencia o requisito legal.',
         'freq_preset': 'Cada cuánto se hace la gama. «Otra» permite cualquier número de días, semanas, meses o años.',
         'specialty': 'Quién la hace: mecánica, eléctrica, lubricación… Separar por especialidad hace que cada técnico reciba sólo lo suyo.',
@@ -790,6 +795,12 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Órdenes
     'work_orders': {
+        'estimated_hours': 'Horas hombre que se espera tome la orden; alimentan la capacidad del personal.',
+        'labor_user_id': 'Persona que trabajó en la orden.',
+        'labor_date': 'Día en que se trabajó.',
+        'labor_entry_hours': 'Horas trabajadas ese día por esa persona (máximo 24 por renglón).',
+        'labor_overtime': 'Márcalo si fueron horas extra: se valúan con el factor de tiempo extra de su nómina.',
+        'labor_notes': 'Nota opcional sobre esas horas.',
         'failure_mode_id': 'Cómo se manifestó la falla (fuga, vibración, no arranca…). Se edita en Listas de valores y alimenta el Pareto de fallas.',
         'labor_hours': 'Horas que trabajó el personal en la orden. Con el costo por hora de la nómina dan la mano de obra.',
         'procedure_id': 'Procedimiento de seguridad obligatorio antes de iniciar.',

@@ -47,3 +47,25 @@ class PayrollRate(db.Model):
     def hourly_cost(self):
         hours = Decimal(str(self.hours_per_month or 0))
         return (self.monthly_cost / hours) if hours > 0 else Decimal(0)
+
+
+class WorkOrderLabor(db.Model):
+    """Horas de cada técnico en una OT (varias personas, varios días, tiempo extra).
+
+    Justificación: ``labor_hours`` de la OT es un solo número y no dice quién trabajó; con esta tabla la mano de obra
+    se valúa con el costo por hora de cada persona y la capacidad se mide por técnico. Si una OT no tiene renglones,
+    se sigue usando ``labor_hours`` como hasta ahora."""
+    __tablename__ = 'work_order_labor'
+
+    id = db.Column(db.Integer, primary_key=True)
+    work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    work_date = db.Column(db.Date, nullable=False, default=date.today)
+    hours = db.Column(db.Float, nullable=False)
+    overtime = db.Column(db.Boolean, nullable=False, default=False)
+    notes = db.Column(db.String(200))
+    created_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user = db.relationship('User', foreign_keys=[user_id])
+    work_order = db.relationship('WorkOrder', backref=db.backref('labor_entries', lazy=True, order_by='WorkOrderLabor.work_date'))

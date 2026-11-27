@@ -105,6 +105,13 @@ def edit_user(id):
                 setattr(user, name, datetime.strptime(request.form.get(name) or '', '%Y-%m-%d').date())
             except ValueError:
                 setattr(user, name, None)
+        user.shift = (request.form.get('shift') or '').strip()[:30] or None          # capacidad del personal
+        user.skills = (request.form.get('skills') or '').strip()[:300] or None
+        try:
+            weekly = float((request.form.get('weekly_hours') or '').replace(',', '') or 0)
+        except ValueError:
+            weekly = 0
+        user.weekly_hours = weekly if 0 < weekly <= 84 else None
 
         new_alternative_email = request.form.get('alternative_email', '').strip()
         if new_alternative_email:

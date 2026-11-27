@@ -1,6 +1,9 @@
 """Explicación de cada pantalla: (qué es, qué haces aquí, qué afecta)."""
 
 PAGES = {
+    'tableros.capacity': ('Carga de trabajo contra horas disponibles de cada técnico en la semana.', 'Cambia de semana y revisa quién está saturado o libre.', 'No modifica datos.'),
+    'work_orders.labor_add': ('Registra las horas de un técnico en la OT.', 'Elige técnico, fecha y horas y presiona Agregar.', 'La mano de obra de la OT se valúa con la nómina de cada persona.'),
+    'work_orders.labor_withdraw': ('Quita un renglón de horas capturado por error.', 'Presiona la X del renglón.', 'Deja registro en la bitácora; la OT recalcula su mano de obra.'),
     'compras.suppliers': ('Maestro de proveedores para refacciones, servicios y compras.', 'Busca, registra un proveedor o crea los proveedores a partir de los textos ya capturados.', 'No modifica datos.'),
     'compras.supplier_create': ('Alta de un proveedor.', 'Captura nombre, RFC, contacto, días de entrega y su código en el ERP.', 'El proveedor queda disponible para refacciones, servicios y órdenes de compra.'),
     'compras.supplier_edit': ('Edición de los datos de un proveedor.', 'Cambia lo necesario y guarda.', 'Actualiza el proveedor; su historial se conserva.'),

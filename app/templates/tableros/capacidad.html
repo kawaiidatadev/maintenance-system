@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Capacidad del personal{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-people-carry-box me-2"></i>Capacidad del personal</h2>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('tableros.capacity', semana=prev) }}"><i class="fas fa-chevron-left"></i> Semana anterior</a>
+  <span class="fw-semibold">{{ d.start.strftime('%d/%m') }} – {{ d.end.strftime('%d/%m/%Y') }}</span>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('tableros.capacity', semana=next) }}">Semana siguiente <i class="fas fa-chevron-right"></i></a>
+</div>
+<p class="text-muted small mb-3">Horas que cada persona tiene disponibles en la semana (se ajustan en su usuario; 48 si no se indicó) contra lo que tiene asignado:
+  OTs abiertas a su nombre (horas estimadas) y preventivos que vencen en la semana de las gamas a su cargo (duración de la gama).
+  Sirve para repartir el trabajo antes de que se acumule; no mide el desempeño de nadie.</p>
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Horas disponibles</small><strong>{{ '%g'|format(d.available) }}</strong></div></div>
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Horas de trabajo</small><strong>{{ '%.1f'|format(d.load) }}</strong></div></div>
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Ocupación</small><strong>{{ (d.pct|int ~ ' %') if d.pct is not none else '—' }}</strong></div></div>
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Preventivos sin responsable</small><strong>{{ d.unassigned|length }} ({{ '%.1f'|format(d.unassigned_hours) }} h)</strong></div></div>
+</div>
+{% if not d.rows %}
+<div class="alert alert-light border">No hay técnicos ni supervisores activos.</div>
+{% else %}
+<div class="table-responsive"><table class="table align-middle">
+  <thead><tr><th>Persona</th><th>Turno</th><th class="text-end">Disponibles</th><th class="text-end">Asignadas</th><th style="min-width:220px">Ocupación</th><th>Detalle</th></tr></thead>
+  <tbody>{% for r in d.rows %}
+    <tr><td><strong>{{ r.user.full_name or r.user.username }}</strong>{% if r.user.skills %}<div class="small text-muted">{{ r.user.skills }}</div>{% endif %}</td>
+      <td class="small">{{ r.user.shift or '—' }}</td>
+      <td class="text-end">{{ '%g'|format(r.available) }}</td>
+      <td class="text-end">{{ '%.1f'|format(r.load) }}</td>
+      <td><div class="progress" style="height:18px" role="progressbar" aria-label="Ocupación de {{ r.user.username }}" aria-valuenow="{{ r.pct or 0 }}" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-bar bg-{{ r.level }}" style="width: {{ [r.pct or 0, 100]|min }}%">{{ (r.pct|int ~ ' %') if r.pct is not none else '' }}</div></div></td>
+      <td class="small">{{ r.orders|length }} OT · {{ r.preventives|length }} preventivo(s){% if r.assumed %} <span class="text-muted" title="Sin horas estimadas: se supusieron 2 h por correctivo y 1 h por preventivo">({{ r.assumed }} supuestas)</span>{% endif %}
+        {% if r.orders %}<details><summary>Ver</summary><ul class="mb-0 ps-3">{% for o, h, how in r.orders %}<li><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a> {{ '%.1f'|format(h) }} h</li>{% endfor %}
+          {% for s, h, how in r.preventives %}<li>{{ s.group.name if s.group }} · {{ s.equipment.code if s.equipment }} {{ '%.1f'|format(h) }} h</li>{% endfor %}</ul></details>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% if counter %}
+<div class="card mt-3"><div class="card-body">
+  <h6><i class="fas fa-gauge me-1"></i>Preventivos por horómetro que ya tocan o están por tocar</h6>
+  <table class="table table-sm mb-0"><thead><tr><th>Equipo</th><th>Gama</th><th class="text-end">Lectura actual</th><th class="text-end">Meta</th><th class="text-end">Faltan</th></tr></thead><tbody>
+  {% for s, st in counter %}<tr><td>{{ s.equipment.code if s.equipment }}</td><td>{{ s.group.name if s.group }}</td><td class="text-end">{{ '%g'|format(st.current or 0) }} h</td>
+    <td class="text-end">{{ '%g'|format(st.target or 0) }} h</td><td class="text-end {{ 'text-danger fw-semibold' if st.due }}">{{ '%g'|format(st.left) }} h</td></tr>{% endfor %}</tbody></table>
+</div></div>
+{% endif %}
+{% endblock %}

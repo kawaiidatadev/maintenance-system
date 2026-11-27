@@ -13,7 +13,7 @@ from app.models.work_order_report import WorkOrderReport
 from app.models.standard_activity import StandardActivity
 from app.models.preventive_execution_log import PreventiveExecutionLog
 from app.models.measurement import SamplingPlan, SamplingStudy, OperatingMonth, ProcessVariable, VariableReading  # noqa: F401
-from app.models.personnel import PayrollRate  # noqa: F401
+from app.models.personnel import PayrollRate, WorkOrderLabor  # noqa: F401
 from app.models.supplier import Supplier  # noqa: F401
 from app.models.change_log import ChangeLog  # noqa: F401
 from app.blueprints.minutes.models import Minute, MinuteParticipant, MinuteTask, MinuteComment

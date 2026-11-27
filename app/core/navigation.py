@@ -34,6 +34,7 @@ MENU = [
             I('Dirección', 'fa-chart-line', 'tableros.direction', 'metodo'),
             I('Supervisión', 'fa-clipboard-list', 'tableros.supervision', 'work_orders'),
             I('Tablero del técnico', 'fa-helmet-safety', 'tableros.technician', 'dashboard'),
+            I('Capacidad del personal', 'fa-people-carry-box', 'tableros.capacity', 'work_orders'),
             I('Catálogo de indicadores', 'fa-book', 'tableros.catalog', 'dashboard'),
         ]),
         I('Notificaciones', 'fa-bell', 'notifications.index', 'notifications'),
@@ -175,6 +176,7 @@ MENU = [
     ]),
     ('personal', 'Personal', 'fa-people-group', [
         I('Costos y nómina', 'fa-sack-dollar', 'personal.index', 'personnel'),
+        I('Capacidad y carga de trabajo', 'fa-people-carry-box', 'tableros.capacity', 'work_orders'),
         I('Agregar persona o sueldo', 'fa-user-plus', 'personal.rate_create', 'personnel', 'crear'),
         I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
         I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),

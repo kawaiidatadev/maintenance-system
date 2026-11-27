@@ -147,3 +147,18 @@ def today():
             operating_missing = {'year': y, 'month': m, 'count': len(missing)}
     return render_template('tableros/hoy.html', prev_today=prev_today, prev_week=prev_week, mine=mine, unassigned=unassigned,
                            samples=samples, rounds=rounds, autonomous=autonomous, incidents=incidents, operating_missing=operating_missing, now=now)
+
+
+@tableros_bp.route('/capacidad')
+@login_required
+def capacity():
+    """Carga de trabajo contra horas disponibles de cada técnico en la semana."""
+    from datetime import date, datetime, timedelta
+    from app.services import capacity as cap
+    try:
+        day = datetime.strptime(request.args.get('semana') or '', '%Y-%m-%d').date()
+    except ValueError:
+        day = date.today()
+    data = cap.capacity(day)
+    return render_template('tableros/capacidad.html', d=data, prev=(data['start'] - timedelta(days=7)).isoformat(),
+                           next=(data['start'] + timedelta(days=7)).isoformat(), counter=cap.counter_due())

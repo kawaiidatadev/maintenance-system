@@ -43,6 +43,14 @@
             </select>
           </div>
           <div class="col-md-4">
+            <label class="form-label" for="estimated_minutes">Duración estimada por equipo (min)</label>
+            <input type="number" class="form-control" name="estimated_minutes" id="estimated_minutes" min="0" value="{{ f.get('estimated_minutes') or (group.estimated_minutes if group and group.estimated_minutes else '') }}" placeholder="Para la capacidad del personal">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="counter_interval_hours">También cada (horas de horómetro)</label>
+            <input type="number" step="any" class="form-control" name="counter_interval_hours" id="counter_interval_hours" min="0" value="{{ f.get('counter_interval_hours') or (group.counter_interval_hours if group and group.counter_interval_hours else '') }}" placeholder="Opcional, p. ej. 500">
+          </div>
+          <div class="col-md-4">
             <label class="form-label" for="tolerance_days">Días de tolerancia</label>
             <input type="number" class="form-control" name="tolerance_days" id="tolerance_days" min="0" value="{{ f.get('tolerance_days') or (group.tolerance_days if group else 2) }}">
           </div>

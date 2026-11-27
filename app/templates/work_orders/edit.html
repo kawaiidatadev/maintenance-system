@@ -116,6 +116,11 @@
                             </div>
 
                             <div class="mb-3">
+                                <label class="form-label" for="estimated_hours">Horas hombre estimadas</label>
+                                <input type="number" step="0.25" min="0" name="estimated_hours" id="estimated_hours" class="form-control" value="{{ order.estimated_hours if order.estimated_hours is not none else '' }}">
+                                <small class="text-muted">Cuánto trabajo se espera; con ello se calcula la carga de cada técnico.</small>
+                            </div>
+                            <div class="mb-3">
                                 <label class="form-label">Tiempo de parada (horas)</label>
                                 <input type="number" step="0.5" name="downtime_hours" class="form-control" value="{{ order.downtime_hours or 0 }}">
                             </div>
