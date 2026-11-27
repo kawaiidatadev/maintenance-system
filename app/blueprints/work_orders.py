@@ -711,13 +711,28 @@ def delete_order(id):
             flash('No tienes permiso para eliminar órdenes de trabajo', 'danger')
             return redirect(url_for('work_orders.view_order', id=id))
 
-        order_number = order.number
-        db.session.delete(order)
+        # Una OT es historia del equipo (costos, consumos, evidencias, indicadores): nunca se borra.
+        # Abierta, asignada o en ejecución se CANCELA con motivo; terminada o cerrada no se toca.
+        if order.status in ('completed', 'closed'):
+            flash(f'La OT {order.number} ya está terminada o cerrada: forma parte del historial del equipo y no se elimina.', 'warning')
+            return redirect(url_for('work_orders.view_order', id=id))
+        if order.status == 'cancelled':
+            flash(f'La OT {order.number} ya está cancelada.', 'info')
+            return redirect(url_for('work_orders.view_order', id=id))
+        from flask import g
+        from app.blueprints.spare_parts.reservations import MaterialReservation
+        g.state_reason = (request.form.get('reason') or 'Cancelada desde «Eliminar»').strip()[:500]
+        order.status = 'cancelled'
+        released = 0
+        for r in MaterialReservation.query.filter_by(work_order_id=order.id, status='reservada'):
+            r.status, r.closed_at = 'liberada', datetime.utcnow()
+            released += 1
         db.session.commit()
-
-        LicenseService.decrement_count('work_orders')
-        flash(f'OT {order_number} eliminada correctamente', 'success')
-        return redirect(url_for('work_orders.list_orders'))
+        from app.core.access import audit
+        audit('work_orders', 'OT cancelada', f'{order.number}: {g.state_reason}')
+        flash(f'OT {order.number} cancelada (se conserva en el historial del equipo)'
+              + (f'; se liberaron {released} reserva(s) de material.' if released else '.'), 'success')
+        return redirect(url_for('work_orders.view_order', id=id))
     except Exception as e:
         current_app.logger.error(f"Error en delete_order para ID {id}: {str(e)}")
         flash('Ocurrió un error al eliminar la orden. Por favor, intente nuevamente.', 'danger')

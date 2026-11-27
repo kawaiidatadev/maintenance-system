@@ -58,12 +58,6 @@ def view_equipment(id):
 
     # Calcular indicadores RAM (solo una vez)
     ram_data = calculate_ram_indicators(equipment.id)
-    print("RAM DATA KEYS:", ram_data.keys() if ram_data else "None")
-    if ram_data:
-        print("RAM DATA KEYS:", list(ram_data.keys()))
-        print("period_operating_hours:", ram_data.get('period_operating_hours'))
-    else:
-        print("RAM DATA is None")
 
     # Obtener últimas lecturas si existen
     readings = EquipmentReading.query.filter_by(equipment_id=id).order_by(
@@ -214,11 +208,38 @@ def _history_of(equipment_id):
     """Registros que dependen del equipo (no se borra si tiene historia)."""
     from app.models.preventive_schedule import PreventiveSchedule
     from app.blueprints.incidents.models import Incident
+    from app.blueprints.assets.models import AssetChange
+    from app.blueprints.consumables.models import ConsumptionRecord
+    from app.blueprints.documents.models import DocumentLink
+    from app.blueprints.external_services.models import ExternalService
+    from app.blueprints.reliability.models import AssetFunction
+    from app.blueprints.spare_parts.models import EquipmentSparePart
+    from app.models.measurement import OperatingMonth, ProcessVariable, SamplingPlan
+    from app.models.preventive_execution_log import PreventiveExecutionLog
     checks = (('órdenes de trabajo', WorkOrder.query.filter_by(equipment_id=equipment_id)),
               ('avisos', Incident.query.filter_by(equipment_id=equipment_id)),
               ('lecturas', EquipmentReading.query.filter_by(equipment_id=equipment_id)),
-              ('programas preventivos', PreventiveSchedule.query.filter_by(equipment_id=equipment_id)))
-    return [(label, q.count()) for label, q in checks if q.count()]
+              ('programas preventivos', PreventiveSchedule.query.filter_by(equipment_id=equipment_id)),
+              ('ejecuciones de preventivo', PreventiveExecutionLog.query.filter_by(equipment_id=equipment_id)),
+              ('consumos de material', ConsumptionRecord.query.filter_by(equipment_id=equipment_id)),
+              ('servicios externos', ExternalService.query.filter_by(equipment_id=equipment_id)),
+              ('refacciones ligadas', EquipmentSparePart.query.filter_by(equipment_id=equipment_id)),
+              ('documentos', DocumentLink.query.filter_by(equipment_id=equipment_id)),
+              ('análisis RCM', AssetFunction.query.filter_by(equipment_id=equipment_id)),
+              ('variables de proceso', ProcessVariable.query.filter_by(equipment_id=equipment_id)),
+              ('muestreos', SamplingPlan.query.filter_by(equipment_id=equipment_id)),
+              ('meses de tiempo operativo', OperatingMonth.query.filter_by(equipment_id=equipment_id)),
+              ('cambios registrados', AssetChange.query.filter_by(equipment_id=equipment_id)))
+    out = []
+    for label, q in checks:
+        try:
+            n = q.count()
+        except Exception:   # noqa: BLE001 - tabla de un módulo ausente
+            db.session.rollback()
+            continue
+        if n:
+            out.append((label, n))
+    return out
 
 
 @equipment_bp.route('/delete/<int:id>', methods=['POST'])
