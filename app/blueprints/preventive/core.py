@@ -39,7 +39,14 @@ def dashboard():
             'status_class': status_class,
             'status_text': status_text,
         })
-    return render_template('preventive/dashboard.html', tasks=tasks, _timestamp=datetime.utcnow().timestamp())
+    tasks.sort(key=lambda t: ((t['group'].name or '').lower(), t['group'].id, t['next_date']))   # agrupado por gama
+    per_group = {}
+    for t in tasks:
+        info = per_group.setdefault(t['group'].id, {'equipos': 0, 'vencidos': 0})
+        info['equipos'] += 1
+        info['vencidos'] += 1 if t['days_left'] < 0 else 0
+    return render_template('preventive/dashboard.html', tasks=tasks, per_group=per_group,
+                           _timestamp=datetime.utcnow().timestamp())
 
 
 @preventive_bp.route('/tasks')

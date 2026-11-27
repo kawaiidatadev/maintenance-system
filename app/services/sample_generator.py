@@ -352,7 +352,10 @@ class Generator:
                 continue
             name, ftype, fvalue, activities = PLANS_BY_CATEGORY[cat]
             legal = cat in LEGAL and self.o.scenario in ('auditoria', 'ordenada', 'refacciones', 'reactiva', 'critica')
-            g = FrequencyGroup(name=f'{name} ({self.p.rstrip("-")})', description=f'Plan de ejemplo para {cat.lower()}',
+            spec = next((t[5] for t in list(EQUIPMENT_TYPES) + list(UTILITIES) if t[0] == cat), 'Mecánico')
+            specialty = 'inspeccion' if 'termograf' in name.lower() or 'inspecci' in name.lower() else                 {'Mecánico': 'mecanica', 'Electrónico': 'electronica', 'Eléctrico': 'electrica', 'Refrigeración': 'mecanica'}.get(spec, 'mecanica')
+            g = FrequencyGroup(name=f'{name} ({self.p.rstrip("-")})', description=f'Plan de ejemplo para {cat.lower()}', specialty=specialty,
+                               requires_shutdown=cat in ('Prensa', 'Inyectora', 'Subestación', 'Tablero eléctrico', 'Robot'),
                                freq_type=ftype, freq_value=fvalue, tolerance_days=3 if ftype != 'years' else 15,
                                responsible_role='specialized', is_active=True, plan_status='activo',
                                assigned_to_id=self.rnd.choice(self.techs).id, is_legal_requirement=legal,

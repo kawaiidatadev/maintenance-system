@@ -11,7 +11,7 @@
             <div class="card text-white bg-primary h-100 shadow-sm">
                 <div class="card-body text-center">
                     <h2 class="display-4 fw-bold mb-0">{{ tasks|length }}</h2>
-                    <p class="mb-0"><i class="fas fa-tasks me-1"></i> Total grupos</p>
+                    <p class="mb-0"><i class="fas fa-tasks me-1"></i> Equipos con preventivo programado</p>
                 </div>
             </div>
         </div>
@@ -64,7 +64,7 @@
                 <!-- BUSCADOR -->
                 <div class="col-md-4">
                     <label class="form-label fw-semibold"><i class="fas fa-search me-1"></i> Buscar</label>
-                    <input type="text" id="taskSearch" class="form-control form-control-sm" placeholder="Grupo, equipo, código...">
+                    <input type="text" id="taskSearch" class="form-control form-control-sm" placeholder="Gama, equipo, código...">
                 </div>
 
                 <!-- Filtro por Frecuencia -->
@@ -82,7 +82,7 @@
                 <!-- Contador de resultados -->
                 <div class="col-md-2 text-end">
                     <span class="badge bg-secondary fs-6 p-2" id="resultCount">
-                        <i class="fas fa-list me-1"></i> <span id="countValue">0</span> grupos
+                        <i class="fas fa-list me-1"></i> <span id="countValue">0</span> programas
                     </span>
                 </div>
             </div>
@@ -98,7 +98,7 @@
                 <table class="table table-hover table-striped mb-0" id="tasks-table">
                     <thead class="table-dark">
                         <tr>
-                            <th style="min-width: 180px;">Grupo</th>
+                            <th style="min-width: 120px;">Gama</th>
                             <th style="min-width: 150px;">Equipo</th>
                             <th style="min-width: 100px;">Frecuencia</th>
                             <th style="min-width: 130px;">Última ejecución</th>
@@ -110,7 +110,20 @@
                         </tr>
                     </thead>
                     <tbody>
+                        {% set pv = namespace(last=None) %}
                         {% for task in tasks %}
+                        {% if task.group.id != pv.last %}{% set pv.last = task.group.id %}{% set info = per_group.get(task.group.id, {}) %}
+                        <tr class="pv-gama-row" data-gama="{{ task.group.id }}">
+                            <td colspan="9">
+                                <i class="fas fa-layer-group me-1 text-primary"></i>
+                                <a href="{{ url_for('preventive.group_details', group_id=task.group.id) }}"><strong>{{ task.group.name }}</strong></a>
+                                <span class="badge bg-success ms-2">{{ task.group.frequency_label }}</span>
+                                {% if task.group.specialty_label %}<span class="badge bg-light text-dark border ms-1">{{ task.group.specialty_label }}</span>{% endif %}
+                                {% if task.group.requires_shutdown %}<span class="badge bg-warning text-dark ms-1"><i class="fas fa-power-off"></i> Con paro</span>{% endif %}
+                                <span class="small text-muted ms-2">{{ info.equipos }} equipo{{ 's' if info.equipos != 1 }}{% if info.vencidos %} · <span class="text-danger fw-semibold">{{ info.vencidos }} vencido{{ 's' if info.vencidos != 1 }}</span>{% endif %}</span>
+                            </td>
+                        </tr>
+                        {% endif %}
                         {% set display_date = task.last_execution_date %}
                         {% if not display_date and task.schedule %}
                             {% set display_date = task.schedule.last_execution_date %}
@@ -126,27 +139,14 @@
                             data-name="{{ task.group.name }}"
                             data-equipment="{{ task.equipment.name }}"
                             data-code="{{ task.equipment.code }}">
-                            <td>
-                                <strong>{{ task.group.name }}</strong><br>
-                                <small class="text-muted">{{ (task.group.description or '')|truncate(40) }}</small>
-                            </td>
+                            <td class="text-muted ps-4" aria-hidden="true">↳</td>
                             <td>
                                 <strong>{{ task.equipment.name }}</strong><br>
                                 <small class="text-muted">{{ task.equipment.code }}</small>
                             </td>
                             <td>
-                                <span class="badge {% if task.group.freq_type == 'days' %}bg-primary{% elif task.group.freq_type == 'weeks' %}bg-info{% elif task.group.freq_type == 'months' %}bg-success{% else %}bg-warning text-dark{% endif %}">
-                                    {% if task.group.freq_type == 'days' %}📅 Diario
-                                    {% elif task.group.freq_type == 'weeks' %}📅 Semanal
-                                    {% elif task.group.freq_type == 'months' %}📅 Mensual
-                                    {% else %}📅 Anual{% endif %}
-                                </span>
-                                <br><small class="text-muted">Cada {{ task.group.freq_value }}
-                                    {% if task.group.freq_type == 'days' %}días
-                                    {% elif task.group.freq_type == 'weeks' %}semanas
-                                    {% elif task.group.freq_type == 'months' %}meses
-                                    {% else %}años{% endif %}
-                                </small>
+                                <span class="badge bg-success">{{ task.group.frequency_label }}</span>
+                                <br><small class="text-muted">{{ task.group.frequency_suggested }}</small>
                             </td>
                             <td class="date-cell">
                                 {% if date_str %}
@@ -275,6 +275,17 @@ $(document).ready(function() {
         });
 
         document.getElementById('countValue').textContent = visibleCount;
+        // El encabezado de cada gama se oculta si ninguno de sus equipos quedó visible
+        let header = null, anyVisible = false;
+        document.querySelectorAll('#tasks-table tbody tr').forEach(function (row) {
+            if (row.classList.contains('pv-gama-row')) {
+                if (header) header.style.display = anyVisible ? '' : 'none';
+                header = row; anyVisible = false;
+            } else if (row.classList.contains('task-row') && row.style.display !== 'none') {
+                anyVisible = true;
+            }
+        });
+        if (header) header.style.display = anyVisible ? '' : 'none';
         return visibleCount;
     }
 

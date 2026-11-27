@@ -49,6 +49,7 @@ NEW_COLUMNS = [
     ('preventive_activities', 'measure_max', 'FLOAT'),
     ('preventive_activities', 'photo_required', 'BOOLEAN'),
     ('standard_activities', 'measure_unit_id', 'INTEGER'),
+    ('frequency_groups', 'specialty', 'VARCHAR(30)'),
 ]
 
 

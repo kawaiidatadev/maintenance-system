@@ -30,6 +30,7 @@ class FrequencyGroup(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     assigned_to_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
     assigned_to = db.relationship('User', foreign_keys=[assigned_to_id])
+    specialty = db.Column(db.String(30))          # v2.13: mecánica, eléctrica, lubricación… (gama)
 
     documents = db.relationship('GroupDocument', backref='group', lazy='dynamic', cascade='all, delete-orphan')
 
@@ -49,6 +50,29 @@ class FrequencyGroup(db.Model):
         'months': 'Meses',
         'years': 'Años'
     }
+    # Frecuencias comunes con nombre propio (lo demás se dice «Cada N …»)
+    FREQ_NAMES = {
+        ('days', 1): 'Diaria', ('weeks', 1): 'Semanal', ('weeks', 2): 'Quincenal', ('days', 15): 'Quincenal',
+        ('months', 1): 'Mensual', ('months', 2): 'Bimestral', ('months', 3): 'Trimestral', ('months', 4): 'Cuatrimestral',
+        ('months', 6): 'Semestral', ('months', 12): 'Anual', ('years', 1): 'Anual', ('years', 2): 'Bienal',
+    }
+    SPECIALTIES = (
+        ('mecanica', 'Mecánica'), ('electrica', 'Eléctrica'), ('electronica', 'Electrónica / instrumentación'),
+        ('lubricacion', 'Lubricación'), ('inspeccion', 'Inspección / predictivo'), ('limpieza', 'Limpieza y ajuste'),
+        ('legal', 'Legal / seguridad'), ('externa', 'Contratista externo'),
+    )
+
+    @property
+    def frequency_label(self):
+        """«Mensual», «Semestral», «Cada 10 días»… (nunca «Anual» para algo que no lo es)."""
+        name = self.FREQ_NAMES.get((self.freq_type, self.freq_value))
+        if name:
+            return name
+        return self.frequency_suggested
+
+    @property
+    def specialty_label(self):
+        return dict(self.SPECIALTIES).get(self.specialty or '', '')
 
     # ==============================================
     # PROPIEDADES
@@ -70,7 +94,7 @@ class FrequencyGroup(db.Model):
             elif freq_type_es == 'Años':
                 freq_type_es = 'Año'
 
-        return f"Cada {self.freq_value} {freq_type_es}"
+        return f"Cada {self.freq_value} {freq_type_es.lower()}"
 
     @property
     def responsible_role_es(self):

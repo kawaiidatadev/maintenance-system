@@ -30,7 +30,7 @@
 {% block content %}
 <div class="card">
     <div class="card-header bg-info text-white d-flex justify-content-between align-items-center">
-        <h4>Actividades del grupo: {{ group.name }}</h4>
+        <h4>Tareas de la gama: {{ group.name }} <span class="badge bg-success fs-6 ms-2">{{ group.frequency_label }}</span></h4>
         <a class="btn btn-sm btn-light" href="{{ url_for('preventive.plan_versions', group_id=group.id) }}"><i class="fas fa-code-branch me-1"></i>Versiones y estado</a>
         <div>
             <button type="button" class="btn btn-success btn-lg" data-bs-toggle="modal" data-bs-target="#assignAllModal">
@@ -140,7 +140,9 @@
                         </form>
                     </div>
                 </div>
-                <!-- Medición: unidad estandarizada, rango esperado y foto -->
+                <!-- Medición (opcional): sólo para tareas que leen un instrumento -->
+                <details class="mt-1 small" {{ 'open' if act.measure_unit_id }}>
+                  <summary class="text-muted">{% if act.measure_unit %}<i class="fas fa-ruler-combined me-1 text-primary"></i>Mide en <strong>{{ act.measure_unit.code }}</strong>{% if act.measure_min is not none or act.measure_max is not none %} (esperado {{ act.measure_min if act.measure_min is not none else '—' }} a {{ act.measure_max if act.measure_max is not none else '—' }}){% endif %}{% if act.photo_required is not false and act.measure_unit.is_measurement %} · pide foto{% endif %}{% else %}<i class="fas fa-plus me-1"></i>Esta tarea mide algo (opcional){% endif %}</summary>
                 <form method="POST" action="{{ url_for('preventive.activity_measure', activity_id=act.id) }}" class="row g-2 align-items-end mt-1 small">
                     <div class="col-md-4"><label class="form-label small mb-0" for="mu{{ act.id }}"><i class="fas fa-ruler-combined me-1"></i>¿Qué mide?</label>
                         <select class="form-select form-select-sm" name="measure_unit_id" id="mu{{ act.id }}"><option value="">No es una medición</option>
@@ -154,6 +156,7 @@
                         <label class="form-check-label small" for="ph{{ act.id }}" title="Sólo el administrador puede quitarla">Pedir foto</label></div>
                     <div class="col-md-1"><button class="btn btn-sm btn-outline-primary">Guardar</button></div>
                 </form>
+                </details>
                 <!-- Lista de responsables actuales (mini vista) -->
                 <div class="mt-1">
                     <small class="text-muted">Responsables:</small>
@@ -200,7 +203,7 @@
             {% endfor %}
             </tbody>
         </table>
-        <a href="{{ url_for('preventive.groups_list') }}" class="btn btn-secondary">Volver a grupos</a>
+        <a href="{{ url_for('preventive.groups_list') }}" class="btn btn-secondary">Volver a gamas</a>
     </div>
 </div>
 
@@ -216,7 +219,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <p class="text-muted">Selecciona uno o varios usuarios para asignarlos como responsables de <strong>todas</strong> las actividades del grupo <strong>{{ group.name }}</strong>.</p>
+                    <p class="text-muted">Selecciona uno o varios usuarios para asignarlos como responsables de <strong>todas</strong> las tareas de la gama <strong>{{ group.name }}</strong>.</p>
 
                     <!-- 🔥 LOG: Mostrar cantidad de usuarios disponibles -->
                     <div class="alert alert-secondary" id="userCountAlert">

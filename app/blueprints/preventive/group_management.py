@@ -80,8 +80,9 @@ def groups_list():
     freq_types = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
     responsible_roles = [('specialized', 'Especializado'), ('external', 'Externo')]
 
+    from app.services import gamas
     return render_template('preventive/groups_list.html',
-                           groups=groups,
+                           groups=groups, duplicates=gamas.duplicates(),
                            equipments=equipments,
                            freq_types=freq_types,
                            responsible_roles=responsible_roles,
@@ -90,272 +91,175 @@ def groups_list():
 
 
 
+FREQ_PRESETS = [('days:1', 'Diaria'), ('weeks:1', 'Semanal'), ('weeks:2', 'Quincenal'), ('months:1', 'Mensual'),
+                ('months:2', 'Bimestral'), ('months:3', 'Trimestral'), ('months:6', 'Semestral'), ('years:1', 'Anual'),
+                ('custom', 'Otra (cada N días, semanas, meses o años)')]
+FREQ_TYPES_FORM = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
+
+
+def _read_frequency(form):
+    preset = form.get('freq_preset') or ''
+    if preset and preset != 'custom' and ':' in preset:
+        kind, value = preset.split(':', 1)
+        return kind, int(value)
+    kind = form.get('freq_type') if form.get('freq_type') in dict(FREQ_TYPES_FORM) else None
+    value = form.get('freq_value', type=int)
+    if not kind or not value or value < 1:
+        raise ValueError('Indica la frecuencia: elige una de la lista o «Otra» con el número y la unidad.')
+    return kind, value
+
+
+def _gama_form_data(group=None):
+    from app.services import gamas
+    equipments = Equipment.query.order_by(Equipment.code).all()
+    preset = ''
+    if group:
+        key = f'{group.freq_type}:{group.freq_value}'
+        preset = key if key in dict(FREQ_PRESETS) else 'custom'
+    if group:
+        selected = [eq.id for eq in group.equipments]
+    else:
+        selected = [int(x) for x in (request.form.getlist('equipment_ids') or request.args.getlist('equipo')) if str(x).isdigit()]
+    return {
+        'group': group, 'equipments': equipments, 'freq_presets': FREQ_PRESETS, 'freq_types': FREQ_TYPES_FORM,
+        'freq_preset': preset or request.form.get('freq_preset') or 'months:1', 'specialties': FrequencyGroup.SPECIALTIES,
+        'all_users': User.query.filter(User.is_active.is_(True)).order_by(User.full_name, User.username).all(),
+        'selected_equipment_ids': selected,
+        'duplicates': gamas.duplicates(),
+    }
+
+
+def _apply_gama_fields(group, form):
+    group.name = ' '.join((form.get('name') or '').split())[:200]
+    group.description = form.get('description', '')
+    group.freq_type, group.freq_value = _read_frequency(form)
+    raw_tol = form.get('tolerance_days')
+    group.tolerance_days = max(0, int(raw_tol)) if str(raw_tol or '').isdigit() else 2
+    group.responsible_role = form.get('responsible_role') if form.get('responsible_role') in ('specialized', 'external') else 'specialized'
+    group.specialty = form.get('specialty') if form.get('specialty') in dict(FrequencyGroup.SPECIALTIES) else None
+    group.requires_shutdown = 'requires_shutdown' in form
+    group.is_legal_requirement = 'is_legal_requirement' in form
+    group.legal_reference = form.get('legal_reference', '') if group.is_legal_requirement else ''
+    group.assigned_to_id = form.get('assigned_to_id', type=int) or None
+
+
+def _selected_equipment(form):
+    ids = {int(x) for x in form.getlist('equipment_ids') if str(x).isdigit()}
+    if form.get('equipment_id', type=int):                 # pantalla de copia (un solo equipo)
+        ids.add(form.get('equipment_id', type=int))
+    return Equipment.query.filter(Equipment.id.in_(ids)).all() if ids else []
+
+
 @preventive_bp.route('/groups/create', methods=['GET', 'POST'])
 @login_required
 @admin_required
 @check_limit('preventive_groups', redirect_url='preventive.groups_list')
 def group_create():
-    all_users = User.query.filter(User.is_active == True).order_by(User.username).all()
-    equipments = Equipment.query.order_by(Equipment.name).all()
-
-    existing_groups = FrequencyGroup.query.filter_by(is_active=True).all()
-
-    # Datos para JavaScript
-    groups_data = {
-        str(g.id): {
-            'name': g.name,
-            'freq_value': g.freq_value,
-            'freq_type': g.freq_type,
-            'tolerance_days': g.tolerance_days,
-            'responsible_role': g.responsible_role,
-            'equipments': ', '.join([eq.name for eq in g.equipments]),
-            'activities_count': len([act for act in g.activities if act.is_active])
-        }
-        for g in existing_groups
-    }
-
-    # Previsualización de actividades
-    activities_data = {}
-    for g in existing_groups:
-        activities_list = []
-        for act in g.activities:
-            if act.is_active:
-                responsables = []
-                if hasattr(act, 'responsibles'):
-                    responsables = [r.user.username for r in act.responsibles if r.user]
-
-                activities_list.append({
-                    'id': act.id,
-                    'name': act.name,
-                    'description': act.description or '',
-                    'instructions': act.instructions or '',
-                    'freq_type': act.freq_type,
-                    'freq_value': act.freq_value,
-                    'tolerance_days': act.tolerance_days,
-                    'responsible_role': act.responsible_role,
-                    'tools_required': act.tools_required or '',
-                    'spare_parts_required': act.spare_parts_required or '',
-                    'is_legal_requirement': act.is_legal_requirement,
-                    'legal_reference': act.legal_reference or '',
-                    'responsibles': responsables
-                })
-        activities_data[str(g.id)] = activities_list
-
+    """Nueva gama: un paquete de tareas con la misma frecuencia y especialidad, aplicado a uno o varios equipos."""
+    from app.services import gamas, schedule_service
     if request.method == 'POST':
-        name = request.form.get('name')
-        freq_value = request.form.get('freq_value', type=int)
-        freq_type = request.form.get('freq_type')
-        tolerance_days = request.form.get('tolerance_days', type=int)
-        responsible_role = request.form.get('responsible_role')
-        equipment_id = request.form.get('equipment_id', type=int)
-        source_group_id = request.form.get('source_group_id', type=int)
-
+        source = FrequencyGroup.query.get(request.form.get('source_group_id', type=int) or 0)
+        name = ' '.join((request.form.get('name') or '').split())
+        selected = _selected_equipment(request.form)
         if not name:
-            flash('El nombre del grupo es obligatorio', 'danger')
-            return redirect(request.url)
-
-        if not equipment_id:
-            flash('Debes seleccionar un equipo', 'danger')
-            return redirect(request.url)
-
-        # ============================================================
-        # 🔥 VALIDACIÓN CORRECTA: No duplicar el mismo grupo en el mismo equipo
-        # ============================================================
-
-        # Buscar si ya existe un grupo con el mismo nombre para este equipo
-        duplicate = db.session.query(FrequencyGroup).join(
-            FrequencyGroup.equipments
-        ).filter(
-            FrequencyGroup.is_active == True,
-            FrequencyGroup.name == name,
-            Equipment.id == equipment_id
-        ).first()
-
-        if duplicate:
-            # Si estamos copiando y el duplicado es el grupo origen, permitir
-            if source_group_id and duplicate.id == source_group_id:
-                # Es el mismo grupo, verificar que el equipo destino sea diferente
-                source_group = FrequencyGroup.query.get(source_group_id)
-                if source_group:
-                    source_equipment_ids = [eq.id for eq in source_group.equipments]
-                    if equipment_id in source_equipment_ids:
-                        flash('No puedes copiar un grupo al mismo equipo. Selecciona un equipo diferente.', 'danger')
-                        return redirect(request.url)
-                    # Si el equipo es diferente, permitir
-                    pass
-            else:
-                flash(f'Ya existe un grupo "{name}" para este equipo.', 'danger')
-                return redirect(request.url)
-
-        # Si es copia y no hay duplicado, verificar que el equipo destino no sea el mismo que el origen
-        if source_group_id:
-            source_group = FrequencyGroup.query.get(source_group_id)
-            if source_group:
-                source_equipment_ids = [eq.id for eq in source_group.equipments]
-                if equipment_id in source_equipment_ids:
-                    flash('No puedes copiar un grupo al mismo equipo. Selecciona un equipo diferente.', 'danger')
-                    return redirect(request.url)
-
-        # Crear grupo
-        group = FrequencyGroup(
-            name=name,
-            description=request.form.get('description', ''),
-            freq_type=freq_type,
-            freq_value=freq_value,
-            tolerance_days=tolerance_days,
-            responsible_role=responsible_role,
-            requires_shutdown='requires_shutdown' in request.form,
-            is_legal_requirement='is_legal_requirement' in request.form,
-            legal_reference=request.form.get('legal_reference', ''),
-            is_active=True
-        )
-
-        assigned_to_id = request.form.get('assigned_to_id')
-        if assigned_to_id and assigned_to_id != '':
-            group.assigned_to_id = int(assigned_to_id)
-
+            flash('Escribe el nombre de la gama.', 'danger')
+            return render_template('preventive/group_form.html', **_gama_form_data())
+        existing = gamas.same_name(name)
+        if existing:
+            if (source and existing.id == source.id) or request.form.get('add_to_existing'):
+                # «Copiar a otro equipo» con el mismo nombre = aplicar la MISMA gama a más equipos (no clonarla)
+                added = [eq for eq in selected if eq not in existing.equipments]
+                existing.equipments.extend(added)
+                db.session.commit()
+                schedule_service.sync_group_schedules(existing)
+                flash(f'Se agregó {", ".join(eq.code for eq in added) or "ningún equipo nuevo"} a la gama «{existing.name}». '
+                      'No se creó otra gama igual: cada equipo lleva su propia fecha dentro de la misma gama.', 'success')
+                return redirect(url_for('preventive.group_details', group_id=existing.id))
+            flash(f'Ya existe la gama «{existing.name}». Agrégale los equipos en lugar de crear otra con el mismo nombre, '
+                  'o usa un nombre distinto si sus tareas o su frecuencia son diferentes.', 'danger')
+            return render_template('preventive/group_form.html', **_gama_form_data())
+        group = FrequencyGroup(is_active=True, plan_status='activo')
+        try:
+            _apply_gama_fields(group, request.form)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+            return render_template('preventive/group_form.html', **_gama_form_data())
+        group.equipments = selected
         db.session.add(group)
         db.session.flush()
-
-        # Asignar equipo
-        equipment = Equipment.query.get(equipment_id)
-        if equipment:
-            group.equipments.append(equipment)
-
-        # Copiar actividades del grupo origen
-        if source_group_id:
-            source_group = FrequencyGroup.query.get(source_group_id)
-            if source_group:
-                activities_copied = 0
-                for act in source_group.activities:
-                    if act.is_active:
-                        new_act = PreventiveActivity(
-                            name=act.name,
-                            description=act.description,
-                            group_id=group.id,
-                            instructions=act.instructions,
-                            freq_type=act.freq_type,
-                            freq_value=act.freq_value,
-                            tolerance_days=act.tolerance_days,
-                            responsible_role=act.responsible_role,
-                            requires_shutdown=act.requires_shutdown,
-                            tools_required=act.tools_required,
-                            spare_parts_required=act.spare_parts_required,
-                            is_legal_requirement=act.is_legal_requirement,
-                            legal_reference=act.legal_reference,
-                            is_active=True
-                        )
-                        db.session.add(new_act)
-                        db.session.flush()
-                        activities_copied += 1
-
-                        # Copiar responsables
-                        if hasattr(act, 'responsibles'):
-                            for resp in act.responsibles:
-                                new_resp = ActivityResponsible(
-                                    activity_id=new_act.id,
-                                    user_id=resp.user_id,
-                                    assigned_by_id=current_user.id
-                                )
-                                db.session.add(new_resp)
-
-                flash(f'✅ Grupo creado copiando "{source_group.name}" con {activities_copied} actividades', 'success')
-            else:
-                flash('⚠️ Grupo creado, pero no se encontró el grupo origen', 'warning')
-        else:
-            flash('✅ Grupo creado exitosamente (sin copia)', 'success')
-
-        # Un programa (schedule) por cada equipo del grupo
-        from app.services import schedule_service
+        copied = 0
+        if source:
+            for act in [a for a in source.activities if a.is_active]:
+                new_act = PreventiveActivity(name=act.name, description=act.description, group_id=group.id,
+                                             instructions=act.instructions, freq_type=group.freq_type, freq_value=group.freq_value,
+                                             tolerance_days=group.tolerance_days, responsible_role=group.responsible_role,
+                                             requires_shutdown=act.requires_shutdown, tools_required=act.tools_required,
+                                             spare_parts_required=act.spare_parts_required, measure_unit_id=act.measure_unit_id,
+                                             measure_min=act.measure_min, measure_max=act.measure_max,
+                                             photo_required=act.photo_required, is_legal_requirement=act.is_legal_requirement,
+                                             legal_reference=act.legal_reference, is_active=True)
+                db.session.add(new_act)
+                db.session.flush()
+                for resp in getattr(act, 'responsibles', None) or []:
+                    db.session.add(ActivityResponsible(activity_id=new_act.id, user_id=resp.user_id,
+                                                       assigned_by_id=current_user.id))
+                copied += 1
+        db.session.commit()
         schedule_service.sync_group_schedules(group)
-
         LicenseService.increment_count('preventive_groups')
-
-        remaining = LicenseService.get_remaining('preventive_groups')
-        if remaining <= 2 and remaining > 0 and not LicenseService.is_unlimited():
-            flash(
-                f'⚠️ Te quedan {remaining} grupos preventivos disponibles en el plan gratuito. Considera actualizar a ilimitado.',
-                'info')
-
-        return redirect(url_for('preventive.groups_list'))
-
-    freq_types = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
-    responsible_roles = [('specialized', 'Especializado'), ('external', 'Externo')]
-
-    view_data = {
-        'equipments': equipments,
-        'freq_types': freq_types,
-        'responsible_roles': responsible_roles,
-        'all_users': all_users,
-        'group': None,
-        'show_legal_ref': False,
-        'show_assigned_to': False,
-        'selected_equipment_ids': [],
-        'assigned_to_id': '',
-        'groups': existing_groups,
-        'groups_data': groups_data,
-        'activities_data': activities_data
-    }
-
-    return render_template('preventive/group_form.html', **view_data)
-
+        near = gamas.similar(group.freq_type, group.freq_value, group.specialty, [e.id for e in selected], exclude_id=group.id)
+        if near:
+            flash('Ojo: ' + ', '.join(f'«{g.name}»' for g in near[:3]) + ' ya tiene esa frecuencia en alguno de estos equipos. '
+                  'Revisa que no se dupliquen tareas.', 'warning')
+        flash(f'Gama «{group.name}» creada' + (f' con {copied} tareas copiadas de «{source.name}».' if source else '.')
+              + ('' if copied else ' Ahora agrégale sus tareas.'), 'success')
+        return redirect(url_for('preventive.group_activities', group_id=group.id))
+    return render_template('preventive/group_form.html', **_gama_form_data())
 
 
 @preventive_bp.route('/groups/edit/<int:group_id>', methods=['GET', 'POST'])
 @login_required
 @admin_required
 def group_edit(group_id):
+    from app.services import gamas, schedule_service
     group = FrequencyGroup.query.get_or_404(group_id)
-    all_users = User.query.filter(User.is_active == True).order_by(User.username).all()
-    equipments = Equipment.query.order_by(Equipment.name).all()
-
     if request.method == 'POST':
-        group.name = request.form.get('name')
-        group.description = request.form.get('description', '')
-        group.freq_type = request.form.get('freq_type')
-        group.freq_value = int(request.form.get('freq_value'))
-        group.tolerance_days = int(request.form.get('tolerance_days', 2))
-        group.responsible_role = request.form.get('responsible_role')
-        group.requires_shutdown = 'requires_shutdown' in request.form
-        group.is_legal_requirement = 'is_legal_requirement' in request.form
-        group.legal_reference = request.form.get('legal_reference', '')
-
-        assigned_to_id = request.form.get('assigned_to_id')
-        if assigned_to_id and assigned_to_id != '':
-            group.assigned_to_id = int(assigned_to_id)
-        else:
-            group.assigned_to_id = None
-
-        equipment_ids = request.form.getlist('equipment_ids')
-        if equipment_ids:
-            selected_equipments = Equipment.query.filter(Equipment.id.in_(equipment_ids)).all()
-            group.equipments = selected_equipments
-        else:
-            group.equipments = []
-
+        name = ' '.join((request.form.get('name') or '').split())
+        clash = gamas.same_name(name, exclude_id=group.id) if name else None
+        if not name or clash:
+            flash(f'Ya existe la gama «{clash.name}».' if clash else 'Escribe el nombre de la gama.', 'danger')
+            return render_template('preventive/group_form.html', **_gama_form_data(group))
+        try:
+            _apply_gama_fields(group, request.form)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+            return render_template('preventive/group_form.html', **_gama_form_data(group))
+        if request.form.get('equipment_field') == '1':     # sólo si el formulario trae la lista (antes la vaciaba)
+            group.equipments = _selected_equipment(request.form)
         db.session.commit()
-        from app.services import schedule_service
         schedule_service.sync_group_schedules(group)
-        flash(f'Grupo "{group.name}" actualizado correctamente.', 'success')
+        flash(f'Gama «{group.name}» actualizada.', 'success')
+        return redirect(url_for('preventive.group_details', group_id=group.id))
+    return render_template('preventive/group_form.html', **_gama_form_data(group))
+
+
+@preventive_bp.route('/groups/merge', methods=['POST'])
+@login_required
+@admin_required
+def groups_merge():
+    """Une gamas que se llaman igual en la más antigua (respaldo previo, historia intacta)."""
+    from app.services import gamas
+    ids = [int(x) for x in request.form.getlist('group_ids') if str(x).isdigit()]
+    items = (FrequencyGroup.query.filter(FrequencyGroup.id.in_(ids), FrequencyGroup.is_active.is_(True))
+             .order_by(FrequencyGroup.id).all())
+    if len(items) < 2:
+        flash('Elige al menos dos gamas para unir.', 'warning')
         return redirect(url_for('preventive.groups_list'))
-
-    freq_types = [('days', 'Días'), ('weeks', 'Semanas'), ('months', 'Meses'), ('years', 'Años')]
-    responsible_roles = [('specialized', 'Especializado'), ('external', 'Externo')]
-
-    selected_equipment_ids = [eq.id for eq in group.equipments]
-    view_data = {
-        'group': group,
-        'equipments': equipments,
-        'freq_types': freq_types,
-        'responsible_roles': responsible_roles,
-        'all_users': all_users,
-        'show_legal_ref': group.is_legal_requirement if group else False,
-        'show_assigned_to': group.responsible_role == 'specialized' if group else False,
-        'selected_equipment_ids': selected_equipment_ids,
-        'assigned_to_id': str(group.assigned_to_id) if group and group.assigned_to_id else ''
-    }
-
-    return render_template('preventive/group_form.html', **view_data)
+    keeper = next((g for g in items if g.id == request.form.get('keeper_id', type=int)), items[0])
+    moved, backup_name = gamas.merge(keeper, items, current_user)
+    flash(f'Listo: quedó una sola gama «{keeper.name}» con {len(keeper.equipments)} equipo(s). '
+          f'Las demás quedaron como obsoletas con su historia. Respaldo previo: {backup_name}.', 'success')
+    return redirect(url_for('preventive.group_details', group_id=keeper.id))
 
 
 @preventive_bp.route('/groups/activities/<int:group_id>')
@@ -547,12 +451,18 @@ def group_details(group_id):
     group = FrequencyGroup.query.get_or_404(group_id)
     activities = [act for act in group.activities if act.is_active]
     documents = group.documents.all()
-    equipments = group.equipments
+    equipments = sorted(group.equipments, key=lambda e: e.code or '')
+    from app.services import schedule_service
+    schedules = {}
+    for s in PreventiveSchedule.query.filter_by(group_id=group.id).filter(PreventiveSchedule.equipment_id.isnot(None)):
+        if s.next_due_date:
+            days, css, label = schedule_service.status_for(s)
+            schedules[s.equipment_id] = {'last': s.last_execution_date, 'next': s.next_due_date, 'css': css, 'label': label, 'days': days}
     return render_template('preventive/group_details.html',
                            group=group,
                            activities=activities,
                            documents=documents,
-                           equipments=equipments)
+                           equipments=equipments, schedules=schedules)
 
 
 @preventive_bp.route('/groups/activity/<int:activity_id>/assign-spare-parts')
@@ -743,3 +653,25 @@ def api_group_preview(group_id):
         'frequency_suggested': group.frequency_suggested,
         'responsible_role_es': group.responsible_role_es
     })
+
+@preventive_bp.route('/como-funciona')
+@login_required
+def how_it_works():
+    """Explica el preventivo de punta a punta con las cifras reales de la planta."""
+    from datetime import datetime
+    from app.models.standard_activity import StandardActivity
+    active = FrequencyGroup.query.filter_by(is_active=True).all()
+    covered = {e.id for g in active for e in g.equipments}
+    main_equipment = Equipment.query.filter(Equipment.status != 'Retirado', db.or_(Equipment.asset_level.is_(None), Equipment.asset_level == 'equipo')).all()
+    overdue = (PreventiveSchedule.query.join(FrequencyGroup, FrequencyGroup.id == PreventiveSchedule.group_id)
+               .filter(FrequencyGroup.is_active.is_(True), PreventiveSchedule.equipment_id.isnot(None),
+                       PreventiveSchedule.next_due_date < datetime.utcnow()).count())
+    from app.services import gamas
+    stats = {'gamas': len(active), 'tareas': sum(len([a for a in g.activities if a.is_active]) for g in active),
+             'catalogo': StandardActivity.query.filter_by(is_active=True).count(),
+             'equipos': len(main_equipment), 'con_preventivo': len([e for e in main_equipment if e.id in covered]),
+             'vencidos': overdue, 'repetidas': len(gamas.duplicates()),
+             'sin_equipos': len([g for g in active if not g.equipments]),
+             'sin_tareas': len([g for g in active if not [a for a in g.activities if a.is_active]])}
+    without = [e for e in main_equipment if e.id not in covered][:12]
+    return render_template('preventive/how_it_works.html', stats=stats, without=without)

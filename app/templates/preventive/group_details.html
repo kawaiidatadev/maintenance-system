@@ -3,54 +3,56 @@
 {% block content %}
 <div class="card">
     <div class="card-header bg-info text-white">
-        <h4><i class="fas fa-info-circle"></i> Detalles del grupo: {{ group.name }}</h4>
+        <h4><i class="fas fa-info-circle"></i> Gama: {{ group.name }} <span class="badge bg-success fs-6 ms-2">{{ group.frequency_label }}</span></h4>
     </div>
     <div class="card-body">
-        <div class="row mb-3">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <a class="btn btn-primary btn-sm" href="{{ url_for('preventive.group_edit', group_id=group.id) }}"><i class="fas fa-pen me-1"></i>Editar / agregar equipos</a>
+            <a class="btn btn-outline-primary btn-sm" href="{{ url_for('preventive.group_activities', group_id=group.id) }}"><i class="fas fa-list-check me-1"></i>Tareas</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('preventive.group_reschedule', group_id=group.id) }}"><i class="fas fa-calendar-alt me-1"></i>Reprogramar</a>
+            <a class="btn btn-link btn-sm" href="{{ url_for('preventive.how_it_works') }}"><i class="fas fa-circle-question me-1"></i>¿Cómo funciona?</a>
+        </div>
+        <div class="row g-3 mb-3">
             <div class="col-md-6">
-                <p><strong>Nombre:</strong> {{ group.name }}</p>
-                <p><strong>Descripción:</strong> {{ group.description or 'Sin descripción' }}</p>
-                <p><strong>Frecuencia:</strong> Cada {{ group.freq_value }}
-                    {% if group.freq_type == 'days' %}días
-                    {% elif group.freq_type == 'weeks' %}semanas
-                    {% elif group.freq_type == 'months' %}meses
-                    {% else %}años{% endif %}
-                </p>
-                <p><strong>Responsable:</strong>
-                    {% if group.responsible_role == 'specialized' %}Especializado (Técnico)
-                    {% elif group.responsible_role == 'external' %}Externo
-                    {% else %}{{ group.responsible_role }}{% endif %}
-                </p>
-                <p><strong>Requiere parada:</strong> {{ 'Sí' if group.requires_shutdown else 'No' }}</p>
+                <dl class="row mb-0 small">
+                    <dt class="col-5">Frecuencia</dt><dd class="col-7">{{ group.frequency_label }} <span class="text-muted">({{ group.frequency_suggested }}, tolerancia {{ group.tolerance_days or 0 }} días)</span></dd>
+                    <dt class="col-5">Especialidad</dt><dd class="col-7">{{ group.specialty_label or '—' }}</dd>
+                    <dt class="col-5">Condición</dt><dd class="col-7">{{ 'Con el equipo parado' if group.requires_shutdown else 'Con el equipo en marcha o sin requisito' }}</dd>
+                    <dt class="col-5">Lo hace</dt><dd class="col-7">{{ 'Contratista externo' if group.responsible_role == 'external' else 'Personal de mantenimiento' }}{% if group.assigned_to %} · {{ group.assigned_to.full_name or group.assigned_to.username }}{% endif %}</dd>
+                    {% if group.is_legal_requirement %}<dt class="col-5">Norma</dt><dd class="col-7">{{ group.legal_reference or 'Requisito legal' }}</dd>{% endif %}
+                    <dt class="col-5">Para qué</dt><dd class="col-7">{{ group.description or '—' }}</dd>
+                </dl>
             </div>
             <div class="col-md-6">
-                <p><strong>Equipos asignados:</strong></p>
-                <ul>
-                    {% for eq in equipments %}
-                    <li>{{ eq.name }} ({{ eq.code }})</li>
-                    {% endfor %}
-                </ul>
-                <p><strong>Requerimiento legal:</strong> {{ 'Sí' if group.is_legal_requirement else 'No' }}</p>
-                {% if group.legal_reference %}
-                <p><strong>Referencia legal:</strong> {{ group.legal_reference }}</p>
-                {% endif %}
+                <h6 class="mb-2"><i class="fas fa-list-check me-1"></i>Tareas ({{ activities|length }})</h6>
+                <ol class="small mb-0 ps-3">
+                    {% for act in activities %}
+                    <li>{{ act.name }}{% if act.measure_unit %} <span class="badge bg-light text-primary border"><i class="fas fa-ruler-combined"></i> mide {{ act.measure_unit.code }}</span>{% endif %}
+                        {% if act.instructions %}<div class="text-muted">{{ act.instructions|truncate(90) }}</div>{% endif %}</li>
+                    {% else %}<li class="text-muted list-unstyled">Sin tareas: <a href="{{ url_for('preventive.group_activities', group_id=group.id) }}">agrégalas</a>.</li>{% endfor %}
+                </ol>
             </div>
         </div>
 
-        <h5><i class="fas fa-tasks"></i> Actividades</h5>
-        <ul class="list-group mb-3">
-            {% for act in activities %}
-            <li class="list-group-item">
-                <strong>{{ act.name }}</strong><br>
-                <small>{{ act.description }}</small>
-                {% if act.instructions %}
-                <br><span class="text-muted">Instrucciones: {{ act.instructions }}</span>
-                {% endif %}
-            </li>
-            {% else %}
-            <li class="list-group-item text-muted">No hay actividades definidas.</li>
-            {% endfor %}
-        </ul>
+        <h5><i class="fas fa-microchip me-1"></i>Equipos de la gama ({{ equipments|length }}) <small class="text-muted fs-6">— cada uno con su propia fecha</small></h5>
+        <div class="table-responsive mb-3">
+            <table class="table table-sm align-middle">
+                <thead class="table-light"><tr><th>Equipo</th><th>Última vez</th><th>Próxima</th><th>Estado</th><th></th></tr></thead>
+                <tbody>
+                {% for eq in equipments %}{% set sc = schedules.get(eq.id) %}
+                <tr>
+                    <td><a href="{{ url_for('equipment.view_equipment', id=eq.id) }}"><strong>{{ eq.code }}</strong></a> · {{ eq.name }}</td>
+                    <td>{{ format_date(sc.last) if sc and sc.last else '—' }}</td>
+                    <td>{{ format_date(sc.next) if sc else '—' }}</td>
+                    <td>{% if sc %}<span class="badge bg-{{ sc.css }}">{{ sc.label }}</span>{% endif %}</td>
+                    <td class="text-end"><a class="btn btn-sm btn-success" href="{{ url_for('preventive.execute_group_for_equipment', group_id=group.id, equipment_id=eq.id) }}"><i class="fas fa-play me-1"></i>Ejecutar</a></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-muted">Esta gama no tiene equipos. <a href="{{ url_for('preventive.group_edit', group_id=group.id) }}">Agrégalos</a>.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
 
         <h5><i class="fas fa-paperclip"></i> Documentos adjuntos</h5>
         <table class="table table-sm">
@@ -69,8 +71,8 @@
             </tbody>
         </table>
 
-        <a href="{{ url_for('preventive.dashboard') }}" class="btn btn-secondary">
-            <i class="fas fa-arrow-left"></i> Volver al dashboard
+        <a href="{{ url_for('preventive.groups_list') }}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Volver a las gamas
         </a>
     </div>
 </div>

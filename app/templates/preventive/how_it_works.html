@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Cómo funciona el preventivo{% endblock %}
+{% block content %}
+<h2 class="mb-1"><i class="fas fa-route me-2"></i>Cómo funciona el mantenimiento preventivo</h2>
+<p class="text-muted mb-4">Todo el preventivo se arma con cuatro piezas. Si cada una está bien, el calendario, las órdenes y los indicadores salen solos.</p>
+
+<div class="pv-flow mb-4">
+  <div class="pv-step">
+    <div class="pv-num">1</div>
+    <h5><i class="fas fa-book me-1"></i>Tareas</h5>
+    <p>Qué se hace y cómo: «Revisar nivel de aceite», «Medir corriente del motor». Se guardan una vez en el catálogo y se reutilizan.</p>
+    <p class="small text-muted mb-0">Sólo algunas <strong>miden</strong> algo (temperatura, presión, corriente): ésas llevan unidad, rango y foto. La mayoría no.</p>
+  </div>
+  <div class="pv-arrow"><i class="fas fa-arrow-right"></i></div>
+  <div class="pv-step">
+    <div class="pv-num">2</div>
+    <h5><i class="fas fa-layer-group me-1"></i>Gama</h5>
+    <p>El <strong>paquete de tareas que se hacen juntas</strong> porque comparten frecuencia, especialidad y condición (en marcha o con paro).</p>
+    <p class="small text-muted mb-0">Ej.: «Gama mensual mecánica de compresores». Un nombre único; nunca dos gamas iguales.</p>
+  </div>
+  <div class="pv-arrow"><i class="fas fa-arrow-right"></i></div>
+  <div class="pv-step">
+    <div class="pv-num">3</div>
+    <h5><i class="fas fa-microchip me-1"></i>Equipos de la gama</h5>
+    <p>La misma gama se aplica a <strong>todos los equipos</strong> que la necesitan. Cada equipo lleva <strong>su propia fecha</strong>.</p>
+    <p class="small text-muted mb-0">¿Otro compresor igual? Se agrega a la gama; no se copia la gama.</p>
+  </div>
+  <div class="pv-arrow"><i class="fas fa-arrow-right"></i></div>
+  <div class="pv-step">
+    <div class="pv-num">4</div>
+    <h5><i class="fas fa-clipboard-check me-1"></i>Ejecución</h5>
+    <p>Cuando toca, el técnico abre la lista de verificación del equipo, marca lo hecho, anota mediciones y material. Se cierra la orden.</p>
+    <p class="small text-muted mb-0">La siguiente fecha se calcula desde el día en que <strong>realmente</strong> se hizo.</p>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="card h-100"><div class="card-body">
+      <h5><i class="fas fa-compass me-1"></i>¿Qué pantalla uso para qué?</h5>
+      <table class="table table-sm mb-0">
+        <tbody>
+          <tr><td><a href="{{ url_for('preventive.catalog') }}">Tareas estándar</a></td><td>Escribir las tareas una sola vez (con su unidad si miden algo).</td></tr>
+          <tr><td><a href="{{ url_for('preventive.groups_list') }}">Gamas de mantenimiento</a></td><td>Armar los paquetes, su frecuencia y a qué equipos se aplican.</td></tr>
+          <tr><td><a href="{{ url_for('preventive.calendar') }}">Calendario</a></td><td>Ver qué toca cada día y mover fechas.</td></tr>
+          <tr><td><a href="{{ url_for('preventive.tasks') }}">Pendientes de ejecutar</a></td><td>Lo que ya vence o está por vencer; desde aquí se ejecuta.</td></tr>
+          <tr><td><a href="{{ url_for('preventive.dashboard') }}">Programa por gama</a></td><td>Cada gama con sus equipos, la última y la próxima fecha.</td></tr>
+        </tbody>
+      </table>
+    </div></div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card h-100"><div class="card-body">
+      <h5><i class="fas fa-stethoscope me-1"></i>Cómo está tu plan hoy</h5>
+      <ul class="list-unstyled mb-2">
+        <li><strong>{{ stats.gamas }}</strong> gamas con <strong>{{ stats.tareas }}</strong> tareas · {{ stats.catalogo }} en el catálogo</li>
+        <li><strong>{{ stats.con_preventivo }}</strong> de {{ stats.equipos }} equipos tienen preventivo</li>
+        <li class="{{ 'text-danger fw-semibold' if stats.vencidos }}"><strong>{{ stats.vencidos }}</strong> preventivos vencidos</li>
+        {% if stats.repetidas %}<li class="text-warning fw-semibold"><i class="fas fa-clone me-1"></i>{{ stats.repetidas }} nombre(s) de gama repetidos — <a href="{{ url_for('preventive.groups_list') }}">unirlos</a></li>{% endif %}
+        {% if stats.sin_equipos %}<li class="text-warning">{{ stats.sin_equipos }} gama(s) sin equipos</li>{% endif %}
+        {% if stats.sin_tareas %}<li class="text-warning">{{ stats.sin_tareas }} gama(s) sin tareas</li>{% endif %}
+      </ul>
+      {% if without %}
+      <div class="small"><strong>Equipos sin ningún preventivo:</strong>
+        {% for e in without %}<a href="{{ url_for('equipment.view_equipment', id=e.id) }}">{{ e.code }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if stats.equipos - stats.con_preventivo > without|length %} y más{% endif %}</div>
+      {% endif %}
+    </div></div>
+  </div>
+</div>
+
+<div class="card mb-3"><div class="card-body">
+  <h5><i class="fas fa-lightbulb me-1"></i>Reglas para que quede claro</h5>
+  <ol class="mb-0">
+    <li><strong>Una gama por paquete, no por equipo.</strong> Diez compresores con la misma revisión mensual = una gama con diez equipos.</li>
+    <li><strong>Separa por especialidad y condición.</strong> Lo mecánico con equipo en marcha va en una gama; lo eléctrico con paro, en otra. Así cada técnico recibe sólo lo suyo y el paro se programa una vez.</li>
+    <li><strong>Mismo equipo, distinta frecuencia = distinta gama.</strong> Un equipo puede estar en la gama mensual y en la anual.</li>
+    <li><strong>Mide sólo lo que se va a revisar.</strong> Ponle unidad y rango únicamente a las tareas que leen un instrumento; esas piden foto.</li>
+    <li><strong>Nombre con frecuencia + especialidad + tipo de equipo.</strong> El botón «Sugerir» lo arma por ti.</li>
+  </ol>
+</div></div>
+{% endblock %}

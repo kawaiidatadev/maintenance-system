@@ -1,18 +1,36 @@
 {% extends "base.html" %}
-
+{% block title %}Gamas de mantenimiento{% endblock %}
 {% block content %}
 <div class="card">
     <div class="card-header bg-primary text-white">
-        <h4><i class="fas fa-layer-group"></i> Administrar actividades</h4>
+        <h4 class="mb-0"><i class="fas fa-layer-group"></i> Gamas de mantenimiento preventivo</h4>
     </div>
     <div class="card-body">
+        <p class="text-muted mb-3">Cada <strong>gama</strong> es un paquete de tareas que se hacen juntas (misma frecuencia, especialidad y condición del
+        equipo) y se aplica a uno o varios equipos. Cada equipo lleva su propia fecha y su propia orden de trabajo.
+        <a href="{{ url_for('preventive.how_it_works') }}"><i class="fas fa-circle-question me-1"></i>Cómo funciona el preventivo</a></p>
+        {% if duplicates %}
+        <div class="alert alert-warning">
+            <h6 class="alert-heading"><i class="fas fa-clone me-1"></i>Gamas repetidas</h6>
+            <p class="small mb-2">Estas gamas se llaman igual. Lo correcto es una sola gama con todos sus equipos. Al unirlas, los equipos y sus fechas
+            pasan a la más antigua, las tareas que falten se copian y las demás quedan como obsoletas con su historia. Antes se guarda un respaldo.</p>
+            {% for items in duplicates %}
+            <form method="POST" action="{{ url_for('preventive.groups_merge') }}" class="d-flex flex-wrap gap-2 align-items-center border-top pt-2 mt-2">
+                {% for g in items %}<input type="hidden" name="group_ids" value="{{ g.id }}">{% endfor %}
+                <input type="hidden" name="keeper_id" value="{{ items[0].id }}">
+                <span><strong>«{{ items[0].name }}»</strong> × {{ items|length }} ({{ items|map(attribute='equipments')|map('length')|sum }} equipos en total)</span>
+                <button class="btn btn-sm btn-warning" onclick="return confirm('Se unirán {{ items|length }} gamas en una sola. Antes se guarda un respaldo. ¿Continuar?')">Unir en una sola</button>
+            </form>
+            {% endfor %}
+        </div>
+        {% endif %}
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
             <div class="d-flex gap-2 flex-wrap">
                 <a href="{{ url_for('preventive.group_create') }}" class="btn btn-success">
-                    <i class="fas fa-plus"></i> Nuevo grupo
+                    <i class="fas fa-plus"></i> Nueva gama
                 </a>
-                <a href="{{ url_for('preventive.group_copy') }}" class="btn btn-info">
-                    <i class="fas fa-copy"></i> Copiar grupo
+                <a href="{{ url_for('preventive.group_copy') }}" class="btn btn-info" title="Aplica una gama existente a otro equipo, o úsala de base para una gama nueva">
+                    <i class="fas fa-copy"></i> Aplicar o copiar una gama
                 </a>
             </div>
             <a href="{{ url_for('preventive.groups_list') }}" class="btn btn-outline-secondary">
@@ -57,10 +75,10 @@
             <table class="table table-striped table-bordered" id="groupsTable">
                 <thead class="table-dark">
                     <tr>
-                        <th>Nombre</th>
-                        <th>Equipo(s)</th>
+                        <th>Gama</th>
+                        <th>Equipos</th>
                         <th>Frecuencia</th>
-                        <th>Actividades</th>
+                        <th>Tareas</th>
                         <th>Documentos</th>
                         <th>Responsables asignados</th>
                         <th>Acciones</th>
@@ -70,19 +88,24 @@
                 {% for g in groups %}
                 <tr>
                     <td>
-                        <strong>{{ g.name }}</strong><br>
-                        <small class="text-muted">{{ (g.description or '')|truncate(40) }}</small>
+                        <a href="{{ url_for('preventive.group_details', group_id=g.id) }}"><strong>{{ g.name }}</strong></a>
+                        <div class="small">
+                            {% if g.specialty_label %}<span class="badge bg-light text-dark border">{{ g.specialty_label }}</span>{% endif %}
+                            {% if g.requires_shutdown %}<span class="badge bg-warning text-dark" title="Se hace con el equipo parado"><i class="fas fa-power-off"></i> Con paro</span>{% endif %}
+                            {% if g.is_legal_requirement %}<span class="badge bg-danger" title="{{ g.legal_reference or 'Requisito legal' }}"><i class="fas fa-gavel"></i> Legal</span>{% endif %}
+                        </div>
+                        <small class="text-muted">{{ (g.description or '')|truncate(60) }}</small>
                     </td>
                     <td>
                         {% if g.equipments %}
-                            {% for eq in g.equipments %}
-                                {{ eq.name }} ({{ eq.code }})<br>
-                            {% endfor %}
+                            <span class="badge bg-primary">{{ g.equipments|length }}</span>
+                            {% for eq in g.equipments[:3] %}<span class="small">{{ eq.code }}</span>{{ ', ' if not loop.last }}{% endfor %}
+                            {% if g.equipments|length > 3 %}<span class="small text-muted"> y {{ g.equipments|length - 3 }} más</span>{% endif %}
                         {% else %}
-                            <span class="text-muted">Sin equipos asignados</span>
+                            <span class="text-muted small">Sin equipos: <a href="{{ url_for('preventive.group_edit', group_id=g.id) }}">agregar</a></span>
                         {% endif %}
                     </td>
-                    <td>{{ g.frequency_suggested }}</td>
+                    <td><span class="badge bg-success">{{ g.frequency_label }}</span></td>
                     <td>
                         {# 🔥 Usar total_activities que SÍ existe en la vista #}
                         {% set act_count = g.total_activities if g.total_activities is defined else 0 %}
@@ -130,10 +153,10 @@
                             <a href="{{ url_for('preventive.group_reschedule', group_id=g.id) }}" class="btn btn-primary" title="Reprogramar (individual / masivo)">
                                 <i class="fas fa-calendar-alt"></i>
                             </a>
-                            <a href="{{ url_for('preventive.group_copy', source_id=g.id) }}" class="btn btn-secondary" title="Copiar grupo">
+                            <a href="{{ url_for('preventive.group_copy', source_id=g.id) }}" class="btn btn-secondary" title="Aplicar a otro equipo o copiar">
                                 <i class="fas fa-copy"></i>
                             </a>
-                            <button type="button" class="btn btn-danger" title="Eliminar grupo" onclick="confirmDelete({{ g.id }}, {{ g.name|tojson|forceescape }})">
+                            <button type="button" class="btn btn-danger" title="Eliminar gama" onclick="confirmDelete({{ g.id }}, {{ g.name|tojson|forceescape }})">
                                 <i class="fas fa-trash"></i>
                             </button>
                         </div>
@@ -141,7 +164,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="7" class="text-center">No hay grupos registrados.</td>
+                    <td colspan="7" class="text-center">Aún no hay gamas. Crea la primera con «Nueva gama».</td>
                 </tr>
                 {% endfor %}
                 </tbody>
