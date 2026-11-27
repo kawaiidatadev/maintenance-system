@@ -1,6 +1,14 @@
 """Explicación de cada pantalla: (qué es, qué haces aquí, qué afecta)."""
 
 PAGES = {
+    'compras.budget': ('Presupuesto de mantenimiento contra el costo real del año.', 'Agrega montos por alcance y rubro; revisa el avance contra lo esperado.', 'No modifica datos.'),
+    'compras.budget_create': ('Agrega un presupuesto anual.', 'Elige año, alcance, rubro y monto.', 'Se compara contra el costo real del año.'),
+    'compras.budget_edit': ('Cambia el monto o las notas de un presupuesto.', 'Presiona Editar, cambia y guarda.', 'Queda registrado en la bitácora.'),
+    'compras.budget_delete': ('Quita un presupuesto.', 'Presiona Quitar y confirma.', 'Se borra el plan (no los costos); queda en la bitácora.'),
+    'compras.erp': ('Intercambio con SAP Business One y sistema oficial de cada dato.', 'Prueba la conexión, exporta consumos, solicitudes o costos, o importa artículos y proveedores.', 'No modifica datos.'),
+    'compras.erp_test': ('Prueba la conexión al Service Layer de SAP Business One.', 'Presiona Probar conexión.', 'Inicia y cierra sesión; no cambia nada en el ERP.'),
+    'compras.erp_export': ('Descarga un archivo para el ERP.', 'Elige periodo y formato y presiona la exportación.', 'No modifica datos.'),
+    'compras.erp_import': ('Importa artículos o proveedores exportados del ERP.', 'Elige el archivo y presiona Importar.', 'Respalda antes; liga códigos del ERP y crea lo que falte.'),
     'tableros.capacity': ('Carga de trabajo contra horas disponibles de cada técnico en la semana.', 'Cambia de semana y revisa quién está saturado o libre.', 'No modifica datos.'),
     'work_orders.labor_add': ('Registra las horas de un técnico en la OT.', 'Elige técnico, fecha y horas y presiona Agregar.', 'La mano de obra de la OT se valúa con la nómina de cada persona.'),
     'work_orders.labor_withdraw': ('Quita un renglón de horas capturado por error.', 'Presiona la X del renglón.', 'Deja registro en la bitácora; la OT recalcula su mano de obra.'),

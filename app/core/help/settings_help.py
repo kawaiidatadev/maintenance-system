@@ -1,6 +1,13 @@
 """Descripción de cada ajuste del Centro de configuración."""
 
 SETTINGS_HELP = {
+    'erp.mode': 'Con SAP Business One, los artículos, su costo, los proveedores y las compras formales viven en el ERP: SAMI genera solicitudes, registra recepciones y exporta los consumos. Sin ERP, SAMI lleva las compras ligeras.',
+    'erp.b1_service_layer_url': 'Ej.: https://servidor-sap:50000/b1s/v1. Sólo se usa para probar la conexión; los intercambios son por archivo.',
+    'erp.b1_company_db': 'Nombre de la base de datos de la empresa en SAP Business One (CompanyDB).',
+    'erp.b1_username': 'Usuario de SAP Business One con permiso de consulta.',
+    'erp.b1_password': 'Se guarda cifrada. Vacío conserva la actual.',
+    'erp.b1_verify_cert': 'Desactívalo sólo si el Service Layer usa un certificado propio de la empresa.',
+    'erp.warehouse_map': 'Una línea por almacén: nombre en SAMI=código en el ERP (por ejemplo «General=01»). Se usa en las exportaciones.',
     'ai.chat_enabled': 'La burbuja aparece en todas las pantallas. Cada usuario puede moverla u ocultarla para sí mismo.',
     'ai.provider': '«Sin IA externa» no necesita internet ni instalar nada: contesta con los datos de SAMI. Con un proveedor, las preguntas abiertas las contesta esa IA (y si falla, SAMI).',
     'ai.base_url': 'Ej.: https://api.openai.com/v1 (ChatGPT), https://api.groq.com/openai/v1, http://servidor:11434/v1 (Ollama), http://servidor:1234/v1 (LM Studio).',

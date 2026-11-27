@@ -298,6 +298,9 @@ def order_status(po_id):
     if action == 'cancelar' and any(float(l.received_qty or 0) > 0 for l in po.lines):
         flash('Ya se recibió parte de la orden: no se cancela. Cierra lo pendiente con el proveedor.', 'warning')
         return redirect(url_for('compras.order_view', po_id=po.id))
+    if action == 'ordenar' and erp_mode() == 'sap_b1' and not (request.form.get('external_doc') or po.external_doc or '').strip():
+        flash('Con SAP Business One como sistema oficial, la compra se hace allá: escribe el folio de la orden de compra del ERP.', 'warning')
+        return redirect(url_for('compras.order_view', po_id=po.id))
     po.status = {'solicitar': 'solicitada', 'ordenar': 'ordenada', 'cancelar': 'cancelada'}[action]
     if action == 'ordenar':
         po.ordered_at = datetime.utcnow()
@@ -383,3 +386,183 @@ def order_export(po_id):
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name=f'{po.number}.xlsx',
                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Presupuesto de mantenimiento contra el costo real
+# ---------------------------------------------------------------------------------------------------------
+def _budget_choices():
+    from app.blueprints.assets.models import AssetLocation
+    from app.models.equipment import Equipment
+    centers = sorted({c for (c,) in db.session.query(Equipment.cost_center).filter(Equipment.cost_center.isnot(None)) if c})
+    return {'equipments': Equipment.query.order_by(Equipment.code).all(), 'locations': AssetLocation.query.order_by(AssetLocation.code).all(),
+            'centers': centers}
+
+
+@compras_bp.route('/presupuesto')
+@login_required
+def budget():
+    from app.models.currency import Currency
+    from app.models.purchasing import BUDGET_RUBROS, BUDGET_SCOPES
+    from app.services.budget import report
+    year = _int('anio', datetime.now().year)
+    data = report(year)
+    return render_template('compras/budget.html', d=data, year=year, rubros=BUDGET_RUBROS, scopes=BUDGET_SCOPES,
+                           rubro_labels=dict(BUDGET_RUBROS), currencies=Currency.query.filter_by(is_active=True).all(), **_budget_choices())
+
+
+def _budget_from_form(b):
+    from app.models.purchasing import BUDGET_RUBROS, BUDGET_SCOPES
+    b.year = _int('year', datetime.now().year)
+    b.scope = request.form.get('scope') if request.form.get('scope') in dict(BUDGET_SCOPES) else 'total'
+    value = {'equipment': request.form.get('scope_equipment'), 'location': request.form.get('scope_location'),
+             'cost_center': (request.form.get('scope_cost_center') or '').strip().upper()}.get(b.scope)
+    b.scope_value = (value or '')[:60] or None
+    b.rubro = request.form.get('rubro') if request.form.get('rubro') in dict(BUDGET_RUBROS) else 'total'
+    b.amount = _float('amount')
+    from app.services.money import base_code
+    b.currency_code = request.form.get('currency_code') or base_code()
+    b.notes = (request.form.get('notes') or '').strip()[:300] or None
+    if not b.amount or b.amount <= 0:
+        return 'Escribe el monto del presupuesto.'
+    if b.scope != 'total' and not b.scope_value:
+        return 'Elige el equipo, la ubicación o el centro de costo del presupuesto.'
+    return None
+
+
+@compras_bp.route('/presupuesto/nuevo', methods=['POST'])
+@login_required
+def budget_create():
+    from app.models.purchasing import Budget
+    b = Budget(created_by_id=current_user.id)
+    error = _budget_from_form(b)
+    if error:
+        flash(error, 'danger')
+    else:
+        dup = Budget.query.filter_by(year=b.year, scope=b.scope, scope_value=b.scope_value, rubro=b.rubro).first()
+        if dup:
+            flash('Ya hay un presupuesto con ese año, alcance y rubro: edítalo.', 'warning')
+        else:
+            db.session.add(b)
+            db.session.commit()
+            flash('Presupuesto registrado.', 'success')
+    return redirect(url_for('compras.budget', anio=b.year or datetime.now().year))
+
+
+@compras_bp.route('/presupuesto/<int:budget_id>/editar', methods=['POST'])
+@login_required
+def budget_edit(budget_id):
+    from app.models.purchasing import Budget
+    b = Budget.query.get_or_404(budget_id)
+    old = (b.amount, b.rubro, b.scope, b.scope_value)
+    error = _budget_from_form(b)
+    if error:
+        db.session.rollback()
+        flash(error, 'danger')
+    else:
+        db.session.commit()
+        from app.core.access import audit
+        audit('purchasing', 'Presupuesto modificado', f'{b.year} {b.scope} {b.scope_value or ""} {b.rubro}: {old[0]} → {b.amount}')
+        flash('Presupuesto actualizado.', 'success')
+    return redirect(url_for('compras.budget', anio=b.year))
+
+
+@compras_bp.route('/presupuesto/<int:budget_id>/borrar', methods=['POST'])
+@login_required
+def budget_delete(budget_id):
+    """Un presupuesto es un plan, no un movimiento: se puede quitar (queda en la bitácora)."""
+    from app.core.access import audit
+    from app.models.purchasing import Budget
+    b = Budget.query.get_or_404(budget_id)
+    year = b.year
+    audit('purchasing', 'Presupuesto quitado', f'{b.year} {b.scope} {b.scope_value or ""} {b.rubro}: {b.amount} {b.currency_code}')
+    db.session.delete(b)
+    db.session.commit()
+    flash('Presupuesto quitado.', 'info')
+    return redirect(url_for('compras.budget', anio=year))
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Integración con SAP Business One
+# ---------------------------------------------------------------------------------------------------------
+@compras_bp.route('/erp')
+@login_required
+def erp():
+    from app.models.setting import Setting
+    from app.services import erp as svc
+    from app.blueprints.spare_parts.models import SparePart
+    from app.models.supplier import Supplier
+    stats = {'parts': SparePart.query.filter_by(is_active=True).count(),
+             'parts_linked': SparePart.query.filter(SparePart.is_active.is_(True), SparePart.external_code.isnot(None), SparePart.external_code != '').count(),
+             'suppliers': Supplier.query.filter_by(is_active=True).count(),
+             'suppliers_linked': Supplier.query.filter(Supplier.is_active.is_(True), Supplier.external_code.isnot(None), Supplier.external_code != '').count()}
+    configured = bool(Setting.get('erp.b1_service_layer_url'))
+    today = date.today()
+    return render_template('compras/erp.html', mode=svc.mode(), modes=svc.MODES, truth=svc.SOURCE_OF_TRUTH, stats=stats,
+                           configured=configured, first=today.replace(day=1).isoformat(), today=today.isoformat())
+
+
+@compras_bp.route('/erp/probar', methods=['POST'])
+@login_required
+def erp_test():
+    from app.services.erp import test_connection
+    ok, message = test_connection()
+    from app.core.access import audit
+    audit('purchasing', 'Prueba de conexión al ERP', 'correcta' if ok else 'fallida')
+    flash(message, 'success' if ok else 'danger')
+    return redirect(url_for('compras.erp'))
+
+
+@compras_bp.route('/erp/exportar/<kind>')
+@login_required
+def erp_export(kind):
+    from app.services import erp as svc
+    fmt = request.args.get('formato') if request.args.get('formato') in ('csv', 'json', 'xlsx') else 'xlsx'
+
+    def _d(name):
+        try:
+            return datetime.strptime(request.args.get(name) or '', '%Y-%m-%d').date()
+        except ValueError:
+            return None
+    if kind == 'consumos':
+        rows, name = svc.consumption_rows(_d('desde'), _d('hasta')), 'SAMI_consumos'
+    elif kind == 'solicitudes':
+        rows, name = svc.purchase_request_rows(), 'SAMI_solicitudes_compra'
+    elif kind == 'centros':
+        rows, name = svc.cost_center_rows(_d('desde'), _d('hasta')), 'SAMI_costo_por_centro'
+    else:
+        flash('Exportación desconocida.', 'warning')
+        return redirect(url_for('compras.erp'))
+    data, mime, filename = svc.to_file(rows, fmt, name)
+    from app.core.access import audit
+    audit('purchasing', 'Exportación al ERP', f'{filename}: {len(rows)} renglón(es)')
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=filename, mimetype=mime)
+
+
+@compras_bp.route('/erp/importar/<kind>', methods=['POST'])
+@login_required
+def erp_import(kind):
+    from app.services import erp as svc
+    f = request.files.get('archivo')
+    if not f or not f.filename:
+        flash('Elige el archivo exportado del ERP (Excel o CSV).', 'warning')
+        return redirect(url_for('compras.erp'))
+    try:
+        if kind == 'articulos':
+            r = svc.import_items(f.stream, f.filename, current_user, create_missing=request.form.get('crear') == '1')
+            msg = (f'{r["rows"]} renglón(es): {r["linked"]} refacción(es) ligadas a su ItemCode, {r["priced"]} precio(s) actualizados'
+                   f', {r["created"]} creadas.') + (f' Sin coincidencia: {", ".join(r["missing"][:15])}{"…" if len(r["missing"]) > 15 else ""}.' if r['missing'] else '')
+        elif kind == 'proveedores':
+            r = svc.import_suppliers(f.stream, f.filename, current_user)
+            msg = f'{r["rows"]} renglón(es): {r["created"]} proveedor(es) nuevos, {r["linked"]} ligados a su CardCode.'
+        else:
+            flash('Importación desconocida.', 'warning')
+            return redirect(url_for('compras.erp'))
+    except Exception as exc:   # noqa: BLE001
+        db.session.rollback()
+        flash(f'No se pudo leer el archivo: {exc.__class__.__name__}. Usa la exportación a Excel o CSV de SAP Business One.', 'danger')
+        return redirect(url_for('compras.erp'))
+    from app.core.access import audit
+    audit('purchasing', f'Importación del ERP ({kind})', msg[:500])
+    flash(msg, 'success')
+    return redirect(url_for('compras.erp'))

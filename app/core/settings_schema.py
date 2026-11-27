@@ -202,6 +202,18 @@ SEGMENTS = [
                 'Unidades estandarizadas y foto obligatoria en actividades de medición', [
             Field('measurement.photo_required', 'Exigir foto en las actividades de medición', 'bool', True),
         ], link='config.units'),
+        Section('erp', 'Integración con ERP (SAP Business One)', 'fa-right-left',
+                'Qué sistema es el oficial de compras, artículos y proveedores, y la conexión al Service Layer', [
+            Field('erp.mode', 'Sistema oficial de compras y artículos', 'select', 'none', choices=(
+                ('none', 'Sin ERP: SAMI lleva proveedores y compras ligeras'),
+                ('sap_b1', 'SAP Business One (SAMI exporta solicitudes y consumos)'))),
+            Field('erp.b1_service_layer_url', 'Dirección del Service Layer', default=''),
+            Field('erp.b1_company_db', 'Base de datos de la empresa (CompanyDB)', default=''),
+            Field('erp.b1_username', 'Usuario de SAP Business One', default=''),
+            Field('erp.b1_password', 'Contraseña', 'password', ''),
+            Field('erp.b1_verify_cert', 'Verificar certificado del servidor', 'bool', True),
+            Field('erp.warehouse_map', 'Equivalencia de almacenes (SAMI=ERP)', 'textarea', ''),
+        ], link='compras.erp'),
         Section('herramientas', 'Herramientas', 'fa-wrench', 'Préstamos y confirmación', [
             Field('tools.max_loan_days', 'Días máximos de préstamo', 'int', 7, min=1, max=365),
             Field('tools.require_confirmation', 'Exigir confirmar todas las herramientas al ejecutar', 'bool', False),

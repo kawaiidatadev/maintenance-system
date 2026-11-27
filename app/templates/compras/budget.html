@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Presupuesto contra real{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-scale-balanced me-2"></i>Presupuesto de mantenimiento contra real</h2>
+  <form method="GET" class="d-flex gap-2"><input type="number" class="form-control" style="max-width:110px" name="anio" value="{{ year }}" min="2000" max="2100" aria-label="Año" onchange="this.form.submit()"></form>
+</div>
+<p class="text-muted small mb-3">El real se calcula igual que en los reportes de costos (refacciones, servicios externos, mano de obra y paro, en {{ d.currency }}).
+  Lo esperado es lineal: al día de hoy va {{ d.elapsed_pct|int }} % del año. En rojo lo que va más de 10 % arriba de lo esperado.</p>
+{% if d.rows %}
+<div class="table-responsive"><table class="table align-middle">
+  <thead><tr><th>Alcance</th><th>Rubro</th><th class="text-end">Presupuesto</th><th class="text-end">Esperado a hoy</th><th class="text-end">Real</th><th style="min-width:200px">Avance</th><th></th></tr></thead>
+  <tbody>{% for r in d.rows %}{% set b = r.budget %}
+    <tr><td>{{ r.scope_label }}{% if b.notes %}<div class="small text-muted">{{ b.notes }}</div>{% endif %}</td>
+      <td>{{ rubro_labels.get(b.rubro, b.rubro) }}</td>
+      <td class="text-end">{{ fmt_money(r.amount, d.currency) if r.amount is not none else ('Sin tasa ' ~ b.currency_code) }}</td>
+      <td class="text-end">{{ fmt_money(r.expected, d.currency) if r.expected is not none else '—' }}</td>
+      <td class="text-end">{{ fmt_money(r.actual.amount, d.currency) }}{% if r.actual.missing %} <span class="text-warning" title="Montos sin tasa de cambio">*</span>{% endif %}</td>
+      <td><div class="progress" style="height:18px" role="progressbar" aria-label="Avance del presupuesto" aria-valuenow="{{ r.pct or 0 }}" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-bar bg-{{ r.level }}" style="width: {{ [r.pct or 0, 100]|min }}%">{{ ('%.0f'|format(r.pct) ~ ' %') if r.pct is not none else '' }}</div></div></td>
+      <td class="text-end text-nowrap">{% if has_perm('purchasing', 'editar') %}
+        <button type="button" class="btn btn-sm btn-link" data-bs-toggle="collapse" data-bs-target="#bud{{ b.id }}" aria-label="Editar">Editar</button>{% endif %}
+        {% if has_perm('purchasing', 'eliminar') %}<form method="POST" action="{{ url_for('compras.budget_delete', budget_id=b.id) }}" class="d-inline" onsubmit="return confirm('¿Quitar este presupuesto?')"><button class="btn btn-sm btn-link text-danger">Quitar</button></form>{% endif %}</td></tr>
+    {% if has_perm('purchasing', 'editar') %}
+    <tr class="collapse" id="bud{{ b.id }}"><td colspan="7" class="bg-light">
+      <form method="POST" action="{{ url_for('compras.budget_edit', budget_id=b.id) }}" class="row g-2 align-items-end">
+        <input type="hidden" name="year" value="{{ b.year }}"><input type="hidden" name="scope" value="{{ b.scope }}">
+        <input type="hidden" name="scope_equipment" value="{{ b.scope_value or '' }}"><input type="hidden" name="scope_location" value="{{ b.scope_value or '' }}"><input type="hidden" name="scope_cost_center" value="{{ b.scope_value or '' }}">
+        <input type="hidden" name="rubro" value="{{ b.rubro }}"><input type="hidden" name="currency_code" value="{{ b.currency_code }}">
+        <div class="col-md-3"><label class="form-label small" for="amount{{ b.id }}">Monto</label><input class="form-control form-control-sm" id="amount{{ b.id }}" name="amount" value="{{ b.amount }}" inputmode="decimal"></div>
+        <div class="col-md-6"><label class="form-label small" for="notes{{ b.id }}">Notas</label><input class="form-control form-control-sm" id="notes{{ b.id }}" name="notes" maxlength="300" value="{{ b.notes or '' }}"></div>
+        <div class="col-md-3"><button class="btn btn-sm btn-primary">Guardar</button></div>
+      </form></td></tr>{% endif %}
+  {% endfor %}</tbody>
+</table></div>
+{% if d.planned %}<p class="small">Presupuesto total de la planta: <strong>{{ fmt_money(d.planned, d.currency) }}</strong> · gastado: <strong>{{ fmt_money(d.spent, d.currency) }}</strong>.</p>{% endif %}
+{% else %}
+<div class="alert alert-light border">No hay presupuesto para {{ year }}. Agrega uno abajo (por ejemplo, el total de la planta y luego por centro de costo o por equipo crítico).</div>
+{% endif %}
+{% if has_perm('purchasing', 'crear') %}
+<div class="card"><div class="card-body">
+  <h6>Agregar presupuesto</h6>
+  <form method="POST" action="{{ url_for('compras.budget_create') }}" class="row g-2 align-items-end" id="budgetForm">
+    <div class="col-6 col-md-1"><label class="form-label small" for="year">Año</label><input type="number" class="form-control form-control-sm" id="year" name="year" value="{{ year }}"></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="scope">Alcance</label>
+      <select class="form-select form-select-sm" id="scope" name="scope">{% for k, v in scopes %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-3" data-scope="equipment" hidden><label class="form-label small" for="scope_equipment">Equipo</label>
+      <select class="form-select form-select-sm" id="scope_equipment" name="scope_equipment">{% for e in equipments %}<option value="{{ e.id }}">{{ e.code }} · {{ e.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-3" data-scope="location" hidden><label class="form-label small" for="scope_location">Ubicación técnica</label>
+      <select class="form-select form-select-sm" id="scope_location" name="scope_location">{% for l in locations %}<option value="{{ l.id }}">{{ l.code }} · {{ l.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-3" data-scope="cost_center" hidden><label class="form-label small" for="scope_cost_center">Centro de costo</label>
+      <input class="form-control form-control-sm" id="scope_cost_center" name="scope_cost_center" list="ccList" maxlength="60"><datalist id="ccList">{% for c in centers %}<option value="{{ c }}">{% endfor %}</datalist></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="rubro">Rubro</label>
+      <select class="form-select form-select-sm" id="rubro" name="rubro">{% for k, v in rubros %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="amount">Monto anual</label><input class="form-control form-control-sm" id="amount" name="amount" inputmode="decimal" required></div>
+    <div class="col-6 col-md-1"><label class="form-label small" for="currency_code">Moneda</label>
+      <select class="form-select form-select-sm" id="currency_code" name="currency_code">{% for c in currencies %}<option value="{{ c.code }}" {{ 'selected' if c.code == d.currency }}>{{ c.code }}</option>{% endfor %}</select></div>
+    <div class="col-md-4"><label class="form-label small" for="notes">Notas</label><input class="form-control form-control-sm" id="notes" name="notes" maxlength="300"></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-primary w-100"><i class="fas fa-plus me-1"></i>Agregar</button></div>
+  </form>
+</div></div>
+<script>
+(function () {
+    var sel = document.getElementById('scope');
+    function sync() { document.querySelectorAll('#budgetForm [data-scope]').forEach(function (el) { el.hidden = el.getAttribute('data-scope') !== sel.value; }); }
+    sel.addEventListener('change', sync); sync();
+})();
+</script>
+{% endif %}
+{% endblock %}

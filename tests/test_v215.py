@@ -477,3 +477,111 @@ def test_group_form_saves_duration_and_counter(app, admin_client, plant):
     g = db.session.get(FrequencyGroup, plant['group'])
     page = admin_client.get(f'/preventive/groups/edit/{g.id}').get_data(as_text=True)
     assert 'estimated_minutes' in page and 'counter_interval_hours' in page
+
+
+# --------------------------------------------------------------------------- fase 5 · presupuesto contra real
+def test_budget_against_actual_by_scope(app, admin_client, plant):
+    from app import db
+    from app.blueprints.consumables.models import ConsumptionRecord
+    from app.models.equipment import Equipment
+    from app.models.purchasing import Budget
+    from app.models.work_order import WorkOrder
+    from app.services.budget import report
+    year = date.today().year
+    db.session.get(Equipment, plant['a']).cost_center = 'CC-PRE'
+    wo = WorkOrder(number='OT-BUD-1', equipment_id=plant['a'], problem_description='x', status='closed', work_type='corrective',
+                   created_at=datetime.utcnow(), completion_date=datetime.utcnow())
+    db.session.add(wo)
+    db.session.flush()
+    db.session.add(ConsumptionRecord(spare_part_id=plant['grease'], quantity=2, work_order_id=wo.id, equipment_id=plant['a'], work_type='corrective',
+                                     unit_cost=500, currency_code='MXN', unit_cost_base=500))
+    db.session.commit()
+    admin_client.post('/compras/presupuesto/nuevo', data={'year': str(year), 'scope': 'total', 'rubro': 'total', 'amount': '12000', 'currency_code': 'MXN'})
+    admin_client.post('/compras/presupuesto/nuevo', data={'year': str(year), 'scope': 'cost_center', 'scope_cost_center': 'cc-pre', 'rubro': 'parts',
+                                                         'amount': '5000', 'currency_code': 'MXN'})
+    admin_client.post('/compras/presupuesto/nuevo', data={'year': str(year), 'scope': 'equipment', 'scope_equipment': str(plant['b']), 'rubro': 'total',
+                                                         'amount': '1000', 'currency_code': 'MXN'})
+    admin_client.post('/compras/presupuesto/nuevo', data={'year': str(year), 'scope': 'total', 'rubro': 'total', 'amount': '1', 'currency_code': 'MXN'})  # duplicado
+    assert Budget.query.count() == 3
+    rows = {(r['budget'].scope, r['budget'].rubro): r for r in report(year)['rows']}
+    assert float(rows[('total', 'total')]['actual'].amount) == 1000.0
+    assert float(rows[('cost_center', 'parts')]['actual'].amount) == 1000.0
+    assert float(rows[('equipment', 'total')]['actual'].amount) == 0.0
+    assert rows[('cost_center', 'parts')]['budget'].scope_value == 'CC-PRE'
+    page = admin_client.get(f'/compras/presupuesto?anio={year}').get_data(as_text=True)
+    assert 'Centro de costo: CC-PRE' in page and 'PR-02' in page
+    b = Budget.query.filter_by(scope='equipment').first()
+    admin_client.post(f'/compras/presupuesto/{b.id}/editar', data={'year': str(year), 'scope': 'equipment', 'scope_equipment': str(plant['b']),
+                                                                   'rubro': 'total', 'amount': '2500', 'currency_code': 'MXN'})
+    assert float(db.session.get(Budget, b.id).amount) == 2500
+    admin_client.post(f'/compras/presupuesto/{b.id}/borrar')
+    assert Budget.query.count() == 2
+
+
+# --------------------------------------------------------------------------- fase 6 · SAP Business One
+def test_erp_exports_and_imports(app, admin_client, plant):
+    import openpyxl
+    from app import db
+    from app.blueprints.consumables.models import ConsumptionRecord
+    from app.blueprints.spare_parts.models import SparePart
+    from app.models.setting import Setting
+    from app.models.supplier import Supplier
+    from app.models.work_order import WorkOrder
+    wo = WorkOrder(number='OT-ERP-1', equipment_id=plant['a'], problem_description='x', status='closed', cost_center='CC-9',
+                   completion_date=datetime.utcnow())
+    db.session.add(wo)
+    db.session.flush()
+    db.session.add(ConsumptionRecord(spare_part_id=plant['grease'], quantity=3, work_order_id=wo.id, equipment_id=plant['a'], work_type='corrective',
+                                     unit_cost=10, currency_code='MXN', unit_cost_base=10))
+    Setting.set('erp.warehouse_map', 'General=01')
+    db.session.commit()
+    page = admin_client.get('/compras/erp').get_data(as_text=True)
+    assert 'Sistema oficial de cada dato' in page
+    resp = admin_client.get('/compras/erp/exportar/consumos?formato=json')
+    rows = resp.get_json()
+    assert rows[0]['OT'] == 'OT-ERP-1' and rows[0]['CostingCode'] == 'CC-9' and rows[0]['SinItemCode'] == 'Falta ItemCode'
+    assert admin_client.get('/compras/erp/exportar/centros?formato=csv').data.decode('utf-8-sig').startswith('CostingCode')
+    assert admin_client.get('/compras/erp/exportar/solicitudes').data[:2] == b'PK'
+    # importar artículos (por código igual) y proveedores
+    wb = openpyxl.Workbook()
+    wb.active.append(['ItemCode', 'ItemName', 'Price'])
+    wb.active.append(['CON-0001', 'Grasa EP2', '88.5'])
+    wb.active.append(['NO-EXISTE', 'Otra', '1'])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    Setting.set('erp.mode', 'sap_b1')
+    db.session.commit()
+    admin_client.post('/compras/erp/importar/articulos', data={'archivo': (buf, 'items.xlsx')}, content_type='multipart/form-data')
+    p = db.session.get(SparePart, plant['grease'])
+    assert p.external_code == 'CON-0001' and float(p.unit_price) == 88.5
+    assert SparePart.query.filter_by(code='NO-EXISTE').first() is None
+    csv_data = io.BytesIO('CardCode,CardName,LicTradNum\nP0001,Rodamientos del Bajío,RBA990101AAA\n'.encode('utf-8'))
+    admin_client.post('/compras/erp/importar/proveedores', data={'archivo': (csv_data, 'bp.csv')}, content_type='multipart/form-data')
+    s = Supplier.query.filter_by(external_code='P0001').first()
+    assert s is not None and s.name == 'Rodamientos del Bajío' and s.tax_id == 'RBA990101AAA'
+
+
+def test_erp_mode_requires_external_doc_and_test_connection_validates(app, admin_client, plant):
+    from app import db
+    from app.models.purchasing import PurchaseOrder, PurchaseOrderLine
+    from app.models.setting import Setting
+    from app.services.erp import test_connection
+    Setting.set('erp.mode', 'sap_b1')
+    po = PurchaseOrder(number='OC-T-1', status='solicitada')
+    po.lines.append(PurchaseOrderLine(spare_part_id=plant['grease'], quantity=1))
+    db.session.add(po)
+    db.session.commit()
+    admin_client.post(f'/compras/ordenes/{po.id}/estado', data={'accion': 'ordenar'})
+    assert db.session.get(PurchaseOrder, po.id).status == 'solicitada'
+    admin_client.post(f'/compras/ordenes/{po.id}/estado', data={'accion': 'ordenar', 'external_doc': '4501'})
+    assert db.session.get(PurchaseOrder, po.id).status == 'ordenada'
+    ok, msg = test_connection()
+    assert not ok and 'Faltan datos' in msg
+    Setting.set('erp.b1_service_layer_url', 'http://inseguro')
+    Setting.set('erp.b1_company_db', 'X')
+    Setting.set('erp.b1_username', 'u')
+    from app.services.mailer import encrypt_secret
+    Setting.set('erp.b1_password', encrypt_secret('p'))
+    ok, msg = test_connection()
+    assert not ok and 'https' in msg

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Integración con ERP{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-right-left me-2"></i>Integración con SAP Business One</h2>
+  {% if has_perm('settings', 'configurar') %}<a class="btn btn-outline-secondary" href="{{ url_for('config.section', key='erp') }}"><i class="fas fa-gear me-1"></i>Ajustes de conexión</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">Cada dato tiene un solo sistema oficial: SAMI no duplica la contabilidad. El intercambio es por archivo (Excel, CSV o JSON) para que el área de sistemas lo cargue con sus herramientas (DTW o Service Layer).</p>
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="card h-100"><div class="card-body small">
+    <h6>Modo actual</h6>
+    <p class="mb-2"><span class="badge bg-{{ 'primary' if mode == 'sap_b1' else 'secondary' }}">{{ dict(modes).get(mode, mode) }}</span></p>
+    <dl class="row mb-2">
+      <dt class="col-8">Refacciones con ItemCode</dt><dd class="col-4">{{ stats.parts_linked }} / {{ stats.parts }}</dd>
+      <dt class="col-8">Proveedores con CardCode</dt><dd class="col-4">{{ stats.suppliers_linked }} / {{ stats.suppliers }}</dd>
+    </dl>
+    {% if has_perm('purchasing', 'editar') %}<form method="POST" action="{{ url_for('compras.erp_test') }}">
+      <button class="btn btn-sm btn-outline-primary" {{ 'disabled' if not configured }} data-loading-text="Probando la conexión…"><i class="fas fa-plug me-1"></i>Probar conexión</button>
+      {% if not configured %}<div class="form-text">Primero captura la dirección del Service Layer en los ajustes.</div>{% endif %}</form>{% endif %}
+  </div></div></div>
+  <div class="col-lg-8"><div class="card h-100"><div class="card-body">
+    <h6>Exportar para el ERP</h6>
+    <form method="GET" class="row g-2 align-items-end mb-2" id="erpExport">
+      <div class="col-6 col-md-3"><label class="form-label small" for="desde">Desde</label><input type="date" class="form-control form-control-sm" id="desde" name="desde" value="{{ first }}"></div>
+      <div class="col-6 col-md-3"><label class="form-label small" for="hasta">Hasta</label><input type="date" class="form-control form-control-sm" id="hasta" name="hasta" value="{{ today }}"></div>
+      <div class="col-6 col-md-2"><label class="form-label small" for="formato">Formato</label>
+        <select class="form-select form-select-sm" id="formato" name="formato"><option value="xlsx">Excel</option><option value="csv">CSV</option><option value="json">JSON</option></select></div>
+    </form>
+    <div class="list-group small">
+      <a class="list-group-item list-group-item-action" data-export="consumos" data-no-loader href="{{ url_for('compras.erp_export', kind='consumos') }}"><strong>Consumos de refacciones por OT</strong> — ItemCode, cantidad, almacén y centro de costo para la salida de mercancía. Marca los artículos sin ItemCode.</a>
+      <a class="list-group-item list-group-item-action" data-export="solicitudes" data-no-loader href="{{ url_for('compras.erp_export', kind='solicitudes') }}"><strong>Solicitudes de compra</strong> — las órdenes de SAMI en estado «Solicitada», con CardCode e ItemCode.</a>
+      <a class="list-group-item list-group-item-action" data-export="centros" data-no-loader href="{{ url_for('compras.erp_export', kind='centros') }}"><strong>Costo de mantenimiento por centro de costo</strong> — para conciliar contra la contabilidad (no se contabiliza desde SAMI).</a>
+    </div>
+  </div></div></div>
+</div>
+{% if has_perm('purchasing', 'editar') %}
+<div class="row g-3 mb-3">
+  <div class="col-md-6"><div class="card h-100"><div class="card-body small">
+    <h6>Importar artículos del ERP</h6>
+    <p class="text-muted">Exporta de SAP Business One la lista de artículos (ItemCode, ItemName y, si quieres, el precio). SAMI liga cada refacción con su ItemCode por código igual
+      {% if mode == 'sap_b1' %}y toma el precio del ERP{% endif %}. Respalda antes.</p>
+    <form method="POST" action="{{ url_for('compras.erp_import', kind='articulos') }}" enctype="multipart/form-data">
+      <input type="file" class="form-control form-control-sm mb-2" name="archivo" accept=".xlsx,.xlsm,.csv,.txt" aria-label="Archivo de artículos">
+      <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="crear" name="crear" value="1"><label class="form-check-label" for="crear">Crear en SAMI los artículos que no existan</label></div>
+      <button class="btn btn-sm btn-success" data-loading-text="Importando artículos…">Importar artículos</button></form>
+  </div></div></div>
+  <div class="col-md-6"><div class="card h-100"><div class="card-body small">
+    <h6>Importar proveedores del ERP</h6>
+    <p class="text-muted">Exporta los socios de negocios tipo proveedor (CardCode, CardName, LicTradNum, Phone1, E_Mail). SAMI crea los que falten y liga los existentes por CardCode o por nombre.</p>
+    <form method="POST" action="{{ url_for('compras.erp_import', kind='proveedores') }}" enctype="multipart/form-data">
+      <input type="file" class="form-control form-control-sm mb-2" name="archivo" accept=".xlsx,.xlsm,.csv,.txt" aria-label="Archivo de proveedores">
+      <button class="btn btn-sm btn-success" data-loading-text="Importando proveedores…">Importar proveedores</button></form>
+  </div></div></div>
+</div>
+{% endif %}
+<div class="card"><div class="card-body">
+  <h6>Sistema oficial de cada dato</h6>
+  <div class="table-responsive"><table class="table table-sm small mb-0">
+    <thead><tr><th>Dato</th><th>Sin ERP</th><th>Con SAP Business One</th><th>Cómo se liga</th></tr></thead>
+    <tbody>{% for name, alone, b1, link in truth %}<tr><td>{{ name }}</td><td>{{ alone }}</td><td class="{{ 'fw-semibold' if mode == 'sap_b1' }}">{{ b1 }}</td><td class="text-muted">{{ link }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div></div>
+<script>
+document.querySelectorAll('[data-export]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+        var f = new FormData(document.getElementById('erpExport')), q = new URLSearchParams(f).toString();
+        a.href = a.href.split('?')[0] + '?' + q;
+    });
+});
+</script>
+{% endblock %}

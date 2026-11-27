@@ -152,6 +152,7 @@ MENU = [
             I('Órdenes de compra', 'fa-file-invoice', 'compras.orders', 'purchasing'),
             I('Nueva orden de compra', 'fa-plus', 'compras.order_create', 'purchasing', 'crear'),
             I('Proveedores', 'fa-truck-field', 'compras.suppliers', 'purchasing'),
+            I('Integración con ERP', 'fa-right-left', 'compras.erp', 'purchasing'),
         ]),
         I('Movimientos', 'fa-exchange-alt', module='spare_parts', children=[
             I('Registrar movimiento', 'fa-arrow-right', 'spare_parts.add_movement', 'spare_parts', 'crear', part_id=0),
@@ -186,6 +187,7 @@ MENU = [
     ]),
     ('mejorar', 'Indicadores', 'fa-chart-line', [
         I('Indicadores', 'fa-tachometer-alt', 'metodo.kpis', 'metodo'),
+        I('Presupuesto contra real', 'fa-scale-balanced', 'compras.budget', 'purchasing'),
         I('Confiabilidad', 'fa-heartbeat', 'ram_dashboard.index', 'ram'),
         I('Análisis de fallos', 'fa-microscope', 'metodo.analyses', 'metodo'),
         I('Análisis RCM / FMEA', 'fa-diagram-project', 'reliability.index', 'reliability'),
