@@ -177,7 +177,6 @@ MENU = [
     ]),
     ('personal', 'Personal', 'fa-people-group', [
         I('Costos y nómina', 'fa-sack-dollar', 'personal.index', 'personnel'),
-        I('Capacidad y carga de trabajo', 'fa-people-carry-box', 'tableros.capacity', 'work_orders'),
         I('Agregar persona o sueldo', 'fa-user-plus', 'personal.rate_create', 'personnel', 'crear'),
         I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
         I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),
