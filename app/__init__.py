@@ -284,6 +284,8 @@ def create_app(config_class=None):
     app.jinja_env.globals['unit_choices'] = _unit_choices      # unidades estandarizadas en formularios
     from app.services.money import fmt as _fmt_money
     app.jinja_env.globals['fmt_money'] = _fmt_money            # importe con el símbolo de su moneda
+    from app.models.change_log import history as _change_history
+    app.jinja_env.globals['change_history'] = _change_history  # registro de cambios de un registro
 
     @app.context_processor
     def inject_today():

@@ -39,6 +39,9 @@ class WorkOrder(db.Model):
     resolution_summary = db.Column(db.Text)
     downtime_hours = db.Column(db.Float, default=0)
     labor_hours = db.Column(db.Float)                 # horas hombre reales (mano de obra)
+    estimated_hours = db.Column(db.Float)             # horas hombre estimadas (capacidad)
+    cost_center = db.Column(db.String(40))            # centro de costo (se hereda del equipo)
+    failure_mode_id = db.Column(db.Integer, db.ForeignKey('catalog_values.id'), nullable=True)   # modo de falla del catálogo
     closed_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     closed_by = db.relationship('User', foreign_keys=[closed_by_id])
     closed_at = db.Column(db.DateTime)
@@ -79,6 +82,10 @@ class WorkOrder(db.Model):
     )
 
     measurements = db.Column(db.JSON, nullable=True)
+    # Evidencias vigentes (las quitadas se conservan, pero no se muestran)
+    attachments = db.relationship('Attachment', viewonly=True, lazy=True, order_by='Attachment.uploaded_at',
+                                  primaryjoin='and_(WorkOrder.id == Attachment.work_order_id, '
+                                              'or_(Attachment.is_deleted.is_(None), Attachment.is_deleted.is_(False)))')
 
     # ============================================
     # RELACIÓN CON LOG PREVENTIVO (USANDO back_populates)
@@ -103,6 +110,10 @@ class WorkOrder(db.Model):
             return True
         return False
 
+    def inherit_from_equipment(self):
+        if self.equipment is not None and not self.cost_center:
+            self.cost_center = self.equipment.cost_center
+
     def can_start(self, user):
         return self.status == 'assigned' and self.assigned_to_id == user.id
 
@@ -117,13 +128,9 @@ class WorkOrder(db.Model):
 
     @staticmethod
     def generate_number():
-        from datetime import datetime
-        year = datetime.now().year
-        count = WorkOrder.query.filter(
-            WorkOrder.number.like(f'OT-{year}-%')
-        ).count()
-        sequential = str(count + 1).zfill(4)
-        return f"OT-{year}-{sequential}"
+        """Siguiente folio de la serie OT (por el número más alto usado, no por conteo: no repite tras huecos)."""
+        from app.utils.work_order_utils import generate_work_order_number
+        return generate_work_order_number()
 
     # ============================================================
     # 🔥 VALIDACIÓN DE FECHAS
@@ -193,3 +200,17 @@ def validate_work_order_dates(mapper, connection, target):
         error_msg = " | ".join(errors)
         logger.error(f"Validación de fechas fallida para WorkOrder {target.id or 'Nuevo'}: {error_msg}")
         raise ValueError(error_msg)
+
+
+from sqlalchemy import event as _event
+
+
+@_event.listens_for(WorkOrder, 'before_insert')
+def _wo_cost_center(mapper, connection, target):
+    """Una OT nueva toma el centro de costo de su equipo (para cargar el costo donde corresponde)."""
+    if target.cost_center or not target.equipment_id:
+        return
+    from sqlalchemy import text
+    row = connection.execute(text('SELECT cost_center FROM equipment WHERE id = :i'), {'i': target.equipment_id}).first()
+    if row and row[0]:
+        target.cost_center = row[0]

@@ -254,7 +254,8 @@ def study_create_order(study_id):
     if study.work_order_id:
         return redirect(url_for('work_orders.view_order', id=study.work_order_id))
     plan = study.plan
-    number = f'MUE-{datetime.utcnow():%y%m%d}-{study.id:04d}'
+    from app.utils.work_order_utils import generate_work_order_number
+    number = generate_work_order_number()
     cpk = f'Cpk {study.cpk:.2f}' if study.cpk is not None else 'sin Cpk'
     order = WorkOrder(number=number, equipment_id=study.equipment_id, created_by_id=current_user.id,
                       problem_description=(f'Muestreo «{plan.name}» {study.result_info[0].lower()} ({cpk}, '
@@ -627,7 +628,8 @@ def variables_record_new(equipment_id):
         if bad and request.form.get('crear_ot') and current_user.can('work_orders', 'crear'):
             from app.models.work_order import WorkOrder
             text = '; '.join(f'{v.name} = {val:g} {v.unit_code} (rango {v.range_label})' for v, val in bad)
-            order = WorkOrder(number=f'VAR-{datetime.utcnow():%y%m%d%H%M%S}', equipment_id=eq.id, created_by_id=current_user.id,
+            from app.utils.work_order_utils import generate_work_order_number
+            order = WorkOrder(number=generate_work_order_number(), equipment_id=eq.id, created_by_id=current_user.id,
                               work_type='corrective', status='open', priority_level='P2',
                               problem_description=f'Variables fuera de rango en la ronda de medición: {text}.')
             db.session.add(order)

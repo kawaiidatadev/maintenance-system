@@ -58,6 +58,7 @@
                         <th>Referencia</th>
                         <th>Descripción</th>
                         <th>Realizado por</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -87,9 +88,13 @@
                          </td>
                         <td>{{ m.description or '-' }}</td>
                         <td>{{ m.performed_by.username if m.performed_by else 'Sistema' }}</td>
+                        <td class="text-end">{% if m.reversal_of_id %}<span class="badge text-bg-light border" title="Revierte el movimiento {{ m.reversal_of_id }}">reverso de {{ m.reversal_of_id }}</span>
+                          {% elif m.id in reversed_ids %}<span class="badge text-bg-secondary">revertido</span>
+                          {% elif has_perm('spare_parts', 'editar') %}<form method="POST" action="{{ url_for('spare_parts.movement_reverse', movement_id=m.id) }}" class="d-inline" onsubmit="return confirm('¿Revertir este movimiento con uno inverso? Queda ligado al original.');">
+                            <input type="hidden" name="reason" value="Corrección desde el historial"><button class="btn btn-sm btn-outline-secondary" title="Revertir con un movimiento inverso"><i class="fas fa-rotate-left"></i></button></form>{% endif %}</td>
                     </tr>
                     {% else %}
-                    <tr><td colspan="8" class="text-center">No hay movimientos registrados</td></tr>
+                    <tr><td colspan="9" class="text-center">No hay movimientos registrados</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

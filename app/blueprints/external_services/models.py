@@ -11,6 +11,7 @@ class ExternalService(db.Model):
     description = db.Column(db.Text, nullable=True)
 
     provider_name = db.Column(db.String(200), nullable=True)
+    supplier_id = db.Column(db.Integer, db.ForeignKey('suppliers.id'), nullable=True)
     provider_contact = db.Column(db.String(100), nullable=True)
     cost = db.Column(db.Numeric(20, 16), nullable=True)  # costo total (20 dígitos, 16 decimales)
 

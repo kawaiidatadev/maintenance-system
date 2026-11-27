@@ -256,22 +256,23 @@ def toggle_area(id):
 @line_stops_admin_required
 def delete_area(id):
     from app.models.areas import AreaResponsible
-    print(f"🔍 DEBUG: Eliminando área ID={id}")
-
     try:
         area = Area.query.get(id)
         if not area:
             return jsonify({'success': False, 'error': 'Área no encontrada'})
 
-        # Eliminar responsables del área actual
+        from app.models.user import User
+        from app.blueprints.line_stops.models import LineStop
+        from app.blueprints.documents.models import Document
+        in_use = {'subáreas': Area.query.filter_by(parent_id=area.id).count(),
+                  'usuarios': User.query.filter_by(area_id=area.id).count(),
+                  'paros de línea': LineStop.query.filter_by(area_id=area.id).count(),
+                  'documentos': Document.query.filter_by(area_id=area.id).count()}
+        in_use = {k: v for k, v in in_use.items() if v}
+        if in_use:
+            return jsonify({'success': False, 'error': 'El área está en uso (' + ', '.join(f'{v} {k}' for k, v in in_use.items())
+                            + '). Desactívala en lugar de borrarla para conservar el historial.'})
         AreaResponsible.query.filter_by(area_id=area.id).delete()
-
-        # Eliminar subáreas
-        children = Area.query.filter_by(parent_id=area.id).all()
-        for child in children:
-            AreaResponsible.query.filter_by(area_id=child.id).delete()
-            db.session.delete(child)
-
         db.session.delete(area)
         db.session.commit()
 

@@ -49,6 +49,10 @@ class SparePart(db.Model, CurrencyMixin):
     serial_number = db.Column(db.String(100))
     supplier = db.Column(db.String(200))
     supplier_part_number = db.Column(db.String(100))
+    supplier_id = db.Column(db.Integer, db.ForeignKey('suppliers.id'), nullable=True)
+    external_code = db.Column(db.String(60))          # código de artículo en el ERP
+    is_discontinued = db.Column(db.Boolean, default=False)   # el fabricante ya no la surte (obsolescencia)
+    replacement_part_id = db.Column(db.Integer, db.ForeignKey('spare_parts.id'), nullable=True)
     category = db.Column(db.String(50))
     technical_data = db.Column(db.JSON)
     unit = db.Column(db.String(20), default='pieza')
@@ -191,6 +195,7 @@ class SparePartMovement(db.Model):
     description = db.Column(db.Text)
     performed_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=True)
+    reversal_of_id = db.Column(db.Integer, db.ForeignKey('spare_part_movements.id'), nullable=True)   # movimiento que revierte
     preventive_execution_log_id = db.Column(db.Integer, db.ForeignKey('preventive_execution_log.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

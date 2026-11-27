@@ -1,6 +1,7 @@
 """Explicación de cada pantalla: (qué es, qué haces aquí, qué afecta)."""
 
 PAGES = {
+    'spare_parts.movement_reverse': ('Revierte un movimiento de inventario con su movimiento inverso, ligado al original.', 'Presiona el botón de revertir en el historial de movimientos.', 'Corrige la existencia y, si era una salida a una OT, descuenta su costo; el movimiento original se conserva.'),
     'equipment.equipment_section': ('Una pestaña de la ficha del equipo (mantenimiento, órdenes, fallas, refacciones, costos, mediciones, documentos o historial).', 'Se carga al abrir la pestaña.', 'No modifica datos.'),
     'equipment.equipment_dossier_export': ('Expediente completo del equipo en Excel: ficha, órdenes, preventivos, fallas, refacciones, costos e historial.', 'Presiona «Expediente» en la ficha.', 'No modifica datos.'),
     'dashboard.search': ('Búsqueda global: equipos por código, nombre, serie, fabricante, ubicación o código del ERP; también órdenes, refacciones y avisos.', 'Escribe en la caja de arriba y presiona Enter. Si el código coincide exacto, abre la ficha del equipo.', 'No modifica datos.'),

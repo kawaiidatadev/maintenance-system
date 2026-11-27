@@ -1,0 +1,12 @@
+{# Registro de cambios campo por campo. Uso: {% with cl_entity='work_order', cl_id=order.id %}{% include '_change_log.html' %}{% endwith %} #}
+{% set cl_rows = change_history(cl_entity, cl_id) %}
+<details class="card card-body mt-3 small change-log">
+  <summary class="fw-semibold"><i class="fas fa-clock-rotate-left me-1"></i>Registro de cambios ({{ cl_rows|length }})</summary>
+  {% if cl_rows %}
+  <div class="table-responsive mt-2"><table class="table table-sm mb-0">
+    <thead class="table-light"><tr><th>Fecha</th><th>Campo</th><th>Antes</th><th>Después</th><th>Quién</th></tr></thead>
+    <tbody>{% for c in cl_rows %}<tr><td class="text-nowrap">{{ format_datetime(c.created_at) }}</td><td>{{ c.label }}</td>
+      <td class="text-muted">{{ (c.old_value or '—')|truncate(80) }}</td><td>{{ (c.new_value or '—')|truncate(80) }}</td><td>{{ c.username or 'sistema' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="text-muted mb-0 mt-2">Sin cambios registrados desde la versión 2.15.</p>{% endif %}
+</details>

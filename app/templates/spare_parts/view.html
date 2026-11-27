@@ -875,4 +875,5 @@ function saveEquipmentAssignments() {
     });
 }
 </script>
+{% with cl_entity='spare_part', cl_id=part.id %}{% include '_change_log.html' %}{% endwith %}
 {% endblock %}

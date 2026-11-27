@@ -15,6 +15,7 @@ class StandardActivity(db.Model):
     requires_qualification = db.Column(db.Boolean, default=False)  # requiere personal calificado
     is_active = db.Column(db.Boolean, default=True)
     measure_unit_id = db.Column(db.Integer, db.ForeignKey('units_of_measure.id'), nullable=True)  # v2.13
+    task_source = db.Column(db.String(20))  # de dónde sale la tarea: fabricante | protocolo | rcm | experiencia | legal (v2.15)
     measure_unit = db.relationship('UnitOfMeasure', foreign_keys=[measure_unit_id])
 
     # Frecuencia por defecto (sugerida)

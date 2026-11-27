@@ -62,13 +62,9 @@ def tasks():
 # ============================================================
 
 def _next_preventive_number():
-    last_order = WorkOrder.query.order_by(WorkOrder.id.desc()).first()
-    next_id = (last_order.id + 1) if last_order else 1
-    number = f"PRE-G{next_id:04d}"
-    while WorkOrder.query.filter_by(number=number).first():
-        next_id += 1
-        number = f"PRE-G{next_id:04d}"
-    return number
+    """Serie de folios de órdenes preventivas: PRE-2026-0001."""
+    from app.utils.work_order_utils import generate_work_order_number
+    return generate_work_order_number(kind='PRE')
 
 
 def _save_measure_photos(work_order, activities, completed_ids):

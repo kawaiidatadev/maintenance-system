@@ -83,15 +83,21 @@ def delete_file(id):
         flash('No tienes permiso para eliminar archivos', 'danger')
         return redirect(url_for('work_orders.view_order', id=work_order_id))
 
-    # Eliminar archivo físico
-    file_path = static_path(attachment.file_path)
-    if os.path.exists(file_path):
-        os.remove(file_path)
-
-    db.session.delete(attachment)
+    # La evidencia es historia de la OT: no se borra el archivo ni el registro. Se quita de la vista (baja lógica) y,
+    # si la OT ya está terminada o cerrada, ni eso: forma parte del expediente.
+    order = attachment.work_order
+    if order is not None and order.status in ('completed', 'closed'):
+        flash('La OT ya está terminada o cerrada: sus evidencias forman parte del expediente y no se quitan.', 'warning')
+        return redirect(url_for('work_orders.view_order', id=work_order_id))
+    from datetime import datetime as _dt
+    attachment.is_deleted = True
+    attachment.deleted_at = _dt.utcnow()
+    attachment.deleted_by_id = current_user.id
     db.session.commit()
+    from app.core.access import audit
+    audit('work_orders', 'Evidencia quitada', f'{attachment.original_filename} (OT {order.number if order else work_order_id})')
 
-    flash('Archivo eliminado', 'success')
+    flash('Evidencia quitada de la OT (se conserva en el registro).', 'success')
     return redirect(url_for('work_orders.view_order', id=work_order_id))
 
 

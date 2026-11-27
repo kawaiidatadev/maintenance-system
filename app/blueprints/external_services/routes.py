@@ -473,6 +473,11 @@ def hard_delete(id):
         flash('No tienes permiso para borrar definitivamente este servicio.', 'danger')
         return redirect(url_for('external_services.view_service', id=id))
 
+    if (service.cost and float(service.cost) > 0) or service.work_order_id:
+        flash('Este servicio tiene costo u orden de trabajo ligada: es historia de costos y se conserva (queda eliminado, '
+              'pero no se borra definitivamente).', 'warning')
+        return redirect(url_for('external_services.view_service', id=id))
+
     if request.method == 'GET':
         work_order = None
         if service.work_order_id:

@@ -383,12 +383,8 @@ def delete(id):
     activity_count = ActivitySparePart.query.filter_by(spare_part_id=part.id).count()
     equipment_count = EquipmentSparePart.query.filter_by(spare_part_id=part.id).count()
     if activity_count > 0 or equipment_count > 0:
-        flash(
-            f'⚠️ La refacción está asignada a {activity_count} actividad(es) preventiva(s) y {equipment_count} equipo(s). Se eliminarán estas asignaciones.',
-            'warning')
-        ActivitySparePart.query.filter_by(spare_part_id=part.id).delete()
-        EquipmentSparePart.query.filter_by(spare_part_id=part.id).delete()
-        db.session.commit()
+        flash(f'La refacción sigue ligada a {activity_count} actividad(es) y {equipment_count} equipo(s): las ligas se conservan '
+              'como historial (aparecerá como inactiva). Si la reemplaza otra, márcalo en «Reemplazo».', 'warning')
     part.is_active = False
     db.session.commit()
 
@@ -997,7 +993,8 @@ def movements_list():
     warehouses = db.session.query(SparePartMovement.warehouse).distinct().all()
     warehouses = [w[0] for w in warehouses if w[0]]
 
-    return render_template('spare_parts/movements_list.html',
+    reversed_ids = {r for (r,) in db.session.query(SparePartMovement.reversal_of_id).filter(SparePartMovement.reversal_of_id.isnot(None))}
+    return render_template('spare_parts/movements_list.html', reversed_ids=reversed_ids,
                            movements=movements,
                            pagination=pagination,
                            spare_part_search=spare_part_search,
@@ -1643,3 +1640,44 @@ def preview_merge_locations():
             })
 
     return jsonify(preview_data)
+
+
+@spare_parts_bp.route('/movimiento/<int:movement_id>/reversar', methods=['POST'])
+@login_required
+def movement_reverse(movement_id):
+    """Corrige un movimiento con su movimiento inverso, ligado al original (como cancelar un documento en un ERP).
+    Si la salida se cargó a una OT, también se descuenta su costo con un consumo negativo."""
+    from app.blueprints.consumables.models import ConsumptionRecord
+    from app.blueprints.spare_parts.services import register_movement
+    mov = SparePartMovement.query.get_or_404(movement_id)
+    back = request.referrer or url_for('spare_parts.movements_list')
+    if mov.reversal_of_id:
+        flash('Ese movimiento ya es un reverso; no se revierte otra vez.', 'warning')
+        return redirect(back)
+    if SparePartMovement.query.filter_by(reversal_of_id=mov.id).first():
+        flash('Ese movimiento ya se revirtió.', 'warning')
+        return redirect(back)
+    reason = (request.form.get('reason') or '').strip()[:200] or 'Corrección'
+    opposite = 'in' if mov.movement_type == 'out' else 'out'
+    ok = register_movement(spare_part_id=mov.spare_part_id, quantity=float(mov.quantity), movement_type=opposite,
+                           warehouse=mov.warehouse or 'General', reference=f'Reverso de movimiento {mov.id}',
+                           description=f'Reverso: {reason}', performed_by_id=current_user.id, work_order_id=mov.work_order_id)
+    if not ok:
+        flash('No hay existencias suficientes para revertir esa entrada.', 'danger')
+        return redirect(back)
+    new = SparePartMovement.query.filter_by(spare_part_id=mov.spare_part_id, reference_number=f'Reverso de movimiento {mov.id}') \
+        .order_by(SparePartMovement.id.desc()).first()
+    if new:
+        new.reversal_of_id = mov.id
+    if mov.movement_type == 'out' and mov.work_order_id:
+        rec = ConsumptionRecord.query.filter_by(work_order_id=mov.work_order_id, spare_part_id=mov.spare_part_id) \
+            .order_by(ConsumptionRecord.id.desc()).first()
+        if rec is not None:
+            db.session.add(ConsumptionRecord(spare_part_id=rec.spare_part_id, quantity=-abs(float(mov.quantity)), work_order_id=rec.work_order_id,
+                                             equipment_id=rec.equipment_id, work_type=rec.work_type, unit_cost=rec.unit_cost,
+                                             currency_code=rec.currency_code, unit_cost_base=rec.unit_cost_base, rate_to_base=rec.rate_to_base))
+    db.session.commit()
+    from app.core.access import audit
+    audit('spare_parts', 'Movimiento revertido', f'mov {mov.id} ({reason})')
+    flash(f'Movimiento {mov.id} revertido con un movimiento inverso: {reason}.', 'success')
+    return redirect(back)

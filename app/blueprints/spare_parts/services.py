@@ -55,25 +55,16 @@ def register_movement(spare_part_id, quantity, movement_type, warehouse, referen
     """
     Registra un movimiento (entrada o salida) y actualiza el stock.
     Retorna True si se registró correctamente, False si falla (stock insuficiente).
-    """
-    print(f"\n🔧 DEBUG register_movement:")
-    print(f"   spare_part_id: {spare_part_id}")
-    print(f"   quantity: {quantity}")
-    print(f"   movement_type: {movement_type}")
-    print(f"   warehouse: {warehouse}")
-    print(f"   reference: {reference}")
+    """
 
-    if quantity <= 0:
-        print(f"   ❌ Cantidad <= 0, ignorando")
+    if quantity <= 0:
         return True
 
     # Para salidas, validar stock disponible ANTES de crear el movimiento
     if movement_type == 'out':
         from decimal import Decimal
-        stock = get_or_create_stock(spare_part_id, warehouse)
-        print(f"   Stock actual en warehouse '{warehouse}': {stock.current_stock}")
-        if Decimal(str(stock.current_stock or 0)) < Decimal(str(quantity)):
-            print(f"   ❌ Stock insuficiente: requiere {quantity}, disponible {stock.current_stock}")
+        stock = get_or_create_stock(spare_part_id, warehouse)
+        if Decimal(str(stock.current_stock or 0)) < Decimal(str(quantity)):
             return False
 
     # Crear movimiento
@@ -93,11 +84,9 @@ def register_movement(spare_part_id, quantity, movement_type, warehouse, referen
     # Actualizar stock
     success = update_stock_after_movement(spare_part_id, quantity, movement_type, warehouse)
     if not success:
-        db.session.rollback()
-        print(f"   ❌ Falló update_stock_after_movement")
+        db.session.rollback()
         return False
-
-    print(f"   ✅ Movimiento registrado correctamente")
+
     return True
 
 

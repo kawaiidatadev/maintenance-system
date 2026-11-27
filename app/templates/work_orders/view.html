@@ -312,8 +312,8 @@
                                             <a href="{{ url_for('attachments.download_file', id=att.id) }}" class="btn btn-sm btn-success">
                                                 <i class="fas fa-download"></i>
                                             </a>
-                                            {% if current_user.role in ['admin', 'supervisor'] %}
-                                            <a href="#" data-post="{{ url_for('attachments.delete_file', id=att.id) }}" class="btn btn-sm btn-danger" onclick="return confirm('¿Eliminar este archivo?')">
+                                            {% if current_user.role in ['admin', 'supervisor'] and order.status not in ('completed', 'closed') %}
+                                            <a href="#" data-post="{{ url_for('attachments.delete_file', id=att.id) }}" class="btn btn-sm btn-outline-danger" title="Quitar de la OT (se conserva en el registro)" onclick="return confirm('¿Quitar esta evidencia de la OT? Queda registrada quién la quitó.')">
                                                 <i class="fas fa-trash"></i>
                                             </a>
                                             {% endif %}
@@ -468,4 +468,5 @@
 </div>
 {% endif %}
 
+{% with cl_entity='work_order', cl_id=order.id %}{% include '_change_log.html' %}{% endwith %}
 {% endblock %}

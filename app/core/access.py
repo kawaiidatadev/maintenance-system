@@ -154,6 +154,8 @@ def install(app):
     states.install(app)
     from app.blueprints.assets.models import install_tracking
     install_tracking()
+    from app.models.change_log import install_tracking as install_change_log
+    install_change_log()          # registro de cambios campo por campo
     from app.models.user import User
     User.can = lambda self, module, action='ver': can(self, module, action)
     User.profile = property(lambda self: profile_of(self))

@@ -60,6 +60,24 @@ NEW_COLUMNS = [
     ('equipment', 'cost_center', 'VARCHAR(40)'),
     ('equipment', 'useful_life_years', 'FLOAT'),
     ('equipment', 'end_of_support_date', 'DATE'),
+    # Trazabilidad, maestros, capacidad e integración (v2.15)
+    ('work_orders', 'estimated_hours', 'FLOAT'),
+    ('work_orders', 'cost_center', 'VARCHAR(40)'),
+    ('work_orders', 'failure_mode_id', 'INTEGER'),
+    ('spare_parts', 'supplier_id', 'INTEGER'),
+    ('spare_parts', 'external_code', 'VARCHAR(60)'),
+    ('spare_parts', 'is_discontinued', 'BOOLEAN'),
+    ('spare_parts', 'replacement_part_id', 'INTEGER'),
+    ('external_services', 'supplier_id', 'INTEGER'),
+    ('attachments', 'is_deleted', 'BOOLEAN'),
+    ('attachments', 'deleted_at', 'DATETIME'),
+    ('attachments', 'deleted_by_id', 'INTEGER'),
+    ('spare_part_movements', 'reversal_of_id', 'INTEGER'),
+    ('users', 'shift', 'VARCHAR(30)'),
+    ('users', 'skills', 'VARCHAR(300)'),
+    ('users', 'weekly_hours', 'FLOAT'),
+    ('areas', 'location_id', 'INTEGER'),
+    ('standard_activities', 'task_source', 'VARCHAR(20)'),
 ]
 
 

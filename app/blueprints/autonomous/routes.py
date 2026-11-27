@@ -5,6 +5,7 @@ from app.blueprints.autonomous import autonomous_bp
 from app.blueprints.autonomous.models import AutonomousActivity, AutonomousExecution
 from app.blueprints.autonomous.forms import AutonomousActivityForm, RegisterForm
 from app.blueprints.autonomous.services import get_pending_activities
+from app.utils.work_order_utils import generate_work_order_number
 from app.models.equipment import Equipment
 from app.models.user import User
 from app.models.work_order import WorkOrder
@@ -110,7 +111,7 @@ def register(activity_id):
         if form.create_work_order.data and not compliance:
             # Crear OT correctiva solo si no cumplió y se marca la opción
             wo = WorkOrder(
-                number=WorkOrder.generate_number(),
+                number=generate_work_order_number(),
                 equipment_id=activity.equipment_id,
                 problem_description=f"Anomalía en actividad autónoma '{activity.name}': {comments}",
                 created_by_id=current_user.id,

@@ -4,10 +4,11 @@ from app.models.work_order import WorkOrder
 from datetime import datetime
 
 
-def generate_work_order_number(max_attempts=5):
-    """Genera un número de OT único de forma segura con reintentos."""
+def generate_work_order_number(max_attempts=5, kind='OT'):
+    """Siguiente folio de la serie ``kind`` (OT = correctivas y demás, PRE = preventivas): ``OT-2026-0001``.
+    Usar con ``app.services.folios.insert_with_folio`` para que dos PCs no tomen el mismo."""
     year = datetime.now().year
-    prefix = f"OT-{year}-"
+    prefix = f"{kind}-{year}-"
 
     for attempt in range(max_attempts):
         # Obtener el último número

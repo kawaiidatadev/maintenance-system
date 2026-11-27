@@ -9,6 +9,7 @@ class Area(db.Model):
     parent_id = db.Column(db.Integer, db.ForeignKey('areas.id', ondelete='CASCADE'), nullable=True)
     description = db.Column(db.Text)
     is_active = db.Column(db.Boolean, default=True)
+    location_id = db.Column(db.Integer, db.ForeignKey('asset_locations.id'), nullable=True)   # ubicación técnica equivalente
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     # ⚠️ IMPORTANTE: Esta relación debe existir

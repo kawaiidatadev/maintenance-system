@@ -563,6 +563,11 @@ def close_order(id):
             flash('No tienes permiso para cerrar esta OT', 'danger')
             return redirect(url_for('work_orders.list_orders'))
 
+        if not order.equipment_id:
+            flash('Antes de cerrar la OT, ligala al equipo correspondiente (edítala): sin equipo su costo y su falla '
+                  'no quedan en el historial de ningún activo.', 'warning')
+            return redirect(url_for('work_orders.view_order', id=id))
+
         closure_notes = request.form.get('closure_notes', '')
         if closure_notes:
             order.resolution_summary = closure_notes

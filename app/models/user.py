@@ -39,6 +39,9 @@ class User(UserMixin, db.Model):
     # Área (relación con áreas)
     area = db.Column(db.String(100), nullable=True, comment='Área o línea de producción (texto libre)')
     area_id = db.Column(db.Integer, db.ForeignKey('areas.id'), nullable=True, comment='Área normalizada (jerárquica)')
+    shift = db.Column(db.String(30), nullable=True)          # turno (capacidad)
+    skills = db.Column(db.String(300), nullable=True)        # especialidades, separadas por coma
+    weekly_hours = db.Column(db.Float, nullable=True)        # horas disponibles por semana
 
     # Estado
     is_active = db.Column(db.Boolean, default=True)
