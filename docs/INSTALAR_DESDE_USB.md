@@ -29,7 +29,7 @@ sí mismo. Desde el celular se usa la dirección de la PC, por ejemplo `https://
 2. Si Windows muestra «Windows protegió su PC»: **Más información › Ejecutar de todas formas** (el instalador no tiene firma).
 3. **¿Dónde se va a usar?** Según la tabla de arriba.
 4. **Carpeta de datos.** Si ya tiene datos de SAMI te lo avisa y pregunta si usarlos. Para empezar vacío, elige una carpeta nueva.
-5. **Cuentas de la empresa.** Ya vienen los datos de IDEAR; normalmente sólo das Siguiente.
+5. **Cuentas de la empresa.** El instalador propone el dominio al que pertenece la PC; revísalo con TI y da Siguiente.
 6. Si elegiste celulares, deja marcado «Permitir que otros equipos se conecten». Windows pide permiso de administrador; si
    no lo tienes, cancélalo: SAMI queda funcionando en esa PC y el permiso se puede dar después.
 

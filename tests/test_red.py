@@ -9,7 +9,14 @@ import pytest
 import data_paths
 from conftest import ROOT, login, png
 
-A, B = r'\\mercury\Mtto_Prod\SAMI', r'\\10.0.0.9\Mtto_Prod\SAMI'
+A, B = r'\\servidor\Mantenimiento\SAMI', r'\\192.168.1.20\Mantenimiento\SAMI'
+ALIAS = {'SAMI_SERVER_ALIASES': 'servidor=192.168.1.20'}
+
+
+@pytest.fixture(autouse=True)
+def _alias(monkeypatch):
+    # El producto no trae servidores fijos; las pruebas declaran su equivalencia como lo haría sami.env
+    monkeypatch.setenv('SAMI_SERVER_ALIASES', ALIAS['SAMI_SERVER_ALIASES'])
 
 
 def _fake(monkeypatch, states):
@@ -24,8 +31,9 @@ OK = {'ok': True, 'exists': True, 'share': True, 'has_db': True, 'reason': ''}
 
 
 def test_candidates_try_the_name_then_the_ip():
-    assert data_paths.candidates(A, {}) == [A, B]
-    assert data_paths.candidates(B, {}) == [B, r'\\mercury\Mtto_Prod\SAMI']
+    assert data_paths.candidates(A, ALIAS) == [A, B]
+    assert data_paths.candidates(B, ALIAS) == [B, A]
+    assert data_paths.candidates(A, {}) == [A]                    # sin equivalencias configuradas ni aprendidas
     assert data_paths.candidates(A, {'SAMI_SERVER_ALIASES': '', 'SAMI_DATA_ALTERNATES': r'\\otro\x\SAMI'}) == [A, r'\\otro\x\SAMI']
     assert data_paths.candidates(r'C:\datos', {}) == [r'C:\datos']
 
@@ -33,28 +41,28 @@ def test_candidates_try_the_name_then_the_ip():
 def test_uses_the_ip_when_the_name_fails(monkeypatch, tmp_path):
     _fake(monkeypatch, {B: {**OK, 'identity': 'abc'}})
     data_paths.save_cache(str(tmp_path), {'primary': A, 'identity': 'abc'})
-    r = data_paths.resolve(A, str(tmp_path), {}, log=lambda *_: None)
+    r = data_paths.resolve(A, str(tmp_path), ALIAS, log=lambda *_: None)
     assert r['online'] and r['path'] == B
 
 
 def test_prefers_the_primary(monkeypatch, tmp_path):
     _fake(monkeypatch, {A: {**OK, 'identity': 'abc'}, B: {**OK, 'identity': 'abc'}})
-    assert data_paths.resolve(A, str(tmp_path), {}, log=lambda *_: None)['path'] == A
+    assert data_paths.resolve(A, str(tmp_path), ALIAS, log=lambda *_: None)['path'] == A
 
 
 def test_never_uses_a_different_folder(monkeypatch, tmp_path):
     _fake(monkeypatch, {B: {**OK, 'identity': 'OTRA'}})
     data_paths.save_cache(str(tmp_path), {'primary': A, 'identity': 'abc'})
-    r = data_paths.resolve(A, str(tmp_path), {}, log=lambda *_: None)
+    r = data_paths.resolve(A, str(tmp_path), ALIAS, log=lambda *_: None)
     assert r['online'] is False and 'identidad distinta' in r['tried'][1]['reason']
     # Tampoco una carpeta vacía cuando ya se conocían los datos
     _fake(monkeypatch, {B: {**OK, 'has_db': False}})
-    assert data_paths.resolve(A, str(tmp_path), {}, log=lambda *_: None)['online'] is False
+    assert data_paths.resolve(A, str(tmp_path), ALIAS, log=lambda *_: None)['online'] is False
 
 
 def test_new_installation_prefers_the_server_that_already_has_data(monkeypatch, tmp_path):
     _fake(monkeypatch, {A: {'ok': True, 'share': True, 'exists': False, 'reason': ''}, B: {**OK}})
-    assert data_paths.resolve(A, str(tmp_path), {}, log=lambda *_: None)['path'] == B
+    assert data_paths.resolve(A, str(tmp_path), ALIAS, log=lambda *_: None)['path'] == B
 
 
 def test_nothing_is_created_when_the_server_is_down(tmp_path):
@@ -249,8 +257,8 @@ def test_page_and_permissions(app, admin_client, client, monkeypatch, tmp_path):
     login(client)
     r = client.post('/config/sync', data={'action': 'paths', 'data_alternates': 'C:\\x'}, follow_redirects=True)
     assert 'Revisa el formato' in r.get_data(as_text=True)
-    client.post('/config/sync', data={'action': 'paths', 'data_alternates': '', 'server_aliases': 'mercury=10.0.0.9'})
-    assert 'SAMI_SERVER_ALIASES=mercury=10.0.0.9' in (tmp_path / 'sami.env').read_text(encoding='utf-8')
+    client.post('/config/sync', data={'action': 'paths', 'data_alternates': '', 'server_aliases': 'servidor=192.168.1.20'})
+    assert 'SAMI_SERVER_ALIASES=servidor=192.168.1.20' in (tmp_path / 'sami.env').read_text(encoding='utf-8')
     client.post('/config/sync', data={'action': 'send'})
     with app.test_request_context('/'):
         assert offline.load_item(op)['state'] == 'sincronizado'
@@ -273,3 +281,16 @@ def test_losing_the_server_shows_a_page_and_switches(app, monkeypatch):
     r = app.test_client().get('/auth/login')
     assert r.status_code == 503 and 'Se perdió la conexión' in r.get_data(as_text=True) and switched == [1]
     offline._switching.clear()
+
+
+def test_learns_the_server_ip_and_uses_it_later(monkeypatch, tmp_path):
+    """Genérico: sin servidores fijos, la IP del servidor se aprende cuando el nombre responde."""
+    monkeypatch.delenv('SAMI_SERVER_ALIASES', raising=False)
+    _fake(monkeypatch, {A: {**OK, 'identity': 'abc'}})
+    monkeypatch.setattr(data_paths, 'learn_address', lambda host, timeout=3: '192.168.1.20' if host == 'servidor' else None)
+    data_paths.resolve(A, str(tmp_path), env={}, log=lambda *a: None)
+    assert data_paths.load_cache(str(tmp_path))['learned_aliases'] == {'servidor': '192.168.1.20'}
+    _fake(monkeypatch, {B: {**OK, 'identity': 'abc'}})                 # después el nombre ya no responde
+    data_paths.save_cache(str(tmp_path), {**data_paths.load_cache(str(tmp_path)), 'primary': A, 'identity': 'abc'})
+    result = data_paths.resolve(A, str(tmp_path), env={}, log=lambda *a: None)
+    assert result['online'] and result['path'] == B

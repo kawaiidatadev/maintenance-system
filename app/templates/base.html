@@ -6,7 +6,8 @@
     <title>{% block title %}{{ company_name or 'SAMI' }}{% endblock %} · SAMI{{ env_title_suffix or '' }}</title>
 
     <link rel="icon" href="{{ brand_icon }}">
-    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/sami-icon-192.png') }}">
+    {% if not brand_custom_icon %}<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/pagi-mark.svg', v='28') }}">{% endif %}
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/pagi-mark-192.png', v='28') }}">
     <meta name="theme-color" content="{{ brand_palette.light.nav }}">
 
     <!-- ============================================ -->
@@ -253,7 +254,7 @@
         {% endif %}
         <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('dashboard.index') }}">
             {% if company_logo %}<span class="brand-logo"><img src="{{ url_for('static', filename=company_logo) }}" alt=""></span>
-            {% else %}<img class="brand-mark" src="{{ url_for('static', filename='img/sami-icon-192.png') }}" alt="">{% endif %}
+            {% else %}<img class="brand-mark" src="{{ url_for('static', filename='img/pagi-mark.svg', v='28') }}" alt="" title="SAMI · un producto de PAGI">{% endif %}
             <span class="brand-name"><strong>{{ company_name }}</strong>{% if brand_tagline %}<small>{{ brand_tagline }}</small>{% endif %}</span>
         </a>
         {% if current_user.is_authenticated %}<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
@@ -495,6 +496,7 @@
     {% endif %}
     <!-- Bloque principal de cada página -->
     {% block content %}{% endblock %}
+    {% if not sami_window %}{% include '_pagi_credit.html' %}{% endif %}
 </main>
 </div>
 

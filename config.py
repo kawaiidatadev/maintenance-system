@@ -48,12 +48,12 @@ if not IS_FROZEN:
     load_dotenv(os.path.join(BASE_DIR, '.env'), override=False)
 
 # Carpeta de DATOS: base de datos SQLite y archivos subidos. Puede ser una ruta de red,
-# p. ej. \\mercury\Mtto_Prod\SAMI (la define el instalador en sami.env como SAMI_DATA_DIR).
+# p. ej. \\servidor\Mantenimiento\SAMI (la define el instalador en sami.env como SAMI_DATA_DIR).
 DATA_DIR = os.environ.get('SAMI_DATA_DIR') or LOCAL_DIR
 if not DATA_DIR.startswith(('\\', '//')):
     DATA_DIR = os.path.abspath(DATA_DIR)
 
-# Elige la dirección del servidor que responda (\\\\mercury o su IP) y nunca impide arrancar
+# Elige la dirección del servidor que responda (\\\\servidor o su IP) y nunca impide arrancar
 import data_paths  # noqa: E402
 DATA_PRIMARY = DATA_DIR
 def _db_engine():
@@ -119,7 +119,7 @@ def environment_list(base_data_dir=None, base_port=None, explicit_data_dir=None)
         if key == 'produccion':
             data_dir = base_data_dir
         elif explicit_data_dir:
-            # Carpeta hermana: \\mercury\Mtto_Prod\SAMI -> \\mercury\Mtto_Prod\SAMI_Pruebas
+            # Carpeta hermana: \\servidor\Mantenimiento\SAMI -> \\servidor\Mantenimiento\SAMI_Pruebas
             data_dir = base_data_dir.rstrip('\\/') + suffix
         else:
             # Desarrollo (sin carpeta de datos explícita): dentro de _build (ignorado por git)
@@ -189,7 +189,7 @@ def build_database_uri(db_name=None):
         path = os.path.join(DATA_DIR, 'consulta.db' if DATA_OFFLINE else filename)
         if not path.startswith(('\\\\', '//')):
             path = path.replace('\\', '/')
-        # UNC: se conserva tal cual (sqlite:///\\mercury\Mtto_Prod\SAMI\sami.db)
+        # UNC: se conserva tal cual (sqlite:///\\servidor\Mantenimiento\SAMI\sami.db)
         return 'sqlite:///' + path
 
     user = os.environ.get('DB_USER', 'root')

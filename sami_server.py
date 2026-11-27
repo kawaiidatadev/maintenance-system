@@ -242,6 +242,7 @@ def _serve_https(app, body_limit):
     server.prepare()  # falla aquí (y se registra) si el puerto está ocupado
     threading.Thread(target=server.serve, daemon=True, name='https').start()
     print(f'SAMI en la red: https://{netinfo.hostname()}:{netinfo.https_port()}')
+    return server          # quien lo arranca puede detenerlo (sus hilos de trabajo no son «daemon»)
 
 
 def cmd_serve(wait=False):

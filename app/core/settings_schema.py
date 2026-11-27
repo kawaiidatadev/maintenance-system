@@ -83,11 +83,11 @@ SEGMENTS = [
         Section('ldap', 'LDAP / Active Directory', 'fa-network-wired',
                 'Inicio de sesión con la cuenta de red. Al guardar aquí, estos valores sustituyen a sami.env.', [
             Field('ldap.enabled', 'Usar LDAP / Active Directory', 'bool', True),
-            Field('ldap.server', 'Servidor(es) LDAP', default='ldap://Stardust.Idear.local',
-                  help='Varios separados por coma (respaldo automático).'),
-            Field('ldap.base_dn', 'Base DN', default='DC=Idear,DC=local'),
-            Field('ldap.upn_suffix', 'Sufijo UPN', default='idear.local'),
-            Field('ldap.netbios', 'Dominio NetBIOS', default='IDEAR'),
+            Field('ldap.server', 'Servidor(es) LDAP', default='',
+                  help='Varios separados por coma (respaldo automático). Ej.: ldap://dc01.empresa.local'),
+            Field('ldap.base_dn', 'Base DN', default='', help='Ej.: DC=empresa,DC=local'),
+            Field('ldap.upn_suffix', 'Sufijo UPN', default='', help='Ej.: empresa.local'),
+            Field('ldap.netbios', 'Dominio NetBIOS', default='', help='Ej.: EMPRESA'),
             Field('ldap.use_ssl', 'Usar LDAPS (SSL)', 'bool', False),
             Field('ldap.timeout', 'Tiempo de espera (s)', 'int', 5, min=1, max=60),
             Field('ldap.allowed_group', 'Grupo autorizado para entrar', default='',
@@ -167,7 +167,7 @@ SEGMENTS = [
         Section('qr', 'QR / llave de ejecución', 'fa-qrcode', 'Comprobación de presencia física', [
             Field('qr_required_for_execution', 'Exigir QR para ejecutar preventivos', 'bool', False),
             Field('qr_scan_valid_minutes', 'Vigencia del escaneo (minutos)', 'int', 60, min=5, max=720),
-            Field('qr_base_url', 'URL base para etiquetas', default='', help='Ej.: http://mercury:5000'),
+            Field('qr_base_url', 'URL base para etiquetas', default='', help='Ej.: http://servidor:5000'),
         ], link='qr.labels'),
         Section('correo', 'Correo electrónico (SMTP / Outlook)', 'fa-envelope-open-text',
                 'Proveedor de envío: servidor de la empresa (SMTP) o Brevo, y correo de prueba', [
@@ -225,7 +225,7 @@ SEGMENTS = [
             Field('pdf.paper', 'Tamaño de papel', 'select', 'Letter', choices=(('Letter', 'Carta'), ('A4', 'A4'), ('Legal', 'Oficio'))),
             Field('pdf.primary_color', 'Color de encabezados', 'color', '#1f4e78'),
             Field('pdf.header_text', 'Texto de encabezado', default='', help='Vacío = nombre de la empresa.'),
-            Field('pdf.footer_text', 'Texto de pie de página', default='Documento generado por SAMI'),
+            Field('pdf.footer_text', 'Texto de pie de página', default='Documento generado por SAMI · PAGI'),
             Field('pdf.show_logo', 'Mostrar logotipo', 'bool', True),
             Field('pdf.document_code_prefix', 'Prefijo de código documental', default='SAMI'),
         ]),
@@ -291,14 +291,23 @@ from app.core.help.settings_help import apply as _apply_help  # noqa: E402
 _apply_help(FIELDS)
 
 
+# Si no se ha guardado desde el Centro de configuración, se muestra lo que dejó el instalador (sami.env / sami_shared.env).
+# El producto no trae datos de ninguna empresa: cada instalación propone los suyos.
+ENV_FALLBACK = {'ldap.server': 'LDAP_SERVER', 'ldap.base_dn': 'LDAP_BASE_DN', 'ldap.upn_suffix': 'LDAP_UPN_SUFFIX',
+                'ldap.netbios': 'LDAP_NETBIOS_DOMAIN'}
+
+
 def cfg(key, default=None):
     """Valor tipado de una configuración (con su valor por defecto del esquema)."""
+    import os
     from app.models.setting import Setting
     field = FIELDS.get(key)
     try:
         raw = Setting.get(key)
     except Exception:
         raw = None
+    if raw is None and key in ENV_FALLBACK:
+        raw = os.environ.get(ENV_FALLBACK[key]) or None
     if field is None:
         return raw if raw is not None else default
     if raw in (None, '') and field.type not in ('text', 'textarea'):

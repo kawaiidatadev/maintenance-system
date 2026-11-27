@@ -11,13 +11,17 @@
     var history = [];
     try { history = JSON.parse(sessionStorage.getItem(KEY + 'history') || '[]'); } catch (e) { history = []; }
 
+    /* Logo de PAGI (SAMI es un producto de PAGI) */
+    var MARK = '<svg class="sa-mark" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0B1220"/>' +
+        '<path d="M16 53V11h18a14 14 0 0 1 0 28H26v14z" fill="#fff"/><path d="M28 21L39 25L28 30" fill="none" stroke="#0B1220" stroke-width="2.4"/>' +
+        '<circle cx="28" cy="21" r="3.2" fill="#2563EB"/><circle cx="28" cy="30" r="3.2" fill="#2563EB"/><circle cx="39" cy="25" r="3.6" fill="#F59E0B"/></svg>';
     var root = document.createElement('div');
     root.className = 'sa-root';
     root.innerHTML =
         '<button type="button" class="sa-bubble" aria-label="Abrir el asistente de SAMI" title="Asistente de SAMI (arrástrame)">' +
-        '<i class="fas fa-robot"></i></button>' +
+        MARK + '</button>' +
         '<section class="sa-panel" role="dialog" aria-label="Asistente de SAMI" hidden>' +
-        '  <header class="sa-head"><i class="fas fa-robot me-2"></i><div class="sa-title"><strong>Asistente</strong><small></small></div>' +
+        '  <header class="sa-head">' + MARK + '<div class="sa-title"><strong>Asistente</strong><small></small></div>' +
         '    <button type="button" class="sa-btn sa-clear" title="Nueva conversación" aria-label="Nueva conversación"><i class="fas fa-rotate-left"></i></button>' +
         '    <button type="button" class="sa-btn sa-min" title="Minimizar" aria-label="Minimizar"><i class="fas fa-minus"></i></button>' +
         '    <button type="button" class="sa-btn sa-off" title="Ocultar la burbuja (vuelve desde tu menú de usuario)" aria-label="Ocultar el asistente"><i class="fas fa-eye-slash"></i></button>' +

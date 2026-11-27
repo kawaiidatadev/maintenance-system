@@ -6,6 +6,8 @@
 * Guardar notificaciones borraba zona horaria/formatos; Brevo duplicado en el título -> test_rates
 * Node fallaba al revisar JS en carpeta de red -> test_captura.test_browser_scripts_are_valid_javascript
 * Scripts de prueba escribían tablas en el MySQL de otro sistema (DB_NAME global) -> test_v213.test_dev_never_uses_other_systems_mysql
+* La corrida de pruebas quedaba colgada al terminar: el servidor HTTPS de test_v29 no se detenía -> test_v29 (server.stop)
+* Datos de una empresa (IDEAR, BEA, servidor de red) dentro del producto -> test_producto
 * El autoguardado del modo sencillo no corría: form.id lo tapaba el campo oculto name="id" -> aquí abajo
 Aquí: reglas generales que evitan que vuelvan por otro lado.
 """

@@ -1,5 +1,6 @@
 ﻿; ============================================================================
-;  SAMI · Sistema de Asistencia al Mantenimiento Industrial
+;  SAMI · Sistema de Asistencia al Mantenimiento Industrial — un producto de PAGI
+;  (Procesos, Automatización, Gestión e Innovación). Genérico: no trae datos de ninguna empresa.
 ;  Instalador Windows (Inno Setup 6) — NO requiere administrador.
 ;
 ;  Formas de uso (se preguntan con palabras sencillas):
@@ -20,11 +21,18 @@ AppId={{6F1C2A7E-3B5D-4E8A-9C1F-5A7B2D4E6F80}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=SAMI
+AppPublisher=PAGI · Procesos, Automatización, Gestión e Innovación
+AppPublisherURL=https://kawaiidatadev.github.io/pagi/
+AppSupportURL=https://kawaiidatadev.github.io/pagi/
+AppCopyright=SAMI es un producto de PAGI
+VersionInfoCompany=PAGI
+VersionInfoProductName=SAMI · Gestión de mantenimiento
 DefaultDirName={autopf}\SAMI
 DefaultGroupName=SAMI Mantenimiento
 UninstallDisplayIcon={app}\logo.ico
 SetupIconFile=..\logo.ico
+WizardImageFile=pagi_wizard_100.bmp,pagi_wizard_150.bmp,pagi_wizard_200.bmp
+WizardSmallImageFile=pagi_small_100.bmp,pagi_small_150.bmp,pagi_small_200.bmp
 OutputDir=..\_build\installer
 OutputBaseFilename=SAMI_Setup_{#AppVersion}
 Compression=lzma2/max
@@ -244,6 +252,56 @@ begin
     WizardSelectComponents('client,!server,!production');
 end;
 
+function DetectDataDir(): String;
+{ Si el instalador se ejecuta desde <carpeta de datos>\instalador y esa carpeta ya tiene SAMI, se propone esa;
+  si no, una carpeta en esta PC. Nada de servidores de una empresa en particular. }
+var
+  Parent: String;
+begin
+  Result := LocalDir() + '\datos';
+  Parent := ExtractFileDir(ExpandConstant('{src}'));
+  if (Parent <> '') and (FileExists(Parent + '\sami.db') or FileExists(Parent + '\sami_shared.env')) then
+    Result := Parent;
+end;
+
+procedure FillLdapFromWindows();
+{ Propone el dominio al que pertenece esta PC (variables de Windows). Si la PC no está en un dominio, queda vacío. }
+var
+  Dns, Logon, Netbios, Base, Rest: String;
+  P: Integer;
+begin
+  Dns := LowerCase(Trim(GetEnv('USERDNSDOMAIN')));
+  if Dns = '' then
+    Exit;
+  Logon := Trim(GetEnv('LOGONSERVER'));
+  while (Length(Logon) > 0) and (Logon[1] = '\') do
+    Delete(Logon, 1, 1);
+  Netbios := UpperCase(Trim(GetEnv('USERDOMAIN')));
+  if (Logon <> '') and (CompareText(Logon, GetComputerNameString()) <> 0) then
+    LdapPage.Values[0] := 'ldap://' + LowerCase(Logon) + '.' + Dns
+  else
+    LdapPage.Values[0] := 'ldap://' + Dns;
+  Base := '';
+  Rest := Dns;
+  repeat
+    P := Pos('.', Rest);
+    if P > 0 then
+    begin
+      Base := Base + ',DC=' + Copy(Rest, 1, P - 1);
+      Delete(Rest, 1, P);
+    end
+    else
+    begin
+      Base := Base + ',DC=' + Rest;
+      Rest := '';
+    end;
+  until Rest = '';
+  Delete(Base, 1, 1);
+  LdapPage.Values[1] := Base;
+  LdapPage.Values[2] := Dns;
+  LdapPage.Values[3] := Netbios;
+end;
+
 procedure InitializeWizard;
 var
   Kind, Shared: String;
@@ -265,9 +323,7 @@ begin
   UseRadio[2].Checked := Kind = 'client';
   UseRadio[0].Checked := not (UseRadio[1].Checked or UseRadio[2].Checked);
 
-  Shared := '\\mercury\Mtto_Prod\SAMI';
-  if not DirExists('\\mercury\Mtto_Prod') then
-    Shared := LocalDir() + '\datos';
+  Shared := DetectDataDir();
   DataPage := CreateInputDirPage(UsePage.ID, '¿Dónde se guardan los datos?',
     'Aquí quedan la base de datos, las fotos, los documentos y los respaldos.',
     'Usa una carpeta de red si varias PCs instalarán SAMI, o si quieres que la empresa la respalde. ' +
@@ -279,16 +335,13 @@ begin
   LdapPage := CreateInputQueryPage(DataPage.ID,
     'Cuentas de la empresa', 'Con qué servidor se comprueban los usuarios (LDAP / Active Directory)',
     'Cada persona entra con su usuario y contraseña de Windows. SAMI no guarda contraseñas. ' +
-    'Estos datos son los de IDEAR; cámbialos sólo si TI te dio otros.');
+    'Se propone el dominio al que pertenece esta PC; cámbialo sólo si TI te dio otros datos.');
   LdapPage.Add('Servidor de dominio:', False);
   LdapPage.Add('Base del directorio (Base DN):', False);
   LdapPage.Add('Lo que va después de la arroba en el usuario:', False);
   LdapPage.Add('Nombre corto del dominio:', False);
   LdapPage.Add('Grupo de red cuyos miembros serán administradores (opcional):', False);
-  LdapPage.Values[0] := 'ldap://Stardust.Idear.local';
-  LdapPage.Values[1] := 'DC=Idear,DC=local';
-  LdapPage.Values[2] := 'idear.local';
-  LdapPage.Values[3] := 'IDEAR';
+  FillLdapFromWindows();
 
   ServicePage := CreateInputQueryPage(LdapPage.ID,
     'Cuenta de arranque (opcional)', 'SAMI arrancará al encender la PC, aunque nadie inicie sesión',

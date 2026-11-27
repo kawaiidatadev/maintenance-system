@@ -5,6 +5,7 @@ from flask import url_for
 
 # nav = barra superior, accent = botones/enlaces; contraste ≥ 4.5:1 con blanco (claro) y con el fondo (oscuro)
 PALETTES = {
+    'pagi': ('PAGI (predeterminada)', {'nav': '#0b1220', 'accent': '#2563eb', 'tint': '#eef2f7'}, {'nav': '#0b1220', 'accent': '#60a5fa', 'tint': '#111b2e'}),
     'acero': ('Azul acero', {'nav': '#12314f', 'accent': '#1d5f9e', 'tint': '#eef3f8'}, {'nav': '#0c1826', 'accent': '#6db3f2', 'tint': '#0e1621'}),
     'petroleo': ('Verde petróleo', {'nav': '#0f3b3f', 'accent': '#0f766e', 'tint': '#eef5f4'}, {'nav': '#0a1d1f', 'accent': '#4fd1c0', 'tint': '#0c1718'}),
     'grafito': ('Grafito', {'nav': '#23272f', 'accent': '#475569', 'tint': '#f1f3f5'}, {'nav': '#111418', 'accent': '#a9b8cb', 'tint': '#121519'}),
@@ -12,7 +13,10 @@ PALETTES = {
     'vino': ('Vino', {'nav': '#4a1526', 'accent': '#a3234a', 'tint': '#f8f1f3'}, {'nav': '#240c14', 'accent': '#f58aa8', 'tint': '#1a1014'}),
     'cobre': ('Cobre industrial', {'nav': '#3d2a1c', 'accent': '#a4500f', 'tint': '#f7f3ee'}, {'nav': '#1c140d', 'accent': '#f0a35e', 'tint': '#171310'}),
 }
-DEFAULT = 'acero'
+DEFAULT = 'pagi'          # identidad del producto (PAGI); cada empresa puede elegir otra o la propia
+
+PRODUCT = {'name': 'SAMI', 'full': 'Sistema de Asistencia al Mantenimiento Industrial', 'maker': 'PAGI',
+           'maker_full': 'Procesos, Automatización, Gestión e Innovación', 'url': 'https://kawaiidatadev.github.io/pagi/'}
 
 
 def _rgb(color):
@@ -72,7 +76,8 @@ def context():
         light['hover'], dark['hover'] = mix(light['accent'], '#000000', .16), mix(dark['accent'], '#ffffff', .2)
         icon = Setting.get('ui.favicon')
         return {'brand_palette': {'key': key, 'light': light, 'dark': dark},
-                'brand_icon': url_for('static', filename=icon) if icon else url_for('static', filename='favicon.ico', v='27'),
+                'brand_icon': url_for('static', filename=icon) if icon else url_for('static', filename='favicon.ico', v='28'),
+                'brand_custom_icon': bool(icon),
                 'brand_tagline': Setting.get('company.tagline') or ''}
     except Exception:
         return fallback

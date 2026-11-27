@@ -1,7 +1,7 @@
 """Coordinación entre varias PCs que comparten la misma carpeta de datos.
 
 Modo "equipo de producción": cada PC ejecuta su propia instancia de SAMI contra la base de datos
-compartida (p. ej. \\\\mercury\\Mtto_Prod\\SAMI). Para evitar trabajo duplicado:
+compartida (p. ej. \\\\servidor\\Mantenimiento\\SAMI). Para evitar trabajo duplicado:
 
 * ``file_lock(nombre)``  candado exclusivo (archivo creado con O_EXCL) para tareas cortas,
                          como crear/verificar el esquema al arrancar.

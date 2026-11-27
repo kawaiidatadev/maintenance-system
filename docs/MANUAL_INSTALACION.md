@@ -1,7 +1,7 @@
 # SAMI · Manual de instalación (Windows)
 
 **No se necesita TI ni permisos de administrador.** Basta con que los usuarios puedan guardar archivos en
-la carpeta compartida de mantenimiento (`\\mercury\Mtto_Prod`).
+la carpeta compartida que elija tu empresa (por ejemplo `\\servidor\Mantenimiento`).
 
 ## 1. Dos formas de usarlo
 
@@ -21,7 +21,7 @@ la carpeta compartida de mantenimiento (`\\mercury\Mtto_Prod`).
 - Para que otros equipos entren, Windows debe permitir el puerto 5443 (una vez, con administrador).
 
 **B. Instalar en cada computadora.** Cada PC tiene SAMI y todas usan la misma carpeta de red
-(`\\mercury\Mtto_Prod\SAMI`). No necesita firewall ni una PC siempre encendida, pero **no sirve para
+(`\\servidor\Mantenimiento\SAMI`). No necesita firewall ni una PC siempre encendida, pero **no sirve para
 celulares**. Folios, alertas y respaldos se coordinan para que las PCs no choquen.
 
 Se cambia de una a otra en **Inicio › Otros equipos y celular**, desde la PC donde corre SAMI.
@@ -54,12 +54,12 @@ Nadie pierde el cargo automáticamente; todo queda en la bitácora.
 | `%LOCALAPPDATA%\Programs\SAMI\` | Programa (por usuario) |
 | `%LOCALAPPDATA%\SAMI\sami.env` | Configuración de esta PC (puerto, carpeta de datos) |
 | `%LOCALAPPDATA%\SAMI\logs\` | Bitácoras de esta PC |
-| `\\mercury\Mtto_Prod\SAMI\sami.db` | Base de datos compartida |
-| `\\mercury\Mtto_Prod\SAMI\sami_shared.env` | Configuración común (LDAP) |
-| `\\mercury\Mtto_Prod\SAMI\secret.key` | Clave de las sesiones (se crea sola) |
-| `\\mercury\Mtto_Prod\SAMI\uploads\` | Fotos, evidencias, documentos, PDFs |
-| `\\mercury\Mtto_Prod\SAMI\respaldos\` | Respaldos automáticos y manuales |
-| `\\mercury\Mtto_Prod\SAMI\locks\` | Coordinación entre PCs (no borrar con SAMI abierto) |
+| `\\servidor\Mantenimiento\SAMI\sami.db` | Base de datos compartida |
+| `\\servidor\Mantenimiento\SAMI\sami_shared.env` | Configuración común (LDAP) |
+| `\\servidor\Mantenimiento\SAMI\secret.key` | Clave de las sesiones (se crea sola) |
+| `\\servidor\Mantenimiento\SAMI\uploads\` | Fotos, evidencias, documentos, PDFs |
+| `\\servidor\Mantenimiento\SAMI\respaldos\` | Respaldos automáticos y manuales |
+| `\\servidor\Mantenimiento\SAMI\locks\` | Coordinación entre PCs (no borrar con SAMI abierto) |
 
 ## 6. Respaldos y restablecer a cero
 
@@ -93,12 +93,12 @@ de la empresa**. Brevo queda como opción y se puede desactivar.
 | Síntoma | Solución |
 |---|---|
 | "El puerto 5000 lo está usando otra aplicación" | Cambia `PORT` en `%LOCALAPPDATA%\SAMI\sami.env` (p. ej. 5050) |
-| No abre / no hay red | SAMI necesita llegar a `\\mercury\Mtto_Prod`; revisa que la carpeta abra en el Explorador |
+| No abre / no hay red | SAMI necesita llegar a `\\servidor\Mantenimiento`; revisa que la carpeta abra en el Explorador |
 | Diagnóstico | `"%LOCALAPPDATA%\Programs\SAMI\SAMI.exe" --check` muestra la base en uso y los usuarios |
 
 ## 8. Si el servidor de archivos no responde (2.10)
 
-- SAMI prueba primero `\mercury\...` y, si no responde, la misma carpeta por IP (`\10.0.0.9\...`). Antes de usarla comprueba
+- SAMI prueba primero `\\servidor\...` y, si no responde, la misma carpeta por IP (`\\192.168.1.20\...`). Antes de usarla comprueba
   que sea **la misma carpeta** (archivo `sami_id`), para no escribir nunca en dos bases distintas.
 - Otras direcciones se configuran en `sami.env` (`SAMI_DATA_ALTERNATES`, `SAMI_SERVER_ALIASES`) o en
   Administrar › Datos y seguridad › Conexión y pendientes.
@@ -106,3 +106,6 @@ de la empresa**. Brevo queda como opción y se puede desactivar.
   mientras hay conexión). Sin conexión se pueden reportar avisos y agregar evidencias a órdenes; se envían solos al volver,
   una sola vez, y sólo se marcan como enviados después de comprobar que quedaron guardados.
 - Cuando el servidor vuelve, SAMI se reconecta solo.
+
+---
+SAMI es un producto de **PAGI** · Procesos, Automatización, Gestión e Innovación. No trae datos de ninguna empresa: el nombre, el logo, el dominio y la carpeta los define cada instalación.

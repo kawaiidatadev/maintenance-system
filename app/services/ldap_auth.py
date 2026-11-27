@@ -3,10 +3,10 @@
 Configuración (sami.env o variables de entorno):
 
     LDAP_ENABLED=true
-    LDAP_SERVER=ldap://Stardust.Idear.local      # varios separados por coma (failover)
-    LDAP_BASE_DN=DC=Idear,DC=local
-    LDAP_UPN_SUFFIX=idear.local                  # usuario@idear.local para el bind
-    LDAP_NETBIOS_DOMAIN=IDEAR                    # acepta IDEAR\\usuario en el login
+    LDAP_SERVER=ldap://dc01.empresa.local      # varios separados por coma (failover)
+    LDAP_BASE_DN=DC=empresa,DC=local
+    LDAP_UPN_SUFFIX=empresa.local                  # usuario@empresa.local para el bind
+    LDAP_NETBIOS_DOMAIN=EMPRESA                    # acepta EMPRESA\\usuario en el login
     LDAP_USE_SSL=false                           # true para ldaps:// (puerto 636)
     LDAP_TIMEOUT=5
     LDAP_ALLOWED_GROUP=                          # CN de un grupo: sólo sus miembros entran (vacío = todos)
@@ -132,7 +132,7 @@ class LdapResult:
 
 
 def normalize_username(raw, settings=None):
-    """'IDEAR\\juan', 'juan@idear.local' o 'Juan ' -> 'juan'."""
+    """'EMPRESA\\juan', 'juan@empresa.local' o 'Juan ' -> 'juan'."""
     name = (raw or '').strip()
     if '\\' in name:
         name = name.split('\\', 1)[1]

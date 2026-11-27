@@ -3,14 +3,19 @@
 {% block content %}
 <div class="login-wrap">
     <div class="login-mark" id="loginMark" aria-hidden="true">
+        {# Logo de PAGI (SAMI es un producto de PAGI): los nodos del proceso «laten» y la línea fluye #}
         <svg viewBox="0 0 120 120" width="120" height="120">
-            <circle class="lm-halo" cx="60" cy="60" r="46"/>
-            <g class="lm-gear">
-                <circle cx="60" cy="60" r="34"/>
-                {% for a in range(0, 360, 45) %}<rect x="55" y="16" width="10" height="13" rx="2.5" transform="rotate({{ a }} 60 60)"/>{% endfor %}
+            <circle class="lm-halo" cx="60" cy="60" r="52"/>
+            <g transform="translate(28 28)">
+                <rect width="64" height="64" rx="14" fill="#0B1220"/>
+                <path d="M16 53V11h18a14 14 0 0 1 0 28H26v14z" fill="#fff"/>
+                <path class="lm-flow" pathLength="100" d="M28 21L39 25L28 30" fill="none" stroke="#0B1220" stroke-width="2.4"/>
+                <circle class="lm-node n1" cx="28" cy="21" r="3.2" fill="#2563EB"/>
+                <circle class="lm-node n2" cx="28" cy="30" r="3.2" fill="#2563EB"/>
+                <circle class="lm-node n3" cx="39" cy="25" r="3.6" fill="#F59E0B"/>
             </g>
-            <path class="lm-pulse" pathLength="100" d="M36 60h11l5-12 8 25 6-18 4 5h14"/>
         </svg>
+        <div class="lm-caption">SAMI · un producto de <strong>PAGI</strong></div>
     </div>
     <div class="card login-card">
         <div class="card-body p-4">

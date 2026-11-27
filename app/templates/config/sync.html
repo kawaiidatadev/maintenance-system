@@ -46,9 +46,9 @@
             <input type="hidden" name="action" value="paths">
             <p class="small text-muted">Principal: <code>{{ primary }}</code>. Se prueba primero; si no responde, se usan las demás en orden.</p>
             <label class="form-label" for="data_alternates">Otras direcciones de la misma carpeta</label>
-            <textarea class="form-control mb-2" name="data_alternates" id="data_alternates" rows="2" placeholder="\\10.0.0.9\Mtto_Prod\SAMI">{{ alternates }}</textarea>
+            <textarea class="form-control mb-2" name="data_alternates" id="data_alternates" rows="2" placeholder="\\192.168.1.20\Mantenimiento\SAMI">{{ alternates }}</textarea>
             <label class="form-label" for="server_aliases">Servidores equivalentes</label>
-            <textarea class="form-control mb-2" name="server_aliases" id="server_aliases" rows="2" placeholder="mercury=10.0.0.9">{{ alias_text }}</textarea>
+            <textarea class="form-control mb-2" name="server_aliases" id="server_aliases" rows="2" placeholder="servidor=192.168.1.20">{{ alias_text }}</textarea>
             <div><button class="btn btn-primary">Guardar</button></div>
         </form>
         {% endif %}

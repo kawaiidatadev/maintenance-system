@@ -169,7 +169,7 @@ FIELDS = {
         'logo': 'Imagen de la empresa para la barra superior y los documentos.',
         'remove_logo': 'Quita el logo y vuelve al icono de SAMI.',
         'favicon': 'Icono pequeño de la pestaña del navegador.',
-        'remove_favicon': 'Vuelve al icono original de SAMI.',
+        'remove_favicon': 'Vuelve al icono del producto (logo de PAGI).',
         'palette': 'Juego de colores del sistema, para tema claro y oscuro, en todas las computadoras.',
         'primary_color': 'Color propio; el sistema ajusta el tono para que el texto se lea bien.',
         'to': 'Correo al que se enviará el mensaje de prueba.',

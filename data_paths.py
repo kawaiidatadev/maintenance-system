@@ -1,15 +1,18 @@
 r"""Administrador de rutas de datos: encuentra el servidor disponible y nunca impide arrancar.
 
 La carpeta de datos puede alcanzarse por más de una dirección del MISMO servidor, por ejemplo
-``\\mercury\Mtto_Prod\SAMI`` y ``\\10.0.0.9\Mtto_Prod\SAMI``. Aquí se prueba cada una, en orden, sin
+``\\servidor\Mantenimiento\SAMI`` y ``\\192.168.1.20\Mantenimiento\SAMI``. Aquí se prueba cada una, en orden, sin
 colgarse si no responde, y se comprueba que de verdad sea la misma carpeta (archivo ``sami_id``) para
 no acabar escribiendo en dos bases distintas.
 
 Configuración en sami.env:
 
-    SAMI_DATA_DIR=\\mercury\Mtto_Prod\SAMI          la principal
-    SAMI_DATA_ALTERNATES=\\10.0.0.9\Mtto_Prod\SAMI  otras, en orden, separadas por ';'
-    SAMI_SERVER_ALIASES=mercury=10.0.0.9             equivalencias de servidor (por omisión, ésta)
+    SAMI_DATA_DIR=\\servidor\Mantenimiento\SAMI         la principal
+    SAMI_DATA_ALTERNATES=\\192.168.1.20\Mantenimiento\SAMI  otras, en orden, separadas por ';'
+    SAMI_SERVER_ALIASES=servidor=192.168.1.20            equivalencias de servidor (opcional)
+
+Sin configurar nada, la primera vez que el servidor responde por su nombre se aprende su dirección IP y se
+guarda en esta PC: si después el nombre deja de resolverse, se prueba la IP (genérico, sin servidores fijos).
     SAMI_OFFLINE_MODE=1                              0 = no guardar copia local de consulta
 
 No depende de Flask ni de la base: lo usa config.py antes que nada.
@@ -21,7 +24,7 @@ import threading
 import time
 import uuid
 
-DEFAULT_ALIASES = 'mercury=10.0.0.9'
+DEFAULT_ALIASES = ''          # sin servidores fijos: las equivalencias se configuran o se aprenden
 IDENTITY_FILE = 'sami_id'
 CACHE_FILE = 'ruta_de_datos.json'
 
@@ -49,6 +52,26 @@ def aliases(env=None):
             if a and b:
                 pairs.append((a.lower(), b))
     return pairs
+
+
+def with_learned(env, cache):
+    """Agrega a las equivalencias las IP aprendidas de los servidores (guardadas en esta PC)."""
+    learned = (cache or {}).get('learned_aliases') or {}
+    if not learned:
+        return env
+    env = dict(os.environ if env is None else env)
+    extra = ';'.join(f'{host}={ip}' for host, ip in learned.items() if host and ip)
+    current = env.get('SAMI_SERVER_ALIASES', DEFAULT_ALIASES) or ''
+    env['SAMI_SERVER_ALIASES'] = ';'.join(x for x in (current, extra) if x)
+    return env
+
+
+def learn_address(host, timeout=3):
+    """IP del servidor si su nombre resuelve ahora (para usarla de respaldo después)."""
+    if not host or host.replace('.', '').isdigit():
+        return None
+    ip, _ = _timed(lambda: socket.gethostbyname(host), timeout, None)
+    return ip if ip and ip != host else None
 
 
 def candidates(primary, env=None):
@@ -175,6 +198,7 @@ def resolve(primary, local_dir, env=None, log=print):
     if not is_unc(primary):
         return result
     cache = load_cache(local_dir)
+    env = with_learned(env, cache)
     known = cache.get('identity') if cache.get('primary') and _same_place(cache['primary'], primary, env) else None
     fallback_new = None
     for path in candidates(primary, env):
@@ -197,6 +221,11 @@ def resolve(primary, local_dir, env=None, log=print):
             info.update(ok=False, reason='No contiene los datos de SAMI')
             continue
         result.update(path=path, identity=info['identity'])
+        host = unc_host(path)
+        ip = learn_address(host)
+        if ip and (cache.get('learned_aliases') or {}).get(host.lower()) != ip:
+            cache.setdefault('learned_aliases', {})[host.lower()] = ip
+            save_cache(local_dir, cache)
         break
     else:
         if fallback_new:
@@ -229,5 +258,7 @@ def ensure_identity(path, local_dir, primary):
             break
         time.sleep(0.2)
     if identity:
-        save_cache(local_dir, {'primary': primary, 'identity': identity, 'last_path': path, 'at': time.time()})
+        learned = load_cache(local_dir).get('learned_aliases') or {}
+        save_cache(local_dir, {'primary': primary, 'identity': identity, 'last_path': path, 'at': time.time(),
+                               'learned_aliases': learned})
     return identity

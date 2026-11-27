@@ -347,10 +347,13 @@ def test_https_certificate_and_server(app, monkeypatch, tmp_path):
     cert, key = netinfo.certificate()
     first = open(cert, 'rb').read()
     assert netinfo.certificate() == (cert, key) and open(cert, 'rb').read() == first  # no cambia en cada arranque
-    sami_server._serve_https(app, 10 ** 6)
-    ctx = ssl.create_default_context(cafile=cert)       # válido para localhost y 127.0.0.1
-    with urllib.request.urlopen(f'https://127.0.0.1:{free}/auth/login', context=ctx, timeout=20) as resp:
-        assert resp.status == 200 and 'Iniciar sesión' in resp.read().decode()
+    server = sami_server._serve_https(app, 10 ** 6)
+    try:
+        ctx = ssl.create_default_context(cafile=cert)       # válido para localhost y 127.0.0.1
+        with urllib.request.urlopen(f'https://127.0.0.1:{free}/auth/login', context=ctx, timeout=20) as resp:
+            assert resp.status == 200 and 'Iniciar sesión' in resp.read().decode()
+    finally:
+        server.stop()      # si no, sus hilos dejan la corrida de pruebas colgada al terminar
 
 
 def test_menu_button_is_not_handled_by_bootstrap_twice():

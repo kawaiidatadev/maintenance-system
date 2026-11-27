@@ -69,7 +69,7 @@ SETTINGS_HELP = {
     'calendar.daily_capacity': 'Tareas que el equipo puede hacer al día. El mapa de carga señala los días que la superan.',
     'qr_required_for_execution': 'Obliga a escanear el código del equipo antes de ejecutar su preventivo.',
     'qr_scan_valid_minutes': 'Minutos que vale cada escaneo.',
-    'qr_base_url': 'Dirección que se imprime en las etiquetas. Debe abrirse desde el celular. Ej.: http://mercury:5000',
+    'qr_base_url': 'Dirección que se imprime en las etiquetas. Debe abrirse desde el celular. Ej.: http://servidor:5000',
     'email.provider': 'Por dónde salen los correos: servidor de la empresa, Brevo o ninguno.',
     'smtp.security': 'Cómo se protege la conexión. Microsoft 365 usa STARTTLS.',
     'smtp.from_name': 'Nombre que verán quienes reciban el correo.',

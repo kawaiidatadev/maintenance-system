@@ -612,3 +612,25 @@ body.sami-simple-mode .sami-sidebar, body.sami-simple-mode #samiSidebarToggle, b
 .gama-eq:hover { background: var(--bs-tertiary-bg, #f8f9fa); }
 .gama-eq[hidden] { display: none; }
 .pv-gama-row td { background: var(--bs-tertiary-bg, #f1f3f5) !important; }
+
+/* ===== Crédito del producto (PAGI) ===== */
+.pagi-credit { margin: 2.5rem 0 .75rem; text-align: center; font-size: .78rem; }
+.pagi-credit a { display: inline-flex; align-items: center; gap: .45rem; color: var(--bs-secondary-color, #6c757d); text-decoration: none; opacity: .85; }
+.pagi-credit a:hover { opacity: 1; color: var(--bs-body-color); }
+.pagi-mark { width: 18px; height: 18px; border-radius: 4px; }
+@media print { .pagi-credit { display: none; } }
+
+/* Inicio de sesión con el logo de PAGI */
+.lm-node { transform-box: fill-box; transform-origin: center; animation: lm-node 2.4s ease-in-out infinite; }
+.lm-node.n2 { animation-delay: .3s; } .lm-node.n3 { animation-delay: .6s; }
+.lm-flow { stroke-dasharray: 100; animation: lm-draw 2.4s ease-in-out infinite; }
+@keyframes lm-node { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.35); } }
+.login-mark.busy .lm-node, .login-mark.busy .lm-flow { animation-duration: 1s; }
+.lm-caption { text-align: center; font-size: .78rem; color: var(--bs-secondary-color, #6c757d); margin-top: .25rem; }
+@media (prefers-reduced-motion: reduce) { .lm-node, .lm-flow { animation: none !important; } .lm-flow { stroke-dashoffset: 0; } }
+
+/* Burbuja con el logo de PAGI */
+.sa-bubble { padding: 0; background: #0b1220; border: 2px solid rgba(255,255,255,.18); overflow: hidden; }
+.sa-bubble .sa-mark { width: 100%; height: 100%; display: block; }
+.sa-head { background: #0b1220; }
+.sa-head .sa-mark { width: 26px; height: 26px; border-radius: 6px; margin-right: .5rem; border: 1px solid rgba(255,255,255,.25); }
