@@ -1012,6 +1012,14 @@ def api_search_orders():
 # ---------------------------------------------------------------------------------------------------------
 # Mano de obra por técnico (varias personas y días por OT)
 # ---------------------------------------------------------------------------------------------------------
+def _local_today():
+    from app.utils import localize_datetime
+    try:
+        return localize_datetime(datetime.utcnow()).date()
+    except Exception:   # noqa: BLE001
+        return datetime.utcnow().date()
+
+
 def _labor_people():
     return User.query.filter(User.is_active.is_(True)).order_by(User.full_name, User.username).all()
 
@@ -1026,7 +1034,7 @@ def _labor_helpers():
         editable = order.status not in ('closed', 'cancelled') and (
             current_user.role in ('admin', 'supervisor') or order.assigned_to_id == current_user.id)
         return {'rows': rows, 'total': sum(float(r.hours or 0) for r in rows), 'cost': conv, 'note': note, 'editable': editable,
-                'people': _labor_people() if editable else [], 'today': datetime.utcnow().date()}
+                'people': _labor_people() if editable else [], 'today': _local_today()}
     return {'labor_panel': labor_panel}
 
 
@@ -1046,7 +1054,7 @@ def labor_add(id):
     try:
         work_date = datetime.strptime(request.form.get('labor_date') or '', '%Y-%m-%d').date()
     except ValueError:
-        work_date = datetime.utcnow().date()
+        work_date = _local_today()
     if hours <= 0 or hours > 24:
         flash('Escribe las horas trabajadas (entre 0 y 24 por renglón).', 'danger')
         return redirect(url_for('work_orders.view_order', id=id))

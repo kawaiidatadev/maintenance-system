@@ -17,7 +17,7 @@ FIELDS = {
         'phone': 'Teléfono del contacto.',
         'supplies': 'Qué surte: ayuda a encontrarlo cuando buscas a quién comprar.',
         'lead_time_days': 'Días que normalmente tarda en entregar; sirve para pedir a tiempo.',
-        'currency_code': 'Moneda en que se compra.',
+        'currency_code': 'Moneda del proveedor, de la orden de compra o del presupuesto.',
         'external_code': 'Código del proveedor en el ERP (CardCode en SAP Business One). Con él se cruzan las exportaciones.',
         'notes': 'Notas libres.',
         'estado': 'Filtra las órdenes por estado.',

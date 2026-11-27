@@ -21,7 +21,7 @@
   <thead><tr><th>Folio</th><th>Fecha</th><th>Proveedor</th><th>Estado</th><th>Partidas</th><th class="text-end">Total</th><th>Para OT</th><th>Doc. ERP</th></tr></thead>
   <tbody>{% for o in rows %}
     <tr><td><a href="{{ url_for('compras.order_view', po_id=o.id) }}"><strong>{{ o.number }}</strong></a></td>
-      <td>{{ o.created_at.strftime('%d/%m/%Y') if o.created_at }}</td>
+      <td>{{ format_date(o.created_at) if o.created_at }}</td>
       <td>{{ o.supplier.name if o.supplier else '—' }}</td>
       <td><span class="badge bg-{{ o.status_info[1] }}">{{ o.status_info[0] }}</span></td>
       <td>{{ o.lines|length }}</td>

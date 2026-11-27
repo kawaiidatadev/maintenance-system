@@ -21,7 +21,7 @@
     <dl class="row mb-0">
       <dt class="col-5">Proveedor</dt><dd class="col-7">{% if po.supplier %}<a href="{{ url_for('compras.supplier_view', supplier_id=po.supplier_id) }}">{{ po.supplier.name }}</a>{% else %}Por definir{% endif %}</dd>
       <dt class="col-5">Solicitó</dt><dd class="col-7">{{ (po.requested_by.full_name or po.requested_by.username) if po.requested_by else '—' }}</dd>
-      <dt class="col-5">Fecha</dt><dd class="col-7">{{ po.created_at.strftime('%d/%m/%Y') if po.created_at }}</dd>
+      <dt class="col-5">Fecha</dt><dd class="col-7">{{ format_date(po.created_at) if po.created_at }}</dd>
       <dt class="col-5">Entrega esperada</dt><dd class="col-7">{{ po.expected_date.strftime('%d/%m/%Y') if po.expected_date else '—' }}</dd>
       <dt class="col-5">Centro de costo</dt><dd class="col-7">{{ po.cost_center or '—' }}</dd>
       <dt class="col-5">Para la OT</dt><dd class="col-7">{% if po.work_order %}<a href="{{ url_for('work_orders.view_order', id=po.work_order_id) }}">{{ po.work_order.number }}</a>{% else %}—{% endif %}</dd>
@@ -56,7 +56,7 @@
 <div class="card"><div class="card-body">
   <h6>Entradas de almacén de esta orden</h6>
   <table class="table table-sm mb-0"><tbody>{% for m in receipts %}
-    <tr><td>{{ m.created_at.strftime('%d/%m/%Y %H:%M') if m.created_at }}</td><td>{{ m.spare_part.code if m.spare_part }}</td><td class="text-end">{{ '%g'|format(m.quantity|float) }}</td><td>{{ m.warehouse }}</td></tr>{% endfor %}</tbody></table>
+    <tr><td>{{ format_datetime(m.created_at) if m.created_at }}</td><td>{{ m.spare_part.code if m.spare_part }}</td><td class="text-end">{{ '%g'|format(m.quantity|float) }}</td><td>{{ m.warehouse }}</td></tr>{% endfor %}</tbody></table>
 </div></div>
 {% endif %}
 {% endblock %}

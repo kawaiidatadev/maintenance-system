@@ -277,7 +277,8 @@ def failures(eq):
         from app.blueprints.metodo.models import FailureAnalysis
         return FailureAnalysis.query.filter_by(equipment_id=eq.id).all()
     return {'orders': rows[:100], 'by_mode': mode.most_common(10), 'by_cause': cause.most_common(), 'by_mechanism': mech.most_common(8),
-            'downtime_by_mode': down.most_common(10), 'rcm_modes': _safe(fmodes, []), 'analyses': _safe(analyses, []), 'total': len(rows)}
+            'downtime_by_mode': down.most_common(10), 'rcm_modes': _safe(fmodes, []), 'analyses': _safe(analyses, []), 'total': len(rows),
+            'mode_names': names}
 
 
 def parts(eq):

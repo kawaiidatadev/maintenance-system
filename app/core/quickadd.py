@@ -22,6 +22,7 @@ ENTITY = {
     'currency_code': 'config.exchange_rates', 'base_currency_id': 'config.exchange_rates',
     'measure_unit_id': 'config.units', 'unit': 'config.units', 'procedure_id': 'safety.procedure_create',
     'document_id': 'documents.create', 'activity_id': 'preventive.catalog_create',
+    'supplier_id': 'compras.supplier_create',
 }
 # Listas fijas: el valor tiene significado para el sistema
 FIXED = {
@@ -36,6 +37,7 @@ FIXED = {
     'week_start', 'license_type', 'parent_id', 'target_id', 'successor_id', 'order_ids', 'user_ids', 'user_id',
     'assigned_to_id', 'technician_id', 'supervisor_id', 'responsible_id', 'leader_id', 'owner_id', 'month', 'year',
     'destination_location_select', 'equipment_id_display', 'from_warehouse', 'to_warehouse', 'decision', 'result',
+    'scope', 'rubro', 'scope_equipment', 'scope_location', 'line_part', 'kit_part', 'task_source', 'accion', 'formato', 'ver',
 }
 
 

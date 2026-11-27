@@ -22,8 +22,17 @@ termina con pruebas automáticas, revisión en pantalla, respaldo previo si toca
 | 14 | Documentación | **Avanzada** | Manual de usuario 2.11.0 con 21 procesos y capturas reales de datos de ejemplo (DOCX y PDF). Pendiente: regenerarlo al final con las ventanas, la carga por Excel, los datos de ejemplo, el modo sencillo, el botón «+» y las unidades de medida; Manual maestro de gestión del mantenimiento. |
 | 15 | Pruebas integrales y producción | Por fase | Suite automática completa; migración verificada sobre una copia de la base de producción: sólo agrega tablas/columnas, ninguna fila existente cambia (salvo el registro de módulos conocidos para permisos). 2.12.0: instalación «para todos» da permiso de escritura al grupo Usuarios en ProgramData\SAMI (antes fallaba al abrir con un usuario normal); Pruebas/Capacitación se encienden sin cortar a los 60 s y pueden llenarse con una planta de ejemplo por escenario (`test_sample_data.py`). 2.13.0: la planta de ejemplo recorre todos los flujos (aviso → OT → asignación → ejecución con falla/causa/mecanismo, material, herramientas y LOTO → cierre; servicios externos en USD/EUR/MXN ligados a OT; autónomo, RCM, minutas, lecturas, compras) con más de mil registros y existencias que cuadran con los movimientos; en desarrollo SAMI ya no usa MySQL salvo `DB_ENGINE=mysql` explícito. Falta: instalador 2.12.0 probado en una PC. |
 
+## 2.15.0 · Roadmap de la auditoría CMMS / SAP Business One
+
+Las seis fases del roadmap de `04_Auditoria_CMMS_SAP_y_arquitectura.md` quedaron implementadas (detalle en
+`05_Avance_fases.md`): ficha 360 del equipo con búsqueda global y expediente; registro de cambios, reversos y bajas lógicas;
+maestro de proveedores, modos de falla, conteo físico, kits y obsolescencia; horas por técnico, capacidad semanal y
+preventivos por horómetro; órdenes de compra ligeras y presupuesto contra real; y la estructura de intercambio con SAP
+Business One (sistema oficial por dato, exportaciones e importaciones por archivo, prueba de conexión al Service Layer).
+Con esto avanzan las fases 7 (varios técnicos y tiempos reales por OT), 8 (capacidad por técnico) y 9 (inventario físico, turnos y competencias).
+
 ## Siguiente fase recomendada
 
-**Fase 8 (calendario con capacidad)**: ya existen las piezas que necesita (jerarquía, reservas, estados y tableros), así que
-falta unirlas en el calendario: carga por técnico, material faltante y ventanas de producción al mover un trabajo. En
+**Fase 8 (calendario con capacidad)**: con la capacidad semanal por técnico de 2.15 ya existen todas las piezas; falta mostrarlas
+al arrastrar en el calendario (carga por técnico, material faltante y ventanas de producción al mover un trabajo). En
 paralelo conviene cerrar **D1–D6** (sobre todo D2, codificación de activos) y probar el instalador 2.12.0 en una PC de planta (instalación «para todos» y «sólo para mí»).

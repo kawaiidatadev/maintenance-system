@@ -1,26 +1,49 @@
-# 05 · Avance de la implementación por fases (trabajo en curso, SIN commit)
+# 05 · Implementación por fases del roadmap (versión 2.15.0)
 
-Estado al 27/11/2026, al cortarse la sesión por límite de uso. Nada de esto está en la copia de red ni en GitHub.
+Estado al 27/11/2026: las seis fases del roadmap de `04_Auditoria_CMMS_SAP_y_arquitectura.md` están implementadas, con pruebas
+en `tests/test_v215.py`. Cada tabla nueva tiene su justificación en el docstring del modelo; todas las columnas nuevas son
+aditivas (`app/core/schema_migrations.NEW_COLUMNS`) y no se borra ningún dato existente.
 
-## Fase 1 · Ficha 360 (a medias)
-Hecho en la copia local:
-- `Equipment`: responsible_id, specs (JSON), external_code, fixed_asset_code, cost_center, useful_life_years,
-  end_of_support_date + migración en `schema_migrations.NEW_COLUMNS` + historial (`assets/models.TRACKED`, incluye puntajes de criticidad).
-- Formulario del equipo: sección 6 «Responsable, datos técnicos y ERP» y guardado en `_fill_equipment`.
-- `app/services/equipment_360.py`: overview, alerts, timeline, maintenance, orders, failures, parts, costs, measurements, documents, search.
-- Rutas: `equipment.equipment_section` (/equipment/<id>/seccion/<name>), `equipment.equipment_dossier_export`, `dashboard.search` (/buscar).
-- `equipment/view.html`: encabezado nuevo, 14 pestañas, Resumen y Datos técnicos, cargador de pestañas bajo demanda.
+## Fase 1 · Ficha 360 del equipo
+- `Equipment`: responsable, datos técnicos (JSON), código ERP, activo fijo, centro de costo, vida útil y fin de soporte, con historial.
+- `equipment/view.html`: encabezado con alertas y acciones; 14 pestañas, las pesadas se cargan bajo demanda
+  (`/equipment/<id>/seccion/<nombre>`); expediente completo en Excel; búsqueda global (`/buscar`).
+- `app/services/equipment_360.py`; RAM usa el tiempo operativo capturado cuando existe.
 
-FALTA para que funcione:
-- Plantillas `app/templates/equipment/sections/{mantenimiento,ordenes,fallas,refacciones,costos,mediciones,documentos,historial}.html`
-  (las pestañas dan error 500 hasta crearlas) y `app/templates/search.html`.
-- Caja de búsqueda global en el encabezado de `base.html`; estilos `.eq360*` en theme.css.
-- RAM con tiempo operativo en `ram_service.calculate_ram_indicators` (MTBF = horas operativas / fallas cuando hay meses capturados).
-- Ayuda (pages.py / fields.py) de las rutas y campos nuevos; pruebas.
+## Fase 2 · Trazabilidad
+- `change_log` genérico (OT, refacción, gama, herramienta, servicio externo) y su panel «Registro de cambios».
+- Evidencias con baja lógica y bloqueadas al cerrar la OT; servicios con costo u OT no se borran definitivamente.
+- Reverso de movimientos de almacén (con el consumo negativo si era salida a OT); series de folio OT/PRE por el número más alto.
+- La OT hereda el centro de costo del equipo; no se cierra sin equipo; un área en uso no se borra.
 
-## Fases 2 a 6: pendientes
-Ver el plan detallado en `04_Auditoria_CMMS_SAP_y_arquitectura.md` (roadmap). Ideas ya decididas:
-- Fase 2: series de numeración con `folios.insert_with_folio` (OT y PRE), evidencias con baja lógica, sin borrado definitivo de servicios con costo,
-  reverso de movimientos, change log genérico (patrón de `assets._track`), equipo obligatorio al cerrar OT, guardia al borrar áreas.
-- Fase 3: el catálogo `supplier` (catalog_values) pasa a tabla `suppliers`; modo de falla como lista de valores ligada a la OT.
-- Fases 4–6 según el informe.
+## Fase 3 · Maestros consistentes
+- Proveedores (`suppliers`): maestro único para refacciones, servicios y compras; los textos viejos se ligan solos al guardar
+  y hay un botón para crear los proveedores a partir de los textos (respalda antes; los textos no se borran).
+- Modos de falla: lista de valores `failure_mode` ligada a la OT (`failure_mode_id`); alimenta el Pareto del equipo.
+- Conteo físico por almacén con ajustes «Conteo físico dd/mm/aaaa»; kits de refacciones reservables desde la OT.
+- Obsolescencia (descontinuada y su reemplazo) y código ERP en la refacción; origen de la tarea en las actividades estándar;
+  equivalencia zonas ↔ ubicaciones técnicas (`/activos/zonas`).
+
+## Fase 4 · Capacidad y mano de obra
+- `work_order_labor`: horas por técnico, día y tiempo extra; la nómina valúa cada renglón con el costo de esa persona.
+- Horas estimadas en la OT y duración estimada en la gama; turno, especialidades y horas semanales en el usuario.
+- `/tableros/capacidad`: carga contra disponibilidad por persona y semana.
+- Gamas por horómetro (`counter_interval_hours`): una lectura que alcanza la meta adelanta el preventivo a hoy; al ejecutarlo
+  la siguiente meta es la lectura de ese momento + el intervalo.
+
+## Fase 5 · Compras ligeras y presupuesto
+- Órdenes de compra (borrador → solicitada → ordenada → recibida/parcial, o cancelada con motivo; nunca se borran);
+  «desde faltantes» copia lo que piden los preventivos, las reservas que no alcanzan y lo bajo mínimo; la recepción da
+  entrada al almacén con el folio de la OC y actualiza el último precio.
+- Presupuesto anual por alcance (planta, centro de costo, ubicación, equipo) y rubro contra el costo real de `services/costs`.
+
+## Fase 6 · Integración con SAP Business One
+- Ajuste `erp.mode`: sin ERP (SAMI lleva las compras ligeras) o SAP Business One como sistema oficial (la OC exige el folio del ERP).
+- Tabla «sistema oficial de cada dato» en `/compras/erp`; prueba de conexión al Service Layer (contraseña cifrada).
+- Exportaciones (Excel/CSV/JSON) de consumos por OT, solicitudes de compra y costo por centro de costo con nombres de campo de B1;
+  importación de artículos (ItemCode, precio) y proveedores (CardCode) desde una exportación de B1, con respaldo previo.
+- SAMI no contabiliza ni duplica información financiera: entrega lo que el ERP necesita y toma de él los códigos.
+
+## Pendiente de decisión del usuario
+- D6: purgar del historial de git los respaldos .sql, static_uploads y los secretos de `.env.docker` (requiere reescribir el historial).
+- Limpieza de las tablas de SAMI que quedaron en MySQL `sistema_contable` de pruebas antiguas.

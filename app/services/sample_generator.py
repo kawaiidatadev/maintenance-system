@@ -87,7 +87,7 @@ class Generator:
             for step in (self.preventive_history, self.failures, self.direct_orders, self.external_services,
                          self.line_stops, self.autonomous, self.readings, self.payroll, self.operating_months,
                          self.sampling, self.process_variables, self.analysis, self.rcm, self.windows,
-                         self.minutes, self.reservations, self.settle_stock):
+                         self.minutes, self.reservations, self.masters_v215, self.settle_stock):
                 step()
             if self.states:
                 db.session.execute(states_mod.StateChange.__table__.insert(), self.states)
@@ -1120,4 +1120,113 @@ class Generator:
                 db.session.add(TaskResponsible(task_id=task.id, user_id=self.rnd.choice(self.techs + [self.staff['planeador']]).id))
                 self.count('tareas de minuta')
             self.count('minutas')
+        db.session.flush()
+
+    # --- 2.15: maestros, capacidad, compras y presupuesto ----------------------------------------------
+    def masters_v215(self):
+        """Proveedores ligados, modos de falla, horas por técnico, capacidad, kits, compras y presupuesto."""
+        from collections import OrderedDict
+        from app import db
+        from app.blueprints.external_services.models import ExternalService
+        from app.blueprints.spare_parts.models import SparePart
+        from app.models.personnel import WorkOrderLabor
+        from app.models.purchasing import Budget, KitItem, PurchaseOrder, PurchaseOrderLine, SparePartKit
+        from app.models.supplier import Supplier
+        from app.services.masters import failure_modes, fold, seed_failure_modes
+
+        # Proveedores: un maestro a partir de los nombres ya escritos (los textos se conservan)
+        names = OrderedDict()
+        parts = SparePart.query.filter(SparePart.code.like(f'{self.p}%')).all()
+        services = ExternalService.query.filter(ExternalService.code.like(f'{self.p}%')).all()
+        for t in [p.supplier for p in parts] + [x.provider_name for x in services]:
+            if t and fold(t) not in names:
+                names[fold(t)] = t.strip()
+        by_key = {}
+        for i, (key, name) in enumerate(names.items(), 1):
+            sup = Supplier(code=self.code(f'PRV{i:03d}'), name=name[:200], lead_time_days=self.rnd.choice((2, 3, 5, 7, 10, 15)),
+                           supplies='Refacciones y servicio', currency_code=self.cur, notes='Datos de ejemplo')
+            db.session.add(sup)
+            by_key[key] = sup
+            self.count('proveedores')
+        db.session.flush()
+        for p in parts:
+            if p.supplier and fold(p.supplier) in by_key:
+                p.supplier_id = by_key[fold(p.supplier)].id
+        for x in services:
+            if x.provider_name and fold(x.provider_name) in by_key:
+                x.supplier_id = by_key[fold(x.provider_name)].id
+
+        # Modos de falla en los correctivos cerrados
+        seed_failure_modes()
+        modes = failure_modes()
+        if modes:
+            for wo in self.closed_correctives:
+                if self.rnd.random() < 0.8:
+                    wo.failure_mode_id = self.rnd.choice(modes).id
+
+        # Capacidad: turno, especialidad y horas disponibles; duración estimada de las gamas
+        for i, u in enumerate(self.techs):
+            u.shift = ('Matutino', 'Vespertino', 'Nocturno')[i % 3]
+            u.weekly_hours = 48
+            u.skills = self.rnd.choice(('Mecánica, lubricación', 'Eléctrica, control', 'Neumática, hidráulica', 'Eléctrica, PLC'))
+        for g in self.groups:
+            g.estimated_minutes = self.rnd.choice((30, 45, 60, 90, 120))
+        for wo in self.open_orders:
+            if wo.work_type == 'corrective' and wo.estimated_hours is None:
+                wo.estimated_hours = self.rnd.choice((1, 2, 2, 3, 4, 6))
+
+        # Horas por técnico en los correctivos recientes (dos personas en los grandes)
+        recent = sorted([w for w in self.closed_correctives if w.labor_hours], key=lambda w: w.created_at)[-25:]
+        for wo in recent:
+            people = [wo.assigned_to_id] if wo.assigned_to_id else []
+            if float(wo.labor_hours) > 3 and len(self.techs) > 1:
+                other = self.rnd.choice([t for t in self.techs if t.id != wo.assigned_to_id])
+                people.append(other.id)
+            if not people:
+                continue
+            share = round(float(wo.labor_hours) / len(people), 2)
+            day = (wo.start_date or wo.created_at).date()
+            for uid in people:
+                db.session.add(WorkOrderLabor(work_order_id=wo.id, user_id=uid, work_date=day, hours=share,
+                                              overtime=self.rnd.random() < 0.15, notes='Datos de ejemplo', created_by_id=self.boss.id))
+                self.count('horas por técnico')
+
+        # Kits de refacciones por tipo de equipo
+        k = 0
+        for cat, plist in list(self.parts_by_cat.items())[:4]:
+            if len(plist) < 2:
+                continue
+            k += 1
+            kit = SparePartKit(code=self.code(f'KIT{k:02d}'), name=f'Kit de mantenimiento mayor — {cat}', description='Datos de ejemplo')
+            for part in plist[:3]:
+                kit.items.append(KitItem(spare_part_id=part.id, quantity=self.rnd.choice((1, 2))))
+            db.session.add(kit)
+            self.count('kits')
+
+        # Compras: una solicitada con lo que está bajo mínimo, una ordenada y un borrador
+        sups = list(by_key.values())
+        low = [p for p in self.low_parts][:6]
+        plans = [('solicitada', low[:3]), ('ordenada', low[3:5]), ('borrador', low[5:6])]
+        for i, (status, items) in enumerate(plans, 1):
+            if not items:
+                continue
+            po = PurchaseOrder(number=self.code(f'OC{i:04d}'), status=status, currency_code=self.cur,
+                               supplier_id=self.rnd.choice(sups).id if sups else None, requested_by_id=self.boss.id,
+                               expected_date=(self.now + timedelta(days=self.rnd.randint(3, 15))).date(), notes='Datos de ejemplo',
+                               created_at=self.now - timedelta(days=self.rnd.randint(1, 6)))
+            if status == 'ordenada':
+                po.ordered_at = po.created_at + timedelta(hours=4)
+            for part in items:
+                po.lines.append(PurchaseOrderLine(spare_part_id=part.id, quantity=self.rnd.choice((2, 4, 6)), unit_price=part.unit_price))
+            db.session.add(po)
+            self.count('órdenes de compra')
+
+        # Presupuesto del año: total de la planta y por rubro
+        factor = 1.0 if self.cur == 'MXN' else 1 / 18.0
+        base = {'pequena': 350000, 'mediana': 900000, 'grande': 2200000}[self.o.size] * factor
+        year = self.now.year
+        for rubro, share in (('total', 1.0), ('parts', 0.45), ('external', 0.3), ('labor', 0.25)):
+            db.session.add(Budget(year=year, scope='total', rubro=rubro, amount=Decimal(str(round(base * share, 2))),
+                                  currency_code=self.cur, notes='Datos de ejemplo', created_by_id=self.boss.id))
+            self.count('presupuestos')
         db.session.flush()
