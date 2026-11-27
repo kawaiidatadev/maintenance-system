@@ -38,6 +38,7 @@ class WorkOrder(db.Model):
     # Fase 5: Cierre
     resolution_summary = db.Column(db.Text)
     downtime_hours = db.Column(db.Float, default=0)
+    labor_hours = db.Column(db.Float)                 # horas hombre reales (mano de obra)
     closed_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     closed_by = db.relationship('User', foreign_keys=[closed_by_id])
     closed_at = db.Column(db.DateTime)

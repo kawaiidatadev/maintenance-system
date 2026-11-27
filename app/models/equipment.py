@@ -113,6 +113,8 @@ class Equipment(db.Model, CurrencyMixin):
             return self._calculate_manual_fixed(reference_date)
         elif self.operating_time_method == 'counter_reading':
             return self._calculate_counter_reading()
+        elif self.operating_time_method == 'monthly_record':
+            return self._calculate_monthly_record()
         else:
             return self.total_operating_hours or 0
 
@@ -151,6 +153,12 @@ class Equipment(db.Model, CurrencyMixin):
         if self.initial_counter_value is not None and self.last_counter_value is not None:
             return max(0, self.last_counter_value - self.initial_counter_value)
         return self.total_operating_hours or 0
+
+    def _calculate_monthly_record(self):
+        """Método: suma de las horas operativas capturadas mes a mes (Mediciones › Tiempo operativo)."""
+        from app.models.measurement import OperatingMonth
+        total = sum((r.operating or 0) for r in OperatingMonth.query.filter_by(equipment_id=self.id).all()) if self.id else 0
+        return round(total + (self.initial_counter_value or 0), 1)
 
     def update_operating_hours(self):
         """Actualiza el campo total_operating_hours según el método"""

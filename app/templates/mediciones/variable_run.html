@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Nueva corrida · {{ v.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.variables') }}">Variables de proceso</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('mediciones.variable_view', variable_id=v.id) }}">{{ v.name }}</a></li><li class="breadcrumb-item active">Nueva corrida</li></ol></nav>
+<h2 class="mb-1"><i class="fas fa-play me-2 text-success"></i>Verificación · {{ v.equipment.code }}</h2>
+<p class="text-muted small mb-3">Anota en cada momento la lectura del equipo y la del instrumento de referencia{% if v.reference_tool %} ({{ v.reference_tool.code }} {{ v.reference_tool.name }}){% endif %}.
+  La diferencia (referencia − equipo) debe quedar entre <strong>{{ v.min_value if v.min_value is not none else '—' }}</strong> y <strong>{{ v.max_value if v.max_value is not none else '—' }}</strong> {{ v.unit_code }}.</p>
+<form method="POST" id="runForm" data-min="{{ v.min_value if v.min_value is not none else '' }}" data-max="{{ v.max_value if v.max_value is not none else '' }}" data-loading-text="Guardando la corrida…">
+  <div class="row g-3 mb-3">
+    <div class="col-md-4"><label class="form-label" for="context">{{ v.context_label or 'Perfil' }}</label><input class="form-control" id="context" name="context" maxlength="80" placeholder="T PROT BATT"></div>
+    <div class="col-md-3"><label class="form-label" for="taken_at">Inicio</label><input type="datetime-local" class="form-control" id="taken_at" name="taken_at"></div>
+    <div class="col-md-5"><label class="form-label" for="notes">Notas</label><input class="form-control" id="notes" name="notes" maxlength="300"></div>
+  </div>
+  <div class="row g-3">
+    <div class="col-lg-8">
+      <div class="table-responsive" style="max-height:460px"><table class="table table-sm align-middle mb-1" id="runTable">
+        <thead class="table-light"><tr><th>#</th><th>Tiempo (s)</th><th>Equipo ({{ v.unit_code }})</th><th>Referencia ({{ v.unit_code }})</th><th class="text-end">Diferencia</th></tr></thead>
+        <tbody>{% for i in range(1, 41) %}<tr>
+          <td class="small text-muted">{{ i }}</td>
+          <td><input class="form-control form-control-sm" name="t_{{ i }}" inputmode="numeric" value="{{ (i - 1) * 60 }}" aria-label="Tiempo {{ i }}"></td>
+          <td><input class="form-control form-control-sm run-eq" name="eq_{{ i }}" inputmode="decimal" aria-label="Lectura del equipo {{ i }}"></td>
+          <td><input class="form-control form-control-sm run-ref" name="ref_{{ i }}" inputmode="decimal" aria-label="Lectura de referencia {{ i }}"></td>
+          <td class="text-end fw-semibold run-diff"></td></tr>{% endfor %}</tbody></table></div>
+      <p class="small text-muted">Hasta 40 renglones aquí; para más, pega la tabla completa a la derecha.</p>
+    </div>
+    <div class="col-lg-4">
+      <label class="form-label" for="pegado">o pega desde Excel</label>
+      <textarea class="form-control form-control-sm" id="pegado" name="pegado" rows="8" placeholder="tiempo  equipo  referencia&#10;70   50   53.5&#10;130  64   67.9"></textarea>
+      <div class="form-text small">Tres columnas (tiempo, equipo, referencia) o dos (equipo, referencia: se toma una lectura por minuto).</div>
+      <button class="btn btn-success btn-lg w-100 mt-3"><i class="fas fa-check me-1"></i>Guardar corrida</button>
+      <div class="small mt-2" id="runBad"></div>
+    </div>
+  </div>
+</form>
+<script>
+(function () {
+    var f = document.getElementById('runForm'), lo = parseFloat(f.dataset.min), hi = parseFloat(f.dataset.max);
+    function n(s) { s = (s || '').replace(',', '.').trim(); return s === '' ? null : parseFloat(s); }
+    function calc() {
+        var bad = 0, worst = 0;
+        f.querySelectorAll('#runTable tbody tr').forEach(function (tr) {
+            var e = n(tr.querySelector('.run-eq').value), r = n(tr.querySelector('.run-ref').value), cell = tr.querySelector('.run-diff');
+            if (e === null || r === null) { cell.textContent = ''; tr.classList.remove('table-danger'); return; }
+            var d = r - e, out = (!isNaN(lo) && d < lo) || (!isNaN(hi) && d > hi);
+            cell.textContent = (d > 0 ? '+' : '') + d.toFixed(1); tr.classList.toggle('table-danger', out);
+            if (out) bad++; worst = Math.max(worst, Math.abs(d));
+        });
+        var el = document.getElementById('runBad');
+        el.textContent = worst ? ('Diferencia máxima ' + worst.toFixed(1) + (bad ? ' · ' + bad + ' fuera de tolerancia' : ' · dentro de tolerancia')) : '';
+        el.className = 'small mt-2 ' + (bad ? 'text-danger fw-semibold' : 'text-success');
+    }
+    f.addEventListener('input', calc);
+})();
+</script>
+{% endblock %}

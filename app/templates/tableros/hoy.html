@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Mi trabajo de hoy{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h2 class="mb-0 me-auto"><i class="fas fa-circle-play me-2 text-success"></i>Mi trabajo de hoy</h2>
+  {% if has_perm('incidents', 'crear') %}<a class="btn btn-outline-danger" href="{{ url_for('incidents.create') }}"><i class="fas fa-bullhorn me-1"></i>Reportar una falla</a>{% endif %}
+  <a class="btn btn-outline-secondary" href="{{ url_for('qr.scan') }}"><i class="fas fa-qrcode me-1"></i>Escanear QR</a>
+  {% if has_perm('measurements', 'editar') %}<a class="btn btn-outline-secondary" href="{{ url_for('mediciones.readings') }}"><i class="fas fa-gauge me-1"></i>Anotar lectura</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">Todo lo que te toca ejecutar, con su botón <i class="fas fa-play text-success"></i> a la mano. Lo vencido aparece primero.</p>
+
+{% if operating_missing %}
+<div class="alert alert-info d-flex flex-wrap align-items-center gap-2"><i class="fas fa-business-time"></i>
+  <span class="flex-grow-1">Falta capturar el tiempo operativo de <strong>{{ '%02d'|format(operating_missing.month) }}/{{ operating_missing.year }}</strong> en {{ operating_missing.count }} equipo(s).</span>
+  <a class="btn btn-sm btn-info" href="{{ url_for('mediciones.operating', periodo='%04d-%02d'|format(operating_missing.year, operating_missing.month)) }}">Capturar ahora</a></div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-xl-7">
+    {% if prev_today or prev_week %}
+    <section class="today-block">
+      <h5><i class="fas fa-calendar-check me-1 text-primary"></i>Preventivos para ejecutar <span class="badge text-bg-primary">{{ prev_today|length }}</span></h5>
+      {% if not prev_today %}<p class="text-muted small">Nada vence hoy. 🎉 Abajo está lo de esta semana.</p>{% endif %}
+      <div class="list-group mb-2">
+        {% for s, st in prev_today %}
+        <div class="list-group-item today-item d-flex flex-wrap align-items-center gap-2">
+          <div class="flex-grow-1">
+            <div class="fw-semibold">{{ s.equipment.code }} · {{ s.equipment.name }}</div>
+            <div class="small text-muted">{{ s.group.name }}{% if s.group.frequency_label is defined %} · {{ s.group.frequency_label }}{% endif %} ·
+              <span class="text-{{ st[1] }}">{{ st[2] }}{% if st[0] < 0 %} hace {{ -st[0] }} día(s){% endif %}</span></div>
+          </div>
+          <a class="btn btn-success btn-lg today-play" href="{{ url_for('preventive.execute_group_for_equipment', group_id=s.group_id, equipment_id=s.equipment_id) }}" data-loading-text="Abriendo el checklist…"><i class="fas fa-play me-1"></i>Ejecutar</a>
+        </div>{% endfor %}
+      </div>
+      {% if prev_week %}<details><summary class="small">Esta semana ({{ prev_week|length }})</summary>
+        <div class="list-group mt-2">{% for s, st in prev_week %}
+          <div class="list-group-item d-flex flex-wrap align-items-center gap-2 py-2">
+            <div class="flex-grow-1 small"><strong>{{ s.equipment.code }}</strong> · {{ s.group.name }} · {{ format_date(s.next_due_date) }}</div>
+            <a class="btn btn-sm btn-outline-success" href="{{ url_for('preventive.execute_group_for_equipment', group_id=s.group_id, equipment_id=s.equipment_id) }}"><i class="fas fa-play me-1"></i>Adelantar</a>
+          </div>{% endfor %}</div></details>{% endif %}
+    </section>
+    {% endif %}
+
+    <section class="today-block">
+      <h5><i class="fas fa-clipboard-list me-1 text-warning"></i>Mis órdenes de trabajo <span class="badge text-bg-warning">{{ mine|length }}</span></h5>
+      {% if not mine %}<p class="text-muted small">No tienes órdenes abiertas asignadas.</p>{% endif %}
+      <div class="list-group">
+        {% for o in mine %}
+        <div class="list-group-item today-item d-flex flex-wrap align-items-center gap-2">
+          <div class="flex-grow-1">
+            <div class="fw-semibold"><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a>{% if o.priority_level %} <span class="badge text-bg-{{ 'danger' if o.priority_level in ('P0', 'P1', 'SEG') else 'secondary' }}">{{ o.priority_level }}</span>{% endif %}
+              {% if o.equipment %}<span class="small text-muted">· {{ o.equipment.code }}</span>{% endif %}</div>
+            <div class="small text-muted text-truncate" style="max-width:520px">{{ o.problem_description }}</div>
+            {% if o.priority_due_at %}<div class="small {{ 'text-danger' if o.priority_due_at < now else 'text-muted' }}">Para el {{ format_datetime(o.priority_due_at) }}</div>{% endif %}
+          </div>
+          {% if o.can_start(current_user) %}
+          <form method="POST" action="{{ url_for('work_orders.start_order', id=o.id) }}"><button class="btn btn-success btn-lg today-play"><i class="fas fa-play me-1"></i>Iniciar</button></form>
+          {% elif o.can_complete(current_user) %}
+          <a class="btn btn-primary btn-lg today-play" href="{{ url_for('work_orders.complete_order', id=o.id) }}"><i class="fas fa-flag-checkered me-1"></i>Terminar</a>
+          {% else %}
+          <a class="btn btn-outline-secondary today-play" href="{{ url_for('work_orders.view_order', id=o.id) }}">Ver</a>
+          {% endif %}
+        </div>{% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <div class="col-xl-5">
+    {% if samples %}
+    <section class="today-block">
+      <h5><i class="fas fa-chart-area me-1 text-info"></i>Muestreos por tomar <span class="badge text-bg-info">{{ samples|length }}</span></h5>
+      <div class="list-group">{% for p in samples %}
+        <div class="list-group-item d-flex align-items-center gap-2">
+          <div class="flex-grow-1"><div class="fw-semibold">{{ p.name }}</div><div class="small text-muted">{{ p.subject }}</div></div>
+          <a class="btn btn-success today-play" href="{{ url_for('mediciones.study_new', plan_id=p.id) }}"><i class="fas fa-play me-1"></i>Tomar</a></div>{% endfor %}</div>
+    </section>
+    {% endif %}
+    {% if rounds %}
+    <section class="today-block">
+      <h5><i class="fas fa-temperature-half me-1 text-danger"></i>Rondas de medición <span class="badge text-bg-danger">{{ rounds|length }}</span></h5>
+      <div class="list-group">{% for eq, vs in rounds.items() %}
+        <div class="list-group-item d-flex align-items-center gap-2">
+          <div class="flex-grow-1"><div class="fw-semibold">{{ eq.code }} · {{ eq.name }}</div><div class="small text-muted">{{ vs|length }} variable(s): {{ vs[:3]|map(attribute='name')|join(', ') }}{{ '…' if vs|length > 3 }}</div></div>
+          <a class="btn btn-success today-play" href="{{ url_for('mediciones.variables_record_new', equipment_id=eq.id) }}"><i class="fas fa-play me-1"></i>Medir</a></div>{% endfor %}</div>
+    </section>
+    {% endif %}
+    {% if autonomous %}
+    <section class="today-block">
+      <h5><i class="fas fa-broom me-1 text-secondary"></i>Autónomo pendiente <span class="badge text-bg-secondary">{{ autonomous|length }}</span></h5>
+      <div class="list-group">{% for act, nd in autonomous[:8] %}
+        <div class="list-group-item d-flex align-items-center gap-2 py-2">
+          <div class="flex-grow-1 small"><strong>{{ act.name }}</strong>{% if act.equipment %} · {{ act.equipment.code }}{% endif %}</div>
+          <a class="btn btn-sm btn-success" href="{{ url_for('autonomous.register', activity_id=act.id) }}"><i class="fas fa-play me-1"></i>Registrar</a></div>{% endfor %}</div>
+      {% if autonomous|length > 8 %}<a class="small" href="{{ url_for('autonomous.pending') }}">Ver los {{ autonomous|length }}</a>{% endif %}
+    </section>
+    {% endif %}
+    {% if unassigned %}
+    <section class="today-block">
+      <h5><i class="fas fa-user-plus me-1 text-danger"></i>Órdenes sin asignar <span class="badge text-bg-danger">{{ unassigned|length }}</span></h5>
+      <div class="list-group">{% for o in unassigned %}
+        <a class="list-group-item list-group-item-action small" href="{{ url_for('work_orders.view_order', id=o.id) }}"><strong>{{ o.number }}</strong>{% if o.equipment %} · {{ o.equipment.code }}{% endif %} · {{ o.problem_description|truncate(70) }}</a>{% endfor %}</div>
+    </section>
+    {% endif %}
+    {% if incidents %}
+    <section class="today-block">
+      <a class="btn btn-outline-danger w-100" href="{{ url_for('incidents.index') }}"><i class="fas fa-inbox me-1"></i>{{ incidents }} aviso(s) por atender</a>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

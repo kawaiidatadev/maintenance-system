@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Mediciones{% endblock %}
+{% block content %}
+<h2 class="mb-1"><i class="fas fa-ruler-combined me-2"></i>Mediciones</h2>
+<p class="text-muted mb-3">Todo lo que se mide en la planta: muestreos con límites, horas que trabajó cada equipo, lecturas de horómetro y las unidades en que se anota.</p>
+<div class="row g-3">
+  <div class="col-md-6 col-xl-3">
+    <a class="card h-100 text-decoration-none med-tile" href="{{ url_for('mediciones.sampling') }}">
+      <div class="card-body"><i class="fas fa-chart-area fa-2x text-primary mb-2"></i>
+        <h5 class="mb-1">Muestreos</h5>
+        <p class="small text-muted mb-2">Límites inferior, central y superior de un equipo o herramienta; Cp, Cpk, gráfica e histograma.</p>
+        <span class="badge text-bg-primary">{{ plans|length }} activos</span>
+        {% if due %}<span class="badge text-bg-warning">{{ due|length }} por tomar</span>{% endif %}</div></a>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <a class="card h-100 text-decoration-none med-tile" href="{{ url_for('mediciones.variables') }}">
+      <div class="card-body"><i class="fas fa-temperature-half fa-2x text-danger mb-2"></i>
+        <h5 class="mb-1">Variables de proceso</h5>
+        <p class="small text-muted mb-2">Temperaturas, voltajes, presiones… por equipo, con su gráfica de control y verificaciones contra un instrumento patrón.</p>
+        <span class="badge text-bg-danger">{{ var_count }} variables</span>
+        {% if var_due %}<span class="badge text-bg-warning">{{ var_due }} equipo(s) por medir</span>{% endif %}</div></a>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <a class="card h-100 text-decoration-none med-tile" href="{{ url_for('mediciones.operating') }}">
+      <div class="card-body"><i class="fas fa-business-time fa-2x text-success mb-2"></i>
+        <h5 class="mb-1">Tiempo operativo</h5>
+        <p class="small text-muted mb-2">Horas programadas, operativas y paros de cada equipo por mes. De aquí sale la disponibilidad.</p>
+        <span class="badge text-bg-{{ 'success' if total_eq and captured >= total_eq else 'warning' }}">{{ '%02d'|format(month) }}/{{ year }}: {{ captured }} de {{ total_eq }}</span>
+        {% if sync.configured %}<span class="badge text-bg-secondary"><i class="fas fa-cloud me-1"></i>archivo sincronizado</span>{% endif %}</div></a>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <a class="card h-100 text-decoration-none med-tile" href="{{ url_for('mediciones.readings') }}">
+      <div class="card-body"><i class="fas fa-gauge fa-2x text-info mb-2"></i>
+        <h5 class="mb-1">Lecturas de horómetro</h5>
+        <p class="small text-muted mb-2">Anota la lectura de cualquier equipo sin buscarlo en su ficha.</p>
+        <span class="badge text-bg-info">{{ readings|length }} recientes</span></div></a>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <a class="card h-100 text-decoration-none med-tile" href="{{ url_for('config.units') }}">
+      <div class="card-body"><i class="fas fa-ruler fa-2x text-secondary mb-2"></i>
+        <h5 class="mb-1">Unidades de medida</h5>
+        <p class="small text-muted mb-2">Una sola forma de escribir cada unidad; cuáles son mediciones y piden foto.</p></div></a>
+  </div>
+</div>
+{% if due %}
+<h5 class="mt-4"><i class="fas fa-play-circle text-warning me-1"></i>Muestreos por tomar</h5>
+<div class="list-group mb-3">
+  {% for p in due %}<div class="list-group-item d-flex flex-wrap align-items-center gap-2">
+    <div class="flex-grow-1"><strong>{{ p.name }}</strong> <span class="small text-muted">{{ p.subject }}</span></div>
+    <a class="btn btn-success btn-sm" href="{{ url_for('mediciones.study_new', plan_id=p.id) }}"><i class="fas fa-play me-1"></i>Tomar muestra</a></div>{% endfor %}
+</div>
+{% endif %}
+{% if recent %}
+<h5 class="mt-4">Últimas tomas</h5>
+<div class="table-responsive"><table class="table table-sm align-middle">
+  <thead class="table-light"><tr><th>Fecha</th><th>Muestreo</th><th>Referencia</th><th class="text-end">Cpk</th><th>Resultado</th></tr></thead>
+  <tbody>{% for s in recent %}<tr>
+    <td class="text-nowrap">{{ format_datetime(s.taken_at) }}</td>
+    <td><a href="{{ url_for('mediciones.study_view', study_id=s.id) }}">{{ s.plan.name }}</a></td>
+    <td>{{ s.reference or '—' }}</td>
+    <td class="text-end">{{ '%.2f'|format(s.cpk) if s.cpk is not none else '—' }}</td>
+    <td><span class="badge text-bg-{{ s.result_info[1] }}">{{ s.result_info[0] }}</span></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

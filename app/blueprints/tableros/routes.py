@@ -82,3 +82,68 @@ def technician():
 def catalog():
     from app.blueprints.metodo.services import targets
     return render_template('tableros/catalogo.html', catalog=kpis.CATALOG, targets=targets())
+
+
+def today_counts(user):
+    """Cuántas cosas tiene la persona por hacer hoy (botón «Mi trabajo» del encabezado)."""
+    from app.models.preventive_schedule import PreventiveSchedule
+    from app.models.work_order import WorkOrder
+    from app.services.schedule_service import active_schedules_query, user_can_see
+    now = datetime.utcnow()
+    end = datetime(now.year, now.month, now.day) + timedelta(days=1)
+    prev = [s for s in active_schedules_query().filter(PreventiveSchedule.next_due_date < end).all()
+            if s.group and s.equipment and user_can_see(s.group, user) and (not s.group.assigned_to_id or s.group.assigned_to_id == user.id)]
+    mine = WorkOrder.query.filter(WorkOrder.assigned_to_id == user.id, WorkOrder.status.in_(OPEN)).count()
+    return {'preventives': prev, 'mine': mine, 'total': len(prev) + mine}
+
+
+@tableros_bp.route('/hoy')
+@login_required
+def today():
+    """Mi trabajo de hoy: todo lo que se ejecuta, con su botón ▶ a la mano (sin buscar en los menús)."""
+    from app.models.measurement import SamplingPlan
+    from app.models.preventive_schedule import PreventiveSchedule
+    from app.models.work_order import WorkOrder
+    from app.services.schedule_service import active_schedules_query, status_for, user_can_see
+    now = datetime.utcnow()
+    today_end = datetime(now.year, now.month, now.day) + timedelta(days=1)
+    week_end = today_end + timedelta(days=6)
+    visible = [s for s in active_schedules_query().filter(PreventiveSchedule.next_due_date < week_end)
+               .order_by(PreventiveSchedule.next_due_date).all() if s.group and s.equipment and user_can_see(s.group, current_user)]
+    can_prev = current_user.can('preventive', 'crear') or current_user.can('preventive', 'editar')
+    prev_today = [(s, status_for(s)) for s in visible if s.next_due_date < today_end] if can_prev else []
+    prev_week = [(s, status_for(s)) for s in visible if s.next_due_date >= today_end] if can_prev else []
+    mine = WorkOrder.query.filter(WorkOrder.assigned_to_id == current_user.id, WorkOrder.status.in_(OPEN)) \
+        .order_by(WorkOrder.priority_due_at.asc().nullslast(), WorkOrder.created_at).all()
+    unassigned = []
+    if current_user.can('work_orders', 'aprobar'):
+        unassigned = WorkOrder.query.filter(WorkOrder.status.in_(OPEN), WorkOrder.assigned_to_id.is_(None)) \
+            .order_by(WorkOrder.created_at).limit(15).all()
+    samples, rounds = [], {}
+    if current_user.can('measurements', 'crear'):
+        samples = [p for p in SamplingPlan.query.filter_by(is_active=True).all() if p.is_due(now)]
+        from app.services.variables import due_variables
+        rounds = due_variables(now)
+    autonomous = []
+    if current_user.can('autonomous', 'crear'):
+        try:
+            from app.blueprints.autonomous.services import get_pending_activities
+            autonomous = get_pending_activities()
+        except Exception:   # noqa: BLE001
+            autonomous = []
+    incidents = 0
+    if current_user.can('incidents', 'aprobar'):
+        try:
+            from app.blueprints.incidents.models import OPEN_STATUSES, Incident
+            incidents = Incident.query.filter(Incident.status.in_(OPEN_STATUSES)).count()
+        except Exception:   # noqa: BLE001
+            incidents = 0
+    operating_missing = None
+    if current_user.can('measurements', 'editar') and now.day <= 10:
+        from app.services import operating
+        y, m = operating.previous_month()
+        missing = operating.months_missing(y, m)
+        if missing:
+            operating_missing = {'year': y, 'month': m, 'count': len(missing)}
+    return render_template('tableros/hoy.html', prev_today=prev_today, prev_week=prev_week, mine=mine, unassigned=unassigned,
+                           samples=samples, rounds=rounds, autonomous=autonomous, incidents=incidents, operating_missing=operating_missing, now=now)

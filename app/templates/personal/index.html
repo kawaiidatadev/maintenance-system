@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Personal y nómina{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-people-group me-2"></i>Personal y nómina</h2>
+  {% if has_perm('personnel', 'crear') %}<a class="btn btn-primary" href="{{ url_for('personal.rate_create') }}"><i class="fas fa-plus me-1"></i>Agregar persona o cambio de sueldo</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">El costo por hora de cada persona = (sueldo mensual × (1 + prestaciones %) + otros fijos) ÷ horas pagadas al mes. Con él, cada OT suma su
+  <strong>mano de obra</strong> (horas hombre × costo por hora) a los costos de mantenimiento. Los cambios de sueldo se guardan con su fecha: las OTs viejas no cambian de costo.</p>
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
+    <div class="card h-100"><div class="card-body">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <h6 class="mb-0 me-auto">Costo del personal en el mes</h6>
+        <form method="GET"><input type="month" class="form-control form-control-sm" name="mes" value="{{ period }}" aria-label="Mes" onchange="this.form.submit()"></form>
+      </div>
+      <div class="row g-2">
+        <div class="col-6 col-md-3"><div class="smp-kpi"><small>Nómina del mes</small><strong>{{ fmt_money(s.payroll.amount, s.currency) }}</strong></div></div>
+        <div class="col-6 col-md-3"><div class="smp-kpi"><small>Cargado a órdenes</small><strong>{{ fmt_money(s.charged.amount, s.currency) }}</strong></div></div>
+        <div class="col-6 col-md-3"><div class="smp-kpi"><small>Tiempo no cargado</small><strong>{{ fmt_money(s.indirect, s.currency) }}</strong></div></div>
+        <div class="col-6 col-md-3"><div class="smp-kpi"><small>Órdenes terminadas</small><strong>{{ s.orders }}</strong></div></div>
+      </div>
+      <p class="small text-muted mt-2 mb-0">«Tiempo no cargado» es nómina que no quedó en ninguna OT: juntas, capacitación, traslados u órdenes sin horas. Si es muy alto, pide que se capturen las horas hombre al terminar las OTs.
+        {% if s.unassigned %}{{ s.unassigned }} OT(s) del mes las hizo alguien sin costo de nómina.{% endif %}</p>
+    </div></div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card h-100"><div class="card-body small">
+      <h6>Importar de Excel</h6>
+      <p class="text-muted mb-2">Descarga la plantilla (ya trae a los técnicos y supervisores), llena los sueldos y súbela. Cada fila crea un registro con su fecha de vigencia.</p>
+      <a class="btn btn-sm btn-outline-success mb-2" href="{{ url_for('personal.template_download') }}" data-no-loader><i class="fas fa-file-excel me-1"></i>Descargar plantilla</a>
+      {% if has_perm('personnel', 'crear') %}<form method="POST" action="{{ url_for('personal.import_rates') }}" enctype="multipart/form-data" class="d-flex gap-1">
+        <input type="file" class="form-control form-control-sm" name="archivo" accept=".xlsx,.xlsm" aria-label="Archivo de Excel"><button class="btn btn-sm btn-success" data-loading-text="Importando la nómina…">Importar</button></form>{% endif %}
+    </div></div>
+  </div>
+</div>
+{% if not rates %}
+<div class="alert alert-light border">Todavía no hay costos de personal. Sin ellos las OTs no suman mano de obra. {% if has_perm('personnel', 'crear') %}<a href="{{ url_for('personal.rate_create') }}">Agrega el primero</a> o importa la plantilla.{% endif %}</div>
+{% else %}
+<div class="table-responsive"><table class="table align-middle">
+  <thead class="table-light"><tr><th>Persona</th><th>Puesto</th><th class="text-end">Sueldo mensual</th><th class="text-end">Prest.</th><th class="text-end">Costo mensual</th><th class="text-end">Costo por hora</th>
+    <th class="text-end">Horas en OTs ({{ '%02d'|format(month) }}/{{ year }})</th><th class="text-end">Aprovechamiento</th><th class="text-end">Cargado</th><th>Vigente desde</th></tr></thead>
+  <tbody>
+  {% set by_rate = {} %}{% for e in s.rows %}{% set _ = by_rate.update({e.rate.id: e}) %}{% endfor %}
+  {% for r in rates %}{% set e = by_rate.get(r.id) %}
+  <tr>
+    <td><a class="fw-semibold" href="{{ url_for('personal.rate_view', rate_id=r.id) }}">{{ r.label }}</a>{% if not r.user %} <span class="badge text-bg-light border">sin usuario</span>{% endif %}</td>
+    <td class="small">{{ r.position or '—' }}</td>
+    <td class="text-end">{{ fmt_money(r.monthly_salary, r.currency_code) }}</td>
+    <td class="text-end">{{ r.burden_pct|round(1) }} %</td>
+    <td class="text-end">{{ fmt_money(r.monthly_cost, r.currency_code) }}</td>
+    <td class="text-end fw-semibold">{{ fmt_money(r.hourly_cost, r.currency_code) }}</td>
+    <td class="text-end">{{ e.hours|round(1) if e else 0 }} h{% if e and e.no_hours %} <span class="badge text-bg-warning" title="OTs terminadas sin horas registradas">{{ e.no_hours }} sin horas</span>{% endif %}</td>
+    <td class="text-end">{% if e and e.utilization is not none %}<span class="{{ 'text-danger' if e.utilization < 40 else ('text-success' if e.utilization >= 65 else '') }}">{{ e.utilization }} %</span>{% else %}—{% endif %}</td>
+    <td class="text-end">{{ fmt_money(e.charged.amount, s.currency) if e else '—' }}</td>
+    <td class="small text-nowrap">{{ format_date(r.valid_from) }}</td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+<p class="small text-muted">Aprovechamiento = horas cargadas a órdenes ÷ horas pagadas al mes. Arriba de 65 % es bueno para mantenimiento; abajo de 40 % suele indicar que no se registran las horas.</p>
+{% endif %}
+{% endblock %}

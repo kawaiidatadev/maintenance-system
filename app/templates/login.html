@@ -1,26 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Iniciar sesión{% endblock %}
 {% block content %}
-<div class="login-wrap">
-    <div class="login-mark" id="loginMark" aria-hidden="true">
-        {# Logo de PAGI (SAMI es un producto de PAGI): los nodos del proceso «laten» y la línea fluye #}
-        <svg viewBox="0 0 120 120" width="120" height="120">
-            <circle class="lm-halo" cx="60" cy="60" r="52"/>
-            <g transform="translate(28 28)">
-                <rect width="64" height="64" rx="14" fill="#0B1220"/>
-                <path d="M16 53V11h18a14 14 0 0 1 0 28H26v14z" fill="#fff"/>
-                <path class="lm-flow" pathLength="100" d="M28 21L39 25L28 30" fill="none" stroke="#0B1220" stroke-width="2.4"/>
-                <circle class="lm-node n1" cx="28" cy="21" r="3.2" fill="#2563EB"/>
-                <circle class="lm-node n2" cx="28" cy="30" r="3.2" fill="#2563EB"/>
-                <circle class="lm-node n3" cx="39" cy="25" r="3.6" fill="#F59E0B"/>
-            </g>
-        </svg>
-        <div class="lm-caption">SAMI · un producto de <strong>PAGI</strong></div>
-    </div>
-    <div class="card login-card">
+{% from '_sami_mark.html' import sami_mark %}
+<div class="login-scene">
+    {# El logo queda de fondo, grande y difuminado: se ve, pero no estorba ni empuja la tarjeta hacia abajo #}
+    <div class="login-bg" aria-hidden="true">{{ sami_mark() }}{{ sami_mark('second') }}</div>
+<div class="card login-card">
         <div class="card-body p-4">
-            <h1 class="h4 text-center mb-1">Iniciar sesión</h1>
-            <p class="text-muted text-center small mb-3">Usa tu <strong>cuenta de red de la empresa</strong>, la misma de Windows{% if ldap and ldap.netbios %} (<code>usuario</code> o <code>{{ ldap.netbios }}\usuario</code>){% endif %}.</p>
+            <div class="login-brand">{{ sami_mark('animated', size=46) }}
+                <div><strong>SAMI</strong><small>Gestión de mantenimiento · un producto de PAGI</small></div></div>
+            <h1 class="h5 mb-1">Iniciar sesión</h1>
+            <p class="text-muted small mb-3">Usa tu <strong>cuenta de red de la empresa</strong>, la misma de Windows{% if ldap and ldap.netbios %} (<code>usuario</code> o <code>{{ ldap.netbios }}\usuario</code>){% endif %}.</p>
             {% include '_env_login_hint.html' %}
             {% if first_time %}
             <div class="alert alert-info small">
@@ -55,14 +45,14 @@
 </div>
 <script>
 document.getElementById('loginForm').addEventListener('submit', function () {
-    document.getElementById('loginMark').classList.add('busy');
+    document.querySelector('.login-brand .sami-mark').classList.add('busy');
     var b = document.getElementById('loginBtn');
     b.disabled = true; b.textContent = 'Comprobando tu cuenta…';
 });
 window.addEventListener('pageshow', function () {
     var b = document.getElementById('loginBtn');
     b.disabled = false; b.textContent = 'Ingresar';
-    document.getElementById('loginMark').classList.remove('busy');
+    document.querySelector('.login-brand .sami-mark').classList.remove('busy');
 });
 </script>
 {% endblock %}

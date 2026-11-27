@@ -130,8 +130,8 @@ def _fill_equipment(equipment, form):
     if 'operating_time_method' in form:
         method = form.get('operating_time_method') or None
         equipment.operating_time_method = method
-        equipment.daily_operating_hours = _num(form.get('daily_operating_hours')) if method == 'manual_fixed' else None
-        days = _num(form.get('operating_days_per_week')) if method == 'manual_fixed' else None
+        equipment.daily_operating_hours = _num(form.get('daily_operating_hours')) if method in ('manual_fixed', 'monthly_record') else None
+        days = _num(form.get('operating_days_per_week')) if method in ('manual_fixed', 'monthly_record') else None
         equipment.operating_days_per_week = int(days) if days is not None else None
         equipment.initial_counter_value = _num(form.get('initial_counter_value')) if method == 'counter_reading' else None
         equipment.last_counter_value = _num(form.get('last_counter_value')) if method == 'counter_reading' else None

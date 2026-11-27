@@ -1,0 +1,25 @@
+{# Logo de SAMI: una «S» recorrida por una pequeña red neuronal (dos nodos azules y uno naranja enlazados).
+   network=true agrega neuronas alrededor que se encienden en cadena (pantalla de carga). #}
+{% macro sami_mark(cls='', network=false, size=None) -%}
+<svg class="sami-mark {{ cls }}" viewBox="{{ '-34 -30 132 124' if network else '0 0 64 64' }}" aria-hidden="true" focusable="false"
+     {% if size %}width="{{ size }}" height="{{ size }}"{% endif %} xmlns="http://www.w3.org/2000/svg">
+    {%- if network %}
+    <g class="sm-net">
+        {%- set sat = [(-22, 4, 0), (-26, 32, 1), (-16, 58, 2), (86, 6, 3), (90, 34, 4), (80, 60, 5), (20, -20, 6), (46, 84, 7)] %}
+        {%- set hub = {0: (39.66, 15.57), 1: (32, 32), 2: (24.34, 48.43), 3: (39.66, 15.57), 4: (32, 32), 5: (24.34, 48.43), 6: (39.66, 15.57), 7: (24.34, 48.43)} %}
+        {%- for x, y, i in sat %}
+        <line class="sm-syn" style="--i:{{ i }}" pathLength="100" x1="{{ x }}" y1="{{ y }}" x2="{{ hub[i][0] }}" y2="{{ hub[i][1] }}"/>
+        {%- endfor %}
+        {%- for x, y, i in sat %}
+        <circle class="sm-sat" style="--i:{{ i }}" cx="{{ x }}" cy="{{ y }}" r="3"/>
+        {%- endfor %}
+    </g>
+    {%- endif %}
+    <rect class="sm-bg" width="64" height="64" rx="14"/>
+    <path class="sm-s" pathLength="100" d="M39.66 15.57A10 10 0 1 0 32 32A10 10 0 1 1 24.34 48.43"/>
+    <path class="sm-link" pathLength="100" d="M39.66 15.57L32 32L24.34 48.43"/>
+    <circle class="sm-node n1" cx="39.66" cy="15.57" r="3.7"/>
+    <circle class="sm-node n3" cx="32" cy="32" r="4.4"/>
+    <circle class="sm-node n2" cx="24.34" cy="48.43" r="3.7"/>
+</svg>
+{%- endmacro %}

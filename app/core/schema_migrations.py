@@ -50,6 +50,8 @@ NEW_COLUMNS = [
     ('preventive_activities', 'photo_required', 'BOOLEAN'),
     ('standard_activities', 'measure_unit_id', 'INTEGER'),
     ('frequency_groups', 'specialty', 'VARCHAR(30)'),
+    # Horas hombre reales de la OT (v2.14): con el costo por hora de la nómina dan la mano de obra
+    ('work_orders', 'labor_hours', 'FLOAT'),
 ]
 
 

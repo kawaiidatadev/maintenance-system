@@ -68,6 +68,11 @@ MODULES = [
     Module('spare_parts', 'Inventario', 'fa-boxes', 'activos', ('spare_parts', 'consumables'),
            description='Refacciones, consumibles, movimientos y ubicaciones'),
     Module('tools', 'Herramientas', 'fa-wrench', 'activos', ('tools',)),
+    Module('measurements', 'Mediciones', 'fa-ruler-combined', 'mantenimiento', ('mediciones',),
+           ('ver', 'crear', 'editar', 'eliminar', 'exportar', 'configurar'),
+           'Muestreos con límites (Cp/Cpk), tiempo operativo mensual y lecturas de horómetro'),
+    Module('personnel', 'Personal y nómina', 'fa-people-group', 'sistema', ('personal',),
+           ('ver', 'crear', 'editar', 'exportar'), 'Costo por hora del personal para la mano de obra de las órdenes'),
     Module('documents', 'Documentación', 'fa-archive', 'activos', ('documents',)),
     Module('safety', 'Seguridad LOTO', 'fa-lock', 'seguridad', ('safety',),
            description='Procedimientos de bloqueo y evidencias'),
@@ -103,6 +108,7 @@ DEFAULT_PROFILES = {
     'supervisor': ('Supervisor de mantenimiento', 'Gestiona órdenes, preventivos, inventario y seguridad', {
         **{m.key: ('ver', 'crear', 'editar', 'eliminar', 'aprobar', 'exportar') for m in MODULES},
         'settings': ('ver',), 'notifications': ('ver', 'editar'), 'roadmap': ('ver', 'crear', 'editar'),
+        'personnel': ('ver', 'exportar'),
     }),
     'manager': ('Gerente', 'Consulta global y aprobación de paros', {
         **{m.key: READ for m in MODULES},
@@ -112,7 +118,7 @@ DEFAULT_PROFILES = {
     'line_leader': ('Líder de línea', 'Reporta paros e incidencias', {
         'dashboard': ('ver',), 'incidents': OPERATE, 'line_stops': OPERATE, 'minutes': OPERATE,
         'autonomous': OPERATE, 'processes': ('ver',), 'equipment': READ, 'documents': READ, 'metodo': ('ver',),
-        'notifications': ('ver', 'editar'), 'safety': READ, 'work_orders': ('ver', 'crear'),
+        'notifications': ('ver', 'editar'), 'safety': READ, 'work_orders': ('ver', 'crear'), 'measurements': ('ver', 'crear'),
     }),
     'tecnico': ('Técnico', 'Ejecuta órdenes y preventivos', {
         'dashboard': ('ver',), 'incidents': OPERATE, 'work_orders': OPERATE, 'preventive': OPERATE,
@@ -120,10 +126,10 @@ DEFAULT_PROFILES = {
         'metodo': ('ver', 'crear', 'editar'), 'reliability': ('ver', 'crear', 'editar'),
         'spare_parts': OPERATE, 'tools': OPERATE, 'documents': OPERATE, 'safety': OPERATE + ('aprobar',),
         'minutes': OPERATE, 'line_stops': OPERATE, 'reports': READ, 'ram': READ,
-        'notifications': ('ver', 'editar'),
+        'notifications': ('ver', 'editar'), 'measurements': OPERATE,
     }),
     'viewer': ('Visualizador', 'Sólo consulta', {
-        **{m.key: READ for m in MODULES}, 'settings': (), 'roadmap': (),
+        **{m.key: READ for m in MODULES}, 'settings': (), 'roadmap': (), 'personnel': (),
     }),
 }
 

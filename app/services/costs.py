@@ -6,6 +6,8 @@ Rubros de una OT:
               preventiva, valuados con el precio del artículo convertido a la fecha del movimiento.
   * external  Servicios externos vinculados (tasa registrada en el documento o la de su fecha).
   * downtime  Horas de paro × costo por hora del equipo (moneda del equipo, fecha de la OT).
+  * labor     Mano de obra: horas hombre de la OT × costo por hora de quien la hizo (nómina vigente en esa fecha,
+              ``app.services.payroll``). Sólo aparece si hay costos de nómina capturados.
 
 Los montos sin tasa de cambio nunca se suman 1:1: quedan como faltantes en cada ``Total``.
 """
@@ -23,6 +25,7 @@ RUBROS = OrderedDict([
     ('parts', 'Refacciones y consumibles'),
     ('external', 'Servicios externos'),
     ('downtime', 'Costo de paro'),
+    ('labor', 'Mano de obra'),
 ])
 TYPE_LABELS = {'corrective': 'Correctivo', 'preventive': 'Preventivo', 'external': 'Servicio externo sin OT'}
 
@@ -158,6 +161,14 @@ def order_cost(order, target=None, include_downtime=True):
         if svc.cost:
             result.add('external', service_conversion(svc, target), f'{svc.code} {svc.title}', svc.code,
                        svc.start_date or svc.created_at)
+
+    try:
+        from app.services.payroll import labor_conversion
+        conv, description = labor_conversion(order, target)
+        if conv is not None:
+            result.add('labor', conv, description, order.number, order.completion_date or order.created_at)
+    except Exception:   # noqa: BLE001 - sin tablas de nómina (base vieja) no hay mano de obra
+        pass
 
     if include_downtime:
         when = order.completion_date or order.created_at

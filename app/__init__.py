@@ -266,6 +266,10 @@ def create_app(config_class=None):
     from app.blueprints.sencillo import sencillo_bp, install as install_simple
     app.register_blueprint(sencillo_bp)            # modo sencillo
     install_simple(app)
+    from app.blueprints.mediciones import mediciones_bp
+    app.register_blueprint(mediciones_bp)          # muestreos, tiempo operativo y lecturas
+    from app.blueprints.personal import personal_bp
+    app.register_blueprint(personal_bp)            # costos de personal (nómina)
 
     # Control de acceso por perfiles (módulo × acción) y menú jerárquico
     from app.core import access
@@ -278,6 +282,21 @@ def create_app(config_class=None):
     assistant_routes.install(app)      # burbuja del asistente
     from app.services.units import choices as _unit_choices
     app.jinja_env.globals['unit_choices'] = _unit_choices      # unidades estandarizadas en formularios
+    from app.services.money import fmt as _fmt_money
+    app.jinja_env.globals['fmt_money'] = _fmt_money            # importe con el símbolo de su moneda
+
+    @app.context_processor
+    def inject_today():
+        """Contador del botón «Mi trabajo» del encabezado (preventivos de hoy + mis OTs abiertas)."""
+        from flask import request
+        try:
+            if not current_user.is_authenticated or request.endpoint in ('static', None) or request.headers.get('Sec-Fetch-Dest') == 'iframe':
+                return {}
+            from app.blueprints.tableros.routes import today_counts
+            return {'sami_today': today_counts(current_user)['total']}
+        except Exception:   # noqa: BLE001
+            db.session.rollback()
+            return {}
 
     @app.context_processor
     def inject_menu():

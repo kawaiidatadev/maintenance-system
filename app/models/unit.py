@@ -13,7 +13,7 @@ MAGNITUDES = (
     ('conteo', 'Conteo'), ('longitud', 'Longitud'), ('masa', 'Masa'), ('volumen', 'Volumen'), ('area', 'Área'),
     ('tiempo', 'Tiempo'), ('temperatura', 'Temperatura'), ('presion', 'Presión'), ('electrica', 'Eléctrica'),
     ('potencia', 'Potencia y energía'), ('velocidad', 'Velocidad y giro'), ('vibracion', 'Vibración'),
-    ('flujo', 'Flujo'), ('par', 'Par (torque)'), ('porcentaje', 'Porcentaje y proporción'), ('otra', 'Otra'),
+    ('flujo', 'Flujo'), ('par', 'Par (torque)'), ('fuerza', 'Fuerza'), ('porcentaje', 'Porcentaje y proporción'), ('otra', 'Otra'),
 )
 MAGNITUDE_LABELS = dict(MAGNITUDES)
 

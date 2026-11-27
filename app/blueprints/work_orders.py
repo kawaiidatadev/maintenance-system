@@ -437,6 +437,8 @@ def complete_order(id):
             order.completion_date = datetime.utcnow()
             order.resolution = request.form.get('resolution')
             order.downtime_hours = safe_float(request.form.get('downtime_hours'))
+            if (request.form.get('labor_hours') or '').strip():
+                order.labor_hours = safe_float(request.form.get('labor_hours'), default=None)   # horas hombre (mano de obra)
             order.failure_type = request.form.get('failure_type') or None
             order.root_cause = request.form.get('root_cause') or None
             order.work_performed = request.form.get('work_performed') or None

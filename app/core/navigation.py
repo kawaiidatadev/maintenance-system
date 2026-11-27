@@ -24,69 +24,42 @@ def I(label, icon='', endpoint='', module='', action='ver', children=None, roles
     return Item(label, icon, endpoint, args, module, action, children or [], roles, badge)
 
 
-# Áreas de trabajo en el orden del ciclo de mantenimiento. La barra lateral sólo muestra la activa.
+# Áreas de trabajo, como en un sistema de mantenimiento clásico: lo que hago hoy, las órdenes, el preventivo, los
+# equipos, lo que se mide, el almacén, el personal, los indicadores y la configuración. La barra lateral sólo muestra
+# el área activa. Las claves internas ('ejecutar', 'planificar', 'mejorar') se conservan aunque cambie la etiqueta.
 MENU = [
     ('inicio', 'Inicio', 'fa-house', [
         I('Tablero', 'fa-gauge-high', 'dashboard.index', 'dashboard'),
         I('Tableros por nivel', 'fa-chart-line', module='dashboard', children=[
             I('Dirección', 'fa-chart-line', 'tableros.direction', 'metodo'),
             I('Supervisión', 'fa-clipboard-list', 'tableros.supervision', 'work_orders'),
-            I('Mi trabajo', 'fa-helmet-safety', 'tableros.technician', 'dashboard'),
+            I('Tablero del técnico', 'fa-helmet-safety', 'tableros.technician', 'dashboard'),
             I('Catálogo de indicadores', 'fa-book', 'tableros.catalog', 'dashboard'),
         ]),
-        I('Guía de implantación', 'fa-route', 'implantacion.index', 'implantacion'),
-        I('Auditoría y punto de partida', 'fa-clipboard-list', 'implantacion.audit', 'implantacion'),
-        I('Mapa del ciclo', 'fa-map-signs', 'metodo.index', 'metodo'),
-        I('Diagramas de decisión', 'fa-project-diagram', 'metodo.trees', 'metodo'),
         I('Notificaciones', 'fa-bell', 'notifications.index', 'notifications'),
+        I('Guía y método', 'fa-route', module='dashboard', children=[
+            I('Guía de implantación', 'fa-route', 'implantacion.index', 'implantacion'),
+            I('Auditoría y punto de partida', 'fa-clipboard-list', 'implantacion.audit', 'implantacion'),
+            I('Mapa del ciclo', 'fa-map-signs', 'metodo.index', 'metodo'),
+            I('Diagramas de decisión', 'fa-project-diagram', 'metodo.trees', 'metodo'),
+            I('Flujos paso a paso', 'fa-shoe-prints', 'processes.index', 'processes'),
+        ]),
         I('Mi perfil', 'fa-user-circle', 'admin.profile'),
         I('Otros equipos y celular', 'fa-mobile-screen', 'auth.devices'),
         I('Glosario y ayuda', 'fa-book-open', 'config.help_center', 'dashboard'),
     ]),
-    ('activos', 'Equipos', 'fa-microchip', [
-        I('Jerarquía de la planta', 'fa-sitemap', 'assets.hierarchy', 'equipment'),
-        I('Lista de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
-        I('Árbol por sistema', 'fa-diagram-project', 'equipment.tree_view', 'equipment'),
-        I('Sistemas', 'fa-diagram-project', 'equipment.systems', 'equipment'),
-        I('Carga masiva (Excel)', 'fa-file-excel', 'carga.index', 'equipment'),
-        I('Análisis del equipo', 'fa-scale-balanced', module='equipment', children=[
-            I('Criticidad y modelo (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='analisis_equipo'),
-            I('Resumen de criticidad', 'fa-chart-line', 'criticality.index', 'equipment'),
-            I('Estrategia por modo de fallo', 'fa-shield-alt', 'metodo.diagram', 'metodo', key='estrategia_fallo'),
-        ]),
-        I('Códigos QR', 'fa-qrcode', module='equipment', children=[
-            I('Escanear QR', 'fa-camera', 'qr.scan', 'equipment'),
-            I('Etiquetas y llave de ejecución', 'fa-print', 'qr.labels', 'equipment', 'exportar', roles=('admin', 'supervisor')),
-            I('Bitácora de escaneos', 'fa-history', 'qr.scans', 'equipment', roles=('admin', 'supervisor')),
-        ]),
-        I('Documentación', 'fa-archive', module='documents', children=[
-            I('Archivo', 'fa-folder-open', 'documents.index', 'documents'),
-            I('Archivar documento', 'fa-file-upload', 'documents.create', 'documents', 'crear'),
-            I('Carga masiva', 'fa-upload', 'documents.bulk_upload', 'documents', 'crear'),
-        ]),
+    ('trabajo', 'Mi trabajo', 'fa-circle-play', [
+        I('Por hacer hoy', 'fa-circle-play', 'tableros.today', 'dashboard'),
+        I('Preventivos por ejecutar', 'fa-play', 'preventive.tasks', 'preventive'),
+        I('Autónomo pendiente', 'fa-broom', 'autonomous.pending', 'autonomous'),
+        I('Reportar una falla', 'fa-bullhorn', 'incidents.create', 'incidents', 'crear'),
+        I('Escanear QR', 'fa-camera', 'qr.scan', 'equipment'),
+        I('Mis préstamos de herramienta', 'fa-hand-holding', 'tools.my_loans', 'tools'),
+        I('Mis pendientes de minutas', 'fa-clock', 'minutes.pending_minutes', 'minutes', badge='minutes_pending_tasks'),
     ]),
-    ('planificar', 'Planificar', 'fa-calendar-check', [
-        I('Cómo funciona el preventivo', 'fa-route', 'preventive.how_it_works', 'preventive'),
-        I('Calendario', 'fa-calendar-alt', 'preventive.calendar', 'preventive'),
-        I('Pendientes de ejecutar', 'fa-stream', 'preventive.tasks', 'preventive'),
-        I('Programa por gama', 'fa-tasks', 'preventive.dashboard', 'preventive'),
-        I('Plan de mantenimiento', 'fa-drafting-compass', module='preventive', action='crear', children=[
-            I('1 · Tareas estándar', 'fa-book', 'preventive.catalog', 'preventive', 'crear'),
-            I('2 · Gamas de mantenimiento', 'fa-layer-group', 'preventive.groups_list', 'preventive', 'crear'),
-            I('Nueva gama', 'fa-plus', 'preventive.group_create', 'preventive', 'crear'),
-            I('Planes archivados', 'fa-file-lines', 'documents.index', 'documents', section='plans'),
-        ]),
-        I('Ventanas de mantenimiento', 'fa-calendar-week', 'metodo.windows', 'metodo'),
-        I('Mantenimiento autónomo', 'fa-broom', module='autonomous', children=[
-            I('Pendientes', 'fa-clock', 'autonomous.pending', 'autonomous'),
-            I('Historial', 'fa-history', 'autonomous.history', 'autonomous'),
-            I('Actividades', 'fa-cog', 'autonomous.activities', 'autonomous', 'crear'),
-        ]),
-    ]),
-    ('ejecutar', 'Ejecutar', 'fa-screwdriver-wrench', [
+    ('ejecutar', 'Órdenes', 'fa-clipboard-list', [
         I('1 · Avisos', 'fa-bullhorn', module='incidents', children=[
             I('Por atender', 'fa-inbox', 'incidents.index', 'incidents'),
-            I('Reportar un aviso', 'fa-plus', 'incidents.create', 'incidents', 'crear'),
             I('Mis reportes', 'fa-user', 'incidents.index', 'incidents', mine='1', status='all'),
             I('Historial', 'fa-history', 'incidents.index', 'incidents', status='all'),
         ]),
@@ -116,12 +89,57 @@ MENU = [
         I('Minutas', 'fa-comments', module='minutes', children=[
             I('Todas', 'fa-list', 'minutes.list_minutes', 'minutes'),
             I('Mis minutas', 'fa-user', 'minutes.my_minutes', 'minutes'),
-            I('Mis pendientes', 'fa-clock', 'minutes.pending_minutes', 'minutes', badge='minutes_pending_tasks'),
             I('Nueva', 'fa-plus', 'minutes.create', 'minutes', 'crear'),
             I('Eliminadas', 'fa-trash-alt', 'minutes.deleted_minutes', 'minutes', 'eliminar'),
         ]),
     ]),
-    ('almacen', 'Almacén y taller', 'fa-boxes-stacked', [
+    ('planificar', 'Preventivo', 'fa-calendar-check', [
+        I('Cómo funciona el preventivo', 'fa-route', 'preventive.how_it_works', 'preventive'),
+        I('Calendario', 'fa-calendar-alt', 'preventive.calendar', 'preventive'),
+        I('Programa por gama', 'fa-tasks', 'preventive.dashboard', 'preventive'),
+        I('Plan de mantenimiento', 'fa-drafting-compass', module='preventive', action='crear', children=[
+            I('1 · Tareas estándar', 'fa-book', 'preventive.catalog', 'preventive', 'crear'),
+            I('2 · Gamas de mantenimiento', 'fa-layer-group', 'preventive.groups_list', 'preventive', 'crear'),
+            I('Nueva gama', 'fa-plus', 'preventive.group_create', 'preventive', 'crear'),
+            I('Planes archivados', 'fa-file-lines', 'documents.index', 'documents', section='plans'),
+        ]),
+        I('Ventanas de mantenimiento', 'fa-calendar-week', 'metodo.windows', 'metodo'),
+        I('Mantenimiento autónomo', 'fa-broom', module='autonomous', children=[
+            I('Historial', 'fa-history', 'autonomous.history', 'autonomous'),
+            I('Actividades', 'fa-cog', 'autonomous.activities', 'autonomous', 'crear'),
+        ]),
+    ]),
+    ('activos', 'Equipos', 'fa-microchip', [
+        I('Jerarquía de la planta', 'fa-sitemap', 'assets.hierarchy', 'equipment'),
+        I('Lista de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
+        I('Árbol por sistema', 'fa-diagram-project', 'equipment.tree_view', 'equipment'),
+        I('Sistemas', 'fa-diagram-project', 'equipment.systems', 'equipment'),
+        I('Carga masiva (Excel)', 'fa-file-excel', 'carga.index', 'equipment'),
+        I('Análisis del equipo', 'fa-scale-balanced', module='equipment', children=[
+            I('Criticidad y modelo (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='analisis_equipo'),
+            I('Resumen de criticidad', 'fa-chart-line', 'criticality.index', 'equipment'),
+            I('Estrategia por modo de fallo', 'fa-shield-alt', 'metodo.diagram', 'metodo', key='estrategia_fallo'),
+        ]),
+        I('Códigos QR', 'fa-qrcode', module='equipment', children=[
+            I('Etiquetas y llave de ejecución', 'fa-print', 'qr.labels', 'equipment', 'exportar', roles=('admin', 'supervisor')),
+            I('Bitácora de escaneos', 'fa-history', 'qr.scans', 'equipment', roles=('admin', 'supervisor')),
+        ]),
+        I('Documentación', 'fa-archive', module='documents', children=[
+            I('Archivo', 'fa-folder-open', 'documents.index', 'documents'),
+            I('Archivar documento', 'fa-file-upload', 'documents.create', 'documents', 'crear'),
+            I('Carga masiva', 'fa-upload', 'documents.bulk_upload', 'documents', 'crear'),
+        ]),
+    ]),
+    ('mediciones', 'Mediciones', 'fa-ruler-combined', [
+        I('Resumen de mediciones', 'fa-ruler-combined', 'mediciones.index', 'measurements'),
+        I('Muestreos con límites', 'fa-chart-area', 'mediciones.sampling', 'measurements'),
+        I('Nuevo muestreo', 'fa-plus', 'mediciones.plan_create', 'measurements', 'crear'),
+        I('Variables de proceso', 'fa-temperature-half', 'mediciones.variables', 'measurements'),
+        I('Tiempo operativo mensual', 'fa-business-time', 'mediciones.operating', 'measurements'),
+        I('Lecturas de horómetro', 'fa-gauge', 'mediciones.readings', 'measurements'),
+        I('Unidades de medida', 'fa-ruler', 'config.units', 'settings'),
+    ]),
+    ('almacen', 'Almacén', 'fa-boxes-stacked', [
         I('Existencias', 'fa-boxes', 'spare_parts.inventory', 'spare_parts'),
         I('Clasificar repuesto (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='repuesto'),
         I('Nueva refacción', 'fa-plus', 'spare_parts.create', 'spare_parts', 'crear'),
@@ -143,33 +161,35 @@ MENU = [
         ]),
         I('Herramientas', 'fa-wrench', module='tools', children=[
             I('Catálogo', 'fa-th', 'tools.index', 'tools'),
-            I('Mis préstamos', 'fa-hand-holding', 'tools.my_loans', 'tools'),
             I('Nueva herramienta', 'fa-plus', 'tools.create', 'tools', 'crear'),
         ]),
         I('Ayuda', 'fa-question-circle', 'spare_parts.help', 'spare_parts'),
     ]),
-    ('mejorar', 'Mejorar', 'fa-chart-line', [
+    ('personal', 'Personal', 'fa-people-group', [
+        I('Costos y nómina', 'fa-sack-dollar', 'personal.index', 'personnel'),
+        I('Agregar persona o sueldo', 'fa-user-plus', 'personal.rate_create', 'personnel', 'crear'),
+        I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
+        I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),
+        I('Zonas y responsables', 'fa-map-location-dot', 'admin.areas', 'line_stops', 'configurar'),
+        I('Entrega de pendientes', 'fa-right-left', 'config.handover', 'settings', 'configurar', roles=('admin',)),
+        I('Sucesión de administradores', 'fa-people-arrows', 'config.succession', 'settings', 'configurar', roles=('admin',)),
+    ]),
+    ('mejorar', 'Indicadores', 'fa-chart-line', [
         I('Indicadores', 'fa-tachometer-alt', 'metodo.kpis', 'metodo'),
+        I('Confiabilidad', 'fa-heartbeat', 'ram_dashboard.index', 'ram'),
         I('Análisis de fallos', 'fa-microscope', 'metodo.analyses', 'metodo'),
         I('Análisis RCM / FMEA', 'fa-diagram-project', 'reliability.index', 'reliability'),
         I('Causa del fallo (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='causa_fallo'),
         I('¿Requiere análisis? (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='necesidad_analisis'),
         I('Ayuda al diagnóstico', 'fa-stethoscope', 'metodo.diagnostics', 'metodo'),
-        I('Confiabilidad', 'fa-heartbeat', 'ram_dashboard.index', 'ram'),
         I('Reportes', 'fa-file-lines', module='informes', children=[
             I('Reportes en Excel', 'fa-file-excel', 'informes.index', 'informes'),
             I('Órdenes en PDF', 'fa-file-pdf', 'reports.index', 'reports'),
         ]),
-        I('Flujos paso a paso', 'fa-shoe-prints', 'processes.index', 'processes'),
         I('Roadmap', 'fa-road', 'roadmap.index', 'roadmap', roles=('admin', 'supervisor')),
     ]),
-    ('administrar', 'Administrar', 'fa-gear', [
+    ('administrar', 'Configuración', 'fa-gear', [
         I('Personalización', 'fa-palette', 'config.branding', 'settings', 'configurar'),
-        I('Zonas y responsables', 'fa-map-location-dot', 'admin.areas', 'line_stops', 'configurar'),
-        I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
-        I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),
-        I('Sucesión de administradores', 'fa-people-arrows', 'config.succession', 'settings', 'configurar', roles=('admin',)),
-        I('Entrega de pendientes', 'fa-right-left', 'config.handover', 'settings', 'configurar', roles=('admin',)),
         I('Documentos PDF', 'fa-file-pdf', 'reports.pdf_documents', 'reports', roles=('admin',)),
         I('Correo electrónico', 'fa-envelope-open-text', 'config.email_test', 'settings'),
         I('Notificaciones y avisos', 'fa-bell', 'settings.index', 'settings', 'configurar', roles=('admin',)),
@@ -181,7 +201,6 @@ MENU = [
             I('Conexión y pendientes', 'fa-plug', 'config.sync', 'settings', 'configurar'),
             I('Estados y etiquetas', 'fa-tags', 'config.tags', 'settings'),
             I('Listas de valores', 'fa-list-check', 'config.catalog_lists', 'settings'),
-            I('Unidades de medida', 'fa-ruler-combined', 'config.units', 'settings'),
             I('Asistente de IA', 'fa-robot', 'config.assistant', 'settings'),
             I('Entornos', 'fa-database', 'environments.index', 'settings', 'configurar'),
             I('Bitácora de auditoría', 'fa-clipboard-check', 'config.audit', 'settings', 'configurar'),
@@ -193,10 +212,10 @@ MENU = [
 # Área a la que pertenece cada módulo cuando la pantalla no está en el menú
 BLUEPRINT_AREA = {
     'dashboard': 'inicio', 'tableros': 'inicio', 'implantacion': 'inicio', 'notifications': 'inicio', 'equipment': 'activos', 'criticality': 'activos',
-    'qr': 'activos', 'documents': 'activos', 'preventive': 'planificar', 'autonomous': 'planificar', 'incidents': 'ejecutar',
+    'qr': 'activos', 'documents': 'activos', 'preventive': 'planificar', 'mediciones': 'mediciones', 'personal': 'personal', 'autonomous': 'planificar', 'incidents': 'ejecutar',
     'work_orders': 'ejecutar', 'attachments': 'ejecutar', 'workflows': 'ejecutar', 'safety': 'ejecutar', 'line_stops': 'ejecutar',
     'external_services': 'ejecutar', 'minutes': 'ejecutar', 'spare_parts': 'almacen', 'consumables': 'almacen', 'tools': 'almacen',
-    'metodo': 'mejorar', 'ram_dashboard': 'mejorar', 'informes': 'mejorar', 'processes': 'mejorar', 'roadmap': 'mejorar',
+    'metodo': 'mejorar', 'ram_dashboard': 'mejorar', 'informes': 'mejorar', 'processes': 'inicio', 'roadmap': 'mejorar',
     'assets': 'activos', 'carga': 'activos', 'sencillo': 'inicio', 'reliability': 'mejorar', 'config': 'administrar', 'settings': 'administrar', 'environments': 'administrar', 'admin': 'administrar', 'reports': 'administrar',
 }
 

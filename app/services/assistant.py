@@ -214,7 +214,7 @@ def find_equipment(text, user=None, limit=3):
     from app.models.work_order import WorkOrder
     if not _can(user, 'equipment') or not text:
         return []
-    words = [w for w in re.findall(r'[\w\-]{3,}', text) if w.lower() not in _STOP]
+    words = [w for w in re.findall(r'[\w\-]{3,}', text) if w.lower() not in _STOP | {'equipo', 'equipos'}]
     found = []
     for w in sorted(words, key=len, reverse=True):
         like = f'%{w}%'
@@ -305,7 +305,7 @@ def help_topics(text, limit=3):
 _STOP = {fold(w) for w in ('como', 'cómo', 'donde', 'dónde', 'que', 'qué', 'cual', 'cuál', 'cuales', 'para', 'por', 'con', 'una',
                            'uno', 'los', 'las', 'del', 'esta', 'este', 'hay', 'tengo', 'quiero', 'puedo', 'hago', 'sami',
                            'sistema', 'favor', 'cuantos', 'cuántos', 'cuantas', 'cuántas', 'muestra', 'dime', 'ver',
-                           'equipo', 'equipos', 'ahorita', 'hoy', 'estan', 'están', 'tiene', 'tienen')}
+                           'ahorita', 'hoy', 'estan', 'están', 'tiene', 'tienen')}
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -315,108 +315,73 @@ def _lines(items, fmt):
     return '\n'.join('• ' + fmt(i) for i in items)
 
 
-def local_answer(question, user=None):
-    """Devuelve (texto, enlaces). Siempre contesta algo útil."""
-    q = fold(question)
-    links = []
+HOW = (' como ', ' pasos', ' donde ', 'de que manera', 'se hace', 'para que sirve', ' que es ', ' puedo ', ' quiero ', ' necesito ',
+       'ayudame', 'explica', 'instrucciones', 'procedimiento', 'manera de', 'forma de', 'tutorial', 'enseñame', 'ensename')
+NOT_HOW = (' como esta', ' como estan', ' como va ', ' como van', ' como vamos', ' como anda', ' como se encuentra')
+DO_WORDS = ('dar de alta', 'registrar', 'crear', 'agregar', 'capturar', 'importar', 'cargar', 'dar de baja', 'eliminar', 'asignar',
+            'cerrar', 'ejecutar', 'configurar', 'cambiar')
 
-    def link(label, url):
+
+def _howto_answer(item):
+    text = f"**{item['title']}**\n" + '\n'.join(f'{i}. {step}' for i, step in enumerate(item['steps'], start=1))
+    links = []
+    for label, endpoint, args in item.get('links', []):
+        url = _url(endpoint, **args)
         if url:
             links.append({'label': label, 'url': url})
+    return text, links
 
-    def has(*words):
-        return any(w in q for w in words)
 
-    if not q or has('hola', 'buenos dias', 'buenas', 'que puedes', 'ayuda', 'que sabes') and len(q) < 40:
-        return ('Hola. Puedo decirte, con los datos de SAMI:\n• órdenes abiertas o atrasadas\n• preventivos vencidos\n'
-                '• refacciones bajo mínimo o la existencia de una refacción\n• avisos sin atender\n• cómo está un equipo '
-                '(escribe su código)\n• los equipos que más fallan\n• cómo hacer algo en el sistema («¿cómo registro una salida de material?»)'), links
-    if has('como ', 'donde', 'pasos', 'registr', 'dar de alta', 'crear', 'capturar', 'hago para', 'se hace') and not has('cuant', 'lista'):
-        topics = help_topics(question)
-        if topics:
-            text = 'Esto te puede servir:\n' + '\n'.join(f"• **{t['pantalla']}**: {t['que_es']} {t['como']}".strip() for t in topics)
-            for t in topics:
-                link(t['pantalla'], t['url'])
-            return text, links
-    if has('preventiv', 'vencid', 'atrasad') and not has('orden', ' ot'):
-        rows = overdue_preventives(user)
-        if not rows:
-            return 'No hay preventivos vencidos. 👍', links
-        for r in rows[:3]:
-            link(f"Ejecutar {r['equipo']}", r['url'])
-        return 'Preventivos vencidos (los más antiguos primero):\n' + _lines(rows, lambda r: f"{r['equipo']} · {r['plan']} · venció {r['vencio']}"), links
-    if has('refacc', 'inventari', 'existenc', 'stock', 'minimo', 'almacen', 'material', 'comprar', 'queda', 'cuanto hay', 'cuanta hay'):
-        from app.blueprints.spare_parts.models import InventoryStock, SparePart
-        words = [w for w in q.split() if len(w) > 3 and w not in _STOP and w not in {'refaccion', 'refacciones', 'existencia', 'stock',
-                                                                                     'inventario', 'minimo', 'almacen', 'material', 'cuanta', 'queda', 'quedan', 'comprar'}]
-        if words and _can(user, 'spare_parts'):
-            parts = []
-            for w in words:
-                parts = SparePart.query.filter(SparePart.name.ilike(f'%{w}%') | SparePart.code.ilike(f'%{w}%')).limit(5).all()
-                if parts:
-                    break
-            if parts:
-                def stock(p):
-                    return sum(float(s.current_stock or 0) for s in InventoryStock.query.filter_by(spare_part_id=p.id))
-                for p in parts[:3]:
-                    link(p.code, _url('spare_parts.view', id=p.id))
-                return 'Existencias:\n' + _lines(parts, lambda p: f'{p.code} · {p.name}: {stock(p):g} {p.unit or ""}'), links
-        rows = low_stock(user)
-        if not rows:
-            return 'Ninguna refacción está por debajo de su mínimo.', links
-        link('Inventario', _url('spare_parts.index'))
-        return 'Refacciones por debajo del mínimo:\n' + _lines(rows, lambda r: f"{r['codigo']} · {r['refaccion']}: {r['existencia']:g} de mínimo {r['minimo']:g}"), links
-    if has('aviso', 'incidenc', 'reporte', 'reportad'):
-        rows = pending_incidents(user)
-        if not rows:
-            return 'No hay avisos esperando atención.', links
-        for r in rows[:3]:
-            link(r['folio'], r['url'])
-        return f'Avisos sin atender ({len(rows)}):\n' + _lines(rows, lambda r: f"{r['folio']} · {r['titulo']} · {r['equipo'] or ''}" + (' · afecta producción' if r['afecta_produccion'] else '')), links
-    if has('mas falla', 'mas fallan', 'peores', 'top', 'critic', 'problema', 'reincid'):
-        rows = worst_equipment(user)
-        if not rows:
-            return 'No hay correctivos en los últimos 90 días.', links
-        return 'Equipos con más correctivos en 90 días:\n' + _lines(rows, lambda r: f"{r['codigo']} · {r['nombre']}: {r['fallas']} fallas, {r['horas_paro']} h de paro"), links
-    if has('orden', ' ot', 'ot ', 'trabajo', 'pendiente', 'asignad', 'abierta'):
-        rows = open_orders(user)
-        if has('mis ', ' mi ', 'tengo') and user is not None:
-            rows = [r for r in rows if r['asignada_a'] in (getattr(user, 'full_name', None), getattr(user, 'username', None))]
-        if not rows:
-            return 'No hay órdenes abiertas' + (' asignadas a ti.' if has('mis ', 'tengo') else '.'), links
-        for r in rows[:3]:
-            link(r['folio'], r['url'])
-        return f'Órdenes abiertas ({len(rows)} más urgentes):\n' + _lines(rows, lambda r: f"{r['folio']} · {r['estado']}{' · ' + r['prioridad'] if r['prioridad'] else ''} · {r['equipo'] or ''} · {r['que'][:60]}"), links
-    if has('paro', 'parada', 'detenid'):
-        from app.blueprints.line_stops.models import LineStop, LineStopStatus
-        if _can(user, 'line_stops'):
-            active = (LineStop.query.filter(LineStop.resolved_at.is_(None),
-                                            LineStop.status.in_((LineStopStatus.PENDING, LineStopStatus.CONFIRMED))).limit(5).all())
-            if active:
-                return 'Paros activos:\n' + _lines(active, lambda s: f'{s.area} · desde {s.started_at:%H:%M} · {s.initial_comment or ""}'), links
-            return 'No hay paros de línea activos.', links
-    if has('como vamos', 'resumen', 'indicador', 'situacion', 'estado general', 'kpi'):
+def local_answer(question, user=None):
+    """Devuelve (texto, enlaces). Siempre contesta algo útil.
+
+    1. ¿Pregunta cómo hacer algo? -> base de conocimiento (pasos y pantalla).
+    2. ¿Pide datos? -> la consulta que corresponde por palabras clave (con los permisos del usuario).
+    3. Si menciona un equipo -> su estado.  4. Ayuda de las pantallas.  5. Sugerencias.
+    """
+    from app.services import assistant_kb as kb
+    from app.services import assistant_queries as aq
+    q = ' ' + ' '.join(re.sub(r'[¿?¡!.,;:()«»"]', ' ', fold(question)).split()) + ' '
+    if not q.strip() or (any(w in q for w in (' hola', 'buenos dias', 'buenas', 'que puedes', ' ayuda ', 'que sabes', 'que haces')) and len(q) < 45):
+        return ('Hola. Puedo ayudarte de dos formas:\n'
+                '• **Cómo se hace algo**: «¿cómo doy de alta un equipo?», «¿cómo registro una salida de material?», «¿cómo ejecuto un preventivo?», '
+                '«¿cómo importo equipos de Excel?», «¿cómo creo una gama?», «¿cómo registro temperaturas del horno?»\n'
+                '• **Datos de la planta**: «¿qué preventivos están vencidos?», «mis órdenes», «órdenes atrasadas», «¿cuánta grasa queda?», '
+                '«refacciones para comprar», «¿quién tiene el multímetro?», «¿cómo está el CMP-01?», «equipos que más fallan», '
+                '«indicadores del mes», «¿cuánto llevamos gastado?», «muestreos no capaces», «variables fuera de rango», «OT00123».'), []
+    is_how = (any(h in q for h in HOW) or q.strip().startswith(DO_WORDS)) and not any(n in q for n in NOT_HOW)
+    if is_how and (' donde esta' in q or ' donde estan' in q or ' donde se guarda' in q):
+        hit = aq.stock(q, user) if aq._find_parts(q) else None          # «¿dónde está el filtro?» es una ubicación, no un tutorial
+        if hit:
+            return hit
+    if is_how:
+        item = kb.best_howto(question)
+        if item:
+            return _howto_answer(item)
+    hit = aq.answer(question, user)
+    if hit:
+        return hit
+    item = kb.best_howto(question)
+    if item:
+        return _howto_answer(item)
+    hit = aq.equipment_status(q, user)
+    if hit:
+        return hit
+    if any(w in q for w in ('resumen', 'situacion', 'estado general', 'como vamos', 'como va la planta')):
         s = summary(user)
         names = {'ot_abiertas': 'OT abiertas', 'ot_por_validar': 'OT por validar', 'correctivos_30_dias': 'correctivos (30 días)',
                  'preventivos_30_dias': 'preventivos hechos (30 días)', 'avisos_sin_atender': 'avisos sin atender',
                  'preventivos_vencidos': 'preventivos vencidos', 'refacciones_bajo_minimo': 'refacciones bajo mínimo'}
-        link('Tableros', _url('tableros.index'))
-        return 'Así va la planta hoy:\n' + _lines([k for k in names if k in s], lambda k: f'{names[k]}: {s[k]}'), links
-    equipment = find_equipment(question, user)
-    if equipment:
-        for e in equipment:
-            link(e['codigo'], e['url'])
-        return '\n'.join(f"**{e['codigo']} · {e['nombre']}**: {e['estado']}, criticidad {e['criticidad'] or '—'}, "
-                         f"{e['ot_abiertas']} OT abiertas, {e['correctivos_90_dias']} correctivos en 90 días." for e in equipment), links
+        return 'Así va la planta hoy:\n' + _lines([k for k in names if k in s], lambda k: f'{names[k]}: {s[k]}'), \
+            [{'label': 'Tableros', 'url': _url('tableros.index')}]
     topics = help_topics(question)
     if topics:
-        for t in topics:
-            link(t['pantalla'], t['url'])
+        links = [{'label': t['pantalla'], 'url': t['url']} for t in topics if t['url']]
         return 'No tengo un dato exacto para eso, pero estas pantallas tratan el tema:\n' + \
-            '\n'.join(f"• **{t['pantalla']}**: {t['que_es']}" for t in topics), links
-    return ('No entendí la pregunta. Prueba con: «¿qué preventivos están vencidos?», «¿cuánta grasa queda?», «¿cómo está el '
-            'CMP-01?» o «¿cómo doy de alta un equipo?». Si el administrador conecta una IA (Configuración › Asistente de '
-            'IA), podré contestar preguntas más abiertas.'), links
+            '\n'.join(f"• **{t['pantalla']}**: {t['que_es']} {t['como']}".strip() for t in topics), links
+    return ('No entendí la pregunta. Prueba con: «¿cómo doy de alta un equipo?», «¿qué preventivos están vencidos?», «¿cuánta grasa queda?», '
+            '«mis órdenes» o «¿cómo está el CMP-01?». Si el administrador conecta una IA (Configuración › Asistente de IA), '
+            'podré contestar preguntas más abiertas.'), []
 
 
 # ---------------------------------------------------------------------------------------------------------

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Variables · {{ eq.code }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.variables') }}">Variables de proceso</a></li><li class="breadcrumb-item active">{{ eq.code }}</li></ol></nav>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto">{{ eq.code }} · {{ eq.name }}</h2>
+  <form method="GET"><select class="form-select form-select-sm" name="dias" aria-label="Periodo" onchange="this.form.submit()">
+    {% for d in (30, 90, 180, 365, 730) %}<option value="{{ d }}" {{ 'selected' if days == d }}>Últimos {{ d }} días</option>{% endfor %}</select></form>
+  {% if has_round and has_perm('measurements', 'crear') %}<a class="btn btn-success btn-lg" href="{{ url_for('mediciones.variables_record_new', equipment_id=eq.id) }}"><i class="fas fa-play me-1"></i>Registrar ronda</a>{% endif %}
+  {% if has_perm('measurements', 'crear') %}<a class="btn btn-outline-primary" href="{{ url_for('mediciones.variable_create', equipment_id=eq.id) }}"><i class="fas fa-plus me-1"></i>Variable</a>{% endif %}
+</div>
+{% if not cards %}<div class="alert alert-light border">Este equipo no tiene variables. <a href="{{ url_for('mediciones.variable_create', equipment_id=eq.id) }}">Agrégalas</a> (hay plantillas).</div>{% endif %}
+<div class="row g-3">
+{% for c in cards %}{% set v = c.v %}
+  <div class="col-xl-6">
+    <div class="card h-100 {{ 'opacity-50' if not v.is_active }}"><div class="card-body">
+      <div class="d-flex align-items-start gap-2 mb-1">
+        <div class="me-auto"><a class="fw-semibold" href="{{ url_for('mediciones.variable_view', variable_id=v.id) }}">{{ v.name }}</a>
+          {% if v.is_verification %}<span class="badge text-bg-info">verificación</span>{% endif %}{% if not v.is_active %}<span class="badge text-bg-secondary">archivada</span>{% endif %}
+          <div class="small text-muted">{{ v.group_name or '' }} · rango {{ v.range_label }}{% if v.is_verification %} de diferencia{% if v.reference_tool %} contra {{ v.reference_tool.code }}{% endif %}{% endif %}</div></div>
+        {% if v.is_verification and v.is_active and has_perm('measurements', 'crear') %}<a class="btn btn-sm btn-success" href="{{ url_for('mediciones.variable_run_new', variable_id=v.id) }}"><i class="fas fa-play me-1"></i>Nueva corrida</a>{% endif %}
+      </div>
+      {% if v.is_verification %}
+        {% if c.runs %}{{ c.chart }}<p class="small text-muted mb-0">Diferencia máxima de cada corrida · última: {{ c.runs[0].context or '' }} {{ format_date(c.runs[0].date) }} ({{ '%.1f'|format(c.runs[0].max_abs) }} {{ v.unit_code }})</p>
+        {% else %}<p class="text-muted small mb-0">Sin corridas todavía.</p>{% endif %}
+      {% else %}
+        {% if c.readings %}{{ c.chart }}
+        <div class="d-flex flex-wrap gap-3 small text-muted"><span>Última: <strong class="{{ 'text-danger' if c.last and c.last.out_of_range }}">{{ '%.*f'|format(v.decimals, c.last.checked) if c.last else '—' }}</strong> {{ v.unit_code }}</span>
+          <span>{{ c.stats.n }} lecturas</span><span>Promedio {{ '%.*f'|format(v.decimals, c.stats.avg) }}</span><span>Dentro de rango {{ c.stats.ok_pct }} %</span></div>
+        {% else %}<p class="text-muted small mb-0">Sin lecturas en el periodo.</p>{% endif %}
+      {% endif %}
+    </div></div>
+  </div>
+{% endfor %}
+</div>
+{% endblock %}

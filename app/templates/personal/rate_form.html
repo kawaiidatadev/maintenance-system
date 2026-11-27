@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Costo de personal{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('personal.index') }}">Personal y nómina</a></li><li class="breadcrumb-item active">{{ 'Cambio de sueldo' if base_rate else 'Agregar persona' }}</li></ol></nav>
+<h2 class="mb-1"><i class="fas fa-user-plus me-2"></i>{{ ('Cambio de sueldo de ' ~ base_rate.label) if base_rate else 'Agregar persona' }}</h2>
+<p class="text-muted small mb-3">Se guarda como un registro nuevo desde la fecha de vigencia; lo anterior queda en el historial y sigue valuando las órdenes viejas.</p>
+{% set b = base_rate %}
+<form method="POST" class="card"><div class="card-body">
+  <div class="row g-3">
+    <div class="col-md-5"><label class="form-label" for="user_id">Usuario de SAMI</label>
+      <select class="form-select" id="user_id" name="user_id"><option value="">— Sin usuario (escribe el nombre) —</option>
+        {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if b and b.user_id == u.id }}>{{ u.full_name or u.username }} ({{ u.username }})</option>{% endfor %}</select></div>
+    <div class="col-md-4"><label class="form-label" for="person_name">Nombre (si no tiene usuario)</label>
+      <input class="form-control" id="person_name" name="person_name" maxlength="150" value="{{ b.person_name if b and b.person_name else '' }}" placeholder="Contratista, eventual…"></div>
+    <div class="col-md-3"><label class="form-label" for="position">Puesto</label>
+      <input class="form-control" id="position" name="position" maxlength="100" value="{{ b.position if b and b.position else '' }}" placeholder="Técnico eléctrico A"></div>
+    <div class="col-sm-6 col-md-3"><label class="form-label" for="monthly_salary">Sueldo mensual <span class="text-danger">*</span></label>
+      <input class="form-control" id="monthly_salary" name="monthly_salary" inputmode="decimal" required value="{{ b.monthly_salary if b else '' }}"></div>
+    <div class="col-sm-6 col-md-2"><label class="form-label" for="currency_code">Moneda</label>
+      <select class="form-select" id="currency_code" name="currency_code">{% for c in currencies %}<option value="{{ c.code }}" {{ 'selected' if (b.currency_code if b else base) == c.code }}>{{ c.code }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6 col-md-2"><label class="form-label" for="burden_pct">Prestaciones %</label>
+      <input class="form-control" id="burden_pct" name="burden_pct" inputmode="decimal" value="{{ b.burden_pct if b else 35 }}"></div>
+    <div class="col-sm-6 col-md-2"><label class="form-label" for="extra_monthly">Otros fijos al mes</label>
+      <input class="form-control" id="extra_monthly" name="extra_monthly" inputmode="decimal" value="{{ b.extra_monthly if b and b.extra_monthly else '' }}" placeholder="bonos, vales"></div>
+    <div class="col-sm-6 col-md-3"><label class="form-label" for="hours_per_month">Horas pagadas al mes</label>
+      <input class="form-control" id="hours_per_month" name="hours_per_month" inputmode="decimal" value="{{ b.hours_per_month if b else 192 }}"></div>
+    <div class="col-sm-6 col-md-3"><label class="form-label" for="overtime_factor">Factor de tiempo extra</label>
+      <input class="form-control" id="overtime_factor" name="overtime_factor" inputmode="decimal" value="{{ b.overtime_factor if b else 2 }}"></div>
+    <div class="col-sm-6 col-md-3"><label class="form-label" for="valid_from">Vigente desde</label>
+      <input type="date" class="form-control" id="valid_from" name="valid_from" value="{{ today.isoformat() }}"></div>
+    <div class="col-md-6"><label class="form-label" for="notes">Notas</label><input class="form-control" id="notes" name="notes" maxlength="300"></div>
+  </div>
+  <div class="alert alert-light border small mt-3 mb-3" id="rateCalc">Costo por hora: —</div>
+  <div class="d-flex gap-2"><button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button><a class="btn btn-outline-secondary" href="{{ url_for('personal.index') }}">Cancelar</a></div>
+</div></form>
+<script>
+(function () {
+    var f = document.querySelector('form.card');
+    function n(id) { var v = (document.getElementById(id).value || '').replace(/,/g, '').trim(); return v === '' ? 0 : parseFloat(v) || 0; }
+    function calc() {
+        var month = n('monthly_salary') * (1 + n('burden_pct') / 100) + n('extra_monthly'), h = n('hours_per_month');
+        document.getElementById('rateCalc').innerHTML = 'Costo mensual: <strong>' + month.toFixed(2) + '</strong> · costo por hora: <strong>' + (h ? (month / h).toFixed(2) : '—') + '</strong> ' + document.getElementById('currency_code').value +
+            ' · hora extra: <strong>' + (h ? (month / h * n('overtime_factor')).toFixed(2) : '—') + '</strong>';
+    }
+    f.addEventListener('input', calc); calc();
+})();
+</script>
+{% endblock %}

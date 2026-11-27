@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Ronda · {{ eq.code }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.variables') }}">Variables de proceso</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('mediciones.variables_equipment', equipment_id=eq.id) }}">{{ eq.code }}</a></li><li class="breadcrumb-item active">Registrar ronda</li></ol></nav>
+<h2 class="mb-1"><i class="fas fa-play me-2 text-success"></i>Ronda de medición · {{ eq.code }}</h2>
+<p class="text-muted small mb-3">Escribe lo que mediste; deja vacío lo que no aplica (como el «N/A» del Excel). Lo que sale de rango se marca en rojo al instante.</p>
+{% if not groups %}<div class="alert alert-light border">Este equipo no tiene variables de ronda. <a href="{{ url_for('mediciones.variable_create', equipment_id=eq.id) }}">Agrégalas</a>.</div>{% else %}
+<form method="POST" id="roundForm" data-loading-text="Guardando la ronda…">
+  <div class="row g-3 mb-3">
+    <div class="col-md-3"><label class="form-label" for="taken_at">Fecha y hora</label><input type="datetime-local" class="form-control" id="taken_at" name="taken_at"></div>
+    <div class="col-md-9"><label class="form-label" for="notes">Notas</label><input class="form-control" id="notes" name="notes" maxlength="300" placeholder="Instrumento, condición del equipo…"></div>
+  </div>
+  {% for group, vs in groups.items() %}
+  <div class="card mb-3"><div class="card-body">
+    <h6 class="mb-2">{{ group }}</h6>
+    <div class="row g-2">
+      {% for v in vs %}{% set last = v.last_reading() %}
+      <div class="col-sm-6 col-lg-4">
+        <label class="form-label small mb-1" for="val_{{ v.id }}">{{ v.name }} <span class="text-muted">({{ v.range_label }})</span></label>
+        <div class="input-group input-group-sm">
+          <input class="form-control var-in" id="val_{{ v.id }}" name="val_{{ v.id }}" inputmode="decimal" autocomplete="off"
+                 data-min="{{ v.min_value if v.min_value is not none else '' }}" data-max="{{ v.max_value if v.max_value is not none else '' }}"
+                 placeholder="{{ ('última ' ~ ('%.*f'|format(v.decimals, last.value))) if last else '' }}">
+          <span class="input-group-text">{{ v.unit_code or '—' }}</span>
+        </div>
+      </div>{% endfor %}
+    </div>
+  </div></div>
+  {% endfor %}
+  <div class="d-flex flex-wrap gap-3 align-items-center">
+    <button class="btn btn-success btn-lg"><i class="fas fa-check me-1"></i>Guardar ronda</button>
+    {% if has_perm('work_orders', 'crear') %}<div class="form-check"><input class="form-check-input" type="checkbox" id="crear_ot" name="crear_ot" value="1" checked>
+      <label class="form-check-label" for="crear_ot">Si algo sale de rango, crear una OT</label></div>{% endif %}
+    <span class="small" id="roundBad"></span>
+  </div>
+</form>
+<script>
+(function () {
+    var ins = Array.prototype.slice.call(document.querySelectorAll('.var-in'));
+    function n(s) { s = (s || '').replace(',', '.').trim(); return s === '' ? null : parseFloat(s); }
+    function check() {
+        var bad = 0;
+        ins.forEach(function (i) {
+            var v = n(i.value), lo = n(i.dataset.min), hi = n(i.dataset.max);
+            var out = v !== null && !isNaN(v) && ((lo !== null && v < lo) || (hi !== null && v > hi));
+            i.classList.toggle('is-invalid', out); i.classList.toggle('is-valid', v !== null && !out);
+            if (out) bad++;
+        });
+        var el = document.getElementById('roundBad');
+        el.textContent = bad ? bad + ' fuera de rango' : ''; el.className = 'small ' + (bad ? 'text-danger fw-semibold' : '');
+    }
+    ins.forEach(function (i, k) {
+        i.addEventListener('input', check);
+        i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (ins[k + 1]) ins[k + 1].focus(); } });
+    });
+    if (ins[0]) ins[0].focus();
+})();
+</script>
+{% endif %}
+{% endblock %}

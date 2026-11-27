@@ -1,6 +1,38 @@
 """Explicación de cada pantalla: (qué es, qué haces aquí, qué afecta)."""
 
 PAGES = {
+    'mediciones.variables': ('Variables que se vigilan en los equipos (temperaturas, voltajes, presiones…) con su último valor y tendencia.', 'Registra una ronda, abre un equipo para ver sus gráficas o importa el Excel de mediciones.', 'No modifica datos.'),
+    'mediciones.variable_create': ('Alta de una variable o de todas las de una plantilla (compresor, horno por zonas, aire acondicionado, motor, ambiente).', 'Elige el equipo, el tipo (ronda o verificación) y los límites.', 'Crea la variable; las lecturas se registran después.'),
+    'mediciones.variable_edit': ('Cambia el nombre, los límites o el tipo de una variable.', 'Corrige y guarda.', 'Las gráficas comparan con los límites nuevos.'),
+    'mediciones.variable_archive': ('Archiva o reactiva una variable.', 'Presiona Archivar.', 'Deja de pedirse en las rondas; sus lecturas se conservan.'),
+    'mediciones.variables_equipment': ('Gráficas de control de todas las variables de un equipo.', 'Elige el periodo, registra una ronda o una corrida de verificación.', 'No modifica datos.'),
+    'mediciones.variables_record_new': ('Ronda de medición: todas las variables del equipo en una captura.', 'Escribe lo que mediste; lo vacío no se guarda. Lo fuera de rango se marca en rojo.', 'Guarda las lecturas y, si algo sale de rango, puede crear una OT.'),
+    'mediciones.variable_view': ('Historial y gráfica de una variable; en verificación, cada corrida con el equipo contra la referencia.', 'Elige el periodo o la corrida.', 'No modifica datos.'),
+    'mediciones.variable_run_new': ('Captura de una corrida de verificación: lectura del equipo y del instrumento patrón en cada momento.', 'Escribe o pega las lecturas; la diferencia se calcula sola.', 'Guarda la corrida y marca las lecturas fuera de tolerancia.'),
+    'mediciones.variables_import': ('Importa mediciones desde Excel (registro de rondas o verificación de temperaturas).', 'Elige el archivo y presiona Importar.', 'Crea lecturas (y variables nuevas si lo marcas); no duplica las que ya existen.'),
+    'tableros.today': ('Lo que te toca ejecutar hoy: preventivos, tus órdenes, muestreos, autónomo y avisos, cada uno con su botón ▶.', 'Presiona Ejecutar, Iniciar o Terminar. Lo vencido aparece primero.', 'Abre el checklist o la orden; no cambia nada por sí sola.'),
+    'mediciones.index': ('Resumen de todo lo que se mide: muestreos, tiempo operativo, lecturas y unidades.', 'Entra a cada parte con sus tarjetas.', 'No modifica datos.'),
+    'mediciones.sampling': ('Muestreos con límites inferior, central y superior de equipos y herramientas.', 'Crea un muestreo o presiona «Tomar muestra».', 'No modifica datos.'),
+    'mediciones.plan_create': ('Alta de un muestreo: qué se mide, sus límites y en qué equipo o herramienta.', 'Llena los límites LEI, LC y LES y liga el equipo o la herramienta.', 'Crea el muestreo; las tomas se guardan después.'),
+    'mediciones.plan_edit': ('Cambia los datos o límites de un muestreo.', 'Corrige y guarda.', 'Las tomas anteriores conservan los límites con que se hicieron.'),
+    'mediciones.plan_archive': ('Archiva o reactiva un muestreo.', 'Presiona Archivar.', 'Deja de aparecer como pendiente; su historial se conserva.'),
+    'mediciones.plan_view': ('Un muestreo con su historial de tomas y la tendencia del Cpk.', 'Presiona «Tomar muestra» o abre una toma.', 'No modifica datos.'),
+    'mediciones.study_new': ('Captura de una toma de muestras con el resultado al momento.', 'Escribe cada valor (Enter pasa a la siguiente casilla), pega la columna de Excel o sube el archivo.', 'Guarda la toma con su promedio, desviación, Cp, Cpk y resultado.'),
+    'mediciones.study_view': ('Resultado de una toma: Cp, Cpk, gráfica contra límites e histograma.', 'Si no es capaz, crea la OT para corregir.', 'No modifica datos; crear la OT sí.'),
+    'mediciones.study_create_order': ('Crea una OT correctiva desde un muestreo no capaz.', 'Presiona «Crear OT para corregir».', 'Crea la orden ligada al muestreo.'),
+    'mediciones.study_export': ('Descarga la toma en Excel.', 'Presiona Excel.', 'No modifica datos.'),
+    'mediciones.operating': ('Horas programadas, operativas y paros de cada equipo en el mes; de aquí sale la disponibilidad.', 'Corrige lo sugerido, importa el Excel o lee el archivo de OneDrive y guarda el mes.', 'Cambia la disponibilidad de los indicadores y las horas de operación de los equipos.'),
+    'mediciones.operating_template_download': ('Plantilla de Excel del mes con los equipos y lo sugerido.', 'Descárgala, complétala y súbela.', 'No modifica datos.'),
+    'mediciones.operating_import': ('Importa el tiempo operativo desde Excel.', 'Elige el archivo y presiona Importar.', 'Crea o actualiza los meses de cada equipo.'),
+    'mediciones.operating_sync': ('Lee el Excel sincronizado (OneDrive o red) y guarda su ruta.', 'Escribe la ruta y presiona «Leer ahora».', 'Actualiza los meses que trae el archivo.'),
+    'mediciones.operating_equipment': ('Meses capturados de un equipo con su disponibilidad.', 'Abre un mes para corregirlo.', 'No modifica datos.'),
+    'mediciones.readings': ('Lecturas de horómetro de todos los equipos.', 'Elige el equipo, escribe la lectura y presiona Anotar.', 'Guarda la lectura y actualiza las horas de operación del equipo.'),
+    'personal.index': ('Costo por hora del personal y nómina del mes contra lo cargado a órdenes.', 'Agrega personas, registra cambios de sueldo o importa la plantilla.', 'Los costos por hora suman la mano de obra a cada OT.'),
+    'personal.rate_create': ('Alta de una persona o cambio de sueldo.', 'Elige el usuario, captura sueldo, prestaciones, horas y la fecha de vigencia.', 'Las órdenes desde esa fecha usan este costo por hora.'),
+    'personal.rate_view': ('Historial de sueldos de una persona.', 'Registra un cambio de sueldo o da de baja.', 'No modifica datos.'),
+    'personal.rate_deactivate': ('Da de baja o reactiva un registro de sueldo.', 'Presiona Dar de baja.', 'Deja de contar en la nómina del mes; las OTs pasadas conservan su costo.'),
+    'personal.template_download': ('Plantilla de Excel para capturar sueldos.', 'Descárgala y llénala.', 'No modifica datos.'),
+    'personal.import_rates': ('Importa los sueldos desde Excel.', 'Elige el archivo y presiona Importar.', 'Crea un registro de costo por cada fila.'),
     # Inicio
     'dashboard.index': ('El resumen del día.', 'Revisa arriba lo que requiere atención y entra con un clic. El mapa muestra el estado de cada equipo.', 'No modifica nada: sólo muestra lo registrado en las demás pantallas.'),
     'dashboard.upgrade': ('Información de la licencia.', 'Consulta los límites y cómo ampliarlos.', 'No modifica datos.'),
@@ -238,6 +270,7 @@ PAGES = {
 # Grupos del menú que se despliegan
 GROUPS = {
     'Tableros por nivel': 'Lo que cada puesto necesita ver: dirección, supervisión y tu propio trabajo, con las fórmulas de cada indicador.',
+    'Guía y método': 'Cómo poner en marcha el mantenimiento: guía, auditoría, mapa del ciclo, diagramas y flujos paso a paso.',
     'Análisis del equipo': 'Decide qué tan crítico es cada equipo y cómo mantenerlo.',
     'Códigos QR': 'Etiquetas para identificar equipos y comprobar visitas.',
     'Documentación': 'Manuales, planos y planes.',
@@ -257,13 +290,16 @@ GROUPS = {
     'Datos y seguridad': 'Respaldos, vaciado, entornos y registro de cambios.',
 }
 AREAS = {
-    'inicio': 'Resumen del día y guía para poner en marcha el mantenimiento.',
+    'inicio': 'Resumen del día, tableros por puesto y guía para poner en marcha el mantenimiento.',
+    'trabajo': 'Lo que te toca ejecutar hoy, con su botón ▶: preventivos, órdenes, autónomo y muestreos.',
+    'ejecutar': 'Órdenes de trabajo: avisos, prioridades, órdenes, trabajo seguro, paros y servicios externos.',
+    'planificar': 'Preventivo: qué mantenimiento toca, cuándo y a qué equipos (gamas y calendario).',
     'activos': 'Qué equipos hay, qué tan críticos son y su documentación.',
-    'planificar': 'Qué mantenimiento toca, cuándo y quién.',
-    'ejecutar': 'Avisos, prioridades, órdenes y seguridad del trabajo.',
+    'mediciones': 'Lo que se mide: muestreos con límites, tiempo operativo mensual, lecturas y unidades.',
     'almacen': 'Refacciones, consumibles y herramientas.',
-    'mejorar': 'Indicadores, análisis de fallos y reportes.',
-    'administrar': 'Usuarios, apariencia, reglas y respaldos.',
+    'personal': 'Personas, permisos y costo de la nómina para la mano de obra.',
+    'mejorar': 'Indicadores, confiabilidad, análisis de fallos y reportes.',
+    'administrar': 'Apariencia, reglas, monedas, respaldos y entornos.',
 }
 
 GLOSSARY = {

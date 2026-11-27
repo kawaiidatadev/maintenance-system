@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Tiempo operativo{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.index') }}">Mediciones</a></li><li class="breadcrumb-item active">Tiempo operativo</li></ol></nav>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-business-time me-2"></i>Tiempo operativo del mes</h2>
+  <form method="GET" class="d-flex gap-2 align-items-center">
+    <label class="small text-muted" for="periodo">Mes</label>
+    <input type="month" class="form-control form-control-sm" id="periodo" name="periodo" value="{{ period }}" onchange="this.form.submit()">
+    <select class="form-select form-select-sm" name="criticidad" aria-label="Criticidad" onchange="this.form.submit()">
+      <option value="">Todos los equipos</option>{% for c in ('A', 'B', 'C') %}<option value="{{ c }}" {{ 'selected' if crit == c }}>Criticidad {{ c }}</option>{% endfor %}</select>
+  </form>
+</div>
+<p class="text-muted small mb-3">Anota cada mes cuántas horas <strong>debía</strong> trabajar cada equipo, cuántas <strong>trabajó</strong> y sus paros. Sirve aunque no haya horómetro:
+  basta pasar una vez al mes lo que se lleva en papel o en Excel. SAMI propone las horas (gris) con el horario del equipo, los paros por falla de las OTs y las lecturas del horómetro.
+  <strong>Disponibilidad = horas operativas ÷ (programadas − paros planeados).</strong></p>
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Equipos capturados</small><strong>{{ done }} de {{ rows|length }}</strong></div></div>
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Disponibilidad promedio</small><strong>{{ avg ~ ' %' if avg is not none else '—' }}</strong></div></div>
+  <div class="col-md-6">
+    <div class="card h-100"><div class="card-body py-2 small d-flex flex-wrap gap-2 align-items-center">
+      <a class="btn btn-sm btn-outline-success" href="{{ url_for('mediciones.operating_template_download', periodo=period) }}" data-no-loader><i class="fas fa-file-excel me-1"></i>Descargar plantilla del mes</a>
+      <form method="POST" action="{{ url_for('mediciones.operating_import', periodo=period) }}" enctype="multipart/form-data" class="d-flex gap-1">
+        <input type="file" class="form-control form-control-sm" name="archivo" accept=".xlsx,.xlsm" aria-label="Archivo de Excel" style="max-width:210px">
+        <button class="btn btn-sm btn-success" data-loading-text="Importando el Excel…">Importar</button></form>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#syncBox"><i class="fas fa-cloud me-1"></i>OneDrive / red</button>
+    </div></div>
+  </div>
+</div>
+<div class="collapse {{ 'show' if sync.configured and not sync.exists }}" id="syncBox"><div class="card card-body mb-3 small">
+  <p class="mb-2">Si el tiempo operativo ya se lleva en un Excel guardado en <strong>OneDrive</strong>, SharePoint sincronizado o una carpeta de la red, escribe aquí su ruta.
+    SAMI lo vuelve a leer cada vez que el archivo cambia (al abrir esta pantalla) o cuando presionas «Leer ahora». Debe tener una columna «Código» y las de horas (puede usar la plantilla).</p>
+  <form method="POST" action="{{ url_for('mediciones.operating_sync', periodo=period) }}" class="d-flex flex-wrap gap-2">
+    {% if has_perm('measurements', 'configurar') %}<input class="form-control form-control-sm" style="max-width:560px" name="sync_path" value="{{ sync.path or '' }}" placeholder="C:\Users\...\OneDrive - Empresa\Mantenimiento\tiempo_operativo.xlsx" aria-label="Ruta del archivo">{% endif %}
+    <button class="btn btn-sm btn-primary" data-loading-text="Leyendo el archivo…">{{ 'Guardar y leer ahora' if has_perm('measurements', 'configurar') else 'Leer ahora' }}</button>
+  </form>
+  {% if sync.configured %}<div class="mt-2 {{ 'text-danger' if not sync.exists }}">{% if sync.exists %}<i class="fas fa-check text-success me-1"></i>Archivo encontrado · modificado {{ sync.modified.strftime('%d/%m/%Y %H:%M') }}{% if sync.last_read %} · leído por última vez {{ sync.last_read }}{% endif %}
+    {% else %}<i class="fas fa-triangle-exclamation me-1"></i>No se encuentra el archivo en esta computadora. ¿Está sincronizado OneDrive?{% endif %}</div>{% endif %}
+</div></div>
+
+<form method="POST" id="opForm">
+  <input type="hidden" name="periodo" value="{{ period }}">
+  <div class="d-flex flex-wrap gap-2 mb-2">
+    <button type="button" class="btn btn-sm btn-outline-primary" id="useSuggested"><i class="fas fa-wand-magic-sparkles me-1"></i>Llenar lo vacío con lo sugerido</button>
+    <button class="btn btn-sm btn-primary ms-auto"><i class="fas fa-save me-1"></i>Guardar el mes</button>
+  </div>
+  <div class="table-responsive"><table class="table table-sm align-middle op-table">
+    <thead class="table-light"><tr><th>Equipo</th><th>Programadas (h)</th><th>Operativas (h)</th><th>Paros planeados (h)</th><th>Paros por falla (h)</th><th>Horómetro inicio · fin</th><th class="text-end">Disp.</th><th>Notas</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set e = r.eq %}{% set rec = r.rec %}{% set s = r.sug %}
+    <tr data-row>
+      <td><input type="hidden" name="eq" value="{{ e.id }}"><input type="hidden" name="source_{{ e.id }}" value="{{ rec.source if rec else 'manual' }}" data-src>
+        <a href="{{ url_for('mediciones.operating_equipment', equipment_id=e.id) }}" class="fw-semibold">{{ e.code }}</a><div class="small text-muted text-truncate" style="max-width:220px">{{ e.name }}</div>
+        {% if rec %}<span class="badge text-bg-light border small">{{ rec.source|replace('onedrive', 'OneDrive')|replace('excel', 'Excel')|replace('manual', 'manual')|replace('horometro', 'horómetro')|replace('calculado', 'calculado') }}</span>{% endif %}</td>
+      {% macro hv(f, rec, s) %}value="{{ rec[f] if rec and rec[f] is not none else '' }}" placeholder="{{ s[f] if s[f] is not none else '' }}" data-sug="{{ s[f] if s[f] is not none else '' }}" data-f="{{ f }}"{% endmacro %}
+      <td><input class="form-control form-control-sm op-in" name="scheduled_hours_{{ e.id }}" inputmode="decimal" {{ hv('scheduled_hours', rec, s) }} aria-label="Horas programadas {{ e.code }}"></td>
+      <td><input class="form-control form-control-sm op-in" name="operating_hours_{{ e.id }}" inputmode="decimal" {{ hv('operating_hours', rec, s) }} aria-label="Horas operativas {{ e.code }}"></td>
+      <td><input class="form-control form-control-sm op-in" name="planned_stop_hours_{{ e.id }}" inputmode="decimal" {{ hv('planned_stop_hours', rec, s) }} aria-label="Paros planeados {{ e.code }}"></td>
+      <td><input class="form-control form-control-sm op-in" name="unplanned_stop_hours_{{ e.id }}" inputmode="decimal" {{ hv('unplanned_stop_hours', rec, s) }} aria-label="Paros por falla {{ e.code }}"></td>
+      <td class="text-nowrap"><input class="form-control form-control-sm op-in d-inline-block" style="width:82px" name="counter_start_{{ e.id }}" data-f="counter_start" inputmode="decimal" value="{{ rec.counter_start if rec and rec.counter_start is not none else '' }}" placeholder="{{ s.counter_start if s.counter_start is not none else '' }}" data-sug="{{ s.counter_start if s.counter_start is not none else '' }}" aria-label="Horómetro inicio {{ e.code }}">
+        <input class="form-control form-control-sm op-in d-inline-block" style="width:82px" name="counter_end_{{ e.id }}" data-f="counter_end" inputmode="decimal" value="{{ rec.counter_end if rec and rec.counter_end is not none else '' }}" placeholder="{{ s.counter_end if s.counter_end is not none else '' }}" data-sug="{{ s.counter_end if s.counter_end is not none else '' }}" aria-label="Horómetro fin {{ e.code }}"></td>
+      <td class="text-end fw-semibold" data-avail>{{ rec.availability ~ ' %' if rec and rec.availability is not none else '—' }}</td>
+      <td><input class="form-control form-control-sm" name="notes_{{ e.id }}" value="{{ rec.notes if rec and rec.notes else '' }}" maxlength="300" aria-label="Notas {{ e.code }}"></td>
+    </tr>{% endfor %}
+    </tbody></table></div>
+  <button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar el mes</button>
+</form>
+<script>
+(function () {
+    var form = document.getElementById('opForm');
+    function n(el) { if (!el) return null; var v = (el.value || '').replace(',', '.').trim(); return v === '' ? null : parseFloat(v); }
+    function row(tr) {
+        var g = function (f) { return tr.querySelector('[data-f="' + f + '"]'); };
+        var sch = n(g('scheduled_hours')), op = n(g('operating_hours')), pl = n(g('planned_stop_hours')) || 0, un = n(g('unplanned_stop_hours')) || 0;
+        var c0 = n(g('counter_start')), c1 = n(g('counter_end'));
+        if (op === null && c0 !== null && c1 !== null && c1 >= c0) op = c1 - c0;
+        if (op === null && sch !== null) op = Math.max(0, sch - pl - un);
+        var base = sch !== null ? sch - pl : null, cell = tr.querySelector('[data-avail]');
+        cell.textContent = (op !== null && base > 0) ? Math.min(100, 100 * op / base).toFixed(1) + ' %' : '—';
+    }
+    form.querySelectorAll('[data-row]').forEach(function (tr) {
+        tr.querySelectorAll('.op-in').forEach(function (i) { i.addEventListener('input', function () { tr.querySelector('[data-src]').value = 'manual'; row(tr); }); });
+    });
+    document.getElementById('useSuggested').addEventListener('click', function () {
+        form.querySelectorAll('[data-row]').forEach(function (tr) {
+            var filled = false;
+            tr.querySelectorAll('.op-in').forEach(function (i) { if (!i.value && i.dataset.sug) { i.value = i.dataset.sug; filled = true; } });
+            if (filled) { tr.querySelector('[data-src]').value = 'calculado'; row(tr); }
+        });
+    });
+})();
+</script>
+{% endblock %}

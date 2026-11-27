@@ -24,7 +24,7 @@ def test_profiles_seeded_and_menu_by_permission(app, client):
     client.get('/auth/logout')
     login(client, 'tecnico1', 'Tec123!')
     page = client.get('/', follow_redirects=True).get_data(as_text=True)
-    assert 'Todas las configuraciones' not in page and 'Punto cero' not in page and 'Reportar un aviso' in page
+    assert 'Todas las configuraciones' not in page and 'Punto cero' not in page and 'Reportar una falla' in page
     assert client.get('/config/users').status_code == 403
     assert client.get('/config/').status_code == 403
 

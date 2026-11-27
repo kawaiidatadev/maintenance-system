@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar variable' if v.id else 'Nueva variable' }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.variables') }}">Variables de proceso</a></li>
+  <li class="breadcrumb-item active">{{ v.name if v.id else 'Nueva' }}</li></ol></nav>
+<h2 class="mb-3"><i class="fas fa-temperature-half me-2"></i>{{ 'Editar variable' if v.id else 'Nueva variable' }}</h2>
+{% if not v.id %}
+<div class="card mb-3"><div class="card-body">
+  <h6 class="mb-1">Rápido: usar una plantilla</h6>
+  <p class="small text-muted mb-2">Crea de un golpe las variables típicas del equipo; después ajustas los límites.</p>
+  <form method="POST" class="row g-2 align-items-end">
+    <div class="col-md-4"><label class="form-label small" for="p_equipment_id">Equipo</label>
+      <select class="form-select form-select-sm" id="p_equipment_id" name="equipment_id" required><option value="">Elige…</option>
+        {% for e in equipment_list %}<option value="{{ e.id }}" {{ 'selected' if v.equipment_id == e.id }}>{{ e.code }} · {{ e.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-4"><label class="form-label small" for="preset">Plantilla</label>
+      <select class="form-select form-select-sm" id="preset" name="preset">{% for k, (label, rows) in presets.items() %}<option value="{{ k }}">{{ label }}{% if rows %} ({{ rows|length }}){% endif %}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small" for="zones">Zonas (horno)</label>
+      <input type="number" min="1" max="20" class="form-control form-control-sm" id="zones" name="zones" value="6"></div>
+    <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100">Crear variables</button></div>
+  </form>
+</div></div>
+{% endif %}
+<form method="POST" class="card"><div class="card-body">
+  <fieldset class="form-section"><legend><span class="num">1</span>Qué se vigila</legend>
+    <div class="row g-3">
+      <div class="col-md-5"><label class="form-label" for="equipment_id">Equipo <span class="text-danger">*</span></label>
+        <select class="form-select" id="equipment_id" name="equipment_id" required><option value="">—</option>
+          {% for e in equipment_list %}<option value="{{ e.id }}" {{ 'selected' if v.equipment_id == e.id }}>{{ e.code }} · {{ e.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-4"><label class="form-label" for="name">Nombre de la variable <span class="text-danger">*</span></label>
+        <input class="form-control" id="name" name="name" maxlength="120" required value="{{ v.name or '' }}" placeholder="Temperatura zona 3 superior"></div>
+      <div class="col-md-3"><label class="form-label" for="group_name">Grupo</label>
+        <input class="form-control" id="group_name" name="group_name" maxlength="80" value="{{ v.group_name or '' }}" placeholder="Zonas del horno"></div>
+      <div class="col-12">
+        {% for k, (label, desc) in modes.items() %}
+        <div class="form-check"><input class="form-check-input" type="radio" name="mode" id="mode_{{ k }}" value="{{ k }}" {{ 'checked' if (v.mode or 'ronda') == k }}>
+          <label class="form-check-label" for="mode_{{ k }}"><strong>{{ label }}</strong> <span class="small text-muted">— {{ desc }}</span></label></div>
+        {% endfor %}
+      </div>
+    </div>
+  </fieldset>
+  <fieldset class="form-section"><legend><span class="num">2</span>Límites</legend>
+    <p class="small text-muted mb-2" data-mode-hint>En verificación, los límites son la diferencia permitida entre la referencia y el equipo (por ejemplo −5 y 5).</p>
+    <div class="row g-3">
+      <div class="col-sm-3"><label class="form-label" for="min_value">Mínimo</label><input class="form-control" id="min_value" name="min_value" inputmode="decimal" value="{{ v.min_value if v.min_value is not none else '' }}"></div>
+      <div class="col-sm-3"><label class="form-label" for="target">Central (opcional)</label><input class="form-control" id="target" name="target" inputmode="decimal" value="{{ v.target if v.target is not none else '' }}"></div>
+      <div class="col-sm-3"><label class="form-label" for="max_value">Máximo</label><input class="form-control" id="max_value" name="max_value" inputmode="decimal" value="{{ v.max_value if v.max_value is not none else '' }}"></div>
+      <div class="col-sm-3"><label class="form-label" for="unit_id">Unidad</label>
+        <select class="form-select" id="unit_id" name="unit_id"><option value="">—</option>{% for u in units %}<option value="{{ u.id }}" {{ 'selected' if v.unit_id == u.id }}>{{ u.code }} · {{ u.name }}</option>{% endfor %}</select></div>
+      <div class="col-sm-3"><label class="form-label" for="decimals">Decimales</label><input type="number" min="0" max="6" class="form-control" id="decimals" name="decimals" value="{{ v.decimals if v.decimals is not none else 1 }}"></div>
+      <div class="col-sm-3"><label class="form-label" for="frequency_days">Medir cada (días)</label><input type="number" min="1" class="form-control" id="frequency_days" name="frequency_days" value="{{ v.frequency_days or '' }}" placeholder="opcional"></div>
+      <div class="col-sm-3" data-verif><label class="form-label" for="reference_tool_id">Instrumento de referencia</label>
+        <select class="form-select" id="reference_tool_id" name="reference_tool_id"><option value="">—</option>{% for t in tool_list %}<option value="{{ t.id }}" {{ 'selected' if v.reference_tool_id == t.id }}>{{ t.code }} · {{ t.name }}</option>{% endfor %}</select></div>
+      <div class="col-sm-3" data-verif><label class="form-label" for="context_label">Qué identifica una corrida</label>
+        <input class="form-control" id="context_label" name="context_label" maxlength="60" value="{{ v.context_label or '' }}" placeholder="Perfil"></div>
+    </div>
+  </fieldset>
+  <div class="d-flex gap-2"><button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('mediciones.variables') }}">Cancelar</a></div>
+</div></form>
+<script>
+(function () {
+    function sync() {
+        var verif = document.getElementById('mode_verificacion').checked;
+        document.querySelectorAll('[data-verif]').forEach(function (el) { el.style.display = verif ? '' : 'none'; });
+        document.querySelector('[data-mode-hint]').style.display = verif ? '' : 'none';
+    }
+    document.querySelectorAll('input[name=mode]').forEach(function (r) { r.addEventListener('change', sync); });
+    sync();
+})();
+</script>
+{% endblock %}

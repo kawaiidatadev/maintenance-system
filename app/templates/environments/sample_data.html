@@ -12,7 +12,7 @@
 <div class="alert alert-warning small"><i class="fas fa-info-circle me-1"></i>Este entorno ya tiene datos. Los de ejemplo se <strong>agregan</strong> con su propio prefijo de código (E1-, E2-…) y no reemplazan nada.
     Si quieres empezar en limpio, primero usa <a href="{{ url_for('environments.index') }}">Entornos › Restablecer</a> desde otro entorno.</div>
 {% endif %}
-<form method="POST" id="sampleForm" data-no-modal>
+<form method="POST" id="sampleForm" data-loading-text="Generando la planta de ejemplo… puede tardar un minuto">
     <h6 class="fw-semibold">1. Situación de la planta</h6>
     <div class="row g-2 mb-3">
         {% for key, (label, icon, color, desc, knobs) in sd.SCENARIOS.items() %}
@@ -60,7 +60,7 @@
         </div>
     </div>
     <div class="d-flex flex-wrap gap-2 align-items-center">
-        <button class="btn btn-primary" onclick="this.disabled=true;this.innerHTML='<span class=&quot;spinner-border spinner-border-sm me-1&quot;></span>Generando…';this.form.submit();">
+        <button type="submit" class="btn btn-primary">
             <i class="fas fa-wand-magic-sparkles me-1"></i>Generar planta de ejemplo</button>
         <span class="small text-muted">Antes se hace un respaldo de este entorno. Puede tardar un minuto si los datos están en la red.</span>
     </div>

@@ -11,10 +11,11 @@
     var history = [];
     try { history = JSON.parse(sessionStorage.getItem(KEY + 'history') || '[]'); } catch (e) { history = []; }
 
-    /* Logo de PAGI (SAMI es un producto de PAGI) */
+    /* Logo de SAMI («S» con su red neuronal) */
     var MARK = '<svg class="sa-mark" aria-hidden="true" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0B1220"/>' +
-        '<path d="M16 53V11h18a14 14 0 0 1 0 28H26v14z" fill="#fff"/><path d="M28 21L39 25L28 30" fill="none" stroke="#0B1220" stroke-width="2.4"/>' +
-        '<circle cx="28" cy="21" r="3.2" fill="#2563EB"/><circle cx="28" cy="30" r="3.2" fill="#2563EB"/><circle cx="39" cy="25" r="3.6" fill="#F59E0B"/></svg>';
+        '<path d="M39.66 15.57A10 10 0 1 0 32 32A10 10 0 1 1 24.34 48.43" fill="none" stroke="#fff" stroke-width="7.5" stroke-linecap="round"/>' +
+        '<path d="M39.66 15.57L32 32L24.34 48.43" fill="none" stroke="#94A3B8" stroke-width="1.8"/>' +
+        '<circle cx="39.66" cy="15.57" r="3.7" fill="#2563EB"/><circle cx="24.34" cy="48.43" r="3.7" fill="#2563EB"/><circle cx="32" cy="32" r="4.4" fill="#F59E0B"/></svg>';
     var root = document.createElement('div');
     root.className = 'sa-root';
     root.innerHTML =

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Tomar muestra · {{ plan.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.sampling') }}">Muestreos</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('mediciones.plan_view', plan_id=plan.id) }}">{{ plan.name }}</a></li><li class="breadcrumb-item active">Tomar muestra</li></ol></nav>
+<h2 class="mb-1"><i class="fas fa-play me-2 text-success"></i>Tomar muestra</h2>
+<p class="text-muted mb-3"><strong>{{ plan.characteristic }}</strong>{% if plan.subject %} · {{ plan.subject }}{% endif %} ·
+  límites <strong>{{ plan.lsl|round(plan.decimals) }}</strong> – <strong>{{ plan.usl|round(plan.decimals) }}</strong> {{ plan.unit_code }}{% if plan.target is not none %} (central {{ plan.target|round(plan.decimals) }}){% endif %}</p>
+{% if plan.instructions %}<div class="alert alert-light border small"><i class="fas fa-info-circle me-1"></i>{{ plan.instructions }}</div>{% endif %}
+<form method="POST" enctype="multipart/form-data" id="studyForm" data-lsl="{{ plan.lsl }}" data-usl="{{ plan.usl }}" data-target="{{ plan.target if plan.target is not none else '' }}" data-dec="{{ plan.decimals }}" data-loading-text="Calculando el muestreo…">
+  <div class="row g-3 mb-3">
+    <div class="col-md-4"><label class="form-label" for="reference">{{ plan.reference_label or 'Referencia' }}</label>
+      <input class="form-control" id="reference" name="reference" maxlength="120" placeholder="{{ 'Ej. 400-TCCM' if not plan.reference_label else '' }}"></div>
+    <div class="col-md-3"><label class="form-label" for="taken_at">Fecha y hora</label>
+      <input type="datetime-local" class="form-control" id="taken_at" name="taken_at"></div>
+    <div class="col-md-5"><label class="form-label" for="notes">Notas</label>
+      <input class="form-control" id="notes" name="notes" maxlength="500" placeholder="Instrumento, condición, turno…"></div>
+  </div>
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card"><div class="card-body">
+        <h6 class="mb-2">Valores ({{ plan.sample_size }})</h6>
+        <div class="smp-grid">
+          {% for i in range(1, plan.sample_size + 1) %}
+          <label class="smp-cell"><span>{{ i }}</span><input class="form-control form-control-sm smp-v" name="v{{ i }}" inputmode="decimal" autocomplete="off" aria-label="Muestra {{ i }}" value="{{ values[i - 1] if values and values|length >= i else '' }}"></label>
+          {% endfor %}
+        </div>
+        <details class="mt-3"><summary class="small">Pegar desde Excel o subir el archivo</summary>
+          <div class="row g-2 mt-1">
+            <div class="col-md-7"><label class="form-label small" for="pegado">Pega la columna de valores</label>
+              <textarea class="form-control form-control-sm" id="pegado" name="pegado" rows="4" placeholder="0.861&#10;0.863&#10;0.865"></textarea>
+              <button type="button" class="btn btn-sm btn-outline-secondary mt-1" id="pasteFill">Repartir en las casillas</button></div>
+            <div class="col-md-5"><label class="form-label small" for="archivo">o sube el Excel del muestreo</label>
+              <input type="file" class="form-control form-control-sm" id="archivo" name="archivo" accept=".xlsx,.xlsm">
+              <div class="form-text small">Se buscan los valores debajo de «Muestra» (como en las hojas de muestreo de siempre).</div></div>
+          </div>
+        </details>
+      </div></div>
+    </div>
+    <div class="col-lg-5">
+      <div class="card smp-live"><div class="card-body">
+        <h6 class="mb-2">Resultado mientras capturas</h6>
+        <dl class="row small mb-2">
+          <dt class="col-6">Muestras</dt><dd class="col-6" data-k="n">0</dd>
+          <dt class="col-6">Promedio</dt><dd class="col-6" data-k="mean">—</dd>
+          <dt class="col-6">Desviación</dt><dd class="col-6" data-k="std">—</dd>
+          <dt class="col-6">Cp</dt><dd class="col-6" data-k="cp">—</dd>
+          <dt class="col-6">Cpk</dt><dd class="col-6 fw-bold" data-k="cpk">—</dd>
+          <dt class="col-6">Fuera de límites</dt><dd class="col-6" data-k="out">0</dd>
+        </dl>
+        <div class="smp-verdict badge text-bg-secondary w-100 py-2" id="verdict">Captura al menos 2 valores</div>
+      </div></div>
+      <button class="btn btn-success btn-lg w-100 mt-3"><i class="fas fa-check me-1"></i>Guardar muestreo</button>
+    </div>
+  </div>
+</form>
+<script>
+(function () {
+    var form = document.getElementById('studyForm');
+    var lsl = parseFloat(form.dataset.lsl), usl = parseFloat(form.dataset.usl), dec = parseInt(form.dataset.dec, 10);
+    if (lsl > usl) { var t = lsl; lsl = usl; usl = t; }
+    var cells = Array.prototype.slice.call(form.querySelectorAll('.smp-v'));
+    function num(s) { s = (s || '').replace(',', '.').trim(); return s === '' ? null : parseFloat(s); }
+    function set(k, v) { form.querySelector('[data-k="' + k + '"]').textContent = v; }
+    function calc() {
+        var vals = [], out = 0;
+        cells.forEach(function (c) {
+            var v = num(c.value), bad = v !== null && !isNaN(v) && (v < lsl || v > usl);
+            c.classList.toggle('is-invalid', bad);
+            if (v !== null && !isNaN(v)) { vals.push(v); if (bad) out++; }
+        });
+        set('n', vals.length); set('out', out);
+        var verdict = document.getElementById('verdict');
+        if (vals.length < 2) { ['mean', 'std', 'cp', 'cpk'].forEach(function (k) { set(k, '—'); }); verdict.className = 'smp-verdict badge text-bg-secondary w-100 py-2'; verdict.textContent = 'Captura al menos 2 valores'; return; }
+        var m = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+        var sd = Math.sqrt(vals.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / (vals.length - 1));
+        set('mean', m.toFixed(dec + 1)); set('std', sd.toFixed(dec + 1));
+        if (sd > 0) {
+            var cp = (usl - lsl) / (6 * sd), cpk = Math.min(usl - m, m - lsl) / (3 * sd);
+            set('cp', cp.toFixed(2)); set('cpk', cpk.toFixed(2));
+            var cls = out || cpk < 1 ? 'danger' : (cpk < 1.33 ? 'warning' : 'success');
+            verdict.className = 'smp-verdict badge text-bg-' + cls + ' w-100 py-2';
+            verdict.textContent = cls === 'success' ? 'Capaz' : (cls === 'warning' ? 'Aceptable: poco margen' : 'No capaz: hay que corregir');
+        } else { set('cp', '—'); set('cpk', '—'); }
+    }
+    cells.forEach(function (c) {
+        c.addEventListener('input', calc);
+        c.addEventListener('keydown', function (e) {   // Enter pasa a la siguiente casilla, como en Excel
+            if (e.key === 'Enter') { e.preventDefault(); var i = cells.indexOf(c); if (cells[i + 1]) cells[i + 1].focus(); }
+        });
+        c.addEventListener('paste', function (e) {     // pegar una columna completa en una casilla la reparte
+            var text = (e.clipboardData || window.clipboardData).getData('text');
+            if (text.indexOf('\n') < 0) return;
+            e.preventDefault(); fill(text, cells.indexOf(c));
+        });
+    });
+    function fill(text, start) {
+        var parts = text.split(/\r?\n/).map(function (l) { var p = l.split('\t'); return p[p.length - 1].trim(); }).filter(Boolean);
+        parts.forEach(function (p, j) { if (cells[start + j]) cells[start + j].value = p; });
+        calc();
+    }
+    document.getElementById('pasteFill').addEventListener('click', function () { fill(document.getElementById('pegado').value, 0); document.getElementById('pegado').value = ''; });
+    calc();
+    if (cells[0]) cells[0].focus();
+})();
+</script>
+{% endblock %}

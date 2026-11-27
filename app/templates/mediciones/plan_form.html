@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar muestreo' if plan.id else 'Nuevo muestreo' }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.index') }}">Mediciones</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('mediciones.sampling') }}">Muestreos</a></li><li class="breadcrumb-item active">{{ plan.name if plan.id else 'Nuevo' }}</li></ol></nav>
+<h2 class="mb-3"><i class="fas fa-chart-area me-2"></i>{{ 'Editar muestreo' if plan.id else 'Nuevo muestreo' }}</h2>
+<form method="POST" class="card"><div class="card-body">
+  <fieldset class="form-section"><legend><span class="num">1</span>Qué se mide</legend>
+    <div class="row g-3">
+      <div class="col-md-6"><label class="form-label" for="name">Nombre del muestreo <span class="text-danger">*</span></label>
+        <input class="form-control" id="name" name="name" maxlength="150" required value="{{ plan.name or '' }}" placeholder="Altura de engarzado 400-TCCM cal 22"></div>
+      <div class="col-md-4"><label class="form-label" for="characteristic">Característica <span class="text-danger">*</span></label>
+        <input class="form-control" id="characteristic" name="characteristic" maxlength="120" required value="{{ plan.characteristic or '' }}" placeholder="Altura de engarzado"></div>
+      <div class="col-md-2"><label class="form-label" for="unit_id">Unidad</label>
+        <select class="form-select" id="unit_id" name="unit_id"><option value="">—</option>
+          {% for u in units %}<option value="{{ u.id }}" {{ 'selected' if plan.unit_id == u.id }}>{{ u.code }} · {{ u.name }}</option>{% endfor %}</select></div>
+    </div>
+  </fieldset>
+  <fieldset class="form-section"><legend><span class="num">2</span>Límites</legend>
+    <div class="row g-3">
+      <div class="col-sm-4"><label class="form-label" for="lsl">Límite inferior (LEI) <span class="text-danger">*</span></label>
+        <input class="form-control" id="lsl" name="lsl" inputmode="decimal" required value="{{ plan.lsl if plan.lsl is not none else '' }}" placeholder="0.840"></div>
+      <div class="col-sm-4"><label class="form-label" for="target">Límite central (LC)</label>
+        <input class="form-control" id="target" name="target" inputmode="decimal" value="{{ plan.target if plan.target is not none else '' }}" placeholder="0.865"></div>
+      <div class="col-sm-4"><label class="form-label" for="usl">Límite superior (LES) <span class="text-danger">*</span></label>
+        <input class="form-control" id="usl" name="usl" inputmode="decimal" required value="{{ plan.usl if plan.usl is not none else '' }}" placeholder="0.890"></div>
+      <div class="col-sm-4"><label class="form-label" for="sample_size">Muestras por toma</label>
+        <input type="number" min="2" max="500" class="form-control" id="sample_size" name="sample_size" value="{{ plan.sample_size or 20 }}"></div>
+      <div class="col-sm-4"><label class="form-label" for="decimals">Decimales</label>
+        <input type="number" min="0" max="6" class="form-control" id="decimals" name="decimals" value="{{ plan.decimals if plan.decimals is not none else 3 }}"></div>
+      <div class="col-sm-4"><label class="form-label" for="frequency_days">Repetir cada (días)</label>
+        <input type="number" min="1" class="form-control" id="frequency_days" name="frequency_days" value="{{ plan.frequency_days or '' }}" placeholder="opcional"></div>
+    </div>
+    <p class="small text-muted mt-2 mb-0">Si no anotas el límite central se toma la mitad entre LEI y LES.</p>
+  </fieldset>
+  <fieldset class="form-section"><legend><span class="num">3</span>Dónde se mide</legend>
+    <div class="row g-3">
+      <div class="col-md-5"><label class="form-label" for="equipment_id">Equipo</label>
+        <select class="form-select" id="equipment_id" name="equipment_id"><option value="">—</option>
+          {% for e in equipment_list %}<option value="{{ e.id }}" {{ 'selected' if plan.equipment_id == e.id }}>{{ e.code }} · {{ e.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-4"><label class="form-label" for="tool_id">Herramienta</label>
+        <select class="form-select" id="tool_id" name="tool_id"><option value="">—</option>
+          {% for t in tool_list %}<option value="{{ t.id }}" {{ 'selected' if plan.tool_id == t.id }}>{{ t.code }} · {{ t.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-3"><label class="form-label" for="reference_label">Qué se anota en cada toma</label>
+        <input class="form-control" id="reference_label" name="reference_label" maxlength="60" value="{{ plan.reference_label or '' }}" placeholder="Terminal, lote, turno…"></div>
+      <div class="col-12"><label class="form-label" for="instructions">Cómo se toma la muestra</label>
+        <textarea class="form-control" id="instructions" name="instructions" rows="2" placeholder="Instrumento, en qué punto se mide, condiciones…">{{ plan.instructions or '' }}</textarea></div>
+    </div>
+  </fieldset>
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('mediciones.plan_view', plan_id=plan.id) if plan.id else url_for('mediciones.sampling') }}">Cancelar</a>
+  </div>
+</div></form>
+{% endblock %}

@@ -76,7 +76,7 @@ def context():
         light['hover'], dark['hover'] = mix(light['accent'], '#000000', .16), mix(dark['accent'], '#ffffff', .2)
         icon = Setting.get('ui.favicon')
         return {'brand_palette': {'key': key, 'light': light, 'dark': dark},
-                'brand_icon': url_for('static', filename=icon) if icon else url_for('static', filename='favicon.ico', v='28'),
+                'brand_icon': url_for('static', filename=icon) if icon else url_for('static', filename='favicon.ico', v='29'),
                 'brand_custom_icon': bool(icon),
                 'brand_tagline': Setting.get('company.tagline') or ''}
     except Exception:

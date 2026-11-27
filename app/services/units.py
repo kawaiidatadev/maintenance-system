@@ -53,6 +53,8 @@ STANDARD = [
     ('L/min', 'Litro por minuto', 'flujo', True, 'lpm,litros por minuto'),
     ('m³/h', 'Metro cúbico por hora', 'flujo', True, 'm3/h'),
     ('N·m', 'Newton metro', 'par', True, 'nm,n.m,newton metro'),
+    ('N', 'Newton', 'fuerza', True, 'newton,newtons'),
+    ('kgf', 'Kilogramo fuerza', 'fuerza', True, 'kg-f,kilogramo fuerza'),
     ('lb·ft', 'Libra pie', 'par', True, 'lbft,lb-ft,lb ft'),
     ('%', 'Porcentaje', 'porcentaje', True, 'porciento,por ciento'),
     ('dB', 'Decibel', 'otra', True, 'decibel,decibeles,db'),

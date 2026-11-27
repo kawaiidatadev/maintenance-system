@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Tiempo operativo · {{ eq.code }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.index') }}">Mediciones</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('mediciones.operating') }}">Tiempo operativo</a></li><li class="breadcrumb-item active">{{ eq.code }}</li></ol></nav>
+<h2 class="mb-1">{{ eq.code }} · {{ eq.name }}</h2>
+<p class="text-muted small mb-3">Horas por mes y disponibilidad (últimos 24 meses capturados).</p>
+{% if not months %}<div class="alert alert-light border">Este equipo todavía no tiene meses capturados. <a href="{{ url_for('mediciones.operating') }}">Captúralos aquí</a>.</div>
+{% else %}
+<div class="card mb-3"><div class="card-body">
+  <div class="op-bars">{% for m in months|reverse %}{% set a = m.availability %}
+    <div class="op-bar" title="{{ m.period }}: {{ a ~ ' %' if a is not none else 'sin dato' }}"><div class="op-fill {{ 'bad' if a is not none and a < 85 else ('warn' if a is not none and a < 95 else '') }}" style="height:{{ a or 0 }}%"></div><small>{{ '%02d'|format(m.month) }}/{{ m.year % 100 }}</small></div>
+  {% endfor %}</div>
+</div></div>
+<div class="table-responsive"><table class="table table-sm align-middle">
+  <thead class="table-light"><tr><th>Mes</th><th class="text-end">Programadas</th><th class="text-end">Operativas</th><th class="text-end">Paros planeados</th><th class="text-end">Paros por falla</th><th class="text-end">Disponibilidad</th><th class="text-end">Uso del calendario</th><th>Origen</th><th>Capturó</th></tr></thead>
+  <tbody>{% for m in months %}<tr>
+    <td><a href="{{ url_for('mediciones.operating', periodo=m.period) }}">{{ m.period }}</a></td>
+    <td class="text-end">{{ m.scheduled_hours if m.scheduled_hours is not none else '—' }}</td>
+    <td class="text-end">{{ m.operating|round(1) if m.operating is not none else '—' }}</td>
+    <td class="text-end">{{ m.planned_stop_hours or 0 }}</td><td class="text-end">{{ m.unplanned_stop_hours or 0 }}</td>
+    <td class="text-end fw-semibold">{{ m.availability ~ ' %' if m.availability is not none else '—' }}</td>
+    <td class="text-end">{{ m.utilization ~ ' %' if m.utilization is not none else '—' }}</td>
+    <td class="small">{{ m.source }}</td><td class="small">{{ m.captured_by.username if m.captured_by else '—' }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

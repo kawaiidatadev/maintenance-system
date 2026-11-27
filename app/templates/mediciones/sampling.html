@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Muestreos{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.index') }}">Mediciones</a></li><li class="breadcrumb-item active">Muestreos</li></ol></nav>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h2 class="mb-0 me-auto"><i class="fas fa-chart-area me-2"></i>Muestreos con límites</h2>
+  {% if has_perm('measurements', 'crear') %}<a class="btn btn-primary" href="{{ url_for('mediciones.plan_create') }}"><i class="fas fa-plus me-1"></i>Nuevo muestreo</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">Cada muestreo dice qué se mide (altura de engarzado, par de apriete, temperatura…), en qué equipo o herramienta, y sus límites
+  <strong>inferior (LEI)</strong>, <strong>central (LC)</strong> y <strong>superior (LES)</strong>. Al tomar las muestras SAMI calcula Cp y Cpk:
+  <span class="badge text-bg-success">Capaz</span> Cpk ≥ 1.33 · <span class="badge text-bg-warning">Aceptable</span> 1.00 – 1.33 · <span class="badge text-bg-danger">No capaz</span> menor a 1.00 o alguna muestra fuera.</p>
+<form class="d-flex flex-wrap gap-2 mb-3" method="GET">
+  <input type="search" class="form-control form-control-sm" style="max-width:280px" name="q" value="{{ q }}" placeholder="Buscar por nombre, equipo o herramienta" aria-label="Buscar">
+  <select class="form-select form-select-sm" style="max-width:220px" name="ver" aria-label="Mostrar"><option value="activos">Sólo activos</option><option value="todos" {{ 'selected' if show == 'todos' }}>Todos (incluye archivados)</option></select>
+  <button class="btn btn-sm btn-outline-secondary">Filtrar</button>
+</form>
+{% if not plans %}
+<div class="alert alert-light border">Todavía no hay muestreos. {% if has_perm('measurements', 'crear') %}<a href="{{ url_for('mediciones.plan_create') }}">Crea el primero</a>: por ejemplo «Altura de engarzado» de una prensa con su aplicador.{% endif %}</div>
+{% else %}
+<div class="table-responsive"><table class="table align-middle">
+  <thead class="table-light"><tr><th>Muestreo</th><th>Equipo / herramienta</th><th class="text-nowrap">LEI · LC · LES</th><th class="text-end">Último Cpk</th><th>Resultado</th><th>Siguiente</th><th></th></tr></thead>
+  <tbody>
+  {% for p in plans %}{% set last = p.last_study() %}{% set nd = p.next_due() %}
+  <tr class="{{ 'text-muted' if not p.is_active }}">
+    <td><a class="fw-semibold" href="{{ url_for('mediciones.plan_view', plan_id=p.id) }}">{{ p.name }}</a><div class="small text-muted">{{ p.characteristic }} · {{ p.sample_size }} muestras</div></td>
+    <td class="small">{{ p.subject or '—' }}</td>
+    <td class="text-nowrap small">{{ p.lsl|round(p.decimals) }} · {{ p.target|round(p.decimals) if p.target is not none else '—' }} · {{ p.usl|round(p.decimals) }} {{ p.unit_code }}</td>
+    <td class="text-end">{{ '%.2f'|format(last.cpk) if last and last.cpk is not none else '—' }}</td>
+    <td>{% if last %}<span class="badge text-bg-{{ last.result_info[1] }}">{{ last.result_info[0] }}</span>{% else %}<span class="text-muted small">sin tomas</span>{% endif %}</td>
+    <td class="small text-nowrap">{% if nd %}<span class="{{ 'text-danger fw-semibold' if p.is_due() }}">{{ format_date(nd) }}</span>{% else %}—{% endif %}</td>
+    <td class="text-end">{% if p.is_active and has_perm('measurements', 'crear') %}<a class="btn btn-success btn-sm text-nowrap" href="{{ url_for('mediciones.study_new', plan_id=p.id) }}"><i class="fas fa-play me-1"></i>Tomar muestra</a>{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody></table></div>
+{% endif %}
+{% endblock %}

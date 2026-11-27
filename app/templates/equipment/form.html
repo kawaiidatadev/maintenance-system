@@ -89,13 +89,15 @@
                     <option value="">No se cuentan</option>
                     <option value="manual_fixed" {{ 'selected' if e.operating_time_method == 'manual_fixed' }}>Por horario fijo</option>
                     <option value="counter_reading" {{ 'selected' if e.operating_time_method == 'counter_reading' }}>Con horómetro (lecturas)</option>
+                    <option value="monthly_record" {{ 'selected' if e.operating_time_method == 'monthly_record' }}>Registro mensual (captura de fin de mes, Excel u OneDrive)</option>
                 </select></div>
             <div class="col-md-3 mb-3"><label class="form-label" for="estimated_life_hours">Vida útil estimada (h)</label>
                 <input type="number" step="any" class="form-control" id="estimated_life_hours" name="estimated_life_hours" value="{{ e.estimated_life_hours or '' }}"></div>
             <div class="col-md-4 mb-3"><label class="form-label" for="last_maintenance_date">Último mantenimiento mayor</label>
                 <input type="date" class="form-control" id="last_maintenance_date" name="last_maintenance_date" value="{{ e.last_maintenance_date or '' }}"></div>
         </div>
-        <div class="row" data-method="manual_fixed">
+        <div class="row" data-method="manual_fixed monthly_record">
+            <div class="col-12 small text-muted mb-1" data-method="monthly_record">Cada mes se anotan las horas que trabajó en <strong>Mediciones › Tiempo operativo</strong>; el horario de abajo sólo sirve para proponer las horas programadas.</div>
             <div class="col-md-4 mb-3"><label class="form-label" for="daily_operating_hours">Horas por día</label>
                 <input type="number" step="0.5" class="form-control" id="daily_operating_hours" name="daily_operating_hours" value="{{ e.daily_operating_hours or '' }}"></div>
             <div class="col-md-4 mb-3"><label class="form-label" for="operating_days_per_week">Días por semana</label>
@@ -138,7 +140,7 @@
 <script>
 (function () {
     var method = document.getElementById('operating_time_method');
-    function toggle() { document.querySelectorAll('[data-method]').forEach(function (r) { r.style.display = r.dataset.method === method.value ? '' : 'none'; }); }
+    function toggle() { document.querySelectorAll('[data-method]').forEach(function (r) { r.style.display = r.dataset.method.split(' ').indexOf(method.value) > -1 ? '' : 'none'; }); }
     method.addEventListener('change', toggle); toggle();
     document.getElementById('suggestCode').addEventListener('click', function () {
         var data = {category: category.value.trim(), location: location_.value.trim(), plant_section: plant_section.value.trim()};

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ plan.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.index') }}">Mediciones</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('mediciones.sampling') }}">Muestreos</a></li><li class="breadcrumb-item active">{{ plan.name }}</li></ol></nav>
+<div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+  <div class="me-auto">
+    <h2 class="mb-0">{{ plan.name }} {% if not plan.is_active %}<span class="badge text-bg-secondary align-middle">Archivado</span>{% endif %}</h2>
+    <div class="text-muted">{{ plan.characteristic }}{% if plan.subject %} · {{ plan.subject }}{% endif %}</div>
+  </div>
+  {% if plan.is_active and has_perm('measurements', 'crear') %}<a class="btn btn-success btn-lg" href="{{ url_for('mediciones.study_new', plan_id=plan.id) }}"><i class="fas fa-play me-1"></i>Tomar muestra</a>{% endif %}
+  {% if has_perm('measurements', 'editar') %}<a class="btn btn-outline-secondary" href="{{ url_for('mediciones.plan_edit', plan_id=plan.id) }}"><i class="fas fa-pen me-1"></i>Editar</a>{% endif %}
+  {% if has_perm('measurements', 'eliminar') %}<form method="POST" action="{{ url_for('mediciones.plan_archive', plan_id=plan.id) }}"><button class="btn btn-outline-{{ 'warning' if plan.is_active else 'success' }}">{{ 'Archivar' if plan.is_active else 'Reactivar' }}</button></form>{% endif %}
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Límite inferior (LEI)</small><strong>{{ plan.lsl|round(plan.decimals) }} {{ plan.unit_code }}</strong></div></div>
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Límite central (LC)</small><strong>{{ plan.target|round(plan.decimals) if plan.target is not none else '—' }} {{ plan.unit_code }}</strong></div></div>
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Límite superior (LES)</small><strong>{{ plan.usl|round(plan.decimals) }} {{ plan.unit_code }}</strong></div></div>
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Muestras por toma</small><strong>{{ plan.sample_size }}{% if plan.frequency_days %} · cada {{ plan.frequency_days }} d{% endif %}</strong></div></div>
+</div>
+{% if plan.instructions %}<div class="alert alert-light border small"><i class="fas fa-info-circle me-1"></i>{{ plan.instructions }}</div>{% endif %}
+{% if trend %}<div class="card mb-3"><div class="card-body"><h6 class="mb-2">Cpk de cada toma</h6>{{ trend }}</div></div>{% endif %}
+<h5>Historial de tomas</h5>
+{% if not studies %}<p class="text-muted">Todavía no hay tomas.</p>{% else %}
+<div class="table-responsive"><table class="table table-sm align-middle">
+  <thead class="table-light"><tr><th>Fecha</th><th>{{ plan.reference_label or 'Referencia' }}</th><th class="text-end">n</th><th class="text-end">Promedio</th><th class="text-end">Desv.</th><th class="text-end">Cp</th><th class="text-end">Cpk</th><th class="text-end">Fuera</th><th>Resultado</th><th>Tomó</th></tr></thead>
+  <tbody>{% for s in studies %}<tr>
+    <td class="text-nowrap"><a href="{{ url_for('mediciones.study_view', study_id=s.id) }}">{{ format_datetime(s.taken_at) }}</a></td>
+    <td>{{ s.reference or '—' }}</td><td class="text-end">{{ s.n }}</td>
+    <td class="text-end">{{ s.mean|round(plan.decimals + 1) if s.mean is not none else '—' }}</td>
+    <td class="text-end">{{ s.std|round(plan.decimals + 1) if s.std is not none else '—' }}</td>
+    <td class="text-end">{{ '%.2f'|format(s.cp) if s.cp is not none else '—' }}</td>
+    <td class="text-end fw-semibold">{{ '%.2f'|format(s.cpk) if s.cpk is not none else '—' }}</td>
+    <td class="text-end">{{ s.out_of_spec or 0 }}</td>
+    <td><span class="badge text-bg-{{ s.result_info[1] }}">{{ s.result_info[0] }}</span>{% if s.work_order %} <a class="small" href="{{ url_for('work_orders.view_order', id=s.work_order_id) }}">{{ s.work_order.number }}</a>{% endif %}</td>
+    <td class="small">{{ s.taken_by.username if s.taken_by else '—' }}</td></tr>{% endfor %}</tbody>
+</table></div>{% endif %}
+{% endblock %}

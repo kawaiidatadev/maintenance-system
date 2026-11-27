@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ rate.label }} · costo{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('personal.index') }}">Personal y nómina</a></li><li class="breadcrumb-item active">{{ rate.label }}</li></ol></nav>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto">{{ rate.label }} <small class="text-muted fs-6">{{ rate.position or '' }}</small></h2>
+  {% if has_perm('personnel', 'crear') %}<a class="btn btn-primary" href="{{ url_for('personal.rate_create', desde=rate.id) }}"><i class="fas fa-arrow-trend-up me-1"></i>Registrar cambio de sueldo</a>{% endif %}
+</div>
+<div class="table-responsive"><table class="table align-middle">
+  <thead class="table-light"><tr><th>Vigente desde</th><th>Puesto</th><th class="text-end">Sueldo</th><th class="text-end">Prest.</th><th class="text-end">Otros</th><th class="text-end">Horas/mes</th><th class="text-end">Costo por hora</th><th>Estado</th><th></th></tr></thead>
+  <tbody>{% for r in history %}<tr class="{{ 'text-muted' if not r.is_active }}">
+    <td>{{ format_date(r.valid_from) }}</td><td class="small">{{ r.position or '—' }}</td>
+    <td class="text-end">{{ fmt_money(r.monthly_salary, r.currency_code) }}</td><td class="text-end">{{ r.burden_pct|round(1) }} %</td>
+    <td class="text-end">{{ fmt_money(r.extra_monthly, r.currency_code) if r.extra_monthly else '—' }}</td><td class="text-end">{{ r.hours_per_month|round(0)|int }}</td>
+    <td class="text-end fw-semibold">{{ fmt_money(r.hourly_cost, r.currency_code) }}</td>
+    <td>{{ 'Activo' if r.is_active else 'De baja' }}</td>
+    <td class="text-end">{% if has_perm('personnel', 'editar') %}<form method="POST" action="{{ url_for('personal.rate_deactivate', rate_id=r.id) }}"><button class="btn btn-sm btn-outline-{{ 'secondary' if r.is_active else 'success' }}">{{ 'Dar de baja' if r.is_active else 'Reactivar' }}</button></form>{% endif %}</td>
+  </tr>{% if r.notes %}<tr><td></td><td colspan="8" class="small text-muted">{{ r.notes }}</td></tr>{% endif %}{% endfor %}</tbody>
+</table></div>
+{% endblock %}

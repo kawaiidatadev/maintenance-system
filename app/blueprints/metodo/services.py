@@ -500,8 +500,16 @@ def kpis(start, end, with_costs=True, orders=None, equipment=None):
     total_down = sum(downtime.values())
     availability = None
     if significant and period_h > 0:
-        availability = round(100.0 * sum(max(period_h - downtime.get(e.id, 0), 0) / period_h
-                                         for e in significant) / len(significant), 2)
+        # Donde hay tiempo operativo capturado del mes (horómetro, Excel o captura de fin de mes) se usa ése;
+        # en los demás equipos se estima con el horario de la planta menos los paros por falla.
+        try:
+            from app.services.operating import availability_by_equipment
+            measured = availability_by_equipment(sig_ids, start, min(end, now))
+        except Exception:   # noqa: BLE001
+            measured = {}
+        availability = round(sum(measured[e.id] if e.id in measured else
+                                 100.0 * max(period_h - downtime.get(e.id, 0), 0) / period_h
+                                 for e in significant) / len(significant), 2)
     mttr = round(total_down / n_fail, 2) if n_fail else None
     mtbf = round(period_h * len(significant) / n_fail, 1) if n_fail and period_h else None
 

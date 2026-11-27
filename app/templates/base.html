@@ -6,8 +6,8 @@
     <title>{% block title %}{{ company_name or 'SAMI' }}{% endblock %} · SAMI{{ env_title_suffix or '' }}</title>
 
     <link rel="icon" href="{{ brand_icon }}">
-    {% if not brand_custom_icon %}<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/pagi-mark.svg', v='28') }}">{% endif %}
-    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/pagi-mark-192.png', v='28') }}">
+    {% if not brand_custom_icon %}<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/sami-mark.svg', v='29') }}">{% endif %}
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/sami-mark-192.png', v='29') }}">
     <meta name="theme-color" content="{{ brand_palette.light.nav }}">
 
     <!-- ============================================ -->
@@ -168,12 +168,6 @@
             color: #495057;
         }
 
-        #loadingModal .modal-content {
-            background: rgba(33, 37, 41, 0.95);
-            color: white;
-            border-radius: 1.5rem;
-        }
-
         @media (max-width: 991.98px) {
             .navbar-nav {
                 padding-top: 1rem;
@@ -241,6 +235,7 @@
     {% include '_theme_head.html' %}
 </head>
 
+{% from '_sami_mark.html' import sami_mark %}
 <body class="{{ 'sami-window' if sami_window }}{{ ' sami-simple-mode' if sami_simple and not sami_window }}">
 {% if not sami_window %}
 <header class="sami-top" id="samiTop">
@@ -254,7 +249,7 @@
         {% endif %}
         <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('dashboard.index') }}">
             {% if company_logo %}<span class="brand-logo"><img src="{{ url_for('static', filename=company_logo) }}" alt=""></span>
-            {% else %}<img class="brand-mark" src="{{ url_for('static', filename='img/pagi-mark.svg', v='28') }}" alt="" title="SAMI · un producto de PAGI">{% endif %}
+            {% else %}<span title="SAMI · un producto de PAGI">{{ sami_mark('brand-mark') }}</span>{% endif %}
             <span class="brand-name"><strong>{{ company_name }}</strong>{% if brand_tagline %}<small>{{ brand_tagline }}</small>{% endif %}</span>
         </a>
         {% if current_user.is_authenticated %}<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
@@ -267,6 +262,10 @@
 
                 {% if current_user.is_authenticated %}
 
+                    <li class="nav-item me-lg-2 my-1 my-lg-0">
+                        <a class="btn btn-success sami-today-btn" href="{{ url_for('tableros.today') }}" title="Lo que te toca ejecutar hoy, con su botón ▶">
+                            <i class="fas fa-play me-1"></i>Mi trabajo{% if sami_today %}<span class="badge rounded-pill text-bg-light ms-2">{{ sami_today }}</span>{% endif %}</a>
+                    </li>
                     <li class="nav-item me-lg-2 my-1 my-lg-0">
                         <form method="POST" action="{{ url_for('sencillo.toggle') }}" class="d-inline">
                             <input type="hidden" name="modo" value="{{ 'completo' if sami_simple else 'sencillo' }}">
@@ -496,25 +495,21 @@
     {% endif %}
     <!-- Bloque principal de cada página -->
     {% block content %}{% endblock %}
-    {% if not sami_window %}{% include '_pagi_credit.html' %}{% endif %}
+    {% if not sami_window and request.endpoint != 'auth.login' %}{% include '_pagi_credit.html' %}{% endif %}
 </main>
 </div>
 
 {% if current_user.is_authenticated or request.endpoint == 'auth.login' %}<script type="application/json" id="sami-help">{{ {'fields': field_helps, 'glossary': help_glossary}|tojson }}</script>
 <script src="{{ url_for('static', filename='js/help.js', v='28') }}" defer></script>{% endif %}
-<!-- Modal de carga -->
-<div id="loadingModal" class="modal fade" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content bg-dark text-white border-0">
-            <div class="modal-body text-center py-4">
-                <div class="spinner-border text-primary" role="status">
-                    <span class="visually-hidden">Cargando...</span>
-                </div>
-                <p class="mt-2 mb-0 small">Procesando solicitud, espere...</p>
-            </div>
-        </div>
+<!-- Pantalla de carga: difumina todo el sistema y muestra el logo con su red neuronal (static/js/loader.js) -->
+<div id="samiLoader" class="sami-loader" role="status" aria-live="polite">
+    <div class="sl-box">
+        {{ sami_mark('animated', network=true) }}
+        <div class="sl-text">Cargando…</div>
+        <button type="button" class="btn btn-sm btn-light sl-close">Sigue tardando · ocultar</button>
     </div>
 </div>
+<script src="{{ url_for('static', filename='js/loader.js', v=app_version) }}"></script>
 
 <!-- ============================================ -->
 <!-- BOOTSTRAP JS + POPPER -->
@@ -577,11 +572,7 @@
                     }
                     form.setAttribute('data-submitting', 'true');
 
-                    const modalEl = document.getElementById('loadingModal');
-                    if (modalEl) {
-                        const modal = new bootstrap.Modal(modalEl);
-                        modal.show();
-                    }
+                    if (window.SAMI_LOADER) window.SAMI_LOADER.show(form.getAttribute('data-loading-text') || 'Guardando…', 0);
 
                     const submitBtn = form.querySelector('button[type="submit"]');
                     if (submitBtn) {

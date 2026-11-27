@@ -41,7 +41,7 @@
             </div>
             <div class="card-footer d-flex flex-wrap gap-2">
                 {% if not c.current %}
-                <a href="{{ url_for('env_go', key=e.key) }}" class="btn btn-sm btn-primary"><i class="fas fa-external-link-alt me-1"></i>Abrir</a>
+                <a href="{{ url_for('env_go', key=e.key) }}" class="btn btn-sm btn-primary" data-loading-text="Abriendo {{ e.label }}… la primera vez prepara la base"><i class="fas fa-external-link-alt me-1"></i>Abrir</a>
                 {% endif %}
                 {% if c.current and not e.is_production and is_admin %}
                 <a href="{{ url_for('environments.sample_data') }}" class="btn btn-sm btn-primary"><i class="fas fa-wand-magic-sparkles me-1"></i>Datos de ejemplo</a>
@@ -60,7 +60,7 @@
             </div>
             {% if is_admin and not e.is_production %}
             <div class="collapse" id="copy_{{ e.key }}">
-                <form method="POST" action="{{ url_for('environments.copy_from_production', key=e.key) }}" class="card-body border-top small"
+                <form method="POST" action="{{ url_for('environments.copy_from_production', key=e.key) }}" class="card-body border-top small" data-loading-text="Copiando Producción a {{ e.label }}…"
                       onsubmit="return confirm('Se reemplazarán los datos de {{ e.label }} por una copia de Producción. ¿Continuar?')">
                     <p class="mb-2">Reemplaza la base y los archivos de <strong>{{ e.label }}</strong> por una copia de Producción. Antes se respalda lo que haya en {{ e.label }}. Producción no se modifica.</p>
                     <label class="form-label">Escribe <strong class="font-monospace">{{ copy_phrase }}</strong></label>
@@ -68,7 +68,7 @@
                 </form>
             </div>
             <div class="collapse" id="reset_{{ e.key }}">
-                <form method="POST" action="{{ url_for('environments.reset', key=e.key) }}" class="card-body border-top small"
+                <form method="POST" action="{{ url_for('environments.reset', key=e.key) }}" class="card-body border-top small" data-loading-text="Restableciendo {{ e.label }}…"
                       onsubmit="return confirm('Se eliminará la base de {{ e.label }} (se respalda antes). ¿Continuar?')">
                     <p class="mb-2">Respalda y elimina la base y los archivos de <strong>{{ e.label }}</strong>; al abrirlo se crea una base limpia. Si está abierto en esta PC se detiene.</p>
                     <label class="form-label">Escribe <strong class="font-monospace">RESTABLECER {{ e.label|upper }}</strong></label>

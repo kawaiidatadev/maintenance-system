@@ -100,30 +100,31 @@ html { overscroll-behavior-y: none; }
 @media (min-width: 992px) { .sami-top .navbar-collapse { overflow: visible !important; max-height: none !important; } }
 @media print { .sami-top { position: static; transform: none; } }
 
-/* --- Inicio de sesión ------------------------------------------------------ */
-.login-wrap { min-height: calc(100vh - 190px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; }
-.login-card { width: 100%; max-width: 410px; animation: lm-rise .5s cubic-bezier(.2,.7,.2,1) both .1s; }
-.login-mark svg { display: block; overflow: visible; }
-.login-mark { animation: lm-rise .5s cubic-bezier(.2,.7,.2,1) both; }
-.lm-halo { fill: color-mix(in srgb, var(--brand-accent) 12%, transparent); transform-origin: 60px 60px; animation: lm-breathe 4s ease-in-out infinite; }
-.lm-gear { transform-origin: 60px 60px; animation: lm-turn 22s linear infinite; }
-.lm-gear circle { fill: none; stroke: var(--brand-accent); stroke-width: 5; }
-.lm-gear rect { fill: var(--brand-accent); }
-.lm-pulse { fill: none; stroke: var(--bs-heading-color, currentColor); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: lm-draw 4s ease-in-out infinite; }
-.login-mark.busy .lm-gear { animation-duration: 2.2s; }
-.login-mark.busy .lm-pulse { animation-duration: 1.1s; }
-.login-share { max-width: 410px; text-align: center; margin: 0; }
-@keyframes lm-turn { to { transform: rotate(360deg); } }
-@keyframes lm-breathe { 50% { transform: scale(1.1); opacity: .65; } }
-@keyframes lm-draw { 0% { stroke-dashoffset: 100; } 40%, 75% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -100; } }
-@keyframes lm-rise { from { transform: translateY(14px); } }
+/* --- Inicio de sesión: el logo de SAMI queda de fondo, difuminado; la tarjeta cabe sin desplazarse ---------- */
+.login-scene { position: relative; isolation: isolate; min-height: calc(100vh - 112px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .75rem; padding: .5rem 0; }
+.login-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.login-bg .sami-mark { position: absolute; width: min(95vmin, 820px); height: auto; right: -10vmin; top: 50%; transform: translateY(-50%) rotate(-10deg); filter: blur(18px); opacity: .2; }
+.login-bg .sami-mark.second { right: auto; left: -18vmin; top: 85%; width: min(55vmin, 460px); opacity: .1; filter: blur(26px); transform: translateY(-50%) rotate(14deg); }
+.login-card { width: 100%; max-width: 420px; background: color-mix(in srgb, var(--bs-body-bg, #fff) 84%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+              box-shadow: 0 18px 50px rgba(11, 18, 32, .14); animation: lm-rise .45s cubic-bezier(.2,.7,.2,1) both; }
+.login-brand { display: flex; align-items: center; gap: .7rem; margin-bottom: .85rem; }
+.login-brand .sami-mark { width: 46px; height: 46px; flex: 0 0 auto; }
+.login-brand strong { display: block; font-size: 1.3rem; letter-spacing: .06em; line-height: 1.1; }
+.login-brand small { color: var(--bs-secondary-color, #6c757d); font-size: .78rem; }
+.login-share { max-width: 420px; text-align: center; margin: 0; }
+.login-card .fh { margin-top: .15rem; font-size: .74rem; }
+body:has(.login-scene) .content-wrap { padding-top: .5rem !important; padding-bottom: .5rem !important; }
+.login-scene { min-height: calc(100vh - 76px); }
+.login-card .mb-3 { margin-bottom: .7rem !important; }
+@keyframes lm-rise { from { transform: translateY(14px); opacity: .4; } }
+@media (max-height: 640px) { .login-scene { justify-content: flex-start; } .login-card .card-body { padding: 1rem !important; } }
 .profile-pic { width: 130px; height: 130px; object-fit: cover; border-radius: 50%; }
 .dev-qr { width: 168px; height: 168px; background: #fff; border-radius: .6rem; padding: 6px; }
 .dev-option { display: flex; gap: .7rem; padding: .75rem .9rem; border: 1px solid var(--bs-border-color); border-radius: .7rem; margin-bottom: .6rem; cursor: pointer; }
 .dev-option:has(:checked) { border-color: var(--brand-accent); background: var(--bs-primary-bg-subtle); }
 .dev-option input { margin-top: .25rem; flex: 0 0 auto; }
 @media (prefers-reduced-motion: reduce) {
-    .login-mark, .login-mark *, .login-card { animation: none !important; } .lm-pulse { stroke-dashoffset: 0; }
+    .login-card { animation: none !important; }
     .sami-top, .sami-sidebar { transition: none !important; }
 }
 
@@ -620,17 +621,93 @@ body.sami-simple-mode .sami-sidebar, body.sami-simple-mode #samiSidebarToggle, b
 .pagi-mark { width: 18px; height: 18px; border-radius: 4px; }
 @media print { .pagi-credit { display: none; } }
 
-/* Inicio de sesión con el logo de PAGI */
-.lm-node { transform-box: fill-box; transform-origin: center; animation: lm-node 2.4s ease-in-out infinite; }
-.lm-node.n2 { animation-delay: .3s; } .lm-node.n3 { animation-delay: .6s; }
-.lm-flow { stroke-dasharray: 100; animation: lm-draw 2.4s ease-in-out infinite; }
-@keyframes lm-node { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.35); } }
-.login-mark.busy .lm-node, .login-mark.busy .lm-flow { animation-duration: 1s; }
-.lm-caption { text-align: center; font-size: .78rem; color: var(--bs-secondary-color, #6c757d); margin-top: .25rem; }
-@media (prefers-reduced-motion: reduce) { .lm-node, .lm-flow { animation: none !important; } .lm-flow { stroke-dashoffset: 0; } }
-
-/* Burbuja con el logo de PAGI */
+/* Burbuja con el logo de SAMI */
 .sa-bubble { padding: 0; background: #0b1220; border: 2px solid rgba(255,255,255,.18); overflow: hidden; }
 .sa-bubble .sa-mark { width: 100%; height: 100%; display: block; }
 .sa-head { background: #0b1220; }
 .sa-head .sa-mark { width: 26px; height: 26px; border-radius: 6px; margin-right: .5rem; border: 1px solid rgba(255,255,255,.25); }
+
+/* ===== Logo de SAMI («S» con red neuronal) y pantalla de carga ===== */
+.sami-mark .sm-bg { fill: #0B1220; }
+.sami-mark .sm-s { fill: none; stroke: #fff; stroke-width: 7.5; stroke-linecap: round; }
+.sami-mark .sm-link { fill: none; stroke: #94A3B8; stroke-width: 1.8; stroke-linejoin: round; }
+.sami-mark .sm-node { fill: #2563EB; }
+.sami-mark .sm-node.n3 { fill: #F59E0B; }
+.sami-mark .sm-syn { stroke: #60A5FA; stroke-width: 1.3; opacity: .35; stroke-linecap: round; }
+.sami-mark .sm-sat { fill: #60A5FA; opacity: .45; }
+.sami-mark.animated .sm-node { transform-box: fill-box; transform-origin: center; animation: sm-pulse 1.5s ease-in-out infinite; }
+.sami-mark.animated .sm-node.n3 { animation-delay: .25s; }
+.sami-mark.animated .sm-node.n2 { animation-delay: .5s; }
+.sami-mark.animated .sm-link { stroke: #CBD5E1; stroke-dasharray: 9 5; animation: sm-flow .9s linear infinite; }
+.sami-mark.animated .sm-syn { opacity: .85; stroke-dasharray: 22 78; animation: sm-fire 1.8s linear infinite; animation-delay: calc(var(--i) * -.23s); }
+.sami-mark.animated .sm-sat { animation: sm-blink 1.8s ease-in-out infinite; animation-delay: calc(var(--i) * -.23s); }
+.sami-mark.busy .sm-node, .sami-mark.busy .sm-link { animation-duration: .7s; }
+@keyframes sm-pulse { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.4); } }
+@keyframes sm-flow { to { stroke-dashoffset: -14; } }
+@keyframes sm-fire { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes sm-blink { 0%, 100% { opacity: .25; } 15% { opacity: 1; } }
+.brand-mark.sami-mark { width: 36px; height: 36px; }
+
+.sami-loader { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center;
+               background: color-mix(in srgb, var(--bs-body-bg, #fff) 38%, transparent); backdrop-filter: blur(7px) saturate(.85); -webkit-backdrop-filter: blur(7px) saturate(.85);
+               opacity: 0; visibility: hidden; transition: opacity .18s ease, visibility 0s linear .18s; }
+.sami-loader.on { opacity: 1; visibility: visible; transition: opacity .18s ease; }
+.sl-box { display: flex; flex-direction: column; align-items: center; gap: .55rem; text-align: center; }
+.sl-box .sami-mark { width: 176px; height: auto; overflow: visible; filter: drop-shadow(0 12px 26px rgba(11, 18, 32, .28)); }
+.sl-text { font-weight: 600; font-size: .92rem; color: var(--bs-body-color); background: color-mix(in srgb, var(--bs-body-bg, #fff) 80%, transparent);
+           padding: .3rem .9rem; border-radius: 999px; box-shadow: 0 4px 14px rgba(0, 0, 0, .08); }
+.sl-close { display: none; }
+.sami-loader:not(.on) * { animation-play-state: paused !important; }
+.sami-loader.slow .sl-close { display: inline-block; }
+.sw-loading .sami-mark { width: 84px; height: auto; overflow: visible; }
+@media print { .sami-loader { display: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+    .sami-mark.animated *, .sami-loader { animation: none !important; transition: none !important; }
+}
+
+/* ===== Mi trabajo de hoy ===== */
+.sami-today-btn { font-weight: 600; box-shadow: 0 0 0 2px rgba(255,255,255,.15); }
+.today-block { margin-bottom: 1.25rem; }
+.today-block h5 { font-size: 1.05rem; margin-bottom: .6rem; }
+.today-item { padding: .7rem .9rem; }
+.today-play { min-width: 128px; }
+@media (max-width: 575.98px) { .today-play { width: 100%; } }
+
+/* ===== Mediciones: muestreos, gráficas y tiempo operativo ===== */
+.med-tile { transition: transform .12s ease, box-shadow .12s ease; color: inherit; }
+.med-tile:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.08); }
+.smp-kpi { border: 1px solid var(--bs-border-color); border-radius: .6rem; padding: .5rem .75rem; height: 100%; background: var(--bs-body-bg); }
+.smp-kpi small { display: block; color: var(--bs-secondary-color); font-size: .74rem; }
+.smp-kpi strong { font-size: 1.05rem; }
+.smp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: .4rem; }
+.smp-cell { display: flex; align-items: center; gap: .3rem; margin: 0; }
+.smp-cell span { width: 1.6rem; text-align: right; font-size: .75rem; color: var(--bs-secondary-color); }
+.smp-chart { width: 100%; height: auto; display: block; font-family: inherit; }
+.smp-chart .smp-lim { stroke: #dc3545; stroke-width: 1.5; stroke-dasharray: 6 4; }
+.smp-chart .smp-mid { stroke: #198754; stroke-width: 1.5; stroke-dasharray: 2 3; }
+.smp-chart .smp-base { stroke: var(--bs-border-color); }
+.smp-chart .smp-line { fill: none; stroke: var(--brand-accent, #2563EB); stroke-width: 1.6; }
+.smp-chart .smp-curve { fill: none; stroke: #F59E0B; stroke-width: 2; }
+.smp-chart .smp-bar { fill: color-mix(in srgb, var(--brand-accent, #2563EB) 55%, transparent); }
+.smp-chart .smp-pt { fill: var(--brand-accent, #2563EB); }
+.smp-chart .smp-pt.warn { fill: #F59E0B; }
+.smp-chart .smp-pt.bad { fill: #dc3545; }
+.smp-chart .smp-lbl { font-size: 11px; font-weight: 600; fill: var(--bs-body-color); }
+.smp-chart .smp-axis { font-size: 10px; fill: var(--bs-secondary-color); }
+.op-table input { min-width: 74px; }
+.op-bars { display: flex; align-items: flex-end; gap: 6px; height: 150px; }
+.op-bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 18px; }
+.op-bar small { font-size: .65rem; color: var(--bs-secondary-color); margin-top: 2px; }
+.op-fill { width: 100%; background: #198754; border-radius: 4px 4px 0 0; }
+.op-fill.warn { background: #F59E0B; }
+.op-fill.bad { background: #dc3545; }
+
+/* ===== Variables de proceso ===== */
+.smp-chart .var-band { fill: color-mix(in srgb, #198754 10%, transparent); }
+.smp-chart .var-eq { fill: none; stroke: #F59E0B; stroke-width: 2; }
+.smp-chart .var-ref { fill: none; stroke: var(--brand-accent, #2563EB); stroke-width: 2; stroke-dasharray: 5 3; }
+.smp-chart .var-eq-t { fill: #F59E0B; } .smp-chart .var-ref-t { fill: var(--brand-accent, #2563EB); }
+.smp-chart .var-bar { fill: color-mix(in srgb, #198754 70%, transparent); }
+.smp-chart .var-bar.bad { fill: #dc3545; }
+.var-spark { width: 120px; height: 28px; }
+.var-spark polyline { fill: none; stroke: var(--brand-accent, #2563EB); stroke-width: 1.6; }

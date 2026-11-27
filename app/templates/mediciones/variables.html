@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Variables de proceso{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('mediciones.index') }}">Mediciones</a></li><li class="breadcrumb-item active">Variables de proceso</li></ol></nav>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h2 class="mb-0 me-auto"><i class="fas fa-temperature-half me-2"></i>Variables de proceso</h2>
+  {% if has_perm('measurements', 'crear') %}<a class="btn btn-primary" href="{{ url_for('mediciones.variable_create') }}"><i class="fas fa-plus me-1"></i>Nueva variable</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">Temperaturas, voltajes, presiones o cualquier variable que se vigile en un equipo, con su mínimo y máximo y su gráfica de control.
+  <strong>Ronda</strong>: se anotan las variables del equipo juntas cada cierto tiempo. <strong>Verificación</strong>: durante una corrida se compara la lectura del equipo con un instrumento patrón (por ejemplo el horno contra un termómetro, ±5 °C).</p>
+
+{% if due %}
+<h6><i class="fas fa-play-circle text-success me-1"></i>Rondas por tomar</h6>
+<div class="d-flex flex-wrap gap-2 mb-3">{% for eq, vs in due.items() %}
+  <a class="btn btn-outline-success" href="{{ url_for('mediciones.variables_record_new', equipment_id=eq.id) }}"><i class="fas fa-play me-1"></i>{{ eq.code }} · {{ vs|length }} variable(s)</a>{% endfor %}</div>
+{% endif %}
+{% if alerts %}
+<div class="alert alert-warning small"><strong><i class="fas fa-triangle-exclamation me-1"></i>Fuera de rango en los últimos 30 días:</strong>
+  {% for r in alerts %}<a class="ms-1" href="{{ url_for('mediciones.variable_view', variable_id=r.variable_id) }}">{{ r.variable.equipment.code }} · {{ r.variable.name }} ({{ '%.*f'|format(r.variable.decimals, r.checked) }} {{ r.variable.unit_code }}, {{ format_date(r.taken_at) }})</a>{{ ',' if not loop.last }}{% endfor %}</div>
+{% endif %}
+
+<form class="d-flex flex-wrap gap-2 mb-3" method="GET">
+  <input type="search" class="form-control form-control-sm" style="max-width:300px" name="q" value="{{ q }}" placeholder="Buscar equipo o variable" aria-label="Buscar">
+  <button class="btn btn-sm btn-outline-secondary">Buscar</button>
+</form>
+
+{% if not by_eq %}
+<div class="alert alert-light border">Todavía no hay variables. {% if has_perm('measurements', 'crear') %}<a href="{{ url_for('mediciones.variable_create') }}">Crea la primera</a> o usa una plantilla (compresor, horno por zonas, aire acondicionado, motor, ambiente).{% endif %}</div>
+{% endif %}
+<div class="row g-3">
+{% for eq, vs in by_eq.items() %}
+  <div class="col-xl-6">
+    <div class="card h-100"><div class="card-body">
+      <div class="d-flex align-items-start gap-2 mb-2">
+        <div class="me-auto"><a class="fw-semibold" href="{{ url_for('mediciones.variables_equipment', equipment_id=eq.id) }}">{{ eq.code }} · {{ eq.name }}</a>
+          <div class="small text-muted">{{ vs|length }} variable(s)</div></div>
+        {% if has_perm('measurements', 'crear') and vs|selectattr('mode', 'equalto', 'ronda')|list %}<a class="btn btn-sm btn-success" href="{{ url_for('mediciones.variables_record_new', equipment_id=eq.id) }}"><i class="fas fa-play me-1"></i>Registrar ronda</a>{% endif %}
+      </div>
+      <table class="table table-sm align-middle mb-0">
+        <tbody>{% for v in vs[:8] %}{% set last = v.last_reading() %}
+          <tr><td><a href="{{ url_for('mediciones.variable_view', variable_id=v.id) }}">{{ v.name }}</a>{% if v.is_verification %} <span class="badge text-bg-info">verificación</span>{% endif %}
+              <div class="small text-muted">{{ v.range_label }}{% if v.is_verification %} (diferencia){% endif %}</div></td>
+            <td class="text-end text-nowrap">{% if last %}<span class="fw-semibold {{ 'text-danger' if last.out_of_range else '' }}">{{ '%.*f'|format(v.decimals, last.checked) }}</span> <small class="text-muted">{{ v.unit_code }}</small>{% else %}<span class="text-muted small">sin lecturas</span>{% endif %}</td>
+            <td class="text-end" style="width:130px">{{ svc.sparkline(v.readings.limit(20).all(), v) }}</td>
+            <td class="text-end" style="width:28px">{% if last %}<i class="fas fa-circle {{ 'text-danger' if last.out_of_range else 'text-success' }}" style="font-size:.6rem" title="{{ 'Fuera de rango' if last.out_of_range else 'Dentro de rango' }}"></i>{% endif %}</td></tr>
+        {% endfor %}</tbody></table>
+      {% if vs|length > 8 %}<a class="small" href="{{ url_for('mediciones.variables_equipment', equipment_id=eq.id) }}">Ver las {{ vs|length }}</a>{% endif %}
+    </div></div>
+  </div>
+{% endfor %}
+</div>
+
+{% if has_perm('measurements', 'crear') %}
+<details class="mt-4"><summary class="fw-semibold">Importar el «Registro de mediciones de equipos» de Excel</summary>
+  <form method="POST" action="{{ url_for('mediciones.variables_import') }}" enctype="multipart/form-data" class="card card-body mt-2 small">
+    <p class="mb-2">Lee la hoja «Registro»: una fila por ronda con <strong>Fecha de medición</strong>, <strong>Equipo</strong> o <strong>Código de equipo</strong>, <strong>Quién mide</strong> y una columna por variable (N/A = no se midió).
+      Cada columna se liga a la variable del equipo con el mismo nombre.</p>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <input type="file" class="form-control form-control-sm" style="max-width:320px" name="archivo" accept=".xlsx,.xlsm" aria-label="Archivo de Excel">
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="crear_variables" id="crear_variables" value="1" checked>
+        <label class="form-check-label" for="crear_variables">Crear las variables que no existan</label></div>
+      <button class="btn btn-sm btn-success" data-loading-text="Importando las mediciones…">Importar</button>
+    </div>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

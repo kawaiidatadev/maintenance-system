@@ -168,7 +168,7 @@
             '    <button type="button" class="sw-btn sw-close" title="Cerrar (Esc)"><i class="fas fa-xmark"></i></button>' +
             '  </div>' +
             '</header>' +
-            '<div class="sw-body"><div class="sw-loading"><div class="spinner-border text-primary" role="status"></div></div>' +
+            '<div class="sw-body"><div class="sw-loading">' + ((window.SAMI_LOADER && window.SAMI_LOADER.markHTML()) || '<div class="spinner-border text-primary" role="status"></div>') + '</div>' +
             '<iframe title="Ventana" loading="eager"></iframe></div>';
         var w = {el: el, frame: el.querySelector('iframe'), title: label || 'Cargando…', loads: 0, submitted: false, dirty: false,
                  href: href, onClose: opts && opts.onClose};

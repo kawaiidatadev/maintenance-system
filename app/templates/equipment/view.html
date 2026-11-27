@@ -116,6 +116,8 @@
                                                 Manual fijo
                                             {% elif equipment.operating_time_method == 'counter_reading' %}
                                                 Lectura de contador
+                                            {% elif equipment.operating_time_method == 'monthly_record' %}
+                                                Registro mensual (<a href="{{ url_for('mediciones.operating_equipment', equipment_id=equipment.id) }}">ver meses</a>)
                                             {% else %}
                                                 No definido
                                             {% endif %}

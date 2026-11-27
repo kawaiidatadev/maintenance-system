@@ -85,7 +85,8 @@ class Generator:
                 step()
             db.session.commit()
             for step in (self.preventive_history, self.failures, self.direct_orders, self.external_services,
-                         self.line_stops, self.autonomous, self.readings, self.analysis, self.rcm, self.windows,
+                         self.line_stops, self.autonomous, self.readings, self.payroll, self.operating_months,
+                         self.sampling, self.process_variables, self.analysis, self.rcm, self.windows,
                          self.minutes, self.reservations, self.settle_stock):
                 step()
             if self.states:
@@ -654,6 +655,8 @@ class Generator:
         wo.closed_at, wo.closed_by_id, wo.status = closed, self.boss.id, 'closed'
         wo.back_in_service_at = end
         wo.downtime_hours = downtime
+        if self.rnd.random() < 0.85:             # horas hombre: a veces trabajan dos técnicos
+            wo.labor_hours = round(repair * self.rnd.choice((1, 1, 1, 2)) * self.rnd.uniform(0.9, 1.2), 2)
         wo.completion_state = 'total' if self.rnd.random() > 0.08 else 'parcial'
         wo.work_performed = self.rnd.choice(['Se cambió la pieza dañada y se probó el equipo en operación.',
                                              'Se ajustó, se limpió y se verificó con el operador.',
@@ -855,6 +858,170 @@ class Generator:
                                                 operator_id=self.rnd.choice(self.operators).id, notes='Lectura de horómetro'))
                 self.count('lecturas de horómetro')
                 day += timedelta(days=30)
+        db.session.flush()
+
+    # --- personal, tiempo operativo y muestreos ---------------------------------------------------------
+    def payroll(self):
+        """Sueldos del personal de mantenimiento (con un aumento a la mitad de la historia para la mitad)."""
+        from app import db
+        from app.models.personnel import PayrollRate
+        factor = 1.0 if self.cur == 'MXN' else 1 / 18.0
+        people = [(u, 'Técnico de mantenimiento', self.rnd.randint(14000, 21000)) for u in self.techs]
+        people += [(self.staff['supervisor'], 'Supervisora de mantenimiento', 32000), (self.staff['planeador'], 'Planeador', 26000),
+                   (self.staff['almacen'], 'Almacenista', 13500)]
+        middle = self.start + (self.now - self.start) / 2
+        for u, position, salary in people:
+            salary = round(salary * factor, 2)
+            db.session.add(PayrollRate(user_id=u.id, position=position, monthly_salary=Decimal(str(salary)), currency_code=self.cur,
+                                       burden_pct=round(self.rnd.uniform(32, 40), 1), hours_per_month=192, valid_from=self.start.date(),
+                                       notes='Datos de ejemplo', created_by_id=self.boss.id))
+            self.count('costos de personal')
+            if self.rnd.random() < 0.5:
+                db.session.add(PayrollRate(user_id=u.id, position=position, monthly_salary=Decimal(str(round(salary * 1.06, 2))),
+                                           currency_code=self.cur, burden_pct=36.0, hours_per_month=192, valid_from=middle.date(),
+                                           notes='Aumento anual (ejemplo)', created_by_id=self.boss.id))
+                self.count('costos de personal')
+        db.session.flush()
+
+    def operating_months(self):
+        """Tiempo operativo de cada mes cerrado: horario, paros por falla de las OTs y algo de paro planeado."""
+        from app import db
+        from app.models.measurement import OperatingMonth
+        from app.services.operating import default_scheduled, month_bounds
+        down = {}
+        for wo in self.closed_correctives:
+            when = wo.completion_date or wo.created_at
+            key = (wo.equipment_id, when.year, when.month)
+            down[key] = down.get(key, 0.0) + float(wo.downtime_hours or 0)
+        last_closed = (self.now.replace(day=1) - timedelta(days=1))
+        for e in self.eqs:
+            if e.criticality == 'C' and self.rnd.random() < 0.5:
+                continue
+            y, m = self.start.year, self.start.month
+            while (y, m) <= (last_closed.year, last_closed.month):
+                if (y, m) == (last_closed.year, last_closed.month) and self.rnd.random() < 0.3:
+                    break                                   # el último mes queda pendiente de capturar en algunos
+                sched = default_scheduled(e, y, m)
+                planned = round(self.rnd.uniform(2, 10), 1)
+                unplanned = round(down.get((e.id, y, m), 0.0), 1)
+                operating = round(max(0.0, sched - planned - unplanned) * self.rnd.uniform(0.97, 1.0), 1)
+                _, end = month_bounds(y, m)
+                db.session.add(OperatingMonth(equipment_id=e.id, year=y, month=m, scheduled_hours=sched, operating_hours=operating,
+                                              planned_stop_hours=planned, unplanned_stop_hours=unplanned,
+                                              source=self.rnd.choice(('manual', 'excel', 'excel', 'horometro')),
+                                              captured_by_id=self.sup.id, captured_at=min(end + timedelta(days=2), self.now)))
+                self.count('meses de tiempo operativo')
+                y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        db.session.flush()
+
+    def sampling(self):
+        """Muestreos con límites (como los de terminales): tomas cada dos semanas; uno se desajusta y genera su OT."""
+        from app import db
+        from app.models.measurement import SamplingPlan, SamplingStudy
+        from app.models.work_order import WorkOrder
+        from app.services import sampling as svc
+        from app.services.units import find
+        by_cat = {}
+        for e in self.eqs:
+            by_cat.setdefault(e.category, []).append(e)
+        pick = lambda *cats: next((self.rnd.choice(by_cat[c]) for c in cats if by_cat.get(c)), self.rnd.choice(self.eqs))  # noqa: E731
+        torque = next((t for t in self.tool_list if 'Torquímetro' in t.name), None)
+        specs = [
+            ('Altura de engarzado terminal 22 AWG', 'Altura de engarzado', 'mm', 0.84, 0.865, 0.89, 3, pick('Prensa'), None, 'Terminal', 0.0045, 'TCCM-22'),
+            ('Fuerza de jalón terminal 18 AWG', 'Fuerza de jalón', 'N', 80.0, 95.0, 110.0, 1, pick('Prensa'), None, 'Terminal', 3.2, 'TPC-18'),
+            ('Par de apriete de tornillería', 'Par de apriete', 'N·m', 9.5, 10.0, 10.5, 2, pick('Atornilladora', 'Robot'), torque, 'Lote', 0.11, 'L-'),
+            ('Temperatura de molde', 'Temperatura', '°C', 180.0, 190.0, 200.0, 1, pick('Inyectora', 'Horno'), None, 'Turno', 2.0, 'Turno '),
+            ('Presión de aire de trabajo', 'Presión', 'bar', 5.5, 6.0, 6.5, 2, pick('Compresor', 'Secador'), None, 'Punto de medición', 0.1, 'P'),
+        ]
+        drift_plan = self.rnd.randrange(len(specs))
+        for i, (name, char, unit, lsl, target, usl, dec, eq, tool, ref, sigma, ref_prefix) in enumerate(specs):
+            u = find(unit)
+            plan = SamplingPlan(name=name, characteristic=char, unit_id=u.id if u else None, lsl=lsl, target=target, usl=usl,
+                                sample_size=20, decimals=dec, equipment_id=eq.id if eq else None, tool_id=tool.id if tool else None,
+                                reference_label=ref, frequency_days=14, created_by_id=self.sup.id, created_at=self.start,
+                                instructions='Tomar las muestras seguidas al inicio del turno con el instrumento calibrado.')
+            db.session.add(plan)
+            db.session.flush()
+            self.count('muestreos')
+            day = self.start + timedelta(days=self.rnd.randint(1, 10))
+            k = 0
+            while day < self.now - timedelta(days=1):
+                k += 1
+                shift = 0.0
+                spread = sigma
+                if i == drift_plan and self.now - day < timedelta(days=60):
+                    shift = (usl - target) * 0.55          # se desajustó en los últimos dos meses
+                    spread = sigma * 1.4
+                values = [round(self.rnd.gauss(target + shift, spread), dec + 1) for _ in range(20)]
+                st = svc.stats(values, lsl, target, usl)
+                tech = self.rnd.choice(self.techs)
+                study = SamplingStudy(plan_id=plan.id, taken_at=day, taken_by_id=tech.id, reference=f'{ref_prefix}{k}',
+                                      equipment_id=plan.equipment_id, tool_id=plan.tool_id, lsl=lsl, target=target, usl=usl,
+                                      values=values, n=st['n'], mean=st['mean'], std=st['std'], min_value=st['min'], max_value=st['max'],
+                                      cp=st['cp'], cpk=st['cpk'], ppm=st['ppm'], out_of_spec=st['out_of_spec'], result=st['result'],
+                                      source='manual', created_at=day)
+                db.session.add(study)
+                if st['result'] == 'no_capaz' and plan.equipment_id and self.rnd.random() < 0.7:
+                    wo = WorkOrder(number=self.next_ot(), equipment_id=plan.equipment_id, work_type='corrective', status='open',
+                                   created_by_id=tech.id, created_at=day, priority_level='P2',
+                                   problem_description=f'Muestreo «{name}» no capaz (Cpk {st["cpk"]:.2f}). Revisar y ajustar.')
+                    db.session.add(wo)
+                    db.session.flush()
+                    study.work_order_id = wo.id
+                    self.state('work_order', wo.id, None, 'open', tech, day, 'OT creada desde un muestreo')
+                    self.open_orders.append(wo)
+                    self.count('OTs por muestreo')
+                self.count('tomas de muestreo')
+                day += timedelta(days=14, hours=self.rnd.randint(-20, 20))
+        db.session.flush()
+
+    def process_variables(self):
+        """Rondas semanales de los compresores (voltajes, corriente, presión, aceite) y verificaciones del horno contra
+        un termómetro patrón (una corrida por perfil cada mes y medio, lectura cada minuto, tolerancia ±5 °C)."""
+        from app import db
+        from app.models.measurement import ProcessVariable
+        from app.services import variables as svc
+        from app.services.units import find
+        compressors = [e for e in self.eqs if e.category == 'Compresor'][:2]
+        for e in compressors:
+            svc.create_from_preset(e, 'compresor', self.sup.id)
+            vars_ = ProcessVariable.query.filter_by(equipment_id=e.id).all()
+            day = self.start + timedelta(days=self.rnd.randint(0, 6), hours=8)
+            while day < self.now:
+                values = {}
+                for v in vars_:
+                    if v.frequency_days and v.frequency_days > 7 and self.rnd.random() > 0.25:
+                        continue
+                    lo, hi = v.min_value if v.min_value is not None else 0, v.max_value if v.max_value is not None else (v.min_value or 0) * 2 + 10
+                    mid = v.target if v.target is not None else (lo + hi) / 2
+                    spread = (hi - lo) / 6 or 1
+                    val = self.rnd.gauss(mid, spread * (1.6 if self.rnd.random() < 0.06 else 0.7))
+                    values[v.id] = round(val, v.decimals)
+                saved, _ = svc.record_round(vars_, values, self.rnd.choice(self.techs).id, day, notes='Ronda semanal')
+                self.count('lecturas de variables', len(saved))
+                day += timedelta(days=7, hours=self.rnd.randint(-3, 3))
+        ovens = [e for e in self.eqs if e.category == 'Horno'][:1]
+        thermometer = next((t for t in self.tool_list if 'Multímetro' in t.name or 'termogr' in t.name.lower()), None)
+        for e in ovens:
+            v = ProcessVariable(equipment_id=e.id, name='Temperatura del horno contra termómetro', group_name='Verificación', mode='verificacion',
+                                unit_id=(find('°C').id if find('°C') else None), min_value=-5, max_value=5, decimals=1, frequency_days=45,
+                                reference_tool_id=thermometer.id if thermometer else None, context_label='Perfil', created_by_id=self.sup.id,
+                                created_at=self.start)
+            db.session.add(v)
+            db.session.flush()
+            day = self.start + timedelta(days=10, hours=7)
+            profiles = ['T PROT BATT', 'T SAC DISP', 'T HORNO 1', 'T HORNO 2']
+            k = 0
+            while day < self.now:
+                setpoint, rows, offset = 50.0, [], self.rnd.uniform(1.5, 3.5)
+                for i in range(30):
+                    setpoint = min(setpoint + self.rnd.uniform(3, 8) * (1 - i / 40), 245)
+                    eqv = round(setpoint)
+                    rows.append((70 + 60 * i, float(eqv), round(eqv + offset + self.rnd.uniform(-1.2, 1.2), 1)))
+                saved, _ = svc.record_run(v, profiles[k % len(profiles)], rows, self.rnd.choice(self.techs).id, day, notes='Verificación con termómetro')
+                self.count('lecturas de verificación', len(saved))
+                k += 1
+                day += timedelta(days=45, hours=self.rnd.randint(-30, 30))
         db.session.flush()
 
     # --- análisis y mejora --------------------------------------------------------------------------
