@@ -33,7 +33,9 @@
                                     <tr><th>Marca</th><td>{{ part.brand or '-' }}</td></tr>
                                     <tr><th>Modelo</th><td>{{ part.model or '-' }}</td></tr>
                                     <tr><th>Número de serie</th><td>{{ part.serial_number or '-' }}</td></tr>
-                                    <tr><th>Proveedor</th><td>{{ part.supplier or '-' }}</td></tr>
+                                    <tr><th>Proveedor</th><td>{% if part.supplier_ref %}<a href="{{ url_for('compras.supplier_view', supplier_id=part.supplier_id) }}">{{ part.supplier_ref.name }}</a>{% else %}{{ part.supplier or '-' }}{% endif %}</td></tr>
+                                    {% if part.external_code %}<tr><th>Código en el ERP</th><td>{{ part.external_code }}</td></tr>{% endif %}
+                                    {% if part.is_discontinued %}<tr><th>Obsolescencia</th><td><span class="badge bg-warning text-dark">Descontinuada</span>{% if part.replacement_part %} · reemplazada por <a href="{{ url_for('spare_parts.view', id=part.replacement_part_id) }}">{{ part.replacement_part.code }}</a>{% endif %}</td></tr>{% endif %}
                                     <tr><th>N° pieza proveedor</th><td>{{ part.supplier_part_number or '-' }}</td></tr>
                                     <tr><th>Categoría</th><td>{{ part.category or '-' }}</td></tr>
                                     <tr><th>Unidad</th><td>{{ part.unit }}</td></tr>

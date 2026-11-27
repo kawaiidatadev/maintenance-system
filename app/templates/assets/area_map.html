@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Zonas y ubicaciones{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('assets.hierarchy') }}">Jerarquía de la planta</a></li><li class="breadcrumb-item active">Zonas y ubicaciones</li></ol></nav>
+<h2 class="mb-1"><i class="fas fa-diagram-project me-2"></i>Zonas ↔ ubicaciones técnicas</h2>
+<p class="text-muted small mb-3">Las <strong>zonas</strong> (paros de línea y responsables) y las <strong>ubicaciones técnicas</strong> (donde están los equipos) describen la misma planta.
+  Indica a qué ubicación corresponde cada zona para cruzar paros, avisos y equipos. No se mueve ni se borra nada; las sugerencias salen de los nombres iguales.</p>
+{% if not areas %}
+<div class="alert alert-light border">No hay zonas registradas. Se crean en Personal → Zonas y responsables.</div>
+{% elif not locations %}
+<div class="alert alert-light border">No hay ubicaciones técnicas. <a href="{{ url_for('assets.hierarchy') }}">Créalas en la jerarquía de la planta</a>.</div>
+{% else %}
+<form method="POST">
+<div class="table-responsive"><table class="table align-middle">
+  <thead><tr><th>Zona</th><th>Zona superior</th><th style="min-width:280px">Ubicación técnica</th></tr></thead>
+  <tbody>{% for a in areas %}{% set current = a.location_id or suggested.get(a.id) %}
+    <tr><td><strong>{{ a.name }}</strong>{% if not a.is_active %} <span class="badge bg-secondary">Inactiva</span>{% endif %}</td>
+      <td class="small text-muted">{{ a.parent.name if a.parent else '—' }}</td>
+      <td><input type="hidden" name="area_id" value="{{ a.id }}">
+        <select class="form-select form-select-sm" name="location_id" aria-label="Ubicación de {{ a.name }}" {{ 'disabled' if not can_edit }}>
+          <option value="">— Sin ligar —</option>
+          {% for loc in locations %}<option value="{{ loc.id }}" {{ 'selected' if current == loc.id }}>{{ loc.code }} · {{ loc.name }}</option>{% endfor %}
+        </select>
+        {% if not a.location_id and suggested.get(a.id) %}<small class="text-info">Sugerida por el nombre: guarda para confirmar.</small>{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if can_edit %}<button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar equivalencias</button>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

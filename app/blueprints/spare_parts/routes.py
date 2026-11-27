@@ -87,6 +87,17 @@ def index():
     return render_template('spare_parts/index.html', parts=parts)
 
 
+def _apply_master_fields(part):
+    """Código del ERP y obsolescencia (descontinuada y la refacción que la reemplaza)."""
+    part.external_code = (request.form.get('external_code') or '').strip()[:60] or None
+    part.is_discontinued = request.form.get('is_discontinued') == '1'
+    code = (request.form.get('replacement_code') or '').strip()
+    repl = SparePart.query.filter(SparePart.code == code).first() if code else None
+    part.replacement_part_id = repl.id if repl and repl.id != part.id else None
+    if code and not part.replacement_part_id:
+        flash(f'No se encontró la refacción {code} para marcarla como reemplazo.', 'warning')
+
+
 @spare_parts_bp.route('/<int:id>')
 @login_required
 def view(id):
@@ -184,6 +195,7 @@ def create():
             barcode=form.barcode.data,
             is_emergency=form.is_emergency.data
         )
+        _apply_master_fields(part)
         db.session.add(part)
         db.session.commit()
 
@@ -328,6 +340,7 @@ def edit(id):
             part.currency_code = form.currency_code.data or 'MXN'
             part.estimated_life_hours = estimated_life_hours
             part.estimated_life_years = estimated_life_years
+            _apply_master_fields(part)
             part.barcode = form.barcode.data
             db.session.commit()
 

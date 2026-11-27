@@ -33,6 +33,14 @@
                         <textarea name="instructions" rows="3" class="form-control">{{ activity.instructions if activity else '' }}</textarea>
                     </div>
                     <div class="mb-2">
+                        <label for="task_source">Origen de la tarea</label>
+                        <select name="task_source" id="task_source" class="form-select">
+                            <option value="">— Sin indicar —</option>
+                            {% for val, lab in task_sources %}<option value="{{ val }}" {{ 'selected' if activity and activity.task_source == val }}>{{ lab }}</option>{% endfor %}
+                        </select>
+                        <small class="text-muted">De dónde sale la tarea: así se sabe si el plan se basa en el fabricante, en un análisis o en la experiencia.</small>
+                    </div>
+                    <div class="mb-2">
                         <label>Duración estimada (min)</label>
                         <input type="number" name="estimated_duration_min" class="form-control" value="{{ activity.estimated_duration_min if activity else 0 }}">
                     </div>

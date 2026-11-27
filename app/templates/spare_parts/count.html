@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Conteo físico{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-clipboard-check me-2"></i>Conteo físico de inventario</h2>
+  <form method="GET" class="d-flex gap-2"><select class="form-select" name="almacen" aria-label="Almacén" onchange="this.form.submit()">
+    {% for w in warehouses %}<option value="{{ w }}" {{ 'selected' if w == warehouse }}>{{ w }}</option>{% endfor %}</select></form>
+</div>
+<p class="text-muted small mb-3">Cuenta lo que hay en el anaquel y escríbelo. Deja vacío lo que no contaste. Al aplicar, SAMI genera un ajuste (entrada o salida) por cada diferencia con la referencia «Conteo físico» y la fecha; los movimientos anteriores no se tocan.</p>
+{% if not rows %}
+<div class="alert alert-light border">No hay refacciones con existencia registrada en {{ warehouse }}.</div>
+{% else %}
+<form method="POST">
+<input type="hidden" name="almacen" value="{{ warehouse }}">
+<div class="table-responsive"><table class="table table-sm align-middle" id="countTable">
+  <thead><tr><th>Código</th><th>Refacción</th><th>Ubicación</th><th class="text-end">En sistema</th><th style="width:140px">Contado</th><th class="text-end">Diferencia</th></tr></thead>
+  <tbody>{% for s in rows %}
+    <tr><td><strong>{{ s.spare_part.code }}</strong></td><td>{{ s.spare_part.name }}</td><td class="small">{{ s.location_shelf or '' }}</td>
+      <td class="text-end" data-sys="{{ s.current_stock|float }}">{{ '%g'|format(s.current_stock|float) }}</td>
+      <td><input type="hidden" name="part_id" value="{{ s.spare_part_id }}"><input class="form-control form-control-sm" name="contado" inputmode="decimal" aria-label="Cantidad contada de {{ s.spare_part.code }}"></td>
+      <td class="text-end" data-diff></td></tr>{% endfor %}</tbody>
+</table></div>
+<div class="row g-2 align-items-end">
+  <div class="col-md-6"><label class="form-label" for="note">Nota del conteo</label><input class="form-control" id="note" name="note" maxlength="120" placeholder="Conteo cíclico de noviembre, quién contó…"></div>
+  <div class="col-md-6"><button class="btn btn-primary" data-loading-text="Aplicando el conteo…" onclick="return confirm('¿Aplicar el conteo? Se generarán los ajustes de las diferencias.')"><i class="fas fa-check me-1"></i>Aplicar conteo</button></div>
+</div>
+</form>
+<script>
+document.getElementById('countTable').addEventListener('input', function (e) {
+    if (e.target.name !== 'contado') { return; }
+    var tr = e.target.closest('tr'), sys = parseFloat(tr.querySelector('[data-sys]').getAttribute('data-sys')) || 0,
+        v = e.target.value.replace(/,/g, '').trim(), cell = tr.querySelector('[data-diff]');
+    if (v === '') { cell.textContent = ''; cell.className = 'text-end'; return; }
+    var d = (parseFloat(v) || 0) - sys;
+    cell.textContent = (d > 0 ? '+' : '') + Math.round(d * 100) / 100;
+    cell.className = 'text-end fw-semibold ' + (d === 0 ? 'text-success' : 'text-danger');
+});
+</script>
+{% endif %}
+{% endblock %}

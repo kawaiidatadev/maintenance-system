@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Proveedores{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-truck-field me-2"></i>Proveedores</h2>
+  <a class="btn btn-outline-primary" href="{{ url_for('compras.orders') }}"><i class="fas fa-file-invoice me-1"></i>Órdenes de compra</a>
+  {% if has_perm('purchasing', 'crear') %}<a class="btn btn-primary" href="{{ url_for('compras.supplier_create') }}"><i class="fas fa-plus me-1"></i>Nuevo proveedor</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">Un solo maestro de proveedores para refacciones, servicios externos y compras. Un proveedor con movimientos no se borra: se inactiva y su historial se conserva.</p>
+{% if pending_texts and has_perm('purchasing', 'editar') %}
+<div class="alert alert-info d-flex flex-wrap align-items-center gap-2 small">
+  <span class="me-auto"><i class="fas fa-link me-1"></i>{{ pending_texts }} refacción(es) tienen el proveedor escrito a mano y sin ligar. SAMI puede crear los proveedores con esos nombres y ligarlos (respalda antes; los textos no se borran).</span>
+  <form method="POST" action="{{ url_for('compras.suppliers_from_texts') }}"><button class="btn btn-sm btn-info" data-loading-text="Ligando proveedores…">Crear y ligar proveedores</button></form>
+</div>
+{% endif %}
+<form method="GET" class="d-flex flex-wrap gap-2 mb-3">
+  <input class="form-control" style="max-width:320px" name="q" value="{{ q }}" placeholder="Código, nombre, RFC o lo que surte" aria-label="Buscar proveedor">
+  <select class="form-select" style="max-width:180px" name="ver" aria-label="Mostrar"><option value="">Sólo activos</option><option value="todos" {{ 'selected' if ver == 'todos' }}>Activos e inactivos</option></select>
+  <button class="btn btn-outline-secondary"><i class="fas fa-search"></i> Buscar</button>
+</form>
+{% if not rows %}
+<div class="alert alert-light border">No hay proveedores {{ 'con ese criterio' if q else 'registrados' }}.</div>
+{% else %}
+<div class="table-responsive"><table class="table table-hover align-middle">
+  <thead><tr><th>Código</th><th>Nombre</th><th>RFC / ID fiscal</th><th>Contacto</th><th>Surte</th><th class="text-end">Entrega (días)</th><th>Código ERP</th></tr></thead>
+  <tbody>{% for s in rows %}
+    <tr class="{{ 'text-muted' if not s.is_active }}">
+      <td><a href="{{ url_for('compras.supplier_view', supplier_id=s.id) }}"><strong>{{ s.code }}</strong></a></td>
+      <td>{{ s.name }}{% if not s.is_active %} <span class="badge bg-secondary">Inactivo</span>{% endif %}</td>
+      <td>{{ s.tax_id or '—' }}</td>
+      <td class="small">{{ s.contact_name or '' }}{% if s.phone %}<br>{{ s.phone }}{% endif %}{% if s.email %}<br>{{ s.email }}{% endif %}</td>
+      <td class="small">{{ s.supplies or '—' }}</td>
+      <td class="text-end">{{ s.lead_time_days if s.lead_time_days is not none else '—' }}</td>
+      <td>{{ s.external_code or '—' }}</td>
+    </tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

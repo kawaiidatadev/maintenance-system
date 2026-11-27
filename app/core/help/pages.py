@@ -1,6 +1,25 @@
 """Explicación de cada pantalla: (qué es, qué haces aquí, qué afecta)."""
 
 PAGES = {
+    'compras.suppliers': ('Maestro de proveedores para refacciones, servicios y compras.', 'Busca, registra un proveedor o crea los proveedores a partir de los textos ya capturados.', 'No modifica datos.'),
+    'compras.supplier_create': ('Alta de un proveedor.', 'Captura nombre, RFC, contacto, días de entrega y su código en el ERP.', 'El proveedor queda disponible para refacciones, servicios y órdenes de compra.'),
+    'compras.supplier_edit': ('Edición de los datos de un proveedor.', 'Cambia lo necesario y guarda.', 'Actualiza el proveedor; su historial se conserva.'),
+    'compras.supplier_view': ('Ficha del proveedor: datos, refacciones que surte, servicios y órdenes de compra.', 'Edita, inactiva o crea una orden de compra.', 'No modifica datos.'),
+    'compras.supplier_deactivate': ('Inactiva o reactiva un proveedor.', 'Presiona Inactivar.', 'Deja de ofrecerse en las listas; su historial no se borra.'),
+    'compras.suppliers_from_texts': ('Crea proveedores a partir de los nombres escritos en refacciones y servicios.', 'Presiona Crear y ligar proveedores.', 'Respalda antes, crea los proveedores que falten y liga los registros. Los textos no se borran.'),
+    'compras.orders': ('Órdenes de compra de refacciones y materiales.', 'Filtra por estado, arma una orden nueva o desde los faltantes.', 'No modifica datos.'),
+    'compras.order_create': ('Nueva orden de compra.', 'Elige proveedor, agrega partidas y guarda como borrador o solicítala.', 'Crea la orden con folio OC-año-consecutivo.'),
+    'compras.order_view': ('Detalle de una orden de compra.', 'Ordénala al proveedor, registra lo recibido o cancélala con su motivo.', 'Recibir da entrada al almacén con el folio de la orden.'),
+    'compras.order_status': ('Cambia el estado de una orden de compra.', 'Solicitar, ordenar al proveedor o cancelar.', 'Una orden nunca se borra; la cancelada queda con su motivo.'),
+    'compras.order_receive': ('Recepción de una orden de compra.', 'Captura lo que llegó en cada partida.', 'Genera las entradas de almacén y deja la orden recibida o parcial.'),
+    'compras.order_export': ('La orden de compra en Excel.', 'Descárgala para enviarla al proveedor o capturarla en el ERP.', 'No modifica datos.'),
+    'spare_parts.inventory_count': ('Conteo físico de un almacén.', 'Captura lo contado y aplica el conteo.', 'Genera un ajuste por cada diferencia con la referencia «Conteo físico»; no borra movimientos.'),
+    'spare_parts.kits': ('Kits de refacciones que se usan juntas.', 'Crea, edita o inactiva un kit.', 'No modifica datos.'),
+    'spare_parts.kit_create': ('Alta de un kit de refacciones.', 'Captura código, nombre y las refacciones con su cantidad.', 'El kit se puede reservar completo desde una OT.'),
+    'spare_parts.kit_edit': ('Edición de un kit.', 'Cambia las refacciones o cantidades y guarda.', 'Las reservas ya hechas no cambian.'),
+    'spare_parts.kit_toggle': ('Inactiva o reactiva un kit.', 'Presiona Inactivar.', 'Deja de ofrecerse para reservar.'),
+    'spare_parts.kit_reserve': ('Reserva un kit completo para una OT.', 'Elige el kit en la OT y presiona Reservar kit.', 'Aparta cada refacción del kit y avisa si alguna no alcanza.'),
+    'assets.area_map': ('Equivalencia entre zonas (paros y responsables) y ubicaciones técnicas.', 'Elige la ubicación de cada zona y guarda.', 'Sólo guarda la equivalencia; no mueve ni borra nada.'),
     'spare_parts.movement_reverse': ('Revierte un movimiento de inventario con su movimiento inverso, ligado al original.', 'Presiona el botón de revertir en el historial de movimientos.', 'Corrige la existencia y, si era una salida a una OT, descuenta su costo; el movimiento original se conserva.'),
     'equipment.equipment_section': ('Una pestaña de la ficha del equipo (mantenimiento, órdenes, fallas, refacciones, costos, mediciones, documentos o historial).', 'Se carga al abrir la pestaña.', 'No modifica datos.'),
     'equipment.equipment_dossier_export': ('Expediente completo del equipo en Excel: ficha, órdenes, preventivos, fallas, refacciones, costos e historial.', 'Presiona «Expediente» en la ficha.', 'No modifica datos.'),
@@ -273,6 +292,7 @@ PAGES = {
 
 # Grupos del menú que se despliegan
 GROUPS = {
+    'Compras': 'Proveedores y órdenes de compra: de los faltantes a la recepción en el almacén.',
     'Tableros por nivel': 'Lo que cada puesto necesita ver: dirección, supervisión y tu propio trabajo, con las fórmulas de cada indicador.',
     'Guía y método': 'Cómo poner en marcha el mantenimiento: guía, auditoría, mapa del ciclo, diagramas y flujos paso a paso.',
     'Análisis del equipo': 'Decide qué tan crítico es cada equipo y cómo mantenerlo.',

@@ -137,3 +137,33 @@ def history(equipment_id):
     equipment = Equipment.query.get_or_404(equipment_id)
     changes = AssetChange.query.filter_by(equipment_id=equipment.id).order_by(AssetChange.id.desc()).limit(500).all()
     return render_template('assets/history.html', equipment=equipment, changes=changes)
+
+
+@assets_bp.route('/zonas', methods=['GET', 'POST'])
+@login_required
+def area_map():
+    """Liga cada zona de paros y responsables (Áreas) con su ubicación técnica: un solo árbol de planta.
+
+    No mueve ni borra nada: sólo guarda la equivalencia. Con ella los paros y los avisos por zona se pueden cruzar con los
+    equipos de esa ubicación."""
+    from app.models.areas import Area
+    from app.services.masters import fold
+    areas = Area.query.order_by(Area.name).all()
+    locations = AssetLocation.query.filter_by(is_active=True).order_by(AssetLocation.code).all()
+    if request.method == 'POST':
+        if not _can_edit():
+            abort(403)
+        valid = {loc.id for loc in locations}
+        changed = 0
+        for aid, lid in zip(request.form.getlist('area_id'), request.form.getlist('location_id')):
+            area = db.session.get(Area, int(aid)) if aid.isdigit() else None
+            new = int(lid) if lid.isdigit() and int(lid) in valid else None
+            if area is not None and area.location_id != new:
+                area.location_id = new
+                changed += 1
+        db.session.commit()
+        flash(f'Equivalencias guardadas ({changed} cambio(s)).', 'success')
+        return redirect(url_for('assets.area_map'))
+    by_name = {fold(loc.name): loc.id for loc in locations}
+    suggested = {a.id: by_name.get(fold(a.name)) for a in areas if not a.location_id}
+    return render_template('assets/area_map.html', areas=areas, locations=locations, suggested=suggested, can_edit=_can_edit())

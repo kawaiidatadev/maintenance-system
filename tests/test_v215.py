@@ -211,3 +211,171 @@ def test_service_with_cost_cannot_be_hard_deleted(app, admin_client, plant):
     db.session.commit()
     admin_client.post(f'/external-services/{s.id}/hard-delete', data={'confirm_delete': 'yes'})
     assert db.session.get(ExternalService, s.id) is not None
+
+
+# --------------------------------------------------------------------------- fase 3 · maestros consistentes
+def test_supplier_crud_and_autolink(app, admin_client, plant):
+    from app import db
+    from app.blueprints.spare_parts.models import SparePart
+    from app.models.supplier import Supplier
+    resp = admin_client.post('/compras/proveedores/nuevo', data={'name': 'Rodamientos del Norte', 'tax_id': 'RNO010101AAA', 'lead_time_days': '5'})
+    assert resp.status_code == 302
+    s = Supplier.query.filter_by(name='Rodamientos del Norte').first()
+    assert s.code == 'PRV-0001' and s.lead_time_days == 5
+    # nombre duplicado (sin acentos ni mayúsculas) rechazado
+    admin_client.post('/compras/proveedores/nuevo', data={'name': 'rodamientos  del NORTE'})
+    assert Supplier.query.count() == 1
+    # el texto de la refacción se liga solo al maestro
+    p = db.session.get(SparePart, plant['grease'])
+    p.supplier = 'RODAMIENTOS DEL NORTE'
+    db.session.commit()
+    assert db.session.get(SparePart, plant['grease']).supplier_id == s.id
+    page = admin_client.get(f'/compras/proveedores/{s.id}').get_data(as_text=True)
+    assert 'CON-0001' in page
+    # con movimientos no se borra: se inactiva
+    admin_client.post(f'/compras/proveedores/{s.id}/baja', data={'borrar': '1'})
+    db.session.expire_all()
+    assert db.session.get(Supplier, s.id) is not None and not db.session.get(Supplier, s.id).is_active
+
+
+def test_suppliers_created_from_texts(app, admin_client, plant):
+    from app import db
+    from app.blueprints.spare_parts.models import SparePart
+    from app.models.supplier import Supplier
+    db.session.add(SparePart(code='SP-T1', name='Banda', supplier='Bandas y Poleas SA', is_active=True))
+    db.session.commit()
+    admin_client.post('/compras/proveedores/desde-textos')
+    s = Supplier.query.filter_by(name='Bandas y Poleas SA').first()
+    assert s is not None and SparePart.query.filter_by(code='SP-T1').first().supplier_id == s.id
+    assert SparePart.query.filter_by(code='SP-T1').first().supplier == 'Bandas y Poleas SA'   # el texto se conserva
+
+
+def test_failure_mode_on_close_feeds_pareto(app, admin_client, plant):
+    from app import db
+    from app.core.catalogs import CatalogValue, used_values
+    from app.models.work_order import WorkOrder
+    from app.services.masters import seed_failure_modes
+    seed_failure_modes()
+    from app.models.user import User
+    admin_id = User.query.filter_by(role='admin').order_by(User.id).first().id
+    leak = CatalogValue.query.filter_by(list_key='failure_mode', value='Fuga').first()
+    assert leak is not None
+    wo = WorkOrder(number='OT-FM-1', equipment_id=plant['a'], problem_description='Gotea aceite', status='in_progress', work_type='corrective',
+                   assigned_to_id=admin_id, created_at=datetime.utcnow() - timedelta(hours=3), start_date=datetime.utcnow() - timedelta(hours=2))
+    db.session.add(wo)
+    db.session.commit()
+    assert 'failure_mode_id' in admin_client.get(f'/work-orders/{wo.id}/complete').get_data(as_text=True)
+    admin_client.post(f'/work-orders/{wo.id}/complete', data={'resolution': 'Se cambió el sello', 'work_performed': 'Cambio de sello', 'failure_mode_id': str(leak.id), 'downtime_hours': '1'})
+    db.session.expire_all()
+    assert db.session.get(WorkOrder, wo.id).failure_mode_id == leak.id
+    assert 'Fuga' in admin_client.get(f'/equipment/{plant["a"]}/seccion/fallas').get_data(as_text=True)
+    assert used_values('failure_mode').get('Fuga') == 1
+
+
+def test_inventory_count_generates_adjustments(app, admin_client, plant):
+    from app.blueprints.spare_parts.models import InventoryStock, SparePartMovement
+    page = admin_client.get('/spare-parts/conteo?almacen=General').get_data(as_text=True)
+    assert 'CON-0001' in page
+    admin_client.post('/spare-parts/conteo', data={'almacen': 'General', 'part_id': [str(plant['grease'])], 'contado': ['7']})
+    stock = InventoryStock.query.filter_by(spare_part_id=plant['grease'], warehouse='General').first()
+    assert float(stock.current_stock) == 7.0
+    mov = SparePartMovement.query.filter(SparePartMovement.reference_number.like('Conteo%')).first()
+    assert mov is not None and mov.movement_type == 'out' and float(mov.quantity) == 3.0
+
+
+def test_kit_create_and_reserve_for_order(app, admin_client, plant):
+    from app import db
+    from app.blueprints.spare_parts.reservations import MaterialReservation
+    from app.models.purchasing import SparePartKit
+    from app.models.work_order import WorkOrder
+    admin_client.post('/spare-parts/kits/nuevo', data={'code': 'kit-lub', 'name': 'Kit de lubricación', 'kit_part': [str(plant['grease'])], 'kit_qty': ['4']})
+    kit = SparePartKit.query.filter_by(code='KIT-LUB').first()
+    assert kit is not None and len(kit.items) == 1
+    wo = WorkOrder(number='OT-KIT-1', equipment_id=plant['a'], problem_description='x', status='open')
+    db.session.add(wo)
+    db.session.commit()
+    assert 'Reservar kit' in admin_client.get(f'/work-orders/{wo.id}').get_data(as_text=True)
+    admin_client.post(f'/spare-parts/kits/reservar/orden/{wo.id}', data={'kit_id': str(kit.id)})
+    r = MaterialReservation.query.filter_by(work_order_id=wo.id).first()
+    assert r is not None and float(r.quantity) == 4.0 and 'KIT-LUB' in r.note
+
+
+def test_spare_part_obsolescence_and_task_source(app, admin_client, plant):
+    from app import db
+    from app.blueprints.spare_parts.models import SparePart
+    from app.blueprints.spare_parts.routes import _apply_master_fields
+    from app.services.masters import TASK_SOURCES
+    db.session.add(SparePart(code='CON-0002', name='Grasa EP2 nueva', is_active=True))
+    db.session.commit()
+    with app.test_request_context(method='POST', data={'external_code': 'A-100', 'is_discontinued': '1', 'replacement_code': 'CON-0002'}):
+        p = db.session.get(SparePart, plant['grease'])
+        _apply_master_fields(p)
+        db.session.commit()
+    p = db.session.get(SparePart, plant['grease'])
+    assert p.is_discontinued and p.replacement_part.code == 'CON-0002' and p.external_code == 'A-100'
+    assert 'Descontinuada' in admin_client.get(f'/spare-parts/{p.id}').get_data(as_text=True)
+    assert 'task_source' in admin_client.get('/preventive/catalog/create').get_data(as_text=True)
+    assert len(TASK_SOURCES) == 5
+
+
+def test_area_location_mapping(app, admin_client):
+    from app import db
+    from app.blueprints.assets.models import AssetLocation
+    from app.models.areas import Area
+    loc = AssetLocation(code='PL-ENS', name='Ensamble', level='area')
+    a = Area(name='Ensamble')
+    db.session.add_all([loc, a])
+    db.session.commit()
+    assert 'Sugerida por el nombre' in admin_client.get('/activos/zonas').get_data(as_text=True)
+    admin_client.post('/activos/zonas', data={'area_id': [str(a.id)], 'location_id': [str(loc.id)]})
+    db.session.expire_all()
+    assert db.session.get(Area, a.id).location_id == loc.id
+
+
+# --------------------------------------------------------------------------- fase 5 · compras ligeras
+def test_purchase_order_flow_receives_into_stock(app, admin_client, plant):
+    from app import db
+    from app.blueprints.spare_parts.models import InventoryStock, SparePartMovement
+    from app.models.purchasing import PurchaseOrder
+    from app.models.supplier import Supplier
+    s = Supplier(code='PRV-0009', name='Lubricantes SA')
+    db.session.add(s)
+    db.session.commit()
+    admin_client.post('/compras/ordenes/nueva', data={'supplier_id': str(s.id), 'currency_code': 'MXN', 'accion': 'solicitar',
+                                                      'line_part': [str(plant['grease']), ''], 'line_desc': ['', 'Trapo industrial'],
+                                                      'line_qty': ['6', '2'], 'line_price': ['50', '10']})
+    po = PurchaseOrder.query.first()
+    assert po.number.startswith('OC-') and po.status == 'solicitada' and len(po.lines) == 2 and po.total == 320
+    admin_client.post(f'/compras/ordenes/{po.id}/estado', data={'accion': 'ordenar', 'external_doc': 'B1-OC-55'})
+    db.session.expire_all()
+    po = db.session.get(PurchaseOrder, po.id)
+    assert po.status == 'ordenada' and po.external_doc == 'B1-OC-55'
+    grease_line = next(l for l in po.lines if l.spare_part_id == plant['grease'])
+    other = next(l for l in po.lines if l.spare_part_id is None)
+    ids = [str(grease_line.id), str(other.id)]
+    admin_client.post(f'/compras/ordenes/{po.id}/recibir', data={'line_id': ids, 'recibir': ['4', ''], 'almacen': ['General', 'General']})
+    db.session.expire_all()
+    po = db.session.get(PurchaseOrder, po.id)
+    assert po.status == 'parcial'
+    assert float(InventoryStock.query.filter_by(spare_part_id=plant['grease'], warehouse='General').first().current_stock) == 14.0
+    assert SparePartMovement.query.filter_by(reference_number=po.number).count() == 1
+    admin_client.post(f'/compras/ordenes/{po.id}/estado', data={'accion': 'cancelar', 'reason': 'x'})    # con recepción: no se cancela
+    assert db.session.get(PurchaseOrder, po.id).status == 'parcial'
+    admin_client.post(f'/compras/ordenes/{po.id}/recibir', data={'line_id': ids, 'recibir': ['2', '2'], 'almacen': ['General', 'General']})
+    db.session.expire_all()
+    assert db.session.get(PurchaseOrder, po.id).status == 'recibida'
+    resp = admin_client.get(f'/compras/ordenes/{po.id}/excel')
+    assert resp.status_code == 200 and resp.data[:2] == b'PK'
+
+
+def test_purchase_order_from_shortages(app, admin_client, plant):
+    from app import db
+    from app.blueprints.compras import shortage_lines
+    from app.blueprints.spare_parts.models import InventoryStock
+    st = InventoryStock.query.filter_by(spare_part_id=plant['grease'], warehouse='General').first()
+    st.minimum_stock = 30
+    db.session.commit()
+    lines = shortage_lines()
+    assert lines and lines[0][0].id == plant['grease'] and lines[0][1] == 15.0
+    page = admin_client.get('/compras/ordenes/nueva?desde=faltantes').get_data(as_text=True)
+    assert 'value="15' in page

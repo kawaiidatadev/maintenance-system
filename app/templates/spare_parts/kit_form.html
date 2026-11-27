@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar kit' if kit.id else 'Nuevo kit' }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('spare_parts.kits') }}">Kits</a></li><li class="breadcrumb-item active">{{ kit.code if kit.id else 'Nuevo' }}</li></ol></nav>
+<h2 class="mb-3"><i class="fas fa-toolbox me-2"></i>{{ 'Editar kit ' ~ kit.code if kit.id else 'Nuevo kit' }}</h2>
+<form method="POST" class="card"><div class="card-body">
+  <div class="row g-3 mb-3">
+    <div class="col-sm-4 col-md-2"><label class="form-label" for="code">Código <span class="text-danger">*</span></label>
+      <input class="form-control" id="code" name="code" maxlength="40" required value="{{ kit.code or '' }}" placeholder="KIT-COMP-01"></div>
+    <div class="col-sm-8 col-md-5"><label class="form-label" for="name">Nombre <span class="text-danger">*</span></label>
+      <input class="form-control" id="name" name="name" maxlength="150" required value="{{ kit.name or '' }}" placeholder="Mantenimiento mayor del compresor"></div>
+    <div class="col-md-5"><label class="form-label" for="equipment_id">Equipo (opcional)</label>
+      <select class="form-select" id="equipment_id" name="equipment_id"><option value="">— Para cualquier equipo —</option>
+        {% for e in equipments %}<option value="{{ e.id }}" {{ 'selected' if kit.equipment_id == e.id }}>{{ e.code }} · {{ e.name }}</option>{% endfor %}</select></div>
+    <div class="col-12"><label class="form-label" for="description">Descripción</label><textarea class="form-control" id="description" name="description" rows="2">{{ kit.description or '' }}</textarea></div>
+  </div>
+  <table class="table table-sm align-middle" id="kitLines">
+    <thead><tr><th>Refacción</th><th style="width:130px">Cantidad</th><th style="width:40px"></th></tr></thead>
+    <tbody>{% set rows = kit.items if kit.items else [none] %}{% for i in rows %}
+      <tr><td><select class="form-select form-select-sm" name="kit_part" aria-label="Refacción"><option value="">—</option>
+          {% for p in parts %}<option value="{{ p.id }}" {{ 'selected' if i and i.spare_part_id == p.id }}>{{ p.code }} · {{ p.name }}</option>{% endfor %}</select></td>
+        <td><input class="form-control form-control-sm" name="kit_qty" inputmode="decimal" value="{{ '%g'|format(i.quantity|float) if i else '1' }}" aria-label="Cantidad"></td>
+        <td><button type="button" class="btn btn-sm btn-link text-danger" data-del aria-label="Quitar"><i class="fas fa-times"></i></button></td></tr>{% endfor %}</tbody>
+  </table>
+  <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="kitAdd"><i class="fas fa-plus me-1"></i>Agregar refacción</button>
+  <div class="d-flex gap-2"><button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button><a class="btn btn-outline-secondary" href="{{ url_for('spare_parts.kits') }}">Cancelar</a></div>
+</div></form>
+<script>
+(function () {
+    var body = document.querySelector('#kitLines tbody');
+    document.getElementById('kitAdd').addEventListener('click', function () {
+        var row = body.rows[0].cloneNode(true);
+        row.querySelector('select').selectedIndex = 0; row.querySelector('input').value = '1';
+        body.appendChild(row);
+    });
+    body.addEventListener('click', function (e) { var b = e.target.closest('[data-del]'); if (b && body.rows.length > 1) { b.closest('tr').remove(); } });
+})();
+</script>
+{% endblock %}

@@ -84,6 +84,8 @@ class SparePart(db.Model, CurrencyMixin):
     stocks = db.relationship('InventoryStock', backref='spare_part', lazy='dynamic')
     movements = db.relationship('SparePartMovement', backref='spare_part', lazy='dynamic')
     equipment_links = db.relationship('EquipmentSparePart', backref='spare_part', lazy='dynamic')
+    supplier_ref = db.relationship('Supplier', foreign_keys=[supplier_id])                       # maestro de proveedores
+    replacement_part = db.relationship('SparePart', remote_side=[id], foreign_keys=[replacement_part_id])
 
     @property
     def total_unit_cost(self):

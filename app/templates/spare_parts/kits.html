@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Kits de refacciones{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-toolbox me-2"></i>Kits de refacciones</h2>
+  {% if has_perm('spare_parts', 'crear') %}<a class="btn btn-primary" href="{{ url_for('spare_parts.kit_create') }}"><i class="fas fa-plus me-1"></i>Nuevo kit</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">Un kit agrupa las refacciones que se usan juntas (por ejemplo, el kit de mantenimiento mayor de un compresor). Desde la OT se reserva completo en un clic.</p>
+{% if not rows %}
+<div class="alert alert-light border">Todavía no hay kits.</div>
+{% else %}
+<div class="row g-3">{% for k in rows %}
+  <div class="col-md-6 col-xl-4"><div class="card h-100 {{ 'opacity-50' if not k.is_active }}"><div class="card-body">
+    <div class="d-flex align-items-start gap-2 mb-1">
+      <h6 class="mb-0 me-auto">{{ k.code }} · {{ k.name }}</h6>
+      {% if not k.is_active %}<span class="badge bg-secondary">Inactivo</span>{% elif ready[k.id] %}<span class="badge bg-success">Completo en almacén</span>{% else %}<span class="badge bg-warning text-dark">Falta material</span>{% endif %}
+    </div>
+    {% if k.equipment %}<div class="small text-muted mb-1">Equipo: {{ k.equipment.code }} · {{ k.equipment.name }}</div>{% endif %}
+    {% if k.description %}<p class="small mb-2">{{ k.description }}</p>{% endif %}
+    <ul class="small mb-2">{% for i in k.items %}<li>{{ '%g'|format(i.quantity|float) }} × {{ i.spare_part.code }} {{ i.spare_part.name }}</li>{% endfor %}</ul>
+    {% if has_perm('spare_parts', 'editar') %}<div class="d-flex gap-2">
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('spare_parts.kit_edit', kit_id=k.id) }}">Editar</a>
+      <form method="POST" action="{{ url_for('spare_parts.kit_toggle', kit_id=k.id) }}"><button class="btn btn-sm btn-outline-{{ 'success' if not k.is_active else 'warning' }}">{{ 'Reactivar' if not k.is_active else 'Inactivar' }}</button></form>
+    </div>{% endif %}
+  </div></div></div>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

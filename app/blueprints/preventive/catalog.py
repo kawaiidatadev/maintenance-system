@@ -35,7 +35,8 @@ def catalog_create():
             requires_qualification='requires_qualification' in request.form,
             default_freq_type=request.form.get('default_freq_type'),
             default_freq_value=int(request.form.get('default_freq_value', 0)),
-            default_responsible_role=request.form.get('default_responsible_role')
+            default_responsible_role=request.form.get('default_responsible_role'),
+            task_source=request.form.get('task_source') or None,
         )
         db.session.add(activity)
         db.session.commit()
@@ -65,6 +66,7 @@ def catalog_edit(id):
         activity.default_freq_type = request.form.get('default_freq_type')
         activity.default_freq_value = int(request.form.get('default_freq_value', 0))
         activity.default_responsible_role = request.form.get('default_responsible_role')
+        activity.task_source = request.form.get('task_source') or None
         db.session.commit()
         flash('Actividad actualizada', 'success')
         return redirect(url_for('preventive.catalog'))

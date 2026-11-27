@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('compras.suppliers') }}">Proveedores</a></li><li class="breadcrumb-item active">{{ s.code }}</li></ol></nav>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto"><i class="fas fa-truck-field me-2"></i>{{ s.code }} · {{ s.name }}{% if not s.is_active %} <span class="badge bg-secondary fs-6">Inactivo</span>{% endif %}</h2>
+  {% if has_perm('purchasing', 'crear') and s.is_active %}<a class="btn btn-outline-primary" href="{{ url_for('compras.order_create') }}?supplier_id={{ s.id }}"><i class="fas fa-file-invoice me-1"></i>Nueva orden de compra</a>{% endif %}
+  {% if has_perm('purchasing', 'editar') %}<a class="btn btn-outline-secondary" href="{{ url_for('compras.supplier_edit', supplier_id=s.id) }}"><i class="fas fa-pen me-1"></i>Editar</a>
+  <form method="POST" action="{{ url_for('compras.supplier_deactivate', supplier_id=s.id) }}" onsubmit="return confirm('{{ 'Reactivar' if not s.is_active else 'Inactivar' }} este proveedor?')">
+    <button class="btn btn-outline-{{ 'success' if not s.is_active else 'warning' }}">{{ 'Reactivar' if not s.is_active else 'Inactivar' }}</button></form>{% endif %}
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-5"><div class="card h-100"><div class="card-body small">
+    <dl class="row mb-0">
+      <dt class="col-5">RFC / ID fiscal</dt><dd class="col-7">{{ s.tax_id or '—' }}</dd>
+      <dt class="col-5">Contacto</dt><dd class="col-7">{{ s.contact_name or '—' }}</dd>
+      <dt class="col-5">Correo</dt><dd class="col-7">{{ s.email or '—' }}</dd>
+      <dt class="col-5">Teléfono</dt><dd class="col-7">{{ s.phone or '—' }}</dd>
+      <dt class="col-5">Surte</dt><dd class="col-7">{{ s.supplies or '—' }}</dd>
+      <dt class="col-5">Entrega</dt><dd class="col-7">{{ (s.lead_time_days ~ ' días') if s.lead_time_days is not none else '—' }}</dd>
+      <dt class="col-5">Moneda</dt><dd class="col-7">{{ s.currency_code or '—' }}</dd>
+      <dt class="col-5">Código en el ERP</dt><dd class="col-7">{{ s.external_code or '—' }}</dd>
+    </dl>
+    {% if s.notes %}<p class="mt-2 mb-0">{{ s.notes }}</p>{% endif %}
+  </div></div></div>
+  <div class="col-lg-7"><div class="card h-100"><div class="card-body">
+    <h6>Órdenes de compra</h6>
+    {% if orders %}<table class="table table-sm mb-0"><tbody>{% for o in orders %}
+      <tr><td><a href="{{ url_for('compras.order_view', po_id=o.id) }}">{{ o.number }}</a></td><td>{{ o.created_at.strftime('%d/%m/%Y') if o.created_at }}</td>
+        <td><span class="badge bg-{{ o.status_info[1] }}">{{ o.status_info[0] }}</span></td><td class="text-end">{{ fmt_money(o.total, o.currency_code) }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="text-muted small mb-0">Sin órdenes de compra.</p>{% endif %}
+  </div></div></div>
+</div>
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+    <h6>Refacciones que surte ({{ parts|length }})</h6>
+    {% if parts %}<table class="table table-sm mb-0"><tbody>{% for p in parts %}
+      <tr><td><a href="{{ url_for('spare_parts.view', id=p.id) }}">{{ p.code }}</a></td><td>{{ p.name }}</td><td class="text-end">{{ fmt_money(p.unit_price, p.currency_code) if p.unit_price }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="text-muted small mb-0">Ninguna refacción ligada.</p>{% endif %}
+  </div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+    <h6>Servicios externos</h6>
+    {% if services %}<table class="table table-sm mb-0"><tbody>{% for x in services %}
+      <tr><td><a href="{{ url_for('external_services.view_service', id=x.id) }}">{{ x.code }}</a></td><td>{{ x.title }}</td><td class="text-end">{{ fmt_money(x.cost, x.currency_code) if x.cost }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="text-muted small mb-0">Sin servicios registrados.</p>{% endif %}
+  </div></div></div>
+</div>
+{% endblock %}

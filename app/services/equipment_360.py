@@ -253,12 +253,17 @@ def failures(eq):
     from app.models.work_order import WorkOrder
     rows = WorkOrder.query.filter(WorkOrder.equipment_id == eq.id, WorkOrder.work_type != 'preventive', WorkOrder.status != 'cancelled') \
         .order_by(WorkOrder.created_at.desc()).all()
-    mode = Counter((o.failure_type or 'Sin clasificar') for o in rows)
+    from app.core.catalogs import CatalogValue
+    names = {v.id: v.value for v in CatalogValue.query.filter_by(list_key='failure_mode')}
+
+    def label(o):          # modo de falla del catálogo; si no se clasificó, el tipo de falla escrito
+        return names.get(o.failure_mode_id) or o.failure_type or 'Sin clasificar'
+    mode = Counter(label(o) for o in rows)
     cause = Counter((o.cause_category or 'Sin causa') for o in rows)
     mech = Counter((o.failure_mechanism or 'Sin mecanismo') for o in rows)
     down = Counter()
     for o in rows:
-        down[o.failure_type or 'Sin clasificar'] += float(o.downtime_hours or 0)
+        down[label(o)] += float(o.downtime_hours or 0)
 
     def fmodes():
         from app.blueprints.reliability.models import AssetFunction, FailureMode, FunctionalFailure

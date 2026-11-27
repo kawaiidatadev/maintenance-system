@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Nueva orden de compra{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('compras.orders') }}">Órdenes de compra</a></li><li class="breadcrumb-item active">Nueva</li></ol></nav>
+<h2 class="mb-1"><i class="fas fa-file-invoice me-2"></i>Nueva orden de compra</h2>
+<p class="text-muted small mb-3">Elige el proveedor y agrega las partidas. «Guardar borrador» permite seguir armándola; «Solicitar» la deja lista para que la ordene quien compra.</p>
+<form method="POST" class="card"><div class="card-body">
+  <div class="row g-3 mb-3">
+    <div class="col-md-5"><label class="form-label" for="supplier_id">Proveedor</label>
+      <select class="form-select" id="supplier_id" name="supplier_id"><option value="">— Por definir —</option>
+        {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if po.supplier_id == s.id }}>{{ s.code }} · {{ s.name }}</option>{% endfor %}</select>
+      {% if not suppliers %}<div class="form-text"><a href="{{ url_for('compras.supplier_create') }}">Registra un proveedor</a> primero.</div>{% endif %}</div>
+    <div class="col-sm-4 col-md-2"><label class="form-label" for="currency_code">Moneda</label>
+      <select class="form-select" id="currency_code" name="currency_code">{% for c in currencies %}<option value="{{ c.code }}" {{ 'selected' if po.currency_code == c.code }}>{{ c.code }}</option>{% endfor %}</select></div>
+    <div class="col-sm-4 col-md-2"><label class="form-label" for="expected_date">Entrega esperada</label>
+      <input type="date" class="form-control" id="expected_date" name="expected_date" value="{{ po.expected_date.isoformat() if po.expected_date else '' }}"></div>
+    <div class="col-sm-4 col-md-3"><label class="form-label" for="cost_center">Centro de costo</label>
+      <input class="form-control" id="cost_center" name="cost_center" maxlength="40" value="{{ po.cost_center or '' }}"></div>
+    <input type="hidden" name="work_order_id" value="{{ po.work_order_id or '' }}">
+  </div>
+  <div class="table-responsive"><table class="table table-sm align-middle" id="poLines">
+    <thead><tr><th style="min-width:240px">Refacción</th><th style="min-width:200px">Descripción (si no está en catálogo)</th><th style="width:110px">Cantidad</th><th style="width:140px">Precio unitario</th><th style="width:40px"></th></tr></thead>
+    <tbody>
+    {% set rows = po.lines if po.lines else [none] %}
+    {% for l in rows %}
+      <tr>
+        <td><select class="form-select form-select-sm" name="line_part" aria-label="Refacción"><option value="">— Otro material —</option>
+          {% for p in parts %}<option value="{{ p.id }}" data-price="{{ p.unit_price or '' }}" {{ 'selected' if l and l.spare_part_id == p.id }}>{{ p.code }} · {{ p.name }}</option>{% endfor %}</select></td>
+        <td><input class="form-control form-control-sm" name="line_desc" maxlength="200" value="{{ l.description if l and l.description else '' }}" aria-label="Descripción"></td>
+        <td><input class="form-control form-control-sm" name="line_qty" inputmode="decimal" value="{{ l.quantity if l else '' }}" aria-label="Cantidad"></td>
+        <td><input class="form-control form-control-sm" name="line_price" inputmode="decimal" value="{{ l.unit_price if l and l.unit_price else '' }}" aria-label="Precio unitario"></td>
+        <td><button type="button" class="btn btn-sm btn-link text-danger" data-del aria-label="Quitar partida"><i class="fas fa-times"></i></button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="poAdd"><i class="fas fa-plus me-1"></i>Agregar partida</button>
+  <div class="mb-3"><label class="form-label" for="notes">Notas</label><textarea class="form-control" id="notes" name="notes" rows="2">{{ po.notes or '' }}</textarea></div>
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-primary" name="accion" value="solicitar"><i class="fas fa-paper-plane me-1"></i>Solicitar</button>
+    <button class="btn btn-outline-primary" name="accion" value="borrador"><i class="fas fa-save me-1"></i>Guardar borrador</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('compras.orders') }}">Cancelar</a>
+  </div>
+</div></form>
+<script>
+(function () {
+    var body = document.querySelector('#poLines tbody');
+    document.getElementById('poAdd').addEventListener('click', function () {
+        var row = body.rows[0].cloneNode(true);
+        row.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+        row.querySelector('select').selectedIndex = 0;
+        body.appendChild(row);
+    });
+    body.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-del]');
+        if (b && body.rows.length > 1) { b.closest('tr').remove(); }
+    });
+    body.addEventListener('change', function (e) {
+        if (e.target.name === 'line_part') {
+            var price = e.target.selectedOptions[0].getAttribute('data-price'), cell = e.target.closest('tr').querySelector('[name=line_price]');
+            if (price && !cell.value) { cell.value = price; }
+        }
+    });
+})();
+</script>
+{% endblock %}

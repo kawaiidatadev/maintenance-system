@@ -111,6 +111,7 @@ MENU = [
     ]),
     ('activos', 'Equipos', 'fa-microchip', [
         I('Jerarquía de la planta', 'fa-sitemap', 'assets.hierarchy', 'equipment'),
+        I('Zonas y ubicaciones técnicas', 'fa-diagram-project', 'assets.area_map', 'equipment'),
         I('Lista de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
         I('Árbol por sistema', 'fa-diagram-project', 'equipment.tree_view', 'equipment'),
         I('Sistemas', 'fa-diagram-project', 'equipment.systems', 'equipment'),
@@ -144,6 +145,13 @@ MENU = [
         I('Clasificar repuesto (diagrama)', 'fa-project-diagram', 'metodo.diagram', 'metodo', key='repuesto'),
         I('Nueva refacción', 'fa-plus', 'spare_parts.create', 'spare_parts', 'crear'),
         I('Reservas y faltantes', 'fa-truck-ramp-box', 'spare_parts.shortages', 'spare_parts'),
+        I('Kits de refacciones', 'fa-toolbox', 'spare_parts.kits', 'spare_parts'),
+        I('Conteo físico', 'fa-clipboard-check', 'spare_parts.inventory_count', 'spare_parts', 'editar'),
+        I('Compras', 'fa-truck-field', module='purchasing', children=[
+            I('Órdenes de compra', 'fa-file-invoice', 'compras.orders', 'purchasing'),
+            I('Nueva orden de compra', 'fa-plus', 'compras.order_create', 'purchasing', 'crear'),
+            I('Proveedores', 'fa-truck-field', 'compras.suppliers', 'purchasing'),
+        ]),
         I('Movimientos', 'fa-exchange-alt', module='spare_parts', children=[
             I('Registrar movimiento', 'fa-arrow-right', 'spare_parts.add_movement', 'spare_parts', 'crear', part_id=0),
             I('Historial', 'fa-history', 'spare_parts.movements_list', 'spare_parts'),

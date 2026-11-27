@@ -270,6 +270,8 @@ def create_app(config_class=None):
     app.register_blueprint(mediciones_bp)          # muestreos, tiempo operativo y lecturas
     from app.blueprints.personal import personal_bp
     app.register_blueprint(personal_bp)            # costos de personal (nómina)
+    from app.blueprints.compras import compras_bp
+    app.register_blueprint(compras_bp)             # proveedores, órdenes de compra y presupuesto
 
     # Control de acceso por perfiles (módulo × acción) y menú jerárquico
     from app.core import access
@@ -286,6 +288,9 @@ def create_app(config_class=None):
     app.jinja_env.globals['fmt_money'] = _fmt_money            # importe con el símbolo de su moneda
     from app.models.change_log import history as _change_history
     app.jinja_env.globals['change_history'] = _change_history  # registro de cambios de un registro
+    from app.services.masters import failure_modes as _failure_modes, TASK_SOURCES as _task_sources
+    app.jinja_env.globals['failure_modes'] = _failure_modes    # modos de falla para clasificar correctivos
+    app.jinja_env.globals['task_sources'] = _task_sources      # origen de las tareas de un plan
 
     @app.context_processor
     def inject_today():
@@ -379,6 +384,8 @@ def create_app(config_class=None):
                 seed_new_rules()
                 from app.services.units import seed_units
                 seed_units()                # unidades de medida estandarizadas
+                from app.services.masters import seed_failure_modes
+                seed_failure_modes()        # lista de modos de falla para clasificar correctivos
                 from app.blueprints.safety.services import seed_default_procedure
                 seed_default_procedure()
                 from app.core.access import seed_profiles

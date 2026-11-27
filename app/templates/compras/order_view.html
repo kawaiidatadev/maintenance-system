@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ po.number }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('compras.orders') }}">Órdenes de compra</a></li><li class="breadcrumb-item active">{{ po.number }}</li></ol></nav>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto"><i class="fas fa-file-invoice me-2"></i>{{ po.number }} <span class="badge bg-{{ po.status_info[1] }} fs-6 align-middle">{{ po.status_info[0] }}</span></h2>
+  <a class="btn btn-outline-success" href="{{ url_for('compras.order_export', po_id=po.id) }}" data-no-loader><i class="fas fa-file-excel me-1"></i>Excel</a>
+  {% if has_perm('purchasing', 'aprobar') %}
+    {% if po.status == 'borrador' %}<form method="POST" action="{{ url_for('compras.order_status', po_id=po.id) }}"><button class="btn btn-outline-primary" name="accion" value="solicitar">Solicitar</button></form>{% endif %}
+    {% if po.status in ('borrador', 'solicitada') %}
+    <form method="POST" action="{{ url_for('compras.order_status', po_id=po.id) }}" class="d-flex gap-1">
+      <input class="form-control" style="max-width:170px" name="external_doc" placeholder="Folio en el ERP (opcional)" aria-label="Folio en el ERP">
+      <button class="btn btn-primary" name="accion" value="ordenar">Ordenar al proveedor</button></form>{% endif %}
+    {% if po.status in ('borrador', 'solicitada', 'ordenada') %}
+    <form method="POST" action="{{ url_for('compras.order_status', po_id=po.id) }}" onsubmit="var r = prompt('Motivo de la cancelación'); if (!r) return false; this.reason.value = r;">
+      <input type="hidden" name="reason"><button class="btn btn-outline-danger" name="accion" value="cancelar">Cancelar orden</button></form>{% endif %}
+  {% endif %}
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-6 col-lg-4"><div class="card h-100"><div class="card-body small">
+    <dl class="row mb-0">
+      <dt class="col-5">Proveedor</dt><dd class="col-7">{% if po.supplier %}<a href="{{ url_for('compras.supplier_view', supplier_id=po.supplier_id) }}">{{ po.supplier.name }}</a>{% else %}Por definir{% endif %}</dd>
+      <dt class="col-5">Solicitó</dt><dd class="col-7">{{ (po.requested_by.full_name or po.requested_by.username) if po.requested_by else '—' }}</dd>
+      <dt class="col-5">Fecha</dt><dd class="col-7">{{ po.created_at.strftime('%d/%m/%Y') if po.created_at }}</dd>
+      <dt class="col-5">Entrega esperada</dt><dd class="col-7">{{ po.expected_date.strftime('%d/%m/%Y') if po.expected_date else '—' }}</dd>
+      <dt class="col-5">Centro de costo</dt><dd class="col-7">{{ po.cost_center or '—' }}</dd>
+      <dt class="col-5">Para la OT</dt><dd class="col-7">{% if po.work_order %}<a href="{{ url_for('work_orders.view_order', id=po.work_order_id) }}">{{ po.work_order.number }}</a>{% else %}—{% endif %}</dd>
+      <dt class="col-5">Documento ERP</dt><dd class="col-7">{{ po.external_doc or '—' }}</dd>
+      <dt class="col-5">Total</dt><dd class="col-7"><strong>{{ fmt_money(po.total, po.currency_code) }}</strong></dd>
+    </dl>
+    {% if po.notes %}<p class="mt-2 mb-0" style="white-space:pre-line">{{ po.notes }}</p>{% endif %}
+  </div></div></div>
+  <div class="col-md-6 col-lg-8"><div class="card h-100"><div class="card-body">
+    <h6>Partidas</h6>
+    {% set can_receive = po.status in ('solicitada', 'ordenada', 'parcial') and has_perm('purchasing', 'editar') %}
+    <form method="POST" action="{{ url_for('compras.order_receive', po_id=po.id) }}">
+    <div class="table-responsive"><table class="table table-sm align-middle mb-2">
+      <thead><tr><th>Refacción</th><th class="text-end">Cantidad</th><th class="text-end">Precio</th><th class="text-end">Importe</th><th class="text-end">Recibido</th>
+        {% if can_receive %}<th style="width:110px">Recibir ahora</th><th style="width:130px">Almacén</th>{% endif %}</tr></thead>
+      <tbody>{% for l in po.lines %}
+        <tr><td>{% if l.spare_part %}<a href="{{ url_for('spare_parts.view', id=l.spare_part_id) }}">{{ l.spare_part.code }}</a> {{ l.spare_part.name }}{% else %}{{ l.description }}{% endif %}</td>
+          <td class="text-end">{{ '%g'|format(l.quantity|float) }}</td>
+          <td class="text-end">{{ fmt_money(l.unit_price, po.currency_code) if l.unit_price else '—' }}</td>
+          <td class="text-end">{{ fmt_money((l.quantity|float) * (l.unit_price|float if l.unit_price else 0), po.currency_code) }}</td>
+          <td class="text-end">{{ '%g'|format(l.received_qty|float) }}</td>
+          {% if can_receive %}
+          <td><input type="hidden" name="line_id" value="{{ l.id }}">{% if l.pending > 0 %}<input class="form-control form-control-sm" name="recibir" inputmode="decimal" placeholder="{{ '%g'|format(l.pending) }}" aria-label="Cantidad recibida">{% else %}<input type="hidden" name="recibir" value="0"><span class="text-success small">Completa</span>{% endif %}</td>
+          <td><input class="form-control form-control-sm" name="almacen" value="{{ l.warehouse or 'General' }}" aria-label="Almacén"></td>{% endif %}</tr>{% endfor %}</tbody>
+    </table></div>
+    {% if can_receive %}<button class="btn btn-success btn-sm" data-loading-text="Registrando la recepción…"><i class="fas fa-dolly me-1"></i>Registrar recepción</button>
+      <span class="small text-muted ms-2">Cada cantidad recibida entra al almacén con el folio {{ po.number }}.</span>{% endif %}
+    </form>
+  </div></div></div>
+</div>
+{% if receipts %}
+<div class="card"><div class="card-body">
+  <h6>Entradas de almacén de esta orden</h6>
+  <table class="table table-sm mb-0"><tbody>{% for m in receipts %}
+    <tr><td>{{ m.created_at.strftime('%d/%m/%Y %H:%M') if m.created_at }}</td><td>{{ m.spare_part.code if m.spare_part }}</td><td class="text-end">{{ '%g'|format(m.quantity|float) }}</td><td>{{ m.warehouse }}</td></tr>{% endfor %}</tbody></table>
+</div></div>
+{% endif %}
+{% endblock %}

@@ -5,6 +5,34 @@ Clave: módulo (blueprint) → {nombre del campo o patrón: texto}. Se busca pri
 """
 
 FIELDS = {
+    # ------------------------------------------------------------------ Compras y proveedores
+    'compras': {
+        'q': 'Busca por código, nombre, RFC o por lo que surte el proveedor.',
+        'ver': 'Mostrar sólo proveedores activos o también los inactivos.',
+        'code': 'Código interno del proveedor (PRV-0001…). Si lo dejas como está, SAMI usa el siguiente consecutivo.',
+        'name': 'Nombre o razón social. No se permiten dos proveedores con el mismo nombre (sin importar acentos o mayúsculas).',
+        'tax_id': 'RFC o identificación fiscal del proveedor.',
+        'contact_name': 'Persona con quien se trata (ventas, servicio).',
+        'email': 'Correo del contacto.',
+        'phone': 'Teléfono del contacto.',
+        'supplies': 'Qué surte: ayuda a encontrarlo cuando buscas a quién comprar.',
+        'lead_time_days': 'Días que normalmente tarda en entregar; sirve para pedir a tiempo.',
+        'currency_code': 'Moneda en que se compra.',
+        'external_code': 'Código del proveedor en el ERP (CardCode en SAP Business One). Con él se cruzan las exportaciones.',
+        'notes': 'Notas libres.',
+        'estado': 'Filtra las órdenes por estado.',
+        'supplier_id': 'Proveedor al que se compra. Puede quedar por definir mientras la orden es borrador.',
+        'expected_date': 'Fecha en que se espera recibir el material.',
+        'cost_center': 'Centro de costo al que se carga la compra.',
+        'line_part': 'Refacción del catálogo. Si el material no está en el catálogo elige «Otro material» y escribe la descripción.',
+        'line_desc': 'Descripción del material cuando no está en el catálogo.',
+        'line_qty': 'Cantidad a comprar. Las partidas sin cantidad se ignoran.',
+        'line_price': 'Precio unitario esperado. Al recibir se guarda como último precio de compra de la refacción.',
+        'external_doc': 'Folio de la orden en el ERP o del pedido al proveedor, si existe.',
+        'recibir': 'Cantidad que llegó ahora. Puede ser parcial; lo pendiente se recibe después.',
+        'almacen': 'Almacén al que entra el material recibido.',
+        'reason': 'Motivo de la cancelación; queda en las notas de la orden.',
+    },
     # ------------------------------------------------------------------ Mediciones (muestreos y tiempo operativo)
     'mediciones': {
         'name': 'Nombre con que se reconoce el muestreo; incluye la pieza o referencia (por ejemplo «Altura de engarzado 400-TCCM cal 22»).',
@@ -170,6 +198,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Usuarios y zonas
     'assets': {
+        'location_id': 'Ubicación técnica que corresponde a la zona. Déjala sin ligar si no hay equivalente.',
         'level': 'Qué tan grande es la ubicación: planta, edificio, área, línea o zona.',
         'code': 'Clave corta y única de la ubicación, por ejemplo P1-SMT.',
         'name': 'Nombre con el que todos conocen el lugar.',
@@ -538,6 +567,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Preventivo
     'preventive': {
+        'task_source': 'De dónde sale la tarea: instrucciones del fabricante, protocolo genérico, análisis RCM, experiencia o requisito legal.',
         'freq_preset': 'Cada cuánto se hace la gama. «Otra» permite cualquier número de días, semanas, meses o años.',
         'specialty': 'Quién la hace: mecánica, eléctrica, lubricación… Separar por especialidad hace que cada técnico reciba sólo lo suyo.',
         'equipment_field': 'Indica que el formulario trae la lista de equipos.',
@@ -695,6 +725,16 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Almacén
     'spare_parts': {
+        'external_code': 'Código del artículo en el ERP (ItemCode en SAP Business One). Con él se cruzan consumos y existencias.',
+        'replacement_code': 'Código de la refacción que reemplaza a ésta cuando ya no se fabrica.',
+        'is_discontinued': 'Márcala si el fabricante ya no la surte: aparece señalada y no se sugiere en las compras.',
+        'almacen': 'Almacén que se va a contar.',
+        'contado': 'Cantidad que hay físicamente. Déjala vacía si no la contaste; no se ajusta.',
+        'note': 'Nota del conteo (quién contó, conteo cíclico, motivo).',
+        'kit_id': 'Kit cuyas refacciones se reservan juntas para esta orden.',
+        'kit_part': 'Refacción que forma parte del kit.',
+        'kit_qty': 'Cantidad de esa refacción en el kit.',
+        'equipment_id': 'Equipo al que pertenece el kit (opcional).',
         'dias': 'Cuántos días hacia adelante se revisan los preventivos programados.',
         'spare_part_id': 'Refacción que se aparta para la orden.',
         'code': 'Clave única de la pieza.', 'name': 'Nombre con el que se pide.',
@@ -750,6 +790,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Órdenes
     'work_orders': {
+        'failure_mode_id': 'Cómo se manifestó la falla (fuga, vibración, no arranca…). Se edita en Listas de valores y alimenta el Pareto de fallas.',
         'labor_hours': 'Horas que trabajó el personal en la orden. Con el costo por hora de la nómina dan la mano de obra.',
         'procedure_id': 'Procedimiento de seguridad obligatorio antes de iniciar.',
         'notes': 'Motivo del cambio; queda en el historial.',

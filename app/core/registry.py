@@ -68,6 +68,9 @@ MODULES = [
     Module('spare_parts', 'Inventario', 'fa-boxes', 'activos', ('spare_parts', 'consumables'),
            description='Refacciones, consumibles, movimientos y ubicaciones'),
     Module('tools', 'Herramientas', 'fa-wrench', 'activos', ('tools',)),
+    Module('purchasing', 'Compras y proveedores', 'fa-truck-field', 'activos', ('compras',),
+           ('ver', 'crear', 'editar', 'eliminar', 'aprobar', 'exportar', 'configurar'),
+           'Proveedores, órdenes de compra ligeras, presupuesto e intercambio con el ERP'),
     Module('measurements', 'Mediciones', 'fa-ruler-combined', 'mantenimiento', ('mediciones',),
            ('ver', 'crear', 'editar', 'eliminar', 'exportar', 'configurar'),
            'Muestreos con límites (Cp/Cpk), tiempo operativo mensual y lecturas de horómetro'),
@@ -126,7 +129,7 @@ DEFAULT_PROFILES = {
         'metodo': ('ver', 'crear', 'editar'), 'reliability': ('ver', 'crear', 'editar'),
         'spare_parts': OPERATE, 'tools': OPERATE, 'documents': OPERATE, 'safety': OPERATE + ('aprobar',),
         'minutes': OPERATE, 'line_stops': OPERATE, 'reports': READ, 'ram': READ,
-        'notifications': ('ver', 'editar'), 'measurements': OPERATE,
+        'notifications': ('ver', 'editar'), 'measurements': OPERATE, 'purchasing': ('ver', 'crear'),
     }),
     'viewer': ('Visualizador', 'Sólo consulta', {
         **{m.key: READ for m in MODULES}, 'settings': (), 'roadmap': (), 'personnel': (),

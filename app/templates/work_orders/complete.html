@@ -34,6 +34,14 @@
                                 <option value="otro">Otro</option>
                             </select>
                         </div>
+                        <div class="col-md-6 mb-3">
+                            <label for="failure_mode_id" class="form-label">Modo de falla</label>
+                            <select class="form-select" id="failure_mode_id" name="failure_mode_id">
+                                <option value="">— Sin clasificar —</option>
+                                {% for m in failure_modes() %}<option value="{{ m.id }}" {{ 'selected' if order.failure_mode_id == m.id }}>{{ m.value }}</option>{% endfor %}
+                            </select>
+                            <small class="text-muted">Cómo se manifestó la falla (fuga, vibración, no arranca…). Alimenta el Pareto de fallas del equipo.</small>
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label for="root_cause" class="form-label">Causa raíz</label>

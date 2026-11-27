@@ -21,3 +21,4 @@ from .license_limit import LicenseLimit
 from .activation_code import ActivationCode
 from .currency import Currency, UserCurrencyPreference
 from .activity_responsible import ActivityResponsible
+from app.models.purchasing import SparePartKit, KitItem, PurchaseOrder, PurchaseOrderLine, Budget  # noqa: E402,F401

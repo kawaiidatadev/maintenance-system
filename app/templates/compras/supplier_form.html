@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar proveedor' if s.id else 'Nuevo proveedor' }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('compras.suppliers') }}">Proveedores</a></li><li class="breadcrumb-item active">{{ s.code if s.id else 'Nuevo' }}</li></ol></nav>
+<h2 class="mb-3"><i class="fas fa-truck-field me-2"></i>{{ 'Editar ' ~ s.name if s.id else 'Nuevo proveedor' }}</h2>
+<form method="POST" class="card"><div class="card-body">
+  <div class="row g-3">
+    <div class="col-sm-4 col-md-2"><label class="form-label" for="code">Código</label>
+      <input class="form-control" id="code" name="code" maxlength="30" value="{{ s.code or '' }}"></div>
+    <div class="col-sm-8 col-md-6"><label class="form-label" for="name">Nombre o razón social <span class="text-danger">*</span></label>
+      <input class="form-control" id="name" name="name" maxlength="200" required value="{{ s.name or '' }}"></div>
+    <div class="col-sm-6 col-md-4"><label class="form-label" for="tax_id">RFC / ID fiscal</label>
+      <input class="form-control" id="tax_id" name="tax_id" maxlength="30" value="{{ s.tax_id or '' }}"></div>
+    <div class="col-sm-6 col-md-4"><label class="form-label" for="contact_name">Contacto</label>
+      <input class="form-control" id="contact_name" name="contact_name" maxlength="120" value="{{ s.contact_name or '' }}"></div>
+    <div class="col-sm-6 col-md-4"><label class="form-label" for="email">Correo</label>
+      <input type="email" class="form-control" id="email" name="email" maxlength="120" value="{{ s.email or '' }}"></div>
+    <div class="col-sm-6 col-md-4"><label class="form-label" for="phone">Teléfono</label>
+      <input class="form-control" id="phone" name="phone" maxlength="40" value="{{ s.phone or '' }}"></div>
+    <div class="col-md-6"><label class="form-label" for="supplies">Qué surte</label>
+      <input class="form-control" id="supplies" name="supplies" maxlength="200" value="{{ s.supplies or '' }}" placeholder="Rodamientos, neumática, rebobinado de motores…"></div>
+    <div class="col-sm-4 col-md-2"><label class="form-label" for="lead_time_days">Entrega (días)</label>
+      <input type="number" min="0" class="form-control" id="lead_time_days" name="lead_time_days" value="{{ s.lead_time_days if s.lead_time_days is not none else '' }}"></div>
+    <div class="col-sm-4 col-md-2"><label class="form-label" for="currency_code">Moneda</label>
+      <select class="form-select" id="currency_code" name="currency_code"><option value="">—</option>{% for c in currencies %}<option value="{{ c.code }}" {{ 'selected' if s.currency_code == c.code }}>{{ c.code }}</option>{% endfor %}</select></div>
+    <div class="col-sm-4 col-md-2"><label class="form-label" for="external_code">Código en el ERP</label>
+      <input class="form-control" id="external_code" name="external_code" maxlength="60" value="{{ s.external_code or '' }}" placeholder="CardCode"></div>
+    <div class="col-12"><label class="form-label" for="notes">Notas</label><textarea class="form-control" id="notes" name="notes" rows="2">{{ s.notes or '' }}</textarea></div>
+  </div>
+  <div class="d-flex gap-2 mt-3"><button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('compras.supplier_view', supplier_id=s.id) if s.id else url_for('compras.suppliers') }}">Cancelar</a></div>
+</div></form>
+{% endblock %}

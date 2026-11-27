@@ -1,0 +1,117 @@
+"""Kits de refacciones, compras ligeras y presupuesto de mantenimiento.
+
+* Kit: conjunto de refacciones que se usan juntas (kit de mantenimiento mayor, kit rotativo). Se reserva de un golpe
+  para una OT. Justificación: el repuesto en kits rotativos es una práctica del mantenimiento moderno y no cabe en la
+  tabla de refacciones por equipo.
+* Orden de compra: requisición → ordenada → recibida (parcial o total). La recepción genera las entradas de almacén
+  ligadas a la OC («copiar a», como en SAP Business One). Sólo se usa cuando la empresa no compra desde un ERP
+  (ajuste ``erp.mode``); con SAP B1 la compra vive en el ERP y SAMI sólo exporta la solicitud.
+* Presupuesto: monto por año, alcance (total, centro de costo, ubicación o equipo) y rubro, contra el costo real.
+"""
+from datetime import datetime
+
+from app import db
+
+PO_STATUSES = {
+    'borrador': ('Borrador', 'secondary'), 'solicitada': ('Solicitada', 'info'), 'ordenada': ('Ordenada al proveedor', 'primary'),
+    'parcial': ('Recibida parcial', 'warning'), 'recibida': ('Recibida', 'success'), 'cancelada': ('Cancelada', 'dark'),
+}
+BUDGET_RUBROS = (('total', 'Todo el mantenimiento'), ('parts', 'Refacciones y consumibles'), ('external', 'Servicios externos'),
+                 ('labor', 'Mano de obra'), ('downtime', 'Costo de paro'))
+BUDGET_SCOPES = (('total', 'Toda la planta'), ('cost_center', 'Centro de costo'), ('location', 'Ubicación técnica'), ('equipment', 'Equipo'))
+
+
+class SparePartKit(db.Model):
+    __tablename__ = 'spare_part_kits'
+
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(40), unique=True, nullable=False)
+    name = db.Column(db.String(150), nullable=False)
+    description = db.Column(db.Text)
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment.id'))          # opcional: kit de un equipo
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    equipment = db.relationship('Equipment')
+    items = db.relationship('KitItem', backref='kit', cascade='all, delete-orphan', lazy=True)
+
+
+class KitItem(db.Model):
+    __tablename__ = 'spare_part_kit_items'
+
+    id = db.Column(db.Integer, primary_key=True)
+    kit_id = db.Column(db.Integer, db.ForeignKey('spare_part_kits.id'), nullable=False, index=True)
+    spare_part_id = db.Column(db.Integer, db.ForeignKey('spare_parts.id'), nullable=False)
+    quantity = db.Column(db.Numeric(10, 2), nullable=False, default=1)
+
+    spare_part = db.relationship('SparePart')
+
+
+class PurchaseOrder(db.Model):
+    __tablename__ = 'purchase_orders'
+
+    id = db.Column(db.Integer, primary_key=True)
+    number = db.Column(db.String(30), unique=True, nullable=False)
+    supplier_id = db.Column(db.Integer, db.ForeignKey('suppliers.id'))
+    status = db.Column(db.String(20), nullable=False, default='borrador')
+    currency_code = db.Column(db.String(3))
+    work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'))     # compra para una OT (opcional)
+    cost_center = db.Column(db.String(40))
+    expected_date = db.Column(db.Date)
+    external_doc = db.Column(db.String(60))          # folio del documento en el ERP, si existe
+    notes = db.Column(db.Text)
+    requested_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    ordered_at = db.Column(db.DateTime)
+    closed_at = db.Column(db.DateTime)
+
+    supplier = db.relationship('Supplier')
+    work_order = db.relationship('WorkOrder')
+    requested_by = db.relationship('User', foreign_keys=[requested_by_id])
+    lines = db.relationship('PurchaseOrderLine', backref='order', cascade='all, delete-orphan', lazy=True, order_by='PurchaseOrderLine.id')
+
+    @property
+    def status_info(self):
+        return PO_STATUSES.get(self.status, (self.status, 'secondary'))
+
+    @property
+    def total(self):
+        return sum(float(l.quantity or 0) * float(l.unit_price or 0) for l in self.lines)
+
+    @property
+    def editable(self):
+        return self.status in ('borrador', 'solicitada')
+
+
+class PurchaseOrderLine(db.Model):
+    __tablename__ = 'purchase_order_lines'
+
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('purchase_orders.id'), nullable=False, index=True)
+    spare_part_id = db.Column(db.Integer, db.ForeignKey('spare_parts.id'))
+    description = db.Column(db.String(200))
+    quantity = db.Column(db.Numeric(12, 2), nullable=False)
+    unit_price = db.Column(db.Numeric(16, 4))
+    received_qty = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    warehouse = db.Column(db.String(50), default='General')
+
+    spare_part = db.relationship('SparePart')
+
+    @property
+    def pending(self):
+        return max(0.0, float(self.quantity or 0) - float(self.received_qty or 0))
+
+
+class Budget(db.Model):
+    __tablename__ = 'maintenance_budgets'
+
+    id = db.Column(db.Integer, primary_key=True)
+    year = db.Column(db.Integer, nullable=False, index=True)
+    scope = db.Column(db.String(20), nullable=False, default='total')       # total | cost_center | location | equipment
+    scope_value = db.Column(db.String(60))                                   # centro de costo, id de ubicación o de equipo
+    rubro = db.Column(db.String(20), nullable=False, default='total')
+    amount = db.Column(db.Numeric(16, 2), nullable=False)
+    currency_code = db.Column(db.String(3))
+    notes = db.Column(db.String(300))
+    created_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)

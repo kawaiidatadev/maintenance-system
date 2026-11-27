@@ -42,6 +42,7 @@ EX = 'app.blueprints.external_services.models:ExternalService'
 IN = 'app.blueprints.incidents.models:Incident'
 
 LISTS = [
+    Lista('failure_mode', 'Modos de falla', 'Cómo se manifiesta la falla al cerrar un correctivo (fuga, vibración, no arranca…).', (), {}),
     Lista('manufacturer', 'Fabricantes de equipos', 'Quién fabricó el equipo.', ((EQ, 'manufacturer'),),
           {'equipment.create_equipment': ('manufacturer',), 'equipment.edit_equipment': ('manufacturer',)}),
     Lista('brand', 'Marcas de refacciones y herramientas', 'Marca comercial.', ((SP, 'brand'), (TL, 'brand')),
@@ -85,6 +86,14 @@ def fold(text):
 def used_values(key):
     """{valor: veces usado} en los registros."""
     counts = {}
+    if key == 'failure_mode':        # se guarda por id en la OT
+        try:
+            from app.models.work_order import WorkOrder
+            for value, n in (db.session.query(CatalogValue.value, db.func.count(WorkOrder.id))
+                             .join(WorkOrder, WorkOrder.failure_mode_id == CatalogValue.id).group_by(CatalogValue.value)):
+                counts[value] = n
+        except Exception:
+            db.session.rollback()
     for path, column in BY_KEY[key].sources:
         try:
             model = _model(path)
@@ -169,6 +178,9 @@ def rename(key, old, new, apply_to_records, user):
     item = CatalogValue.query.filter_by(list_key=key, value=old).first()
     target = CatalogValue.query.filter_by(list_key=key, value=new).first()
     if item and target and item is not target:
+        if key == 'failure_mode':    # las OTs apuntan por id: se pasan al valor que queda
+            from app.models.work_order import WorkOrder
+            changed += WorkOrder.query.filter_by(failure_mode_id=item.id).update({'failure_mode_id': target.id}, synchronize_session=False)
         db.session.delete(item)
     elif item:
         item.value = new

@@ -440,6 +440,8 @@ def complete_order(id):
             if (request.form.get('labor_hours') or '').strip():
                 order.labor_hours = safe_float(request.form.get('labor_hours'), default=None)   # horas hombre (mano de obra)
             order.failure_type = request.form.get('failure_type') or None
+            fm = request.form.get('failure_mode_id') or ''
+            order.failure_mode_id = int(fm) if fm.isdigit() else None   # modo de falla del catálogo
             order.root_cause = request.form.get('root_cause') or None
             order.work_performed = request.form.get('work_performed') or None
             order.parts_used = request.form.get('parts_used') or None

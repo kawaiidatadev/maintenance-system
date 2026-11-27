@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Órdenes de compra{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-file-invoice me-2"></i>Órdenes de compra</h2>
+  <a class="btn btn-outline-secondary" href="{{ url_for('compras.suppliers') }}"><i class="fas fa-truck-field me-1"></i>Proveedores</a>
+  {% if has_perm('purchasing', 'crear') %}
+  <a class="btn btn-outline-primary" href="{{ url_for('compras.order_create', desde='faltantes') }}"><i class="fas fa-truck-ramp-box me-1"></i>Desde faltantes</a>
+  <a class="btn btn-primary" href="{{ url_for('compras.order_create') }}"><i class="fas fa-plus me-1"></i>Nueva orden</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">Borrador → solicitada → ordenada al proveedor → recibida. Al recibir, SAMI da entrada al almacén con el folio de la orden. Una orden nunca se borra: se cancela con su motivo.
+  {% if mode == 'sap_b1' %}<strong>Las compras formales se hacen en SAP Business One:</strong> aquí la orden sirve como solicitud (descárgala en Excel o expórtala desde Integración ERP) y se recibe cuando llega el material.{% endif %}</p>
+<form method="GET" class="d-flex gap-2 mb-3">
+  <select class="form-select" style="max-width:240px" name="estado" aria-label="Estado" onchange="this.form.submit()"><option value="">Todos los estados</option>
+    {% for k, v in statuses.items() %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ v[0] }}</option>{% endfor %}</select>
+</form>
+{% if not rows %}
+<div class="alert alert-light border">No hay órdenes de compra{{ ' en ese estado' if status }}.</div>
+{% else %}
+<div class="table-responsive"><table class="table table-hover align-middle">
+  <thead><tr><th>Folio</th><th>Fecha</th><th>Proveedor</th><th>Estado</th><th>Partidas</th><th class="text-end">Total</th><th>Para OT</th><th>Doc. ERP</th></tr></thead>
+  <tbody>{% for o in rows %}
+    <tr><td><a href="{{ url_for('compras.order_view', po_id=o.id) }}"><strong>{{ o.number }}</strong></a></td>
+      <td>{{ o.created_at.strftime('%d/%m/%Y') if o.created_at }}</td>
+      <td>{{ o.supplier.name if o.supplier else '—' }}</td>
+      <td><span class="badge bg-{{ o.status_info[1] }}">{{ o.status_info[0] }}</span></td>
+      <td>{{ o.lines|length }}</td>
+      <td class="text-end">{{ fmt_money(o.total, o.currency_code) }}</td>
+      <td>{% if o.work_order %}<a href="{{ url_for('work_orders.view_order', id=o.work_order_id) }}">{{ o.work_order.number }}</a>{% else %}—{% endif %}</td>
+      <td>{{ o.external_doc or '—' }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}
