@@ -1,0 +1,15 @@
+{% set all_kinds = [('ot', 'Órdenes'), ('preventivo', 'Preventivos'), ('material', 'Material'), ('servicio', 'Servicios'), ('cambio', 'Cambios de ficha'), ('medicion', 'Mediciones'), ('aviso', 'Avisos'), ('documento', 'Documentos')] %}
+<div class="d-flex flex-wrap gap-1 mb-3">
+  <a class="btn btn-sm {{ 'btn-primary' if not kinds else 'btn-outline-secondary' }}" data-sec-link href="{{ url_for('equipment.equipment_section', id=equipment.id, name='historial') }}">Todo</a>
+  {% for k, label in all_kinds %}<a class="btn btn-sm {{ 'btn-primary' if k in kinds else 'btn-outline-secondary' }}" data-sec-link href="{{ url_for('equipment.equipment_section', id=equipment.id, name='historial', tipo=k) }}">{{ label }}</a>{% endfor %}
+</div>
+{% if events %}
+<ol class="eq-timeline">
+  {% for ev in events %}
+  <li class="eq-tl-{{ ev.color }}"><span class="eq-tl-dot"><i class="fas {{ ev.icon }}"></i></span>
+    <div><div class="small text-muted">{{ format_datetime(ev.when) }}</div>
+      <div>{% if ev.url %}<a href="{{ ev.url }}">{{ ev.title }}</a>{% else %}{{ ev.title }}{% endif %}</div>
+      {% if ev.detail %}<div class="small text-muted">{{ ev.detail }}</div>{% endif %}</div></li>
+  {% endfor %}
+</ol>
+{% else %}<p class="small text-muted">Sin eventos con este filtro.</p>{% endif %}

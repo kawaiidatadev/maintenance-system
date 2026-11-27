@@ -1,6 +1,9 @@
 """Explicación de cada pantalla: (qué es, qué haces aquí, qué afecta)."""
 
 PAGES = {
+    'equipment.equipment_section': ('Una pestaña de la ficha del equipo (mantenimiento, órdenes, fallas, refacciones, costos, mediciones, documentos o historial).', 'Se carga al abrir la pestaña.', 'No modifica datos.'),
+    'equipment.equipment_dossier_export': ('Expediente completo del equipo en Excel: ficha, órdenes, preventivos, fallas, refacciones, costos e historial.', 'Presiona «Expediente» en la ficha.', 'No modifica datos.'),
+    'dashboard.search': ('Búsqueda global: equipos por código, nombre, serie, fabricante, ubicación o código del ERP; también órdenes, refacciones y avisos.', 'Escribe en la caja de arriba y presiona Enter. Si el código coincide exacto, abre la ficha del equipo.', 'No modifica datos.'),
     'mediciones.variables': ('Variables que se vigilan en los equipos (temperaturas, voltajes, presiones…) con su último valor y tendencia.', 'Registra una ronda, abre un equipo para ver sus gráficas o importa el Excel de mediciones.', 'No modifica datos.'),
     'mediciones.variable_create': ('Alta de una variable o de todas las de una plantilla (compresor, horno por zonas, aire acondicionado, motor, ambiente).', 'Elige el equipo, el tipo (ronda o verificación) y los límites.', 'Crea la variable; las lecturas se registran después.'),
     'mediciones.variable_edit': ('Cambia el nombre, los límites o el tipo de una variable.', 'Corrige y guarda.', 'Las gráficas comparan con los límites nuevos.'),

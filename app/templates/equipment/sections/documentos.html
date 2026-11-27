@@ -1,0 +1,6 @@
+<div class="d-flex mb-2"><span class="me-auto small text-muted">{{ docs|length }} documento(s) ligados al equipo.</span>
+  {% if has_perm('documents', 'crear') %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('documents.create', equipment_id=equipment.id) }}"><i class="fas fa-file-upload me-1"></i>Archivar documento</a>{% endif %}</div>
+{% if docs %}<div class="list-group">{% for d in docs %}
+  <a class="list-group-item list-group-item-action d-flex align-items-center gap-2" href="{{ url_for('documents.view', id=d.id) }}"><i class="fas fa-file-lines text-muted"></i>
+    <span class="flex-grow-1"><strong>{{ d.title }}</strong>{% if d.code %} <span class="small text-muted">{{ d.code }}</span>{% endif %}<br><span class="small text-muted">{{ d.section }}{% if d.tags %} · {{ d.tags }}{% endif %}</span></span></a>{% endfor %}</div>
+{% else %}<p class="small text-muted">Sin documentos: manuales, planos, fichas técnicas o procedimientos del equipo.</p>{% endif %}

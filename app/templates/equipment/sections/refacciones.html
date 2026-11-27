@@ -1,0 +1,19 @@
+<div class="row g-3">
+  <div class="col-lg-6">
+    <h6>Refacciones de este equipo</h6>
+    {% if p.bom %}<div class="table-responsive"><table class="table table-sm align-middle">
+      <thead class="table-light"><tr><th>Código</th><th>Refacción</th><th class="text-end">Por equipo</th><th class="text-end">Existencia</th></tr></thead>
+      <tbody>{% for x in p.bom %}<tr class="{{ 'table-warning' if x.minimum and x.stock < x.minimum }}">
+        <td><a href="{{ url_for('spare_parts.view', id=x.part.id) }}">{{ x.part.code }}</a></td><td class="small">{{ x.part.name }}{% if x.part.is_discontinued is defined and x.part.is_discontinued %} <span class="badge text-bg-danger">descontinuada</span>{% endif %}</td>
+        <td class="text-end">{{ x.qty|round(2) }}</td><td class="text-end">{{ x.stock|round(2) }}{% if x.minimum %} <span class="small text-muted">/ mín {{ x.minimum|round(0)|int }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="small text-muted">No hay refacciones ligadas a este equipo.</p>{% endif %}
+  </div>
+  <div class="col-lg-6">
+    <h6>Lo que se le ha consumido</h6>
+    {% if p.used %}<div class="table-responsive"><table class="table table-sm align-middle">
+      <thead class="table-light"><tr><th>Código</th><th>Refacción</th><th class="text-end">Cantidad</th><th class="text-end">Veces</th><th>Última</th></tr></thead>
+      <tbody>{% for u in p.used %}<tr><td>{% if u.part %}<a href="{{ url_for('spare_parts.view', id=u.part.id) }}">{{ u.part.code }}</a>{% endif %}</td><td class="small">{{ u.part.name if u.part else '—' }}</td>
+        <td class="text-end">{{ u.qty|round(2) }}</td><td class="text-end">{{ u.times }}</td><td class="small text-nowrap">{{ format_date(u.last) }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="small text-muted">Sin consumos registrados.</p>{% endif %}
+  </div>
+</div>

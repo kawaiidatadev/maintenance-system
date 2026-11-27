@@ -1,0 +1,23 @@
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="d-flex align-items-center mb-1"><h6 class="mb-0 me-auto">Variables de proceso</h6>
+      <a class="small" href="{{ url_for('mediciones.variables_equipment', equipment_id=equipment.id) }}">Gráficas</a></div>
+    {% if m.variables %}<table class="table table-sm align-middle"><tbody>{% for v in m.variables %}{% set r = v.last_reading() %}
+      <tr><td><a href="{{ url_for('mediciones.variable_view', variable_id=v.id) }}">{{ v.name }}</a><div class="small text-muted">{{ v.range_label }}</div></td>
+        <td class="text-end">{% if r %}<span class="{{ 'text-danger fw-semibold' if r.out_of_range }}">{{ '%.*f'|format(v.decimals, r.checked) }}</span> {{ v.unit_code }}<div class="small text-muted">{{ format_date(r.taken_at) }}</div>{% else %}<span class="small text-muted">sin lecturas</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="small text-muted">Sin variables. {% if has_perm('measurements', 'crear') %}<a href="{{ url_for('mediciones.variable_create', equipment_id=equipment.id) }}">Agrega variables</a>.{% endif %}</p>{% endif %}
+    <h6 class="mt-3">Muestreos</h6>
+    {% if m.plans %}<ul class="small mb-0">{% for p in m.plans %}{% set last = p.last_study() %}<li><a href="{{ url_for('mediciones.plan_view', plan_id=p.id) }}">{{ p.name }}</a>{% if last %} · <span class="badge text-bg-{{ last.result_info[1] }}">{{ last.result_info[0] }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="small text-muted">Sin muestreos.</p>{% endif %}
+  </div>
+  <div class="col-lg-6">
+    <div class="d-flex align-items-center mb-1"><h6 class="mb-0 me-auto">Tiempo operativo (12 meses)</h6>
+      <a class="small" href="{{ url_for('mediciones.operating_equipment', equipment_id=equipment.id) }}">Detalle</a></div>
+    {% if m.months %}<table class="table table-sm"><thead class="table-light"><tr><th>Mes</th><th class="text-end">Operativas</th><th class="text-end">Disponibilidad</th></tr></thead>
+      <tbody>{% for r in m.months %}<tr><td>{{ r.period }}</td><td class="text-end">{{ r.operating|round(1) if r.operating is not none else '—' }}</td><td class="text-end">{{ (r.availability ~ ' %') if r.availability is not none else '—' }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="small text-muted">Sin meses capturados.</p>{% endif %}
+    <h6 class="mt-3">Lecturas de horómetro</h6>
+    {% if m.readings %}<ul class="small mb-0">{% for r in m.readings %}<li>{{ format_date(r.reading_date) }}: {{ r.reading_value|round(1) }} h</li>{% endfor %}</ul>
+    {% else %}<p class="small text-muted">Sin lecturas.</p>{% endif %}
+  </div>
+</div>

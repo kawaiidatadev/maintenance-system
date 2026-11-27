@@ -64,10 +64,13 @@ def view_equipment(id):
         EquipmentReading.reading_date.desc()
     ).limit(5).all()
 
+    from app.services.equipment_360 import overview
     return render_template('equipment/view.html',
                            equipment=equipment,
                            readings=readings,
-                           ram_data=ram_data)
+                           ram_data=ram_data,
+                           overview=overview(equipment),
+                           now_year=datetime.utcnow().year)
 
 
 def _date(value):
@@ -112,6 +115,23 @@ def _fill_equipment(equipment, form):
         equipment.strategies = ','.join(s for s in form.getlist('strategies') if s in STRATEGY_LABELS) or None
     if 'warranty_notes' in form:
         equipment.warranty_notes = form.get('warranty_notes') or None
+    if 'responsible_id' in form:
+        rid = form.get('responsible_id')
+        equipment.responsible_id = int(rid) if rid and rid.isdigit() else None
+    for name, size in (('external_code', 60), ('fixed_asset_code', 60), ('cost_center', 40)):
+        if name in form:
+            setattr(equipment, name, (form.get(name) or '').strip()[:size] or None)
+    if 'useful_life_years' in form:
+        equipment.useful_life_years = _num(form.get('useful_life_years'))
+    if 'end_of_support_date' in form:
+        equipment.end_of_support_date = _date(form.get('end_of_support_date'))
+    if 'spec_key' in form:
+        specs = {}
+        for k, v in zip(form.getlist('spec_key'), form.getlist('spec_value')):
+            k, v = (k or '').strip()[:60], (v or '').strip()[:200]
+            if k and v:
+                specs[k] = v
+        equipment.specs = specs or None
     for name in ('installation_date', 'commissioning_date', 'last_maintenance_date', 'warranty_until'):
         if name in form:
             setattr(equipment, name, _date(form.get(name)))
@@ -146,7 +166,13 @@ def _form_page(equipment):
                if not equipment.id or (p.id != equipment.id and equipment.id not in [a.id for a in p.ancestors])]
     return render_template('equipment/form.html', equipment=equipment, systems=System.query.order_by(System.code).all(),
                            currency_choices=get_currency_choices(include_empty=False), asset_levels=ASSET_LEVELS, strategies=STRATEGIES,
-                           parents=parents, locations=AssetLocation.query.filter_by(is_active=True).order_by(AssetLocation.code).all())
+                           parents=parents, locations=AssetLocation.query.filter_by(is_active=True).order_by(AssetLocation.code).all(),
+                           users=_active_users())
+
+
+def _active_users():
+    from app.models.user import User
+    return User.query.filter(User.is_active.is_(True), User.deleted_at.is_(None)).order_by(User.full_name, User.username).all()
 
 
 @equipment_bp.route('/create', methods=['GET', 'POST'])
@@ -516,3 +542,98 @@ def export_analysis(id):
         'content': content,
         'filename': f"analisis_{equipment.code}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
     })
+
+
+# ============================================================
+# FICHA 360: secciones que se cargan al abrir cada pestaña
+# ============================================================
+EQUIPMENT_SECTIONS = ('mantenimiento', 'ordenes', 'fallas', 'refacciones', 'costos', 'mediciones', 'documentos', 'historial')
+
+
+@equipment_bp.route('/<int:id>/seccion/<name>')
+@login_required
+def equipment_section(id, name):
+    from app.services import equipment_360 as e360
+    equipment = Equipment.query.get_or_404(id)
+    if name not in EQUIPMENT_SECTIONS:
+        return ('Sección desconocida', 404)
+    ctx = {'equipment': equipment}
+    if name == 'mantenimiento':
+        ctx['m'] = e360.maintenance(equipment)
+    elif name == 'ordenes':
+        ctx['orders'] = e360.orders(equipment, request.args.get('estado'))
+        ctx['estado'] = request.args.get('estado') or ''
+    elif name == 'fallas':
+        ctx['f'] = e360.failures(equipment)
+    elif name == 'refacciones':
+        ctx['p'] = e360.parts(equipment)
+    elif name == 'costos':
+        ctx['c'] = e360.costs(equipment)
+    elif name == 'mediciones':
+        ctx['m'] = e360.measurements(equipment)
+    elif name == 'documentos':
+        ctx['docs'] = e360.documents(equipment)
+    elif name == 'historial':
+        kinds = request.args.getlist('tipo') or None
+        ctx['events'] = e360.timeline(equipment, limit=300, kinds=kinds)
+        ctx['kinds'] = kinds or []
+    return render_template(f'equipment/sections/{name}.html', **ctx)
+
+
+@equipment_bp.route('/<int:id>/expediente.xlsx')
+@login_required
+def equipment_dossier_export(id):
+    """Expediente completo del equipo en Excel: ficha, órdenes, preventivos, fallas, refacciones, costos e historial."""
+    import io
+    import openpyxl
+    from openpyxl.styles import Font
+    from flask import send_file
+    from app.services import equipment_360 as e360
+    from app.services.money import fmt
+    e = Equipment.query.get_or_404(id)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Ficha'
+    rows = [('Código', e.code), ('Nombre', e.name), ('Tipo', e.category), ('Estado', e.status), ('Criticidad', e.criticality),
+            ('Modelo de mantenimiento', e.maintenance_model), ('Fabricante', e.manufacturer), ('Modelo', e.model), ('Serie', e.serial_number),
+            ('Ubicación', e.location_node.name if e.location_node else e.location), ('Responsable', (e.responsible.full_name or e.responsible.username) if e.responsible else None),
+            ('Instalación', e.installation_date), ('Puesta en marcha', e.commissioning_date), ('Valor', float(e.equipment_cost) if e.equipment_cost else None),
+            ('Moneda', e.currency_code), ('Vida útil (años)', e.useful_life_years), ('Fin de soporte', e.end_of_support_date),
+            ('Código ERP', e.external_code), ('Activo fijo', e.fixed_asset_code), ('Centro de costo', e.cost_center)]
+    rows += [(f'Dato técnico · {k}', v) for k, v in (e.specs or {}).items()]
+    for r in rows:
+        ws.append(list(r))
+    for row in ws.iter_rows(max_col=1):
+        row[0].font = Font(bold=True)
+    ws.column_dimensions['A'].width = 28
+    ws.column_dimensions['B'].width = 50
+
+    def sheet(title, header, data):
+        sh = wb.create_sheet(title)
+        sh.append(header)
+        for c in sh[1]:
+            c.font = Font(bold=True)
+        for d in data:
+            sh.append(list(d))
+    sheet('Órdenes', ['Folio', 'Tipo', 'Estado', 'Prioridad', 'Creada', 'Terminada', 'Horas de paro', 'Horas hombre', 'Descripción'],
+          [(o.number, o.work_type, o.status, o.priority_level, o.created_at, o.completion_date, o.downtime_hours, o.labor_hours,
+            (o.problem_description or '')[:300]) for o in e360.orders(e)])
+    m = e360.maintenance(e)
+    sheet('Preventivos', ['Gama', 'Frecuencia', 'Próxima fecha', 'Situación'],
+          [(s.group.name, s.group.frequency_label, s.next_due_date, st[2]) for s, st in m['schedules']])
+    f = e360.failures(e)
+    sheet('Fallas', ['Modo de falla', 'Veces', 'Horas de paro'],
+          [(k, n, round(dict(f['downtime_by_mode']).get(k, 0), 1)) for k, n in f['by_mode']])
+    p = e360.parts(e)
+    sheet('Refacciones', ['Código', 'Refacción', 'Por equipo', 'Existencia', 'Consumido (histórico)'],
+          [(x['part'].code, x['part'].name, x['qty'], x['stock'], next((u['qty'] for u in p['used'] if u['part'] and u['part'].id == x['part'].id), 0)) for x in p['bom']]
+          + [(u['part'].code, u['part'].name, '', '', u['qty']) for u in p['used'] if u['part'] and u['part'].id not in {x['part'].id for x in p['bom']}])
+    c = e360.costs(e)
+    sheet('Costos', ['Rubro', f'Monto ({c["summary"].currency})'], [(label, float(t.amount)) for label, t in c['rubros']]
+          + [('Total', float(c['summary'].total.amount))] + [('', '')] + [(f'Año {y}', round(v, 2)) for y, v in c['by_year'].items()])
+    sheet('Historial', ['Fecha', 'Tipo', 'Evento', 'Detalle'], [(ev['when'], ev['kind'], ev['title'], ev['detail']) for ev in e360.timeline(e, limit=1000)])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=f'expediente_{e.code}.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

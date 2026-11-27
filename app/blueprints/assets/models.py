@@ -25,6 +25,12 @@ TRACKED = {
     'asset_level': 'Nivel', 'manufacturer': 'Fabricante', 'model': 'Modelo', 'serial_number': 'Número de serie',
     'criticality': 'Criticidad', 'maintenance_model': 'Estrategia', 'warranty_until': 'Garantía hasta',
     'equipment_cost': 'Costo', 'downtime_cost': 'Costo de parada', 'strategies': 'Estrategias',
+    'responsible_id': 'Responsable', 'external_code': 'Código externo (ERP)', 'fixed_asset_code': 'Activo fijo',
+    'cost_center': 'Centro de costo', 'useful_life_years': 'Vida útil (años)', 'end_of_support_date': 'Fin de soporte',
+    'safety_score': 'Criticidad · seguridad', 'production_score': 'Criticidad · producción',
+    'quality_score': 'Criticidad · calidad', 'maintenance_score': 'Criticidad · mantenimiento',
+    'model_justification': 'Justificación del modelo', 'installation_date': 'Fecha de instalación',
+    'commissioning_date': 'Puesta en marcha',
 }
 
 

@@ -3,101 +3,102 @@
 {% block content %}
 {% include 'assets/_equipment_panel.html' %}
 {% with mp_kind='equipment', mp_obj=equipment %}{% include 'metodo/_panel.html' %}{% endwith %}
-<div class="row">
-    <div class="col-md-10 mx-auto">
-        <div class="card">
-            <div class="card-header bg-primary text-white">
-                <h4><i class="fas fa-microchip"></i> {{ equipment.code }} - {{ equipment.name }}</h4>
-            </div>
-            <div class="card-body">
+{% set ov = overview %}
+<div class="eq360">
+  <header class="eq360-head">
+    <div class="eq360-id">
+      {% if ov.ancestors %}<nav class="small text-muted mb-1" aria-label="Ruta del equipo">{% for a in ov.ancestors %}<a href="{{ url_for('equipment.view_equipment', id=a.id) }}">{{ a.code }}</a> › {% endfor %}{{ equipment.code }}</nav>{% endif %}
+      <h2 class="mb-1"><span class="eq360-code">{{ equipment.code }}</span> {{ equipment.name }}</h2>
+      <div class="d-flex flex-wrap gap-2 align-items-center small">
+        {% set st = equipment.status or 'Operativo' %}
+        <span class="badge text-bg-{{ {'Operativo': 'success', 'Mantenimiento': 'warning', 'Fuera de Servicio': 'danger', 'Retirado': 'secondary'}.get(st, 'secondary') }}">{{ st }}</span>
+        {% if equipment.criticality %}<span class="badge eq360-crit crit-{{ equipment.criticality }}">Criticidad {{ equipment.criticality }}</span>{% endif %}
+        {% if equipment.maintenance_model %}<span class="badge text-bg-light border">{{ equipment.maintenance_model|replace('_', ' ')|capitalize }}</span>{% endif %}
+        <span class="text-muted"><i class="fas fa-location-dot me-1"></i>{{ equipment.location_node.name if equipment.location_node else (equipment.location or 'Sin ubicación') }}</span>
+        <span class="text-muted"><i class="fas fa-user me-1"></i>{{ (equipment.responsible.full_name or equipment.responsible.username) if equipment.responsible else 'Sin responsable' }}</span>
+      </div>
+    </div>
+    <div class="eq360-actions">
+      {% if has_perm('work_orders', 'crear') %}<a class="btn btn-primary btn-sm" href="{{ url_for('work_orders.create_order', equipment_id=equipment.id) }}"><i class="fas fa-plus me-1"></i>Nueva OT</a>{% endif %}
+      {% if has_perm('incidents', 'crear') %}<a class="btn btn-outline-danger btn-sm" href="{{ url_for('incidents.create', equipment_id=equipment.id) }}"><i class="fas fa-bullhorn me-1"></i>Reportar falla</a>{% endif %}
+      {% if has_perm('equipment', 'editar') %}<a class="btn btn-outline-secondary btn-sm" href="{{ url_for('equipment.edit_equipment', id=equipment.id) }}"><i class="fas fa-pen me-1"></i>Editar</a>{% endif %}
+      <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('equipment.equipment_dossier_export', id=equipment.id) }}" data-no-loader><i class="fas fa-file-excel me-1"></i>Expediente</a>
+    </div>
+  </header>
 
-                <!-- ============================================ -->
-                <!-- NAVEGACIÓN POR PESTAÑAS -->
-                <!-- ============================================ -->
-                <ul class="nav nav-tabs" id="equipmentTab" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active" id="general-tab" data-bs-toggle="tab" data-bs-target="#general" type="button" role="tab">
-                            <i class="fas fa-info-circle"></i> General
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="technical-tab" data-bs-toggle="tab" data-bs-target="#technical" type="button" role="tab">
-                            <i class="fas fa-microchip"></i> Técnico
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="advanced-tab" data-bs-toggle="tab" data-bs-target="#advanced" type="button" role="tab">
-                            <i class="fas fa-chart-line"></i> Avanzados
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="ram-tab" data-bs-toggle="tab" data-bs-target="#ram" type="button" role="tab">
-                            <i class="fas fa-chart-simple"></i> Análisis RAM
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="criticality-tab" data-bs-toggle="tab" data-bs-target="#criticality" type="button" role="tab">
-                            <i class="fas fa-chart-pie"></i> Criticidad y Decisión
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="photo-tab" data-bs-toggle="tab" data-bs-target="#photo" type="button" role="tab">
-                            <i class="fas fa-camera"></i> Foto
-                        </button>
-                    </li>
-                </ul>
+  <ul class="nav nav-tabs eq360-tabs" id="equipmentTab" role="tablist">
+    {% for key, icon, label in [('resumen', 'fa-gauge', 'Resumen'), ('general', 'fa-info-circle', 'Datos técnicos'), ('mantenimiento', 'fa-calendar-check', 'Mantenimiento'),
+                                ('ordenes', 'fa-clipboard-list', 'Órdenes'), ('fallas', 'fa-burst', 'Fallas'), ('refacciones', 'fa-boxes', 'Refacciones'),
+                                ('costos', 'fa-coins', 'Costos'), ('criticality', 'fa-chart-pie', 'Criticidad'), ('ram', 'fa-chart-simple', 'RAM'),
+                                ('mediciones', 'fa-ruler-combined', 'Mediciones'), ('documentos', 'fa-file-lines', 'Documentos'), ('historial', 'fa-clock-rotate-left', 'Historial'),
+                                ('advanced', 'fa-sliders', 'Avanzado'), ('photo', 'fa-camera', 'Foto')] %}
+    <li class="nav-item" role="presentation"><button class="nav-link {{ 'active' if loop.first }}" id="{{ key }}-tab" data-bs-toggle="tab" data-bs-target="#{{ key }}" type="button" role="tab" data-tab="{{ key }}"><i class="fas {{ icon }} me-1"></i>{{ label }}</button></li>
+    {% endfor %}
+  </ul>
 
-                <!-- ============================================ -->
-                <!-- CONTENIDO DE LAS PESTAÑAS -->
-                <!-- ============================================ -->
-                <div class="tab-content mt-3">
+  <div class="tab-content mt-3">
+    <div class="tab-pane fade show active" id="resumen" role="tabpanel">
+      {% if ov.alerts %}<div class="d-grid gap-2 mb-3">{% for level, icon, text, url in ov.alerts %}
+        <div class="alert alert-{{ level }} py-2 mb-0 d-flex align-items-center gap-2"><i class="fas {{ icon }}"></i><span class="flex-grow-1">{{ text }}</span>{% if url %}<a class="alert-link small" href="{{ url }}">Ver</a>{% endif %}</div>{% endfor %}</div>
+      {% else %}<div class="alert alert-success py-2 small"><i class="fas fa-check me-1"></i>Sin alertas: no hay órdenes atrasadas, preventivos vencidos ni lecturas fuera de rango.</div>{% endif %}
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-lg-2"><div class="smp-kpi"><small>OTs abiertas</small><strong>{{ ov.open_orders|length }}</strong></div></div>
+        <div class="col-6 col-lg-2"><div class="smp-kpi"><small>Fallas (12 meses)</small><strong>{{ ov.fails_12m }}</strong></div></div>
+        <div class="col-6 col-lg-2"><div class="smp-kpi"><small>Horas de paro (12 m)</small><strong>{{ ov.down_12m }}</strong></div></div>
+        <div class="col-6 col-lg-2"><div class="smp-kpi"><small>Disponibilidad (12 m)</small><strong>{{ (ov.availability.pct ~ ' %') if ov.availability else '—' }}</strong>{% if not ov.availability %}<span class="small text-muted d-block">sin tiempo operativo</span>{% endif %}</div></div>
+        <div class="col-6 col-lg-2"><div class="smp-kpi"><small>Costo {{ now_year }}</small><strong>{{ fmt_money(ov.cost_year.total.amount, ov.cost_year.currency) if ov.cost_year else '—' }}</strong></div></div>
+        <div class="col-6 col-lg-2"><div class="smp-kpi"><small>Costo acumulado</small><strong>{{ fmt_money(ov.cost_life.total.amount, ov.cost_life.currency) if ov.cost_life else '—' }}</strong></div></div>
+      </div>
+      <div class="row g-3">
+        <div class="col-lg-6">
+          <h6>Próximos preventivos</h6>
+          {% if ov.schedules %}<div class="list-group mb-3">{% for s, st in ov.schedules[:6] %}
+            <div class="list-group-item d-flex align-items-center gap-2 py-2"><div class="flex-grow-1 small"><strong>{{ s.group.name }}</strong> · {{ s.group.frequency_label }}<br><span class="text-{{ st[1] }}">{{ format_date(s.next_due_date) }} · {{ st[2] }}</span></div>
+              {% if has_perm('preventive', 'crear') %}<a class="btn btn-sm btn-success" href="{{ url_for('preventive.execute_group_for_equipment', group_id=s.group_id, equipment_id=equipment.id) }}"><i class="fas fa-play"></i></a>{% endif %}</div>{% endfor %}</div>
+          {% else %}<p class="small text-muted">Sin gamas de preventivo. {% if has_perm('preventive', 'crear') %}<a href="{{ url_for('preventive.groups_list') }}">Aplica una gama</a>.{% endif %}</p>{% endif %}
+        </div>
+        <div class="col-lg-6">
+          <h6>Órdenes abiertas</h6>
+          {% if ov.open_orders %}<div class="list-group mb-3">{% for o in ov.open_orders %}
+            <a class="list-group-item list-group-item-action small py-2" href="{{ url_for('work_orders.view_order', id=o.id) }}"><strong>{{ o.number }}</strong>{% if o.priority_level %} <span class="badge text-bg-secondary">{{ o.priority_level }}</span>{% endif %} · {{ state_badge('work_order', o.status) if state_badge is defined else o.status }}<br>{{ (o.problem_description or '')|truncate(90) }}</a>{% endfor %}</div>
+          {% else %}<p class="small text-muted">No hay órdenes abiertas.</p>{% endif %}
+          {% if ov.components %}<h6>Componentes</h6><div class="d-flex flex-wrap gap-1 mb-2">{% for c in ov.components %}<a class="badge text-bg-light border text-decoration-none" href="{{ url_for('equipment.view_equipment', id=c.id) }}">{{ c.code }} · {{ c.name }}</a>{% endfor %}</div>{% endif %}
+        </div>
+      </div>
+    </div>
 
-                    <!-- ==================== PESTAÑA GENERAL ==================== -->
-                    <div class="tab-pane fade show active" id="general" role="tabpanel">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <table class="table table-sm table-borderless">
-                                    <tr><th width="35%">Código:</th><td>{{ equipment.code }}</td></tr>
-                                    <tr><th>Nombre:</th><td>{{ equipment.name }}</td></tr>
-                                    <tr><th>Categoría:</th><td>{{ equipment.category or '-' }}</td></tr>
-                                    <tr><th>Ubicación:</th><td>{{ equipment.location or '-' }}</td></tr>
-                                    <tr><th>Sección/Planta:</th><td>{{ equipment.plant_section or '-' }}</td></tr>
-                                </table>
-                            </div>
-                            <div class="col-md-6">
-                                <table class="table table-sm table-borderless">
-                                    <tr><th width="35%">Sistema:</th><td>{{ equipment.get_system_name() }}</td></tr>
-                                    <tr><th>Estado:</th>
-                                        <td>
-                                            {% if equipment.status == 'Operativo' %}
-                                                <span class="badge bg-success">Operativo</span>
-                                            {% elif equipment.status == 'Mantenimiento' %}
-                                                <span class="badge bg-warning">En Mantenimiento</span>
-                                            {% else %}
-                                                <span class="badge bg-danger">Fuera de Servicio</span>
-                                            {% endif %}
-                                        </td>
-                                    </tr>
-                                    <tr><th>Descripción:</th><td>{{ equipment.description or '-' }}</td></tr>
-                                    <tr><th>Fecha creación:</th><td>{{ format_datetime(equipment.created_at) }}</td></tr>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+    <div class="tab-pane fade" id="general" role="tabpanel">
+      <div class="row g-3">
+        <div class="col-md-6"><table class="table table-sm eq360-dl">
+          <tr><th>Código</th><td>{{ equipment.code }}</td></tr><tr><th>Nombre</th><td>{{ equipment.name }}</td></tr>
+          <tr><th>Tipo</th><td>{{ equipment.category or '—' }}</td></tr><tr><th>Nivel</th><td>{{ equipment.asset_level or 'equipo' }}</td></tr>
+          <tr><th>Ubicación técnica</th><td>{{ equipment.location_node.name if equipment.location_node else '—' }}</td></tr>
+          <tr><th>Ubicación (texto)</th><td>{{ equipment.location or '—' }} {{ ('· ' ~ equipment.plant_section) if equipment.plant_section }}</td></tr>
+          <tr><th>Sistema</th><td>{{ equipment.get_system_name() }}</td></tr>
+          <tr><th>Responsable</th><td>{{ (equipment.responsible.full_name or equipment.responsible.username) if equipment.responsible else '—' }}</td></tr>
+          <tr><th>Descripción</th><td>{{ equipment.description or '—' }}</td></tr>
+        </table></div>
+        <div class="col-md-6"><table class="table table-sm eq360-dl">
+          <tr><th>Fabricante</th><td>{{ equipment.manufacturer or '—' }}</td></tr><tr><th>Modelo</th><td>{{ equipment.model or '—' }}</td></tr>
+          <tr><th>Número de serie</th><td>{{ equipment.serial_number or '—' }}</td></tr>
+          <tr><th>Instalación · puesta en marcha</th><td>{{ format_date(equipment.installation_date) or '—' }} · {{ format_date(equipment.commissioning_date) or '—' }}</td></tr>
+          <tr><th>Garantía hasta</th><td>{{ format_date(equipment.warranty_until) or '—' }}</td></tr>
+          <tr><th>Valor de adquisición</th><td>{{ fmt_money(equipment.equipment_cost, equipment.currency_code) if equipment.equipment_cost else '—' }}</td></tr>
+          <tr><th>Vida útil</th><td>{{ (equipment.useful_life_years ~ ' años') if equipment.useful_life_years else '' }} {{ ('· ' ~ equipment.estimated_life_hours|round|int ~ ' h') if equipment.estimated_life_hours }}</td></tr>
+          <tr><th>Fin de soporte</th><td>{{ format_date(equipment.end_of_support_date) or '—' }}</td></tr>
+          <tr><th>ERP · activo fijo · centro de costo</th><td>{{ equipment.external_code or '—' }} · {{ equipment.fixed_asset_code or '—' }} · {{ equipment.cost_center or '—' }}</td></tr>
+        </table></div>
+      </div>
+      <h6 class="mt-2">Datos técnicos</h6>
+      {% if equipment.specs %}<div class="row g-2">{% for k, v in equipment.specs.items() %}<div class="col-6 col-md-3"><div class="smp-kpi"><small>{{ k }}</small><strong>{{ v }}</strong></div></div>{% endfor %}</div>
+      {% else %}<p class="small text-muted">Sin datos técnicos. Agrégalos al editar el equipo (potencia, voltaje, capacidad…).</p>{% endif %}
+    </div>
 
-                    <!-- ==================== PESTAÑA TÉCNICO ==================== -->
-                    <div class="tab-pane fade" id="technical" role="tabpanel">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <table class="table table-sm table-borderless">
-                                    <tr><th width="35%">Fabricante:</th><td>{{ equipment.manufacturer or '-' }}</td></tr>
-                                    <tr><th>Modelo:</th><td>{{ equipment.model or '-' }}</td></tr>
-                                    <tr><th>Número de Serie:</th><td>{{ equipment.serial_number or '-' }}</td></tr>
-                                    <tr><th>Fecha Instalación:</th><td>{{ format_date(equipment.installation_date) }}</td></tr>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+    {% for key in ('mantenimiento', 'ordenes', 'fallas', 'refacciones', 'costos', 'mediciones', 'documentos', 'historial') %}
+    <div class="tab-pane fade" id="{{ key }}" role="tabpanel" data-src="{{ url_for('equipment.equipment_section', id=equipment.id, name=key) }}">
+      <div class="text-center text-muted py-4 small">Cargando…</div>
+    </div>
+    {% endfor %}
 
                     <!-- ==================== PESTAÑA AVANZADOS ==================== -->
                     <div class="tab-pane fade" id="advanced" role="tabpanel">
@@ -649,40 +650,41 @@
                     </div>
                 </div>
 
-                <!-- ============================================ -->
-                <!-- BOTONES DE ACCIÓN -->
-                <!-- ============================================ -->
-                <div class="mt-4 d-flex justify-content-between">
-                    <div>
-                        <a href="{{ url_for('equipment.list_equipment') }}" class="btn btn-secondary">
-                            <i class="fas fa-arrow-left"></i> Volver
-                        </a>
-                    </div>
-                    <div>
-                        {% if current_user.role in ['admin', 'supervisor'] %}
-                        <a href="{{ url_for('equipment.edit_equipment', id=equipment.id) }}" class="btn btn-warning">
-                            <i class="fas fa-edit"></i> Editar equipo
-                        </a>
-                        {% endif %}
-                        <a href="{{ url_for('qr.equipment_qr', equipment_id=equipment.id) }}" class="btn btn-outline-dark">
-                            <i class="fas fa-qrcode"></i> QR
-                        </a>
-                        <a href="{{ url_for('documents.equipment_documents', equipment_id=equipment.id) }}" class="btn btn-outline-secondary">
-                            <i class="fas fa-folder-open"></i> Documentos
-                        </a>
-                        <a href="{{ url_for('incidents.create', equipment_id=equipment.id) }}" class="btn btn-outline-danger">
-                            <i class="fas fa-bullhorn"></i> Incidencia
-                        </a>
-                        <a href="{{ url_for('work_orders.create_order') }}?equipment_id={{ equipment.id }}" class="btn btn-primary">
-                            <i class="fas fa-plus"></i> Nueva OT
-                        </a>
-                    </div>
-                </div>
-
-            </div>
-        </div>
-    </div>
+  <div class="mt-4 d-flex flex-wrap gap-2">
+    <a href="{{ url_for('equipment.list_equipment') }}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Lista de equipos</a>
+    <a href="{{ url_for('qr.equipment_qr', equipment_id=equipment.id) }}" class="btn btn-sm btn-outline-dark"><i class="fas fa-qrcode me-1"></i>QR</a>
+    <a href="{{ url_for('assets.history', equipment_id=equipment.id) }}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-list me-1"></i>Cambios de la ficha</a>
+  </div>
 </div>
+<script>
+(function () {
+    // Las pestañas de la ficha 360 se cargan la primera vez que se abren (la ficha abre rápido)
+    function load(pane, url) {
+        url = url || pane.dataset.src;
+        if (!url) return;
+        if (window.SAMI_LOADER) window.SAMI_LOADER.show('Cargando…', 250);
+        fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.text(); }).then(function (html) {
+            pane.innerHTML = html; pane.dataset.loaded = '1';
+            pane.querySelectorAll('[data-sec-link]').forEach(function (a) {
+                a.addEventListener('click', function (e) { e.preventDefault(); load(pane, a.getAttribute('href')); });
+            });
+        }).catch(function () { pane.innerHTML = '<div class="alert alert-warning small">No se pudo cargar esta sección. Recarga la página.</div>'; })
+          .finally(function () { if (window.SAMI_LOADER) window.SAMI_LOADER.hide(); });
+    }
+    document.querySelectorAll('#equipmentTab [data-bs-toggle="tab"]').forEach(function (btn) {
+        btn.addEventListener('shown.bs.tab', function () {
+            var pane = document.querySelector(btn.dataset.bsTarget);
+            if (pane && pane.dataset.src && !pane.dataset.loaded) load(pane);
+            try { history.replaceState(null, '', '#' + btn.dataset.tab); } catch (e) {}
+        });
+    });
+    document.addEventListener('DOMContentLoaded', function () {
+        var start = (location.hash || '').slice(1);
+        var btn = start && document.querySelector('#equipmentTab [data-tab="' + start + '"]');
+        if (btn && window.bootstrap) bootstrap.Tab.getOrCreateInstance(btn).show();
+    });
+})();
+</script>
 
 <!-- ============================================ -->
 <!-- JAVASCRIPT MEJORADO PARA ANÁLISIS CAR/CAS CON EXPORTACIÓN .TXT -->

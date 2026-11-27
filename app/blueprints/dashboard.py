@@ -105,3 +105,19 @@ def upgrade():
 def index():
     from app.services.dashboard_data import build
     return render_template('dashboard.html', d=build(current_user))
+
+
+@dashboard_bp.route('buscar')
+@login_required
+def search():
+    """Búsqueda global: equipos (código, nombre, serie, fabricante, ubicación, código ERP), OTs, refacciones y avisos."""
+    from flask import request
+    from app.services.equipment_360 import search as do_search
+    q = (request.args.get('q') or '').strip()
+    res = do_search(q, current_user)
+    if request.args.get('ir') != '0' and len(res['equipment']) == 1 and not (res['orders'] or res['parts'] or res['incidents']):
+        return redirect(url_for('equipment.view_equipment', id=res['equipment'][0].id))
+    exact = next((e for e in res['equipment'] if e.code.lower() == q.lower()), None)
+    if exact and request.args.get('ir') != '0':
+        return redirect(url_for('equipment.view_equipment', id=exact.id))
+    return render_template('search.html', q=q, res=res)

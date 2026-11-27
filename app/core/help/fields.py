@@ -303,6 +303,14 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Equipos
     'equipment': {
+        'responsible_id': 'Persona responsable del equipo (a quien se le avisa y quien responde por su estado).',
+        'useful_life_years': 'Años que se espera que el equipo dure. La ficha muestra cuánto lleva consumido.',
+        'end_of_support_date': 'Desde cuándo el fabricante deja de vender refacciones o dar soporte. La ficha lo avisa.',
+        'spec_key': 'Nombre del dato técnico (potencia, voltaje, capacidad, presión máxima…).',
+        'spec_value': 'Valor del dato técnico con su unidad (15 kW, 440 V…).',
+        'external_code': 'Código del equipo en el ERP (por ejemplo SAP Business One), para ligar ambos sistemas.',
+        'fixed_asset_code': 'Número de activo fijo contable del equipo.',
+        'cost_center': 'Centro de costo al que se cargan las órdenes de este equipo.',
         'strategies': 'Cómo se mantiene este activo. Se pueden combinar; cada equipo o componente puede tener las suyas.',
         'asset_level': 'Equipo principal, subconjunto (parte de un equipo) o componente (pieza que se cambia).',
         'parent_id': 'Equipo del que forma parte. Vacío si es un equipo principal.',

@@ -1,0 +1,27 @@
+{% set s = c.summary %}
+<div class="row g-2 mb-3">
+  <div class="col-6 col-md-3"><div class="smp-kpi"><small>Costo acumulado</small><strong>{{ fmt_money(s.total.amount, s.currency) }}</strong></div></div>
+  {% for label, t in c.rubros %}<div class="col-6 col-md-2"><div class="smp-kpi"><small>{{ label }}</small><strong>{{ fmt_money(t.amount, s.currency) }}</strong></div></div>{% endfor %}
+</div>
+{% if s.total.note() %}<p class="small text-warning">{{ s.total.note() }}</p>{% endif %}
+<div class="row g-3">
+  <div class="col-lg-5">
+    <h6>Por año</h6>
+    {% if c.by_year %}{% set top = c.by_year.values()|max %}
+      {% for y, v in c.by_year.items() %}<div class="eq-bar"><span class="eq-bar-l">{{ y }}</span><span class="eq-bar-t"><span style="width:{{ (100 * v / top) if top else 0 }}%"></span></span><span class="eq-bar-v">{{ fmt_money(v, s.currency) }}</span></div>{% endfor %}
+    {% else %}<p class="small text-muted">Sin costos registrados.</p>{% endif %}
+    {% if c.life %}<h6 class="mt-3">Vida útil</h6>
+      <p class="small mb-1">{{ c.life.years_used }} de {{ equipment.useful_life_years }} años usados · quedan {{ c.life.remaining }} años</p>
+      <div class="progress" style="height:8px" role="progressbar" aria-label="Vida útil consumida" aria-valuenow="{{ c.life.pct }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar {{ 'bg-danger' if c.life.pct >= 90 else ('bg-warning' if c.life.pct >= 70 else '') }}" style="width:{{ c.life.pct }}%"></div></div>
+      {% if equipment.equipment_cost and s.total.amount %}<p class="small text-muted mt-2">El mantenimiento acumulado equivale al {{ (100 * s.total.amount / equipment.equipment_cost)|round(0)|int }} % del valor de adquisición.</p>{% endif %}
+    {% endif %}
+  </div>
+  <div class="col-lg-7">
+    <h6>Órdenes que más costaron</h6>
+    {% if c.orders %}<div class="table-responsive"><table class="table table-sm"><thead class="table-light"><tr><th>OT</th>{% for label, t in c.rubros %}<th class="text-end small">{{ label }}</th>{% endfor %}<th class="text-end">Total</th></tr></thead>
+      <tbody>{% for oc in c.orders %}<tr><td><a href="{{ url_for('work_orders.view_order', id=oc.order.id) }}">{{ oc.order.number }}</a></td>
+        {% for key, t in oc.totals.items() %}<td class="text-end small">{{ fmt_money(t.amount, s.currency) if t.amount else '—' }}</td>{% endfor %}
+        <td class="text-end fw-semibold">{{ fmt_money(oc.total.amount, s.currency) }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="small text-muted">Sin órdenes con costo.</p>{% endif %}
+  </div>
+</div>

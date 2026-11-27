@@ -442,6 +442,26 @@ def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
         inherent_availability = safe_division(mtbf_real, (mtbf_real + mttr)) * 100
         operating_hours = safe_float(equipment.total_operating_hours)
         operational_availability = safe_division(operating_hours, (operating_hours + total_downtime)) * 100
+        hours_source = 'calendario entre fallas'
+        # Si hay tiempo operativo mensual capturado, MTBF y disponibilidad salen de las horas que de verdad trabajó
+        try:
+            from app.models.measurement import OperatingMonth
+            months = OperatingMonth.query.filter_by(equipment_id=equipment.id).all()
+            if start_date:
+                months = [m for m in months if (m.year, m.month) >= (start_date.year, start_date.month)]
+            if end_date:
+                months = [m for m in months if (m.year, m.month) <= (end_date.year, end_date.month)]
+            months = [m for m in months if m.operating is not None and m.available_base]
+            if months:
+                op = sum(m.operating for m in months)
+                base = sum(m.available_base for m in months)
+                operating_hours = op
+                mtbf_real = safe_division(op, len(orders))
+                operational_availability = safe_division(op, base) * 100
+                inherent_availability = safe_division(mtbf_real, (mtbf_real + mttr)) * 100
+                hours_source = f'tiempo operativo capturado ({len(months)} meses)'
+        except Exception:   # noqa: BLE001
+            db.session.rollback()
 
         # 5.4 Fallas por año
         if orders:
@@ -602,6 +622,7 @@ def calculate_ram_indicators(equipment_id, start_date=None, end_date=None):
         'mttr': round(mttr, 2),
         'inherent_availability': round(inherent_availability, 2),
         'operational_availability': round(operational_availability, 2),
+        'hours_source': hours_source,
         'failures_per_year': round(failures_per_year, 2),
         'health_score': round(health_score, 1),
         'health_status': health_status,

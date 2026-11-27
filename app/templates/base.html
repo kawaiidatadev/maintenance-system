@@ -263,6 +263,12 @@
                 {% if current_user.is_authenticated %}
 
                     <li class="nav-item me-lg-2 my-1 my-lg-0">
+                        <form class="sami-search" method="GET" action="{{ url_for('dashboard.search') }}" role="search">
+                            <i class="fas fa-magnifying-glass"></i>
+                            <input class="form-control form-control-sm" type="search" name="q" placeholder="Buscar equipo, serie, OT…" aria-label="Buscar en SAMI">
+                        </form>
+                    </li>
+                    <li class="nav-item me-lg-2 my-1 my-lg-0">
                         <a class="btn btn-success sami-today-btn" href="{{ url_for('tableros.today') }}" title="Lo que te toca ejecutar hoy, con su botón ▶">
                             <i class="fas fa-play me-1"></i>Mi trabajo{% if sami_today %}<span class="badge rounded-pill text-bg-light ms-2">{{ sami_today }}</span>{% endif %}</a>
                     </li>

@@ -1,0 +1,26 @@
+<div class="row g-3">
+  <div class="col-lg-7">
+    <h6>Gamas de preventivo de este equipo</h6>
+    {% if m.schedules %}
+    <div class="table-responsive"><table class="table table-sm align-middle">
+      <thead class="table-light"><tr><th>Gama</th><th>Frecuencia</th><th>Especialidad</th><th>Próxima</th><th>Situación</th><th></th></tr></thead>
+      <tbody>{% for s, st in m.schedules %}<tr>
+        <td><a href="{{ url_for('preventive.group_details', group_id=s.group_id) }}">{{ s.group.name }}</a></td>
+        <td class="small">{{ s.group.frequency_label }}</td><td class="small">{{ s.group.specialty_label }}</td>
+        <td class="small text-nowrap">{{ format_date(s.next_due_date) }}</td>
+        <td><span class="badge text-bg-{{ st[1] }}">{{ st[2] }}</span></td>
+        <td class="text-end">{% if has_perm('preventive', 'crear') %}<a class="btn btn-sm btn-success" href="{{ url_for('preventive.execute_group_for_equipment', group_id=s.group_id, equipment_id=equipment.id) }}"><i class="fas fa-play me-1"></i>Ejecutar</a>{% endif %}</td>
+      </tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="small text-muted">Este equipo no está en ninguna gama. {% if has_perm('preventive', 'crear') %}<a href="{{ url_for('preventive.groups_list') }}">Agrégalo a una gama</a>.{% endif %}</p>{% endif %}
+    <p class="small text-muted mb-0">Modelo de mantenimiento: <strong>{{ (m.model or 'sin definir')|replace('_', ' ') }}</strong>{% if equipment.strategies %} · estrategias: {{ equipment.strategies|replace(',', ', ') }}{% endif %}</p>
+  </div>
+  <div class="col-lg-5">
+    <h6>Últimas ejecuciones</h6>
+    {% if m.logs %}<div class="list-group small mb-3">{% for l in m.logs[:12] %}
+      <div class="list-group-item py-2"><strong>{{ l.group.name if l.group else 'Gama' }}</strong> · {{ format_datetime(l.executed_at) }}<br>
+        <span class="text-muted">{{ l.completed_activities or 0 }} de {{ l.total_activities or 0 }} tareas{% if l.executed_by %} · {{ l.executed_by.username }}{% endif %}{% if l.duration_minutes %} · {{ l.duration_minutes }} min{% endif %}</span>
+        {% if l.work_order_id %} · <a href="{{ url_for('work_orders.view_order', id=l.work_order_id) }}">OT</a>{% endif %}</div>{% endfor %}</div>
+    {% else %}<p class="small text-muted">Sin ejecuciones registradas.</p>{% endif %}
+    {% if m.autonomous %}<h6>Mantenimiento autónomo</h6><ul class="small mb-0">{% for a in m.autonomous %}<li>{{ a.name }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+</div>

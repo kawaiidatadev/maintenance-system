@@ -42,6 +42,15 @@ class Equipment(db.Model, CurrencyMixin):
     warranty_until = db.Column(db.Date, nullable=True)
     warranty_notes = db.Column(db.String(200), nullable=True)
     strategies = db.Column(db.String(200), nullable=True)   # estrategias de mantenimiento (lista separada por comas)
+    # Ficha maestra (v2.15): responsable, datos técnicos por tipo, identificadores para un ERP, vida útil y soporte
+    responsible_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    specs = db.Column(db.JSON, nullable=True)                  # {"Potencia": "15 kW", "Voltaje": "440 V"}
+    external_code = db.Column(db.String(60), nullable=True)    # código en el ERP (p. ej. SAP Business One)
+    fixed_asset_code = db.Column(db.String(60), nullable=True) # número de activo fijo contable
+    cost_center = db.Column(db.String(40), nullable=True)      # centro de costo al que se cargan sus órdenes
+    useful_life_years = db.Column(db.Float, nullable=True)
+    end_of_support_date = db.Column(db.Date, nullable=True)    # el fabricante deja de dar refacciones o soporte
+    responsible = db.relationship('User', foreign_keys=[responsible_id])
     location_node = db.relationship('AssetLocation', foreign_keys=[location_id])
     parent = db.relationship('Equipment', remote_side=[id], foreign_keys=[parent_id],
                              backref=db.backref('components', order_by='Equipment.code'))

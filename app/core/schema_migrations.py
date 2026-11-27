@@ -52,6 +52,14 @@ NEW_COLUMNS = [
     ('frequency_groups', 'specialty', 'VARCHAR(30)'),
     # Horas hombre reales de la OT (v2.14): con el costo por hora de la nómina dan la mano de obra
     ('work_orders', 'labor_hours', 'FLOAT'),
+    # Ficha maestra del equipo (v2.15)
+    ('equipment', 'responsible_id', 'INTEGER'),
+    ('equipment', 'specs', 'JSON'),
+    ('equipment', 'external_code', 'VARCHAR(60)'),
+    ('equipment', 'fixed_asset_code', 'VARCHAR(60)'),
+    ('equipment', 'cost_center', 'VARCHAR(40)'),
+    ('equipment', 'useful_life_years', 'FLOAT'),
+    ('equipment', 'end_of_support_date', 'DATE'),
 ]
 
 
