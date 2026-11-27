@@ -1,4 +1,5 @@
 from app.models.user import User
+from app.models.unit import UnitOfMeasure  # noqa: F401
 from app.models.equipment import Equipment
 from app.models.work_order import WorkOrder
 from app.models.attachment import Attachment

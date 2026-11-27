@@ -9,6 +9,22 @@
     <div class="card-body">
         {% if ui_show_tips and schedule %}<div class="small mb-2"><a href="{{ url_for('processes.flow', key='preventive', id=schedule.id) }}" target="_blank"><i class="fas fa-project-diagram me-1"></i>Guía paso a paso de este preventivo</a></div>{% endif %}
         <form method="POST" id="checklistForm" class="block-on-submit" enctype="multipart/form-data">
+            <script>
+            document.addEventListener('submit', function (ev) {
+                if (ev.target.id !== 'checklistForm') return;
+                var missing = [];
+                document.querySelectorAll('#checklistForm .activity-checkbox:checked').forEach(function (cb) {
+                    var id = cb.value, photo = document.getElementById('photo_' + id), value = document.getElementById('measurement_' + id);
+                    var name = (cb.nextElementSibling && cb.nextElementSibling.querySelector('strong') || {}).textContent || ('actividad ' + id);
+                    if (value && value.dataset.measureRequired && !value.value.trim()) missing.push(name + ': falta el valor medido');
+                    if (photo && !photo.files.length) missing.push(name + ': falta la foto');
+                });
+                if (missing.length) { ev.preventDefault(); ev.stopImmediatePropagation(); alert('Antes de terminar:
+
+' + missing.join('
+')); }
+            }, true);
+            </script>
             {% if lockout %}
             <div class="alert alert-danger d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <span><i class="fas fa-lock me-1"></i>Bloqueo LOTO activo desde {{ format_datetime(lockout.applied_at) }}
@@ -102,15 +118,31 @@
                     </div>
 
                     <!-- Campos de medición -->
-                    <div class="row mt-2">
+                    {% set _mu = act.measure_unit %}{% set _photo = photo_rules.get(act.id) %}
+                    <div class="row mt-2 g-2">
                         <div class="col-md-3">
-                            <label class="form-label small">Valor medido (opcional)</label>
-                            <input type="text" class="form-control form-control-sm" name="measurement_{{ act.id }}" placeholder="Ej: 12.5 A">
+                            <label class="form-label small" for="measurement_{{ act.id }}">Valor medido {% if _mu %}<span class="text-danger">*</span>{% else %}(opcional){% endif %}</label>
+                            <input type="text" inputmode="decimal" class="form-control form-control-sm" id="measurement_{{ act.id }}" name="measurement_{{ act.id }}"
+                                   placeholder="{{ 'Ej: 12.5' if _mu else 'Ej: 12.5 A' }}" {% if _mu %}data-measure-required="1"{% endif %}>
+                            {% if _mu and (act.measure_min is not none or act.measure_max is not none) %}
+                            <div class="form-text">Esperado: {{ act.measure_min if act.measure_min is not none else '—' }} a {{ act.measure_max if act.measure_max is not none else '—' }} {{ _mu.code }}</div>{% endif %}
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small">Unidad</label>
-                            <input type="text" class="form-control form-control-sm" name="unit_{{ act.id }}" placeholder="Ej: A, °C">
+                            <label class="form-label small" for="unit_{{ act.id }}">Unidad</label>
+                            {% if _mu %}<input type="hidden" name="unit_{{ act.id }}" value="{{ _mu.code }}">
+                            <input type="text" class="form-control form-control-sm" id="unit_{{ act.id }}" value="{{ _mu.label }}" readonly>
+                            {% else %}
+                            <select class="form-select form-select-sm" id="unit_{{ act.id }}" name="unit_{{ act.id }}"><option value="">—</option>
+                                {% for u in unit_choices(True) %}<option value="{{ u.code }}">{{ u.label }}</option>{% endfor %}</select>
+                            {% endif %}
                         </div>
+                        {% if _photo %}
+                        <div class="col-md-6">
+                            <label class="form-label small" for="photo_{{ act.id }}"><i class="fas fa-camera me-1"></i>Foto del instrumento con la lectura <span class="text-danger">*</span></label>
+                            <input type="file" class="form-control form-control-sm measure-photo" id="photo_{{ act.id }}" name="photo_{{ act.id }}" accept="image/*" capture="environment" data-activity-id="{{ act.id }}">
+                            <div class="form-text">Obligatoria para dar por terminada esta medición.</div>
+                        </div>
+                        {% endif %}
                     </div>
 
                     <!-- Refacciones / Consumibles asociadas -->

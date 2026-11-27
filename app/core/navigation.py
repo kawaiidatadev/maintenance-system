@@ -180,6 +180,8 @@ MENU = [
             I('Conexión y pendientes', 'fa-plug', 'config.sync', 'settings', 'configurar'),
             I('Estados y etiquetas', 'fa-tags', 'config.tags', 'settings'),
             I('Listas de valores', 'fa-list-check', 'config.catalog_lists', 'settings'),
+            I('Unidades de medida', 'fa-ruler-combined', 'config.units', 'settings'),
+            I('Asistente de IA', 'fa-robot', 'config.assistant', 'settings'),
             I('Entornos', 'fa-database', 'environments.index', 'settings', 'configurar'),
             I('Bitácora de auditoría', 'fa-clipboard-check', 'config.audit', 'settings', 'configurar'),
         ]),
@@ -194,7 +196,7 @@ BLUEPRINT_AREA = {
     'work_orders': 'ejecutar', 'attachments': 'ejecutar', 'workflows': 'ejecutar', 'safety': 'ejecutar', 'line_stops': 'ejecutar',
     'external_services': 'ejecutar', 'minutes': 'ejecutar', 'spare_parts': 'almacen', 'consumables': 'almacen', 'tools': 'almacen',
     'metodo': 'mejorar', 'ram_dashboard': 'mejorar', 'informes': 'mejorar', 'processes': 'mejorar', 'roadmap': 'mejorar',
-    'assets': 'activos', 'carga': 'activos', 'reliability': 'mejorar', 'config': 'administrar', 'settings': 'administrar', 'environments': 'administrar', 'admin': 'administrar', 'reports': 'administrar',
+    'assets': 'activos', 'carga': 'activos', 'sencillo': 'inicio', 'reliability': 'mejorar', 'config': 'administrar', 'settings': 'administrar', 'environments': 'administrar', 'admin': 'administrar', 'reports': 'administrar',
 }
 
 
@@ -275,3 +277,15 @@ def build_menu(user, can):
         m['open'] = m['key'] == current
         _flag(m['children'], best if m['open'] else 0)
     return menu
+
+
+def iter_items(items=None):
+    """(etiqueta, endpoint) de todas las opciones del menú que abren una pantalla sin parámetros (para el asistente)."""
+    for item in MENU if items is None else items:
+        if isinstance(item, tuple):          # área de trabajo: (clave, etiqueta, icono, opciones)
+            yield from iter_items(item[-1])
+            continue
+        if item.endpoint and not item.args:
+            yield item.label, item.endpoint
+        if item.children:
+            yield from iter_items(item.children)

@@ -43,6 +43,12 @@ NEW_COLUMNS = [
     ('frequency_groups', 'plan_status', 'VARCHAR(20)'),
     # Origen de cada tasa de cambio (v2.12): manual o fuente automática
     ('exchange_rates', 'source', 'VARCHAR(20)'),
+    # Unidades de medida estandarizadas (v2.13): qué mide la actividad, rango esperado y foto obligatoria
+    ('preventive_activities', 'measure_unit_id', 'INTEGER'),
+    ('preventive_activities', 'measure_min', 'FLOAT'),
+    ('preventive_activities', 'measure_max', 'FLOAT'),
+    ('preventive_activities', 'photo_required', 'BOOLEAN'),
+    ('standard_activities', 'measure_unit_id', 'INTEGER'),
 ]
 
 

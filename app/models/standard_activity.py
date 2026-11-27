@@ -14,6 +14,8 @@ class StandardActivity(db.Model):
     requires_shutdown = db.Column(db.Boolean, default=False)
     requires_qualification = db.Column(db.Boolean, default=False)  # requiere personal calificado
     is_active = db.Column(db.Boolean, default=True)
+    measure_unit_id = db.Column(db.Integer, db.ForeignKey('units_of_measure.id'), nullable=True)  # v2.13
+    measure_unit = db.relationship('UnitOfMeasure', foreign_keys=[measure_unit_id])
 
     # Frecuencia por defecto (sugerida)
     default_freq_type = db.Column(db.String(20))  # days, weeks, months, years

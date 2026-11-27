@@ -114,3 +114,40 @@ def test_new_database_gets_base_catalogs(app):
     db.session.commit()
     assert bootstrap.ensure_base_catalogs() is True
     assert Currency.query.filter_by(code='MXN').first() is not None
+
+
+def test_flows_are_complete_and_large(app, monkeypatch):
+    """Más de mil registros y cada flujo con su historia: aviso -> OT -> asignación -> cierre, servicios en otras monedas."""
+    from app.blueprints.external_services.models import ExternalService
+    from app.blueprints.incidents.models import Incident
+    from app.core.states import StateChange
+    from app.models.work_order import WorkOrder
+    summary = _gen(monkeypatch, scenario='reactiva')
+    assert summary['total'] >= 1000
+    converted = Incident.query.filter_by(status='converted').all()
+    assert converted and all(i.work_order_id for i in converted)
+    wo = db_get(WorkOrder, converted[0].work_order_id)
+    assert wo.failure_type and wo.failure_mechanism and wo.cause_category
+    steps = [s.to_state for s in StateChange.query.filter_by(entity='work_order', record_id=wo.id).order_by(StateChange.created_at)]
+    assert steps[0] == 'open' and (wo.status != 'closed' or steps[-1] == 'closed')
+    services = ExternalService.query.filter(ExternalService.code.like('E1-%')).all()
+    assert {s.currency_code for s in services} - {'MXN'}, 'debe haber servicios en otras monedas'
+    assert any(s.work_order_id for s in services)
+    for s in services:
+        assert abs(float(s.base_amount) - float(s.cost) * float(s.exchange_rate_to_base)) < 1
+
+
+def test_stock_matches_movements(app, monkeypatch):
+    from app import db
+    from app.blueprints.spare_parts.models import InventoryStock, SparePart, SparePartMovement
+    _gen(monkeypatch, scenario='refacciones')
+    for part in SparePart.query.filter(SparePart.code.like('E1-%')):
+        moves = SparePartMovement.query.filter_by(spare_part_id=part.id).all()
+        net = sum(float(m.quantity) * (1 if m.movement_type == 'in' else -1) for m in moves)
+        stock = sum(float(s.current_stock) for s in InventoryStock.query.filter_by(spare_part_id=part.id))
+        assert abs(net - stock) < 0.001, part.code
+
+
+def db_get(model, pk):
+    from app import db
+    return db.session.get(model, pk)

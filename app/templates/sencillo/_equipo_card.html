@@ -1,0 +1,40 @@
+{% if not cards %}<div class="ss-empty"><i class="fas fa-circle-question"></i>No encontré equipos con «{{ q }}».</div>{% endif %}
+{% for c in cards %}{% set e = c.e %}
+<article class="ss-eqcard">
+  <header class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+    <div>
+      <div class="ss-eqcode">{{ e.code }}</div>
+      <h3 class="h5 mb-1">{{ e.name }}</h3>
+      <div class="small text-muted">{{ e.category or '' }}{% if e.manufacturer %} · {{ e.manufacturer }}{% endif %}{% if e.model %} {{ e.model }}{% endif %}{% if e.plant_section or e.location %} · {{ e.plant_section or e.location }}{% endif %}</div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+      {{ state_badge('equipment', e.status) }}
+      {% if e.criticality %}<span class="badge {{ 'bg-danger' if e.criticality == 'A' else ('bg-warning text-dark' if e.criticality == 'B' else 'bg-secondary') }}">Criticidad {{ e.criticality }}</span>{% endif %}
+    </div>
+  </header>
+  <div class="row g-3 mt-1">
+    <div class="col-md-6">
+      <h4 class="ss-eqh">Órdenes abiertas</h4>
+      {% for o in c.orders %}<div class="small"><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a> · {{ (o.problem_description or '')|truncate(60) }} {{ state_badge('work_order', o.status) }}</div>
+      {% else %}<div class="small text-success">Ninguna</div>{% endfor %}
+      <h4 class="ss-eqh mt-2">Últimos trabajos</h4>
+      {% for o in c.last %}<div class="small"><a href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ o.number }}</a> · {{ format_date(o.closed_at) if o.closed_at else '' }} · {{ (o.failure_type or o.problem_description or '')|truncate(50) }}</div>
+      {% else %}<div class="small text-muted">Sin historial</div>{% endfor %}
+    </div>
+    <div class="col-md-6">
+      <h4 class="ss-eqh">Próximos preventivos</h4>
+      {% for s in c.next %}<div class="small">{{ s.group.name if s.group else 'Plan' }} · <span class="{{ 'text-danger fw-semibold' if s.next_due_date and s.next_due_date < since.__class__.utcnow() else '' }}">{{ format_date(s.next_due_date) if s.next_due_date else '—' }}</span></div>
+      {% else %}<div class="small text-muted">Sin plan preventivo</div>{% endfor %}
+      <h4 class="ss-eqh mt-2">Refacciones</h4>
+      {% for l in c.parts %}<div class="small">{{ l.spare_part.code if l.spare_part else '' }} · {{ l.spare_part.name if l.spare_part else '' }} × {{ l.quantity_required|round(2) }}</div>
+      {% else %}<div class="small text-muted">Sin refacciones ligadas</div>{% endfor %}
+    </div>
+  </div>
+  <footer class="d-flex flex-wrap gap-2 mt-3">
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('equipment.view_equipment', id=e.id) }}"><i class="fas fa-eye me-1"></i>Ficha completa</a>
+    <button type="button" class="btn btn-sm btn-outline-danger ss-goto" data-target="#ss-falla" data-field="#f_equipment_id" data-value="{{ e.id }}"><i class="fas fa-triangle-exclamation me-1"></i>Reportar falla</button>
+    <button type="button" class="btn btn-sm btn-outline-primary ss-goto" data-target="#ss-crear-ot" data-field="#o_equipment_id" data-value="{{ e.id }}"><i class="fas fa-file-circle-plus me-1"></i>Crear OT</button>
+    <button type="button" class="btn btn-sm btn-outline-info ss-goto" data-target="#ss-lectura" data-field="#h_equipment_id" data-value="{{ e.id }}"><i class="fas fa-gauge-high me-1"></i>Horómetro</button>
+  </footer>
+</article>
+{% endfor %}

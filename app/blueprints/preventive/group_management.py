@@ -399,6 +399,32 @@ def group_activity_add(group_id):
     return redirect(url_for('preventive.group_activities', group_id=group.id))
 
 
+@preventive_bp.route('/groups/activity/measure/<int:activity_id>', methods=['POST'])
+@login_required
+@admin_required
+def activity_measure(activity_id):
+    """Qué mide la actividad (unidad estandarizada), su rango esperado y si pide foto (quitarla: sólo administrador)."""
+    from app.models.unit import UnitOfMeasure
+    activity = PreventiveActivity.query.get_or_404(activity_id)
+    unit_id = request.form.get('measure_unit_id', type=int)
+    activity.measure_unit_id = unit_id if unit_id and db.session.get(UnitOfMeasure, unit_id) else None
+
+    def _num(name):
+        raw = (request.form.get(name) or '').strip().replace(',', '.')
+        try:
+            return float(raw) if raw else None
+        except ValueError:
+            return None
+    activity.measure_min, activity.measure_max = _num('measure_min'), _num('measure_max')
+    if activity.measure_min is not None and activity.measure_max is not None and activity.measure_min > activity.measure_max:
+        activity.measure_min, activity.measure_max = activity.measure_max, activity.measure_min
+    if current_user.role == 'admin':
+        activity.photo_required = bool(request.form.get('photo_required'))
+    db.session.commit()
+    flash(f'Medición de «{activity.name}» guardada.', 'success')
+    return redirect(url_for('preventive.group_activities', group_id=activity.group_id))
+
+
 @preventive_bp.route('/groups/activity/delete/<int:activity_id>', methods=['POST'])
 @login_required
 @admin_required
@@ -490,6 +516,7 @@ def group_activity_add_from_catalog(group_id, std_id):
         tolerance_days=group.tolerance_days,
         responsible_role=group.responsible_role,
         requires_shutdown=std.requires_shutdown,
+        measure_unit_id=std.measure_unit_id,
         is_legal_requirement=False,
         legal_reference='',
         is_active=True

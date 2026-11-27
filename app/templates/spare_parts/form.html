@@ -21,7 +21,11 @@
                 </div>
                 <div id="code_feedback" class="form-text"></div></div>
             <div class="col-md-4 mb-3">{{ form.category.label(class="form-label") }}{{ form.category(class="form-control") }}</div>
-            <div class="col-md-3 mb-3">{{ form.unit.label(class="form-label") }}{{ form.unit(class="form-control") }}</div>
+            <div class="col-md-3 mb-3">{{ form.unit.label(class="form-label") }}{% set _cur = form.unit.data or 'pza' %}{% set _units = unit_choices() %}
+                <select class="form-select" name="unit" id="unit" data-quickadd-url="{{ url_for('config.unit_quick_add') }}">
+                    {% if _units|selectattr('code', 'equalto', _cur)|list|length == 0 %}<option value="{{ _cur }}" selected>{{ _cur }}</option>{% endif %}
+                    {% for u in _units %}<option value="{{ u.code }}" {{ 'selected' if u.code == _cur }}>{{ u.label }}</option>{% endfor %}
+                </select></div>
             <div class="col-md-4 mb-3">{{ form.criticality.label(class="form-label") }}{{ form.criticality(class="form-select") }}</div>
             <div class="col-md-8 mb-3 d-flex align-items-end">
                 <div class="form-check">

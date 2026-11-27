@@ -188,7 +188,9 @@ def sample_data():
             flash(f'No se pudieron generar los datos de ejemplo y no se guardó nada ({reason}). '
                   'El detalle quedó en la bitácora del servidor; el respaldo previo está en Respaldos.', 'danger')
             return redirect(url_for('environments.sample_data'))
-        detail = ', '.join(f'{v} {k}' for k, v in summary.items() if k != 'prefijo')
+        main = [k for k in ('equipos', 'avisos', 'órdenes cerradas', 'órdenes abiertas', 'preventivos ejecutados',
+                            'servicios externos', 'consumos de material', 'registros de autónomo') if summary.get(k)]
+        detail = f"{summary.get('total', 0)} registros: " + ', '.join(f'{summary[k]} {k}' for k in main)
         _audit('Datos de ejemplo cargados', f"{sd.SCENARIOS[opts.scenario][0]}: {detail}; respaldo {os.path.basename(backup)}")
         flash(f"Planta de ejemplo «{sd.SCENARIOS[opts.scenario][0]}» lista (códigos {summary['prefijo']}…): {detail}.", 'success')
         return redirect(url_for('dashboard.index'))

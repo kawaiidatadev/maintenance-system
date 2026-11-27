@@ -1,4 +1,4 @@
-from flask import render_template, jsonify, request
+from flask import current_app, render_template, jsonify, request
 from flask_login import login_required
 from app.models.equipment import Equipment
 from app.services.ram_service import calculate_ram_indicators
@@ -9,10 +9,6 @@ import numpy as np
 import requests
 import json
 
-# Configuración de Ollama
-# OLLAMA_URL = "http://localhost:11434/api/generate"
-OLLAMA_URL = "http://host.docker.internal:11434/api/generate"
-OLLAMA_MODEL = "llama3.2:3b"
 
 # Importar funciones de contexto ampliado para IA
 from app.services.ram_ai_context import (
@@ -292,7 +288,7 @@ def smart_summary(equipment_id):
 @ram_dashboard_bp.route('/ai-analysis/<int:equipment_id>')
 @login_required
 def ai_analysis(equipment_id):
-    """Genera un análisis completo del equipo usando IA (Ollama)."""
+    """Genera un análisis completo del equipo con el proveedor de IA configurado."""
     print("\n" + "=" * 80)
     print("🤖 ANÁLISIS CON IA - INICIO")
     print(f"📊 Equipo ID: {equipment_id}")
@@ -655,46 +651,16 @@ Formato: texto claro, con viñetas y subsecciones. Sé específico y cuantifica 
 
     print(f"📏 Longitud del prompt: {len(prompt)} caracteres")
 
-    # 7. Llamar a Ollama
-    print(f"🔄 Conectando a Ollama en {OLLAMA_URL}")
-    print(f"🤖 Modelo: {OLLAMA_MODEL}")
-    print("⏳ Enviando prompt a la IA... (esto puede tomar 15-45 segundos)")
-
+    # 7. Pedir el análisis al proveedor de IA configurado (Configuración › Asistente de IA)
+    from app.services import assistant
     try:
-        response = requests.post(
-            OLLAMA_URL,
-            json={
-                "model": OLLAMA_MODEL,
-                "prompt": prompt,
-                "stream": False,
-                "options": {
-                    "temperature": 0.3,
-                    "num_predict": 4096
-                }
-            },
-            timeout=180
-        )
-
-        if response.status_code != 200:
-            return jsonify({'error': f'Ollama respondió con error {response.status_code}'}), 500
-
-        result = response.json()
-        analysis = result.get('response', 'No se pudo generar el análisis.')
-
-        print(f"✅ Análisis generado exitosamente")
-        print(f"📏 Longitud del análisis: {len(analysis)} caracteres")
-
-    except requests.exceptions.ConnectionError as e:
-        print(f"❌ Error de conexión: No se pudo conectar a Ollama")
-        return jsonify({'error': 'No se pudo conectar a Ollama. ¿Está ejecutándose?'}), 500
-    except requests.exceptions.Timeout as e:
-        print(f"❌ Timeout: El análisis tomó demasiado tiempo")
-        return jsonify({'error': 'El análisis tomó demasiado tiempo.'}), 500
-    except Exception as e:
-        print(f"❌ Error inesperado: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return jsonify({'error': f'Error inesperado: {str(e)}'}), 500
+        analysis = assistant.complete(prompt, system=('Eres ingeniero de confiabilidad y mantenimiento industrial. '
+                                                      'Contestas en español con datos concretos del contexto.'),
+                                      max_tokens=4096)
+    except assistant.AIError as exc:
+        current_app.logger.warning(f'Análisis con IA: {exc}')
+        return jsonify({'error': f'{exc} El análisis con IA necesita un proveedor configurado por el administrador '
+                                 '(ChatGPT, Claude, Ollama en un servidor, etc.).'}), 503
 
     print("=" * 80)
     print("🤖 ANÁLISIS CON IA - FINALIZADO")
@@ -702,7 +668,7 @@ Formato: texto claro, con viñetas y subsecciones. Sé específico y cuantifica 
 
     return jsonify({
         'analysis': analysis,
-        'model': OLLAMA_MODEL,
+        'model': assistant.provider_label(),
         'equipment_code': equipment.code if equipment else 'N/A',
         'equipment_name': equipment.name if equipment else 'N/A'
     })

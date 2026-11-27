@@ -1,6 +1,15 @@
 """Descripción de cada ajuste del Centro de configuración."""
 
 SETTINGS_HELP = {
+    'ai.chat_enabled': 'La burbuja aparece en todas las pantallas. Cada usuario puede moverla u ocultarla para sí mismo.',
+    'ai.provider': '«Sin IA externa» no necesita internet ni instalar nada: contesta con los datos de SAMI. Con un proveedor, las preguntas abiertas las contesta esa IA (y si falla, SAMI).',
+    'ai.base_url': 'Ej.: https://api.openai.com/v1 (ChatGPT), https://api.groq.com/openai/v1, http://servidor:11434/v1 (Ollama), http://servidor:1234/v1 (LM Studio).',
+    'ai.model': 'Nombre exacto del modelo en ese proveedor. Para Claude, vacío usa claude-opus-5-5.',
+    'ai.api_key': 'Se guarda cifrada. Vacío conserva la clave actual. Ollama o LM Studio locales no la necesitan.',
+    'ai.share_data': 'Con esto la IA ve cifras, órdenes y equipos (sólo lo que el usuario tiene permitido). Apágalo si la política de la empresa no permite enviar datos fuera.',
+    'ai.timeout': 'Segundos de espera antes de contestar con los datos de SAMI.',
+    'ai.mcp_enabled': 'Permite que Claude Desktop (u otro cliente MCP) instalado en una PC con SAMI consulte datos en modo sólo lectura.',
+    'measurement.photo_required': 'Al terminar una actividad que mide algo (temperatura, presión, corriente…) se pide una foto del instrumento con la lectura. Sólo el administrador puede apagarlo.',
     'company_name': 'Aparece arriba en todas las pantallas, en correos y en documentos.',
     'company.plant': 'Sale en el encabezado de los PDF.',
     'company.address': 'Sale en el encabezado de los PDF.',

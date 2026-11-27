@@ -240,7 +240,7 @@
     {% include '_theme_head.html' %}
 </head>
 
-<body class="{{ 'sami-window' if sami_window }}">
+<body class="{{ 'sami-window' if sami_window }}{{ ' sami-simple-mode' if sami_simple and not sami_window }}">
 {% if not sami_window %}
 <header class="sami-top" id="samiTop">
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark" aria-label="Navegación principal">
@@ -266,6 +266,16 @@
 
                 {% if current_user.is_authenticated %}
 
+                    <li class="nav-item me-lg-2 my-1 my-lg-0">
+                        <form method="POST" action="{{ url_for('sencillo.toggle') }}" class="d-inline">
+                            <input type="hidden" name="modo" value="{{ 'completo' if sami_simple else 'sencillo' }}">
+                            <button type="submit" class="btn sami-mode-btn {{ 'btn-light' if sami_simple else 'btn-warning' }}"
+                                    title="{{ 'Volver al sistema completo con todos los módulos' if sami_simple else 'Sólo lo del día a día, en una página que se recorre hacia abajo' }}">
+                                <i class="fas fa-fw {{ 'fa-table-columns' if sami_simple else 'fa-wand-magic-sparkles' }}"></i>{{ 'Modo completo' if sami_simple else 'Modo sencillo' }}
+                            </button>
+                        </form>
+                    </li>
+                    {% if sami_simple and request.endpoint != 'sencillo.index' %}<li class="nav-item"><a class="btn btn-outline-light btn-sm me-lg-2" href="{{ url_for('sencillo.index') }}"><i class="fas fa-house me-1"></i>Inicio sencillo</a></li>{% endif %}
                     <li class="nav-item"><button type="button" class="btn nav-link" id="samiHelpToggle" aria-pressed="true"><i class="fas fa-circle-question"></i><span class="d-lg-none ms-2">Explicaciones</span></button></li>
                     {% include '_env_selector.html' %}
                     {% include '_theme_toggle.html' %}
@@ -389,6 +399,9 @@
                             <li><a class="dropdown-item" href="{{ url_for('auth.devices') }}">
                                 <i class="fas fa-mobile-screen me-2"></i> Otros equipos y celular
                             </a></li>
+                            {% if sami_assistant %}<li><a class="dropdown-item" href="#" id="samiAssistantToggle" data-no-window>
+                                <i class="fas fa-robot me-2"></i> <span>Ocultar el asistente</span>
+                            </a></li>{% endif %}
                             <li><a class="dropdown-item" href="#" id="samiWinToggle" data-no-window>
                                 <i class="fas fa-window-restore me-2"></i> Abrir detalles en ventanas: <span class="fw-semibold" data-state>sí</span>
                             </a></li>
@@ -700,7 +713,11 @@
 <script src="{{ url_for('static', filename='js/shell.js', v=app_version) }}"></script>
 {% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/windows.js', v=app_version) }}"></script>{% endif %}
 {% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/forms.js', v=app_version) }}"></script>
-<script src="{{ url_for('static', filename='js/lists.js', v=app_version) }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='js/lists.js', v=app_version) }}"></script>
+{% if sami_quickadd is defined %}<script>window.SAMI_QUICKADD = {{ sami_quickadd()|tojson }};</script>
+<script src="{{ url_for('static', filename='js/quickadd.js', v=app_version) }}"></script>{% endif %}
+{% if sami_assistant and not sami_window %}<script>window.SAMI_ASSISTANT = {{ sami_assistant|tojson }};</script>
+<script src="{{ url_for('static', filename='js/assistant.js', v=app_version) }}" defer></script>{% endif %}{% endif %}
 
 </body>
 </html>

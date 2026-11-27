@@ -263,12 +263,21 @@ def create_app(config_class=None):
         app.register_blueprint(workflows_bp)
     if environments_bp is not None:
         app.register_blueprint(environments_bp)
+    from app.blueprints.sencillo import sencillo_bp, install as install_simple
+    app.register_blueprint(sencillo_bp)            # modo sencillo
+    install_simple(app)
 
     # Control de acceso por perfiles (módulo × acción) y menú jerárquico
     from app.core import access
     access.install(app)
     from app.core import windows
     windows.install(app)
+    from app.core import quickadd
+    quickadd.install(app)              # botón + en las listas desplegables
+    from app.core import assistant_routes
+    assistant_routes.install(app)      # burbuja del asistente
+    from app.services.units import choices as _unit_choices
+    app.jinja_env.globals['unit_choices'] = _unit_choices      # unidades estandarizadas en formularios
 
     @app.context_processor
     def inject_menu():
@@ -347,6 +356,8 @@ def create_app(config_class=None):
                 from app.core.schema_migrations import ensure_columns
                 ensure_columns()
                 seed_new_rules()
+                from app.services.units import seed_units
+                seed_units()                # unidades de medida estandarizadas
                 from app.blueprints.safety.services import seed_default_procedure
                 seed_default_procedure()
                 from app.core.access import seed_profiles

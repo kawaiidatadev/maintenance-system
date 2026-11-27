@@ -143,6 +143,9 @@ def normalize_form(form, endpoint, labels=None):
                         new = capitalize_first(new)
                     if kind in ('text', 'title') and new:
                         new = catalogs.canonical(endpoint, name, new)
+                    if new and (name == 'unit' or re.fullmatch(r'unit_\d+', name)):
+                        from app.services.units import canonical as unit_canonical
+                        new = unit_canonical(new)          # «PZAS», «piezas» -> «pza»
                 if new != value:
                     visible = clean_text(value, multiline) != new
                     changes.append(Change(name, labels.get(name, name), value, new, visible))

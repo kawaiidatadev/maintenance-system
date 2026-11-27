@@ -60,6 +60,20 @@ SEGMENTS = [
             Field('ui.sidebar_collapsed', 'Menú lateral contraído por defecto', 'bool', False),
             Field('ui.show_process_tips', 'Mostrar ayudas de flujo en las pantallas', 'bool', True),
         ]),
+        Section('asistente', 'Asistente de IA', 'fa-robot',
+                'Burbuja de chat, proveedor de IA (opcional) y conexión MCP con Claude', [
+            Field('ai.chat_enabled', 'Mostrar la burbuja del asistente en todas las pantallas', 'bool', True),
+            Field('ai.provider', 'Proveedor de IA', 'select', 'local', choices=(
+                ('local', 'SAMI sin IA externa (respuestas con los datos del sistema)'),
+                ('openai', 'Compatible con OpenAI: ChatGPT, Azure, Groq, DeepSeek, Gemini, LM Studio, Ollama'),
+                ('anthropic', 'Claude (Anthropic)'))),
+            Field('ai.base_url', 'Dirección del servicio (sólo «compatible con OpenAI»)', default='https://api.openai.com/v1'),
+            Field('ai.model', 'Modelo', default=''),
+            Field('ai.api_key', 'Clave de API', 'password', ''),
+            Field('ai.share_data', 'Enviar a la IA un resumen de los datos que el usuario puede ver', 'bool', True),
+            Field('ai.timeout', 'Tiempo de espera (segundos)', 'int', 60, min=10, max=300),
+            Field('ai.mcp_enabled', 'Permitir el servidor MCP (Claude Desktop y otros clientes)', 'bool', False),
+        ], link='config.assistant'),
     ]),
     ('acceso', 'Seguridad y acceso', 'fa-user-shield', [
         Section('usuarios', 'Usuarios', 'fa-users', 'Alta, perfiles, estado y origen de la cuenta',
@@ -184,6 +198,10 @@ SEGMENTS = [
             Field('inventory.default_warehouse', 'Almacén por defecto', default='General'),
             Field('inventory.block_insufficient_stock', 'Impedir cerrar actividades sin existencia suficiente', 'bool', True),
         ]),
+        Section('unidades', 'Unidades de medida y mediciones', 'fa-ruler-combined',
+                'Unidades estandarizadas y foto obligatoria en actividades de medición', [
+            Field('measurement.photo_required', 'Exigir foto en las actividades de medición', 'bool', True),
+        ], link='config.units'),
         Section('herramientas', 'Herramientas', 'fa-wrench', 'Préstamos y confirmación', [
             Field('tools.max_loan_days', 'Días máximos de préstamo', 'int', 7, min=1, max=365),
             Field('tools.require_confirmation', 'Exigir confirmar todas las herramientas al ejecutar', 'bool', False),

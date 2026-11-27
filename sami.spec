@@ -3,7 +3,7 @@
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 hidden = (collect_submodules('app') + collect_submodules('waitress') + collect_submodules('ldap3') + collect_submodules('cheroot')
-          + collect_submodules('pymysql') + collect_submodules('apscheduler')
+          + collect_submodules('pymysql') + collect_submodules('apscheduler') + collect_submodules('anthropic')
           + ['sqlalchemy.dialects.sqlite', 'sqlalchemy.dialects.mysql', 'logging.handlers', 'config', 'data_paths'])
 
 datas = [

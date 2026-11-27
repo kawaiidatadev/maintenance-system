@@ -1,0 +1,559 @@
+{% extends "base.html" %}
+{% block title %}Modo sencillo{% endblock %}
+{% macro equipo_select(name, id, required=False, empty='— Elige el equipo —') -%}
+<select class="form-select" name="{{ name }}" id="{{ id }}" {{ 'required' if required }} data-no-add>
+  <option value="">{{ empty }}</option>
+  {% for e in equipment %}<option value="{{ e.id }}">{{ e.code }} · {{ e.name }}</option>{% endfor %}
+</select>
+{%- endmacro %}
+{% macro ot_select(name, id, empty='— Ninguna —') -%}
+<select class="form-select" name="{{ name }}" id="{{ id }}" data-no-add>
+  <option value="">{{ empty }}</option>
+  {% for o in link_orders %}<option value="{{ o.id }}">{{ o.number }} · {{ (o.equipment.code if o.equipment else o.temporary_location) or '' }} · {{ (o.problem_description or '')|truncate(50) }}</option>{% endfor %}
+</select>
+{%- endmacro %}
+{% macro tech_select(name, id, empty='— Sin asignar —') -%}
+<select class="form-select" name="{{ name }}" id="{{ id }}" data-no-add>
+  <option value="">{{ empty }}</option>
+  {% for t in technicians %}<option value="{{ t.id }}">{{ t.full_name or t.username }}</option>{% endfor %}
+</select>
+{%- endmacro %}
+{% macro part_select(name, id, with_new=False) -%}
+<select class="form-select" name="{{ name }}" id="{{ id }}" required data-no-add>
+  <option value="">— Elige la refacción —</option>
+  {% if with_new and can_parts %}<option value="nueva">➕ Es nueva: darla de alta…</option>{% endif %}
+  {% for p in parts %}<option value="{{ p.id }}">{{ p.code }} · {{ p.name }} ({{ p.unit or 'pza' }})</option>{% endfor %}
+</select>
+{%- endmacro %}
+
+{% block content %}
+{% set sec_produccion = [] %}{% if can_report %}{% set _ = sec_produccion.append(('ss-falla', 'fa-triangle-exclamation', 'danger', 'Reportar una falla')) %}{% endif %}
+{% if can.line_stop %}{% set _ = sec_produccion.append(('ss-paro', 'fa-hand', 'danger', 'Avisar un paro de línea')) %}{% endif %}
+{% if can.autonomous %}{% set _ = sec_produccion.append(('ss-autonomo', 'fa-broom', 'success', 'Autónomo de hoy' ~ (' (' ~ autonomous|length ~ ')' if autonomous else ''))) %}{% endif %}
+{% set sec_mtto = [] %}{% if can.attend %}{% set _ = sec_mtto.append(('ss-avisos', 'fa-inbox', 'warning', 'Avisos por atender' ~ (' (' ~ pending_incidents|length ~ ')' if pending_incidents else ''))) %}{% endif %}
+{% if can.order_create %}{% set _ = sec_mtto.append(('ss-crear-ot', 'fa-file-circle-plus', 'primary', 'Crear una orden de trabajo')) %}{% endif %}
+{% if can.order_assign %}{% set _ = sec_mtto.append(('ss-ordenes-abiertas', 'fa-list-check', 'primary', 'Órdenes abiertas' ~ (' (' ~ open_orders|length ~ ')' if open_orders else ''))) %}{% endif %}
+{% if show_orders %}{% set _ = sec_mtto.append(('ss-ordenes', 'fa-screwdriver-wrench', 'primary', 'Mis órdenes' ~ (' (' ~ my_orders|length ~ ')' if my_orders else ''))) %}{% endif %}
+{% if show_due %}{% set _ = sec_mtto.append(('ss-preventivos', 'fa-calendar-check', 'success', 'Preventivos de hoy' ~ (' (' ~ due|length ~ ')' if due else ''))) %}{% endif %}
+{% if can.external %}{% set _ = sec_mtto.append(('ss-servicio', 'fa-truck', 'secondary', 'Registrar un servicio externo')) %}{% endif %}
+{% set sec_almacen = [] %}{% if can.material %}{% set _ = sec_almacen.append(('ss-salida', 'fa-dolly', 'warning', 'Sacar material del almacén')) %}{% set _ = sec_almacen.append(('ss-entrada', 'fa-truck-ramp-box', 'success', 'Recibir material')) %}{% endif %}
+{% if can.tools %}{% set _ = sec_almacen.append(('ss-herramientas', 'fa-toolbox', 'info', 'Prestar o devolver herramienta')) %}{% endif %}
+{% set sec_activos = [] %}{% if can.lookup %}{% set _ = sec_activos.append(('ss-consulta', 'fa-magnifying-glass', 'primary', 'Consultar un equipo')) %}{% endif %}
+{% if can_equipment %}{% set _ = sec_activos.append(('ss-equipo', 'fa-microchip', 'primary', 'Dar de alta un equipo')) %}{% endif %}
+{% if can.reading %}{% set _ = sec_activos.append(('ss-lectura', 'fa-gauge-high', 'info', 'Registrar horómetro')) %}{% endif %}
+{% set groups = [('Producción', sec_produccion), ('Mantenimiento', sec_mtto), ('Almacén y herramientas', sec_almacen), ('Equipos', sec_activos)] %}
+<div class="sami-simple" id="samiSimple">
+  <nav class="ss-dots" aria-label="Secciones">
+    <a href="#ss-inicio"><span>Inicio</span></a>
+    {% for gname, items in groups %}{% for sid, icon, color, label in items %}<a href="#{{ sid }}"><span>{{ label }}</span></a>{% endfor %}{% endfor %}
+  </nav>
+
+  <!-- =============================== Inicio =============================== -->
+  <section class="ss-sec ss-home" id="ss-inicio">
+    <div class="ss-card ss-wide">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+          <h1 class="ss-h1 mb-1">Hola, {{ (current_user.full_name or current_user.username).split(' ')[0] }} 👋</h1>
+          <p class="ss-lead mb-0">¿Qué hacemos hoy? Elige abajo o baja con la rueda o las flechas <kbd>↓</kbd> <kbd>↑</kbd>.</p>
+        </div>
+        {% if can.lookup %}
+        <div class="ss-search" role="search">
+          <label class="visually-hidden" for="ssQuickSearch">Buscar equipo</label>
+          <i class="fas fa-magnifying-glass"></i>
+          <input type="search" class="form-control form-control-lg" id="ssQuickSearch" placeholder="Busca un equipo por código o nombre…" autocomplete="off">
+        </div>
+        {% endif %}
+      </div>
+      {% if kpi %}
+      <div class="ss-kpis">
+        {% if kpi.avisos is defined %}<a class="ss-kpi {{ 'warn' if kpi.avisos }}" href="#ss-avisos"><strong>{{ kpi.avisos }}</strong><span>avisos sin atender</span></a>{% endif %}
+        {% if kpi.ordenes is defined %}<a class="ss-kpi" href="#ss-ordenes-abiertas"><strong>{{ kpi.ordenes }}</strong><span>órdenes en curso</span></a>{% endif %}
+        {% if kpi.por_cerrar is defined %}<a class="ss-kpi {{ 'warn' if kpi.por_cerrar }}" href="#ss-ordenes-abiertas"><strong>{{ kpi.por_cerrar }}</strong><span>por validar y cerrar</span></a>{% endif %}
+        {% if kpi.vencidos is defined %}<a class="ss-kpi {{ 'bad' if kpi.vencidos }}" href="#ss-preventivos"><strong>{{ kpi.vencidos }}</strong><span>preventivos vencidos</span></a>{% endif %}
+        {% if kpi.bajo_minimo is defined %}<a class="ss-kpi {{ 'warn' if kpi.bajo_minimo }}" href="#ss-entrada"><strong>{{ kpi.bajo_minimo }}</strong><span>refacciones bajo mínimo</span></a>{% endif %}
+      </div>
+      {% endif %}
+      {% for gname, items in groups if items %}
+      <h2 class="ss-group">{{ gname }}</h2>
+      <div class="ss-tiles">
+        {% for sid, icon, color, label in items %}<a class="ss-tile" href="#{{ sid }}"><i class="fas {{ icon }} text-{{ color }}"></i><span>{{ label }}</span></a>{% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {# ============================== PRODUCCIÓN ============================== #}
+  {% if can_report %}
+  <section class="ss-sec" id="ss-falla">
+    <form method="post" class="ss-card ss-form ss-action" data-url="{{ url_for('sencillo.report') }}" data-reset enctype="multipart/form-data" novalidate>
+      <div class="ss-kicker">Producción</div>
+      <h2 class="ss-h2"><i class="fas fa-triangle-exclamation text-danger me-2"></i>Reportar una falla</h2>
+      <p class="ss-hint">Llena de arriba hacia abajo. Lo <span class="ss-req">obligatorio</span> se pone en verde al llenarlo.</p>
+      <div class="ss-step"><label class="form-label" for="f_title">¿Qué pasa? <span class="ss-req">obligatorio</span></label>
+        <input class="form-control form-control-lg" name="title" id="f_title" maxlength="200" required placeholder="Ej. Ruido fuerte al arrancar"></div>
+      <div class="ss-step"><label class="form-label" for="f_equipment_id">¿Qué equipo? <small class="text-muted">(si no está, escribe dónde)</small></label>
+        {{ equipo_select('equipment_id', 'f_equipment_id', empty='— No sé / no está en la lista —') }}</div>
+      <div class="ss-step"><label class="form-label" for="f_location">¿Dónde? <small class="text-muted">(línea, área)</small></label>
+        <input class="form-control" name="location" id="f_location" maxlength="200"></div>
+      <div class="ss-step"><label class="form-label" for="f_description">Cuéntalo con más detalle</label>
+        <textarea class="form-control" name="description" id="f_description" rows="3"></textarea></div>
+      <div class="ss-step row g-2">
+        <div class="col-sm-6"><label class="form-label" for="f_category">Tipo de falla</label>
+          <select class="form-select" name="category" id="f_category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></div>
+        <div class="col-sm-6"><label class="form-label" for="f_priority">Urgencia</label>
+          <select class="form-select" name="priority" id="f_priority" data-no-add>{% for k, v in priorities.items() %}<option value="{{ k }}" {{ 'selected' if k == 'medium' }}>{{ v[0] }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="ss-step d-flex flex-wrap gap-4">
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="affects_production" id="f_affects_production" value="1"><label class="form-check-label" for="f_affects_production">Detiene o afecta producción</label></div>
+        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="safety_risk" id="f_safety_risk" value="1"><label class="form-check-label" for="f_safety_risk">Hay riesgo para alguien</label></div>
+      </div>
+      <div class="ss-step"><label class="form-label" for="f_files">Foto (opcional)</label>
+        <input class="form-control" type="file" name="files" id="f_files" accept="image/*" capture="environment" multiple></div>
+      <div class="ss-actions"><button class="btn btn-danger btn-lg" type="submit"><i class="fas fa-paper-plane me-2"></i>Reportar</button><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if can.line_stop %}
+  <section class="ss-sec" id="ss-paro">
+    <form method="post" class="ss-card ss-form ss-action" data-url="{{ url_for('sencillo.line_stop') }}" data-reset novalidate>
+      <div class="ss-kicker">Producción</div>
+      <h2 class="ss-h2"><i class="fas fa-hand text-danger me-2"></i>Avisar un paro de línea</h2>
+      <p class="ss-hint">El tiempo empieza a contar en cuanto avisas. Supervisión lo confirma o lo descarta.</p>
+      <div class="ss-step"><label class="form-label" for="p_area_id">¿Qué línea o área está parada? <span class="ss-req">obligatorio</span></label>
+        <select class="form-select form-select-lg" name="area_id" id="p_area_id" required data-no-add><option value="">—</option>
+          {% for a in areas %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></div>
+      <div class="ss-step"><label class="form-label" for="p_initial_comment">¿Qué pasó?</label>
+        <textarea class="form-control" name="initial_comment" id="p_initial_comment" rows="2" placeholder="Ej. La banda se atascó, no avanza el material"></textarea></div>
+      <div class="ss-actions"><button class="btn btn-danger btn-lg" type="submit"><i class="fas fa-stopwatch me-2"></i>Avisar paro</button><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if can.autonomous %}
+  <section class="ss-sec" id="ss-autonomo">
+    <div class="ss-card">
+      <div class="ss-kicker">Producción</div>
+      <h2 class="ss-h2"><i class="fas fa-broom text-success me-2"></i>Autónomo de hoy</h2>
+      <p class="ss-hint">Revisiones del operador. Marca si cumple; si encuentras algo raro, descríbelo y, si hace falta, se crea una OT.</p>
+      {% if autonomous %}
+      <div class="vstack gap-2">
+        {% for act, next_date in autonomous %}
+        <form method="post" class="ss-row ss-action ss-rowform" data-url="{{ url_for('sencillo.autonomous_register') }}" novalidate>
+          <input type="hidden" name="activity_id" value="{{ act.id }}">
+          <div class="flex-grow-1"><strong>{{ act.name }}</strong>
+            <div class="small text-muted">{{ act.equipment.code if act.equipment else '' }} · {{ act.equipment.name if act.equipment else '' }}</div>
+            <div class="ss-anomaly" hidden>
+              <label class="form-label small mt-2" for="a_comments_{{ act.id }}">¿Qué encontraste?</label>
+              <input class="form-control form-control-sm" name="comments" id="a_comments_{{ act.id }}" maxlength="1000">
+              <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="create_order" value="1" id="a_ot_{{ act.id }}" checked><label class="form-check-label small" for="a_ot_{{ act.id }}">Crear OT para mantenimiento</label></div>
+            </div>
+          </div>
+          <div class="d-flex gap-2 flex-shrink-0 align-items-start">
+            <button class="btn btn-success" name="compliance" value="1" type="submit"><i class="fas fa-check me-1"></i>Cumple</button>
+            <button class="btn btn-outline-danger ss-anomaly-btn" name="compliance" value="0" type="submit"><i class="fas fa-xmark me-1"></i>Anomalía</button>
+          </div>
+        </form>
+        {% endfor %}
+      </div>
+      {% else %}<div class="ss-empty"><i class="fas fa-circle-check"></i>No hay revisiones pendientes para hoy.</div>{% endif %}
+      <div class="ss-actions"><span class="ss-status" role="status"></span></div>
+    </div>
+  </section>
+  {% endif %}
+
+  {# ============================== MANTENIMIENTO ============================== #}
+  {% if can.attend %}
+  <section class="ss-sec" id="ss-avisos">
+    <div class="ss-card ss-wide">
+      <div class="ss-kicker">Mantenimiento</div>
+      <h2 class="ss-h2"><i class="fas fa-inbox text-warning me-2"></i>Avisos por atender</h2>
+      <p class="ss-hint">Conviértelos en orden de trabajo (con prioridad y técnico) o descártalos si no proceden.</p>
+      {% if pending_incidents %}
+      <div class="vstack gap-2">
+        {% for i in pending_incidents %}
+        <div class="ss-row ss-incident">
+          <div class="flex-grow-1">
+            <div><strong>{{ i.number }}</strong> · {{ i.title }}
+              {% if i.affects_production %}<span class="badge bg-danger ms-1">Afecta producción</span>{% endif %}
+              {% if i.safety_risk %}<span class="badge bg-warning text-dark ms-1">Riesgo</span>{% endif %}</div>
+            <div class="small text-muted">{{ (i.equipment.code ~ ' · ' ~ i.equipment.name) if i.equipment else (i.location or 'Sin ubicación') }} · {{ format_datetime(i.created_at) if i.created_at else '' }}</div>
+            <form method="post" class="row g-2 mt-1 ss-action ss-rowform" data-url="{{ url_for('sencillo.incident_convert', incident_id=i.id) }}" novalidate>
+              <div class="col-sm-4"><label class="visually-hidden" for="i_lvl_{{ i.id }}">Prioridad</label>
+                <select class="form-select form-select-sm" name="priority_level" id="i_lvl_{{ i.id }}" data-no-add>{% for k, l in levels %}<option value="{{ k }}" {{ 'selected' if k == ('P1' if i.affects_production else 'P2') }}>{{ l }}</option>{% endfor %}</select></div>
+              <div class="col-sm-4"><label class="visually-hidden" for="i_tech_{{ i.id }}">Técnico</label>{{ tech_select('assigned_to_id', 'i_tech_' ~ i.id) }}</div>
+              <div class="col-sm-4 d-flex gap-2">
+                <button class="btn btn-sm btn-primary flex-grow-1" type="submit"><i class="fas fa-arrow-right me-1"></i>Hacer OT</button>
+                <button class="btn btn-sm btn-outline-secondary ss-discard" type="button" data-url="{{ url_for('sencillo.incident_discard', incident_id=i.id) }}" title="Descartar o cerrar sin OT" aria-label="Descartar o cerrar sin OT"><i class="fas fa-ban"></i></button>
+              </div>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="ss-empty"><i class="fas fa-circle-check"></i>No hay avisos esperando. ¡Bien!</div>{% endif %}
+      <div class="ss-actions"><span class="ss-status" role="status"></span></div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if can.order_create %}
+  <section class="ss-sec" id="ss-crear-ot">
+    <form method="post" class="ss-card ss-form ss-action" data-url="{{ url_for('sencillo.order_create') }}" data-reset novalidate>
+      <div class="ss-kicker">Mantenimiento</div>
+      <h2 class="ss-h2"><i class="fas fa-file-circle-plus text-primary me-2"></i>Crear una orden de trabajo</h2>
+      <p class="ss-hint">Para trabajos que no vinieron de un aviso: hallazgos de ronda, mejoras, apoyo a producción.</p>
+      <div class="ss-step"><label class="form-label" for="o_problem_description">¿Qué hay que hacer? <span class="ss-req">obligatorio</span></label>
+        <textarea class="form-control form-control-lg" name="problem_description" id="o_problem_description" rows="2" required></textarea></div>
+      <div class="ss-step"><label class="form-label" for="o_equipment_id">¿En qué equipo?</label>{{ equipo_select('equipment_id', 'o_equipment_id', empty='— No aplica / no está registrado —') }}</div>
+      <div class="ss-step row g-2">
+        <div class="col-sm-6"><label class="form-label" for="o_priority_level">Prioridad</label>
+          <select class="form-select" name="priority_level" id="o_priority_level" data-no-add>{% for k, l in levels %}<option value="{{ k }}" {{ 'selected' if k == 'P2' }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-sm-6"><label class="form-label" for="o_assigned_to_id">¿Quién la hace?</label>{{ tech_select('assigned_to_id', 'o_assigned_to_id') }}</div>
+      </div>
+      <div class="ss-actions"><button class="btn btn-primary btn-lg" type="submit"><i class="fas fa-plus me-2"></i>Crear OT</button><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if can.order_assign %}
+  <section class="ss-sec" id="ss-ordenes-abiertas">
+    <div class="ss-card ss-wide">
+      <div class="ss-kicker">Mantenimiento</div>
+      <h2 class="ss-h2"><i class="fas fa-list-check text-primary me-2"></i>Órdenes abiertas</h2>
+      <p class="ss-hint">Asigna las pendientes y valida las terminadas. «Ver» abre la orden completa en una ventana.</p>
+      {% if open_orders %}
+      <div class="vstack gap-2">
+        {% for o in open_orders %}
+        <div class="ss-row">
+          <div class="flex-grow-1">
+            <div><strong>{{ o.number }}</strong> {{ state_badge('work_order', o.status) }}
+              {% if o.priority_level %}<span class="badge bg-light text-dark border ms-1">{{ o.priority_level }}</span>{% endif %}</div>
+            <div class="small text-muted">{{ (o.equipment.code ~ ' · ' ~ o.equipment.name) if o.equipment else (o.temporary_location or '') }} — {{ (o.problem_description or '')|truncate(90) }}</div>
+            <div class="small">{{ ('Asignada a ' ~ (o.assigned_to.full_name or o.assigned_to.username)) if o.assigned_to else 'Sin asignar' }}</div>
+          </div>
+          <div class="d-flex gap-2 flex-shrink-0 align-items-center flex-wrap justify-content-end">
+            {% if o.status in ('open', 'assigned') %}
+            <form method="post" class="d-flex gap-1 ss-action" data-url="{{ url_for('sencillo.order_assign', order_id=o.id) }}" novalidate>
+              <label class="visually-hidden" for="oa_{{ o.id }}">Asignar a</label>{{ tech_select('assigned_to_id', 'oa_' ~ o.id, empty='Asignar a…') }}
+              <button class="btn btn-sm btn-outline-primary" type="submit">OK</button>
+            </form>
+            {% endif %}
+            <a class="btn btn-sm {{ 'btn-success' if o.status == 'completed' else 'btn-outline-secondary' }}" href="{{ url_for('work_orders.view_order', id=o.id) }}">{{ 'Validar' if o.status == 'completed' else 'Ver' }}</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="ss-empty"><i class="fas fa-circle-check"></i>No hay órdenes abiertas.</div>{% endif %}
+      <div class="ss-actions"><span class="ss-status" role="status"></span></div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if show_orders %}
+  <section class="ss-sec" id="ss-ordenes">
+    <div class="ss-card">
+      <div class="ss-kicker">Mantenimiento</div>
+      <h2 class="ss-h2"><i class="fas fa-screwdriver-wrench text-primary me-2"></i>Mis órdenes de trabajo</h2>
+      {% if my_orders %}
+      <div class="vstack gap-2">
+      {% for o in my_orders %}
+        <div class="ss-row">
+          <div><strong>{{ o.number }}</strong> · {{ o.equipment.name if o.equipment else (o.temporary_location or '') }}
+            <div class="small text-muted">{{ (o.problem_description or '')|truncate(110) }}</div></div>
+          <div class="d-flex gap-2 flex-shrink-0">
+            {% if o.status == 'assigned' %}<form method="POST" action="{{ url_for('work_orders.start_order', id=o.id) }}"><button class="btn btn-primary">Iniciar</button></form>{% endif %}
+            {% if o.status == 'in_progress' %}<a class="btn btn-success" href="{{ url_for('work_orders.complete_order', id=o.id) }}">Terminar</a>{% endif %}
+            <a class="btn btn-outline-secondary" href="{{ url_for('work_orders.view_order', id=o.id) }}">Ver</a>
+          </div>
+        </div>
+      {% endfor %}
+      </div>
+      {% else %}<div class="ss-empty"><i class="fas fa-mug-hot"></i>No tienes órdenes asignadas por ahora.</div>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if show_due %}
+  <section class="ss-sec" id="ss-preventivos">
+    <div class="ss-card">
+      <div class="ss-kicker">Mantenimiento</div>
+      <h2 class="ss-h2"><i class="fas fa-calendar-check text-success me-2"></i>Preventivos de hoy y vencidos</h2>
+      {% if due %}
+      <div class="vstack gap-2">
+      {% for s in due %}
+        <div class="ss-row">
+          <div><strong>{{ s.equipment.code if s.equipment else '' }}</strong> · {{ s.group.name if s.group else '' }}
+            <div class="small text-muted">Fecha: {{ format_date(s.next_due_date) if s.next_due_date else '—' }}</div></div>
+          {% if s.group and s.equipment %}<a class="btn btn-success flex-shrink-0" href="{{ url_for('preventive.execute_group_for_equipment', group_id=s.group_id, equipment_id=s.equipment_id) }}">Ejecutar</a>{% endif %}
+        </div>
+      {% endfor %}
+      </div>
+      {% else %}<div class="ss-empty"><i class="fas fa-circle-check"></i>Nada vence hoy ni mañana.</div>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if can.external %}
+  <section class="ss-sec" id="ss-servicio">
+    <form method="post" class="ss-card ss-form ss-action" data-url="{{ url_for('sencillo.external_service') }}" data-reset novalidate>
+      <div class="ss-kicker">Mantenimiento</div>
+      <h2 class="ss-h2"><i class="fas fa-truck text-secondary me-2"></i>Registrar un servicio externo</h2>
+      <p class="ss-hint">Trabajo de un proveedor (reparación, calibración, estudio). Se convierte a la moneda base con la tasa del día.</p>
+      <div class="ss-step"><label class="form-label" for="s_title">¿Qué servicio es? <span class="ss-req">obligatorio</span></label>
+        <input class="form-control form-control-lg" name="title" id="s_title" maxlength="200" required placeholder="Ej. Reparación de tarjeta de control"></div>
+      <div class="ss-step"><label class="form-label" for="s_provider_name">¿Quién lo da? <span class="ss-req">obligatorio</span></label>
+        <input class="form-control" name="provider_name" id="s_provider_name" maxlength="200" required></div>
+      <div class="ss-step row g-2">
+        <div class="col-sm-6"><label class="form-label" for="s_equipment_id">Equipo</label>{{ equipo_select('equipment_id', 's_equipment_id', empty='— Ninguno —') }}</div>
+        <div class="col-sm-6"><label class="form-label" for="s_work_order_id">Ligar a una OT</label>{{ ot_select('work_order_id', 's_work_order_id') }}</div>
+        <div class="col-sm-4"><label class="form-label" for="s_cost">Costo</label><input class="form-control" type="number" min="0" step="any" name="cost" id="s_cost"></div>
+        <div class="col-sm-4"><label class="form-label" for="s_currency_code">Moneda</label>
+          <select class="form-select" name="currency_code" id="s_currency_code">{% for c in currencies %}<option value="{{ c.code }}" {{ 'selected' if c.code == base_currency }}>{{ c.code }} · {{ c.name }}</option>{% endfor %}</select></div>
+        <div class="col-sm-4"><label class="form-label" for="s_start_date">Inicio</label><input class="form-control" type="date" name="start_date" id="s_start_date"></div>
+      </div>
+      <div class="ss-step"><label class="form-label" for="s_description">Detalle</label><textarea class="form-control" name="description" id="s_description" rows="2"></textarea></div>
+      <div class="ss-actions"><button class="btn btn-secondary btn-lg" type="submit"><i class="fas fa-floppy-disk me-2"></i>Registrar servicio</button><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+  {% endif %}
+
+  {# ============================== ALMACÉN ============================== #}
+  {% if can.material %}
+  <section class="ss-sec" id="ss-salida">
+    <form method="post" class="ss-card ss-form ss-action" data-url="{{ url_for('sencillo.material_out') }}" data-reset novalidate>
+      <div class="ss-kicker">Almacén</div>
+      <h2 class="ss-h2"><i class="fas fa-dolly text-warning me-2"></i>Sacar material del almacén</h2>
+      <p class="ss-hint">Descuenta la existencia y, si eliges la orden, el costo queda cargado a ella.</p>
+      <div class="ss-step"><label class="form-label" for="m_spare_part_id">¿Qué sale? <span class="ss-req">obligatorio</span></label>{{ part_select('spare_part_id', 'm_spare_part_id') }}</div>
+      <div class="ss-step"><label class="form-label" for="m_quantity">¿Cuánto? <span class="ss-req">obligatorio</span></label>
+        <input class="form-control form-control-lg" type="number" min="0.01" step="any" name="quantity" id="m_quantity" required></div>
+      <div class="ss-step"><label class="form-label" for="m_work_order_id">¿Para qué orden?</label>{{ ot_select('work_order_id', 'm_work_order_id', empty='— Sin orden (uso general) —') }}</div>
+      <div class="ss-actions"><button class="btn btn-warning btn-lg" type="submit"><i class="fas fa-arrow-right-from-bracket me-2"></i>Registrar salida</button><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+
+  <section class="ss-sec" id="ss-entrada">
+    <form method="post" class="ss-card ss-form ss-action" data-url="{{ url_for('sencillo.material_in') }}" data-reset novalidate>
+      <div class="ss-kicker">Almacén</div>
+      <h2 class="ss-h2"><i class="fas fa-truck-ramp-box text-success me-2"></i>Recibir material</h2>
+      <p class="ss-hint">Compras, devoluciones o conteos. Si la refacción no existe, elige «Es nueva» y se despliega su alta.</p>
+      <div class="ss-step"><label class="form-label" for="n_spare_part_id">¿Qué llegó? <span class="ss-req">obligatorio</span></label>{{ part_select('spare_part_id', 'n_spare_part_id', with_new=True) }}
+        <div class="ss-sub mt-2" data-when="nueva" hidden>
+          <div class="row g-2">
+            <div class="col-md-6"><label class="form-label" for="n_new_name">Nombre <span class="ss-req">obligatorio</span></label><input class="form-control" name="new_name" id="n_new_name" maxlength="200" data-sub-required></div>
+            <div class="col-md-3"><label class="form-label" for="n_new_unit">Unidad</label>
+              <select class="form-select" name="new_unit" id="n_new_unit" data-no-add>{% for u in unit_choices() %}<option value="{{ u.code }}" {{ 'selected' if u.code == 'pza' }}>{{ u.label }}</option>{% endfor %}</select></div>
+            <div class="col-md-3"><label class="form-label" for="n_new_price">Precio</label><input class="form-control" type="number" min="0" step="any" name="new_price" id="n_new_price"></div>
+            <div class="col-md-6"><label class="form-label" for="n_new_brand">Marca</label><input class="form-control" name="new_brand" id="n_new_brand" maxlength="100"></div>
+            <div class="col-md-6"><label class="form-label" for="n_new_minimum">Mínimo</label><input class="form-control" type="number" min="0" step="any" name="new_minimum" id="n_new_minimum"></div>
+          </div>
+        </div></div>
+      <div class="ss-step"><label class="form-label" for="n_quantity">¿Cuánto llegó? <span class="ss-req">obligatorio</span></label>
+        <input class="form-control form-control-lg" type="number" min="0.01" step="any" name="quantity" id="n_quantity" required></div>
+      <div class="ss-step"><label class="form-label" for="n_reference">Factura u orden de compra</label><input class="form-control" name="reference" id="n_reference" maxlength="100"></div>
+      <div class="ss-actions"><button class="btn btn-success btn-lg" type="submit"><i class="fas fa-arrow-right-to-bracket me-2"></i>Registrar entrada</button><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if can.tools %}
+  <section class="ss-sec" id="ss-herramientas">
+    <div class="ss-card">
+      <div class="ss-kicker">Herramientas</div>
+      <h2 class="ss-h2"><i class="fas fa-toolbox text-info me-2"></i>Prestar o devolver herramienta</h2>
+      <form method="post" class="ss-form ss-action" data-url="{{ url_for('sencillo.tool_checkout') }}" data-reload novalidate>
+        <div class="row g-2 align-items-end">
+          <div class="col-md-6"><label class="form-label" for="t_tool_id">Herramienta disponible <span class="ss-req">obligatorio</span></label>
+            <select class="form-select" name="tool_id" id="t_tool_id" required data-no-add><option value="">—</option>
+              {% for t in tools %}<option value="{{ t.id }}">{{ t.code }} · {{ t.name }} ({{ t.available_quantity }} disp.)</option>{% endfor %}</select></div>
+          <div class="col-md-4"><label class="form-label" for="t_work_order_id">Para la OT</label>{{ ot_select('work_order_id', 't_work_order_id') }}</div>
+          <div class="col-md-2"><button class="btn btn-info w-100" type="submit">Pedir</button></div>
+        </div>
+        <div class="ss-actions"><span class="ss-status" role="status"></span></div>
+      </form>
+      <h3 class="h6 mt-4">Las tengo yo</h3>
+      {% if my_tools %}
+      <div class="vstack gap-2">
+        {% for u in my_tools %}
+        <form method="post" class="ss-row ss-action ss-rowform" data-url="{{ url_for('sencillo.tool_checkin', usage_id=u.id) }}" novalidate>
+          <div><strong>{{ u.tool.name }}</strong><div class="small text-muted">Desde {{ format_datetime(u.created_at) if u.created_at else '' }}</div></div>
+          <div class="d-flex gap-2"><label class="visually-hidden" for="tc_{{ u.id }}">Estado</label>
+            <select class="form-select form-select-sm" name="returned_condition" id="tc_{{ u.id }}" data-no-add><option>OK</option><option>Dañada</option><option>Requiere calibración</option></select>
+            <button class="btn btn-sm btn-outline-success" type="submit">Devolver</button></div>
+        </form>
+        {% endfor %}
+      </div>
+      {% else %}<div class="ss-empty small"><i class="fas fa-circle-check"></i>No tienes herramientas prestadas.</div>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {# ============================== EQUIPOS ============================== #}
+  {% if can.lookup %}
+  <section class="ss-sec" id="ss-consulta">
+    <div class="ss-card ss-wide">
+      <div class="ss-kicker">Equipos</div>
+      <h2 class="ss-h2"><i class="fas fa-magnifying-glass text-primary me-2"></i>Consultar un equipo</h2>
+      <p class="ss-hint">Escribe parte del código, nombre o serie: ves su estado, órdenes abiertas, últimos trabajos, próximos preventivos y refacciones.</p>
+      <label class="visually-hidden" for="ssLookup">Buscar equipo</label>
+      <input type="search" class="form-control form-control-lg" id="ssLookup" placeholder="Ej. CMP-01 o compresor" autocomplete="off" data-url="{{ url_for('sencillo.equipment_lookup') }}">
+      <div id="ssLookupResult" class="mt-3" aria-live="polite"></div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if can_equipment %}
+  <section class="ss-sec" id="ss-equipo">
+    <form method="post" class="ss-card ss-form ss-auto" id="ssEquipo" data-url="{{ url_for('sencillo.equipment_save') }}" novalidate>
+      <div class="ss-kicker">Equipos</div>
+      <h2 class="ss-h2"><i class="fas fa-microchip text-primary me-2"></i>Dar de alta un equipo</h2>
+      <p class="ss-hint">Al completar lo obligatorio se guarda solo. Después se abren: ubicación, refacciones, componentes y planes.</p>
+      <input type="hidden" name="id" value="">
+      <div class="ss-step"><label class="form-label" for="e_name">Nombre del equipo <span class="ss-req">obligatorio</span></label>
+        <input class="form-control form-control-lg" name="name" id="e_name" maxlength="200" required placeholder="Ej. Compresor de tornillo 2"></div>
+      <div class="ss-step"><label class="form-label" for="e_category">Tipo de equipo <span class="ss-req">obligatorio</span></label>
+        <input class="form-control" name="category" id="e_category" maxlength="100" required list="ssCategories" placeholder="Ej. Compresor">
+        <datalist id="ssCategories">{% for c in equipment|map(attribute='category')|select|unique|sort %}<option value="{{ c }}">{% endfor %}</datalist></div>
+      <div class="ss-step"><span class="form-label d-block">¿Qué tan crítico es? <span class="ss-req">obligatorio</span></span>
+        <div class="btn-group ss-choice" role="radiogroup" aria-label="Criticidad">
+          <input type="radio" class="btn-check" name="criticality" id="e_crit_A" value="A" required><label class="btn btn-outline-danger" for="e_crit_A">A · si falla para la planta</label>
+          <input type="radio" class="btn-check" name="criticality" id="e_crit_B" value="B"><label class="btn btn-outline-warning" for="e_crit_B">B · afecta, hay cómo seguir</label>
+          <input type="radio" class="btn-check" name="criticality" id="e_crit_C" value="C"><label class="btn btn-outline-secondary" for="e_crit_C">C · poco impacto</label>
+        </div></div>
+      <div class="ss-step"><label class="form-label" for="e_code">Código <small class="text-muted">(vacío = el sistema lo sugiere)</small></label>
+        <input class="form-control" name="code" id="e_code" maxlength="50"></div>
+      <div class="ss-actions"><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+
+  <section class="ss-sec ss-locked" id="ss-ubicacion" data-after="ssEquipo">
+    <form method="post" class="ss-card ss-form ss-auto" id="ssUbicacion" data-url="{{ url_for('sencillo.equipment_save') }}" novalidate>
+      <div class="ss-kicker">Equipos · complementario</div>
+      <h2 class="ss-h2"><i class="fas fa-location-dot text-success me-2"></i>¿Dónde está y quién lo hizo?</h2>
+      <p class="ss-hint">Cada cambio se guarda solo. El botón <i class="fas fa-plus"></i> da de alta una ubicación o un sistema sin salir de aquí.</p>
+      <input type="hidden" name="id" value="">
+      <div class="row g-3">
+        <div class="col-md-6"><label class="form-label" for="u_location_id">Ubicación</label>
+          <select class="form-select" name="location_id" id="u_location_id"><option value="">—</option>
+            {% for l in locations %}<option value="{{ l.id }}">{{ l.code }} · {{ l.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="form-label" for="u_system_id">Sistema</label>
+          <select class="form-select" name="system_id" id="u_system_id"><option value="">—</option>
+            {% for s in systems %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-6"><label class="form-label" for="u_plant_section">Línea o sección</label><input class="form-control" name="plant_section" id="u_plant_section" maxlength="100"></div>
+        <div class="col-md-6"><label class="form-label" for="u_manufacturer">Fabricante</label><input class="form-control" name="manufacturer" id="u_manufacturer" maxlength="100"></div>
+        <div class="col-md-6"><label class="form-label" for="u_model">Modelo</label><input class="form-control" name="model" id="u_model" maxlength="100"></div>
+        <div class="col-md-6"><label class="form-label" for="u_serial_number">Número de serie</label><input class="form-control" name="serial_number" id="u_serial_number" maxlength="100"></div>
+      </div>
+      <div class="ss-actions"><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+
+  <section class="ss-sec ss-locked" id="ss-refacciones" data-after="ssEquipo">
+    <form method="post" class="ss-card ss-form" id="ssRefaccion" data-url-tpl="{{ url_for('sencillo.equipment_part', equipment_id=0) }}" novalidate>
+      <div class="ss-kicker">Equipos · complementario</div>
+      <h2 class="ss-h2"><i class="fas fa-gears text-warning me-2"></i>Refacciones del equipo</h2>
+      <p class="ss-hint">Elige una que ya exista o «nueva» para darla de alta aquí mismo.</p>
+      <div class="row g-2 align-items-end">
+        <div class="col-md-8"><label class="form-label" for="r_spare_part_id">Refacción</label>
+          <select class="form-select" name="spare_part_id" id="r_spare_part_id" data-no-add><option value="">—</option>
+            {% if can_parts %}<option value="nueva">➕ Nueva refacción…</option>{% endif %}
+            {% for p in parts %}<option value="{{ p.id }}">{{ p.code }} · {{ p.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="form-label" for="r_quantity">Cantidad</label><input class="form-control" type="number" min="0.01" step="any" name="quantity" id="r_quantity" value="1"></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Agregar</button></div>
+      </div>
+      <div class="ss-sub" id="ssNuevaRef" hidden>
+        <h3 class="h6 mt-3"><i class="fas fa-plus me-1"></i>Refacción nueva</h3>
+        <div class="row g-2">
+          <div class="col-md-6"><label class="form-label" for="r_new_name">Nombre <span class="ss-req">obligatorio</span></label><input class="form-control" name="new_name" id="r_new_name" maxlength="200" data-sub-required></div>
+          <div class="col-md-3"><label class="form-label" for="r_new_unit">Unidad</label>
+            <select class="form-select" name="new_unit" id="r_new_unit" data-no-add>{% for u in unit_choices() %}<option value="{{ u.code }}" {{ 'selected' if u.code == 'pza' }}>{{ u.label }}</option>{% endfor %}</select></div>
+          <div class="col-md-3"><label class="form-label" for="r_new_price">Precio unitario</label><input class="form-control" type="number" min="0" step="any" name="new_price" id="r_new_price"></div>
+          <div class="col-md-4"><label class="form-label" for="r_new_brand">Marca</label><input class="form-control" name="new_brand" id="r_new_brand" maxlength="100"></div>
+          <div class="col-md-4"><label class="form-label" for="r_new_stock">Existencia actual</label><input class="form-control" type="number" min="0" step="any" name="new_stock" id="r_new_stock"></div>
+          <div class="col-md-4"><label class="form-label" for="r_new_minimum">Mínimo</label><input class="form-control" type="number" min="0" step="any" name="new_minimum" id="r_new_minimum"></div>
+        </div>
+      </div>
+      <ul class="ss-list" id="ssRefList" aria-live="polite"></ul>
+      <div class="ss-actions"><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+
+  <section class="ss-sec ss-locked" id="ss-componentes" data-after="ssEquipo">
+    <form method="post" class="ss-card ss-form" id="ssComponente" data-url-tpl="{{ url_for('sencillo.equipment_component', equipment_id=0) }}" novalidate>
+      <div class="ss-kicker">Equipos · complementario</div>
+      <h2 class="ss-h2"><i class="fas fa-puzzle-piece text-info me-2"></i>Partes del equipo (componentes)</h2>
+      <p class="ss-hint">Motor, bomba, reductor… Elige uno que ya exista o «nuevo».</p>
+      <div class="row g-2 align-items-end">
+        <div class="col-md-10"><label class="form-label" for="c_component_id">Componente</label>
+          <select class="form-select" name="component_id" id="c_component_id" data-no-add><option value="">—</option><option value="nuevo">➕ Nuevo componente…</option>
+            {% for e in equipment %}<option value="{{ e.id }}">{{ e.code }} · {{ e.name }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Agregar</button></div>
+      </div>
+      <div class="ss-sub" id="ssNuevoComp" hidden>
+        <h3 class="h6 mt-3"><i class="fas fa-plus me-1"></i>Componente nuevo</h3>
+        <div class="row g-2">
+          <div class="col-md-5"><label class="form-label" for="c_new_name">Nombre <span class="ss-req">obligatorio</span></label><input class="form-control" name="new_name" id="c_new_name" maxlength="200" data-sub-required></div>
+          <div class="col-md-4"><label class="form-label" for="c_new_category">Tipo</label><input class="form-control" name="new_category" id="c_new_category" maxlength="100" placeholder="Motor eléctrico"></div>
+          <div class="col-md-3"><label class="form-label" for="c_new_manufacturer">Fabricante</label><input class="form-control" name="new_manufacturer" id="c_new_manufacturer" maxlength="100"></div>
+        </div>
+      </div>
+      <ul class="ss-list" id="ssCompList" aria-live="polite"></ul>
+      <div class="ss-actions"><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+
+  {% if can.plans %}
+  <section class="ss-sec ss-locked" id="ss-planes" data-after="ssEquipo">
+    <form method="post" class="ss-card ss-form" id="ssPlanes" data-url-tpl="{{ url_for('sencillo.equipment_plans', equipment_id=0) }}" novalidate>
+      <div class="ss-kicker">Equipos · complementario</div>
+      <h2 class="ss-h2"><i class="fas fa-calendar-plus text-success me-2"></i>¿Qué preventivos lleva?</h2>
+      <p class="ss-hint">Marca los planes que le aplican; desde hoy aparece en el calendario con sus fechas.</p>
+      {% if plans %}
+      <div class="ss-checks">
+        {% for g in plans %}<div class="form-check"><input class="form-check-input" type="checkbox" name="group_ids" value="{{ g.id }}" id="g_{{ g.id }}"><label class="form-check-label" for="g_{{ g.id }}">{{ g.name }}</label></div>{% endfor %}
+      </div>
+      {% else %}<div class="ss-empty small"><i class="fas fa-circle-info"></i>Aún no hay planes preventivos. Créalos en el modo completo › Planificar.</div>{% endif %}
+      <div class="ss-actions"><button class="btn btn-success" type="submit"><i class="fas fa-check me-1"></i>Agregar a los planes</button><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="ss-sec ss-locked" id="ss-fin-equipo" data-after="ssEquipo">
+    <div class="ss-card text-center">
+      <h2 class="ss-h2"><i class="fas fa-flag-checkered text-success me-2"></i>¡Listo!</h2>
+      <p class="ss-hint">El equipo quedó registrado con todo lo que capturaste.</p>
+      <div class="d-flex flex-wrap gap-2 justify-content-center">
+        <a class="btn btn-outline-primary btn-lg" id="ssVerEquipo" href="#" hidden><i class="fas fa-eye me-1"></i>Ver el equipo</a>
+        <button class="btn btn-success btn-lg" type="button" id="ssOtroEquipo"><i class="fas fa-plus me-1"></i>Dar de alta otro</button>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if can.reading %}
+  <section class="ss-sec" id="ss-lectura">
+    <form method="post" class="ss-card ss-form ss-action" data-url="{{ url_for('sencillo.reading') }}" data-reset novalidate>
+      <div class="ss-kicker">Equipos</div>
+      <h2 class="ss-h2"><i class="fas fa-gauge-high text-info me-2"></i>Registrar horómetro</h2>
+      <p class="ss-hint">Las horas reales mejoran el cálculo de vida útil y los preventivos por uso.</p>
+      <div class="ss-step"><label class="form-label" for="h_equipment_id">Equipo <span class="ss-req">obligatorio</span></label>{{ equipo_select('equipment_id', 'h_equipment_id', required=True) }}</div>
+      <div class="ss-step"><label class="form-label" for="h_reading_value">Lectura en horas <span class="ss-req">obligatorio</span></label>
+        <input class="form-control form-control-lg" type="number" min="0" step="any" name="reading_value" id="h_reading_value" required></div>
+      <div class="ss-step"><div class="form-check"><input class="form-check-input" type="checkbox" name="confirm_lower" value="1" id="h_confirm_lower"><label class="form-check-label" for="h_confirm_lower">El horómetro se reinició o cambió (aceptar una lectura menor)</label></div></div>
+      <div class="ss-actions"><button class="btn btn-info btn-lg" type="submit"><i class="fas fa-floppy-disk me-2"></i>Guardar lectura</button><span class="ss-status" role="status"></span></div>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="ss-sec ss-end" id="ss-fin">
+    <div class="text-center text-muted">
+      <p class="mb-2">Eso es todo lo del día a día.</p>
+      <a class="btn btn-outline-secondary" href="#ss-inicio"><i class="fas fa-arrow-up me-1"></i>Volver arriba</a>
+      <form method="POST" action="{{ url_for('sencillo.toggle') }}" class="d-inline"><input type="hidden" name="modo" value="completo">
+        <button class="btn btn-link">Ir al modo completo</button></form>
+    </div>
+  </section>
+</div>
+<script src="{{ url_for('static', filename='js/simple.js', v=app_version) }}" defer></script>
+{% endblock %}

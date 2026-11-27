@@ -56,7 +56,14 @@ if not DATA_DIR.startswith(('\\', '//')):
 # Elige la dirección del servidor que responda (\\\\mercury o su IP) y nunca impide arrancar
 import data_paths  # noqa: E402
 DATA_PRIMARY = DATA_DIR
-DATA_STATE = data_paths.resolve(DATA_PRIMARY, LOCAL_DIR) if os.environ.get('DB_ENGINE', 'sqlite' if IS_FROZEN else 'mysql').lower() == 'sqlite' \
+def _db_engine():
+    """sqlite salvo que se pida MySQL a propósito con DB_ENGINE=mysql. Antes, en desarrollo, se iba a MySQL por
+    defecto y tomaba DB_NAME de variables globales de OTROS sistemas (p. ej. una base contable): SAMI creaba ahí
+    sus tablas. Ahora sin DB_ENGINE explícito siempre es la base SQLite propia."""
+    return (os.environ.get('DB_ENGINE') or 'sqlite').lower()
+
+
+DATA_STATE = data_paths.resolve(DATA_PRIMARY, LOCAL_DIR) if _db_engine() == 'sqlite' \
     else {'online': True, 'path': DATA_PRIMARY, 'primary': DATA_PRIMARY, 'identity': None, 'tried': []}
 DATA_OFFLINE = not DATA_STATE['online']
 # Sin conexión no se toca la red: todo lo que sea de trabajo va a la carpeta local
@@ -175,7 +182,7 @@ def build_database_uri(db_name=None):
     if explicit and not db_name:
         return explicit
 
-    engine = os.environ.get('DB_ENGINE', 'sqlite' if IS_FROZEN else 'mysql').lower()
+    engine = _db_engine()
     if engine == 'sqlite':
         # SQLITE_NAME propio: DB_NAME puede venir de variables globales de otros sistemas
         filename = (db_name or os.environ.get('SQLITE_NAME') or 'sami') + '.db'

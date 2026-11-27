@@ -151,7 +151,7 @@
         document.documentElement.classList.toggle('sw-lock', stack.length > 0);
     }
 
-    function open(href, label, opener) {
+    function open(href, label, opener, opts) {
         ensureRoot();
         if (stack.length >= 8) closeAbove(stack.length - 2);   // límite razonable de ventanas apiladas
         var el = document.createElement('section');
@@ -171,7 +171,7 @@
             '<div class="sw-body"><div class="sw-loading"><div class="spinner-border text-primary" role="status"></div></div>' +
             '<iframe title="Ventana" loading="eager"></iframe></div>';
         var w = {el: el, frame: el.querySelector('iframe'), title: label || 'Cargando…', loads: 0, submitted: false, dirty: false,
-                 href: href};
+                 href: href, onClose: opts && opts.onClose};
         el.querySelector('.sw-tab').href = href;
         el.querySelector('.sw-close').addEventListener('click', function () { close(w); });
         el.querySelector('.sw-max').addEventListener('click', function () {
@@ -230,6 +230,11 @@
         stack.slice(i).forEach(function (x) { x.el.remove(); });
         stack.length = i;
         renderHeaders();
+        if (w.onClose) {                                          // quien la abrió decide (p. ej. botón «+»)
+            try { w.onClose(dirty, messages || []); } catch (e) { /* nada */ }
+            if (dirty && messages && messages.length) toast(messages);
+            return;
+        }
         if (!dirty) return;
         if (stack.length) {                                       // actualiza la ventana de abajo
             var below = stack[stack.length - 1];
@@ -281,7 +286,7 @@
     }
 
     window.SamiWindows = {
-        open: function (href, label, opener) { return open(href, label, opener); },
+        open: function (href, label, opener, opts) { return open(href, label, opener, opts); },
         isSection: isSection,
         navigate: navigate,
         closeFrom: function (win) { var i = frameIndex(win); if (i >= 0) close(stack[i]); },

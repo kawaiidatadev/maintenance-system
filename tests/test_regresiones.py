@@ -5,6 +5,8 @@
 * Base nueva de entorno sin monedas (FOREIGN KEY al generar ejemplos) -> test_sample_data.test_fresh_environment_*
 * Guardar notificaciones borraba zona horaria/formatos; Brevo duplicado en el título -> test_rates
 * Node fallaba al revisar JS en carpeta de red -> test_captura.test_browser_scripts_are_valid_javascript
+* Scripts de prueba escribían tablas en el MySQL de otro sistema (DB_NAME global) -> test_v213.test_dev_never_uses_other_systems_mysql
+* El autoguardado del modo sencillo no corría: form.id lo tapaba el campo oculto name="id" -> aquí abajo
 Aquí: reglas generales que evitan que vuelvan por otro lado.
 """
 import os
@@ -60,3 +62,15 @@ def test_build_script_guards():
                    'if ((Test-Path $out) -and -not $Force)', 'SAMI.exe --check falló', '.Length -lt 10MB'):
         assert needle in script, needle
     assert '_build\\tmp' not in script and '$build "tmp"' not in script     # nada de temporales en la red
+
+
+def test_scripts_never_read_form_id():
+    """En un formulario con un campo name="id", ``form.id`` devuelve ese campo y no el id del formulario."""
+    static = os.path.join(ROOT, 'app', 'static', 'js')
+    bad = []
+    for name in os.listdir(static):
+        if name.endswith('.js') and not name.endswith('.min.js'):
+            text = open(os.path.join(static, name), encoding='utf-8', errors='replace').read()
+            if re.search(r'(form|f|frm)\.id(?!\s*=)', text):
+                bad.append(name)
+    assert not bad, f'Usa getAttribute("id") en: {bad}'

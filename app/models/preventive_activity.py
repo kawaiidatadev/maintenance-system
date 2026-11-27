@@ -28,6 +28,12 @@ class PreventiveActivity(db.Model):
     is_legal_requirement = db.Column(db.Boolean, default=False)
     legal_reference = db.Column(db.String(100))
     is_active = db.Column(db.Boolean, default=True)
+    # Medición (v2.13): unidad estandarizada, rango esperado y si exige foto (None = sí, si es medición)
+    measure_unit_id = db.Column(db.Integer, db.ForeignKey('units_of_measure.id'), nullable=True)
+    measure_min = db.Column(db.Float)
+    measure_max = db.Column(db.Float)
+    photo_required = db.Column(db.Boolean, nullable=True)
+    measure_unit = db.relationship('UnitOfMeasure', foreign_keys=[measure_unit_id])
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     # Relaciones

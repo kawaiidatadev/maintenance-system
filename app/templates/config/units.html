@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Unidades de medida{% endblock %}
+{% block content %}
+{% set crumbs = ['Datos', 'Unidades de medida'] %}{% include 'config/_crumbs.html' %}
+<h2 class="mb-1"><i class="fas fa-ruler-combined me-2"></i>Unidades de medida</h2>
+<p class="text-muted mb-3">Una sola forma de escribir cada unidad. Si alguien captura «PZAS», «piezas» o «pcs», el sistema guarda <strong>pza</strong>.
+Las marcadas como <strong>medición</strong> se usan en actividades que leen un instrumento (temperatura, presión, corriente…)
+{% if photo_rule %}y piden <strong>foto obligatoria</strong> al terminarlas{% else %}<span class="text-warning">(la foto obligatoria está apagada)</span>{% endif %}.</p>
+{% set can_edit = has_perm('settings', 'configurar') %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card"><div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light"><tr><th>Unidad</th><th>Nombre</th><th>Tipo</th><th class="text-center">Medición</th><th>También se reconoce como</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
+        <tbody>
+        {% for u in rows %}
+          <tr class="{{ 'text-muted' if not u.is_active }}">
+            <td><strong>{{ u.code }}</strong></td><td>{{ u.name }}</td><td>{{ u.magnitude_label }}</td>
+            <td class="text-center">{% if u.is_measurement %}<i class="fas fa-camera text-primary" title="Pide foto al medir"></i>{% endif %}</td>
+            <td class="small text-muted">{{ u.alias_list()|join(', ')|truncate(70) }}</td>
+            {% if can_edit %}<td class="text-end text-nowrap">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#u{{ u.id }}" aria-label="Editar {{ u.code }}"><i class="fas fa-pen"></i></button>
+              <form method="POST" class="d-inline"><input type="hidden" name="unit_id" value="{{ u.id }}">
+                <button class="btn btn-sm btn-outline-{{ 'warning' if u.is_active else 'success' }}" name="action" value="{{ 'hide' if u.is_active else 'show' }}">{{ 'Ocultar' if u.is_active else 'Mostrar' }}</button></form>
+            </td>{% endif %}
+          </tr>
+          {% if can_edit %}<tr class="collapse" id="u{{ u.id }}"><td colspan="6">
+            <form method="POST" class="row g-2"><input type="hidden" name="action" value="edit"><input type="hidden" name="unit_id" value="{{ u.id }}">
+              <div class="col-md-2"><input class="form-control form-control-sm" name="unit_code" value="{{ u.code }}" maxlength="20" aria-label="Abreviatura" required></div>
+              <div class="col-md-3"><input class="form-control form-control-sm" name="unit_name" value="{{ u.name }}" maxlength="80" aria-label="Nombre" required></div>
+              <div class="col-md-2"><select class="form-select form-select-sm" name="magnitude" aria-label="Tipo">{% for k, l in magnitudes %}<option value="{{ k }}" {{ 'selected' if k == u.magnitude }}>{{ l }}</option>{% endfor %}</select></div>
+              <div class="col-md-3"><input class="form-control form-control-sm" name="aliases" value="{{ u.aliases or '' }}" aria-label="Otras escrituras"></div>
+              <div class="col-md-1 form-check pt-1"><input class="form-check-input" type="checkbox" name="is_measurement" id="m{{ u.id }}" {{ 'checked' if u.is_measurement }}><label class="form-check-label small" for="m{{ u.id }}">Medición</label></div>
+              <div class="col-md-1"><button class="btn btn-sm btn-primary w-100">Guardar</button></div>
+            </form></td></tr>{% endif %}
+        {% endfor %}
+        </tbody>
+      </table>
+    </div></div>
+  </div>
+  <div class="col-lg-4">
+    {% if can_edit %}
+    <div class="card mb-3"><div class="card-body">
+      <h6><i class="fas fa-plus me-1"></i>Nueva unidad</h6>
+      <form method="POST" class="vstack gap-2"><input type="hidden" name="action" value="add">
+        <input class="form-control" name="unit_code" placeholder="Abreviatura (p. ej. mm/s)" maxlength="20" required aria-label="Abreviatura">
+        <input class="form-control" name="unit_name" placeholder="Nombre (p. ej. Milímetro por segundo)" maxlength="80" required aria-label="Nombre">
+        <select class="form-select" name="magnitude" aria-label="Tipo">{% for k, l in magnitudes %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+        <input class="form-control" name="aliases" placeholder="Otras escrituras, separadas por coma" aria-label="Otras escrituras">
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="is_measurement" id="newMeasure"><label class="form-check-label" for="newMeasure">Es una medición con instrumento (pide foto)</label></div>
+        <button class="btn btn-primary">Agregar</button>
+      </form>
+    </div></div>
+    {% endif %}
+    <div class="card"><div class="card-body">
+      <h6><i class="fas fa-broom me-1"></i>Refacciones con la unidad escrita distinto</h6>
+      {% if pending %}
+        <ul class="small mb-2">{% for text, unit, n in pending %}<li>«{{ text }}» ({{ n }}) → {% if unit %}<strong>{{ unit.code }}</strong>{% else %}<span class="text-warning">no reconocida: agrégala o corrige el registro</span>{% endif %}</li>{% endfor %}</ul>
+        {% if can_edit and pending|selectattr('1')|list %}
+        <form method="POST"><input type="hidden" name="action" value="standardize">
+          <button class="btn btn-sm btn-warning" onclick="return confirm('Se cambiará la unidad de esas refacciones a su escritura oficial. Antes se guarda un respaldo. ¿Continuar?')">Estandarizar ahora</button></form>
+        {% endif %}
+      {% else %}<p class="small text-success mb-0"><i class="fas fa-check me-1"></i>Todas las refacciones usan unidades oficiales.</p>{% endif %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}

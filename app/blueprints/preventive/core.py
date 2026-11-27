@@ -64,6 +64,23 @@ def _next_preventive_number():
     return number
 
 
+def _save_measure_photos(work_order, activities, completed_ids):
+    from app.models.attachment import Attachment
+    from app.services.common import UploadError, save_upload
+    for act in activities:
+        photo = request.files.get(f'photo_{act.id}')
+        if str(act.id) not in completed_ids or not (photo and photo.filename):
+            continue
+        try:
+            info = save_upload(photo, 'work_orders', str(work_order.id), allowed={'jpg', 'jpeg', 'png', 'webp', 'heic', 'gif', 'bmp'})
+        except UploadError as exc:
+            flash(f'La foto de «{act.name}» no se guardó: {exc}', 'warning')
+            continue
+        db.session.add(Attachment(work_order_id=work_order.id, filename=info['stored_name'], original_filename=info['original_name'],
+                                  file_path=info['relative_path'], file_size=info['size'], file_type=info['mime'],
+                                  description=f'Foto de medición: {act.name}'[:200], uploaded_by_id=current_user.id))
+
+
 @preventive_bp.route('/execute-group/<int:group_id>/<int:equipment_id>', methods=['GET', 'POST'])
 @login_required
 def execute_group_for_equipment(group_id, equipment_id):
@@ -101,6 +118,7 @@ def execute_group_for_equipment(group_id, equipment_id):
 
     schedule = schedule_service.get_schedule(group, equipment.id)
     db.session.commit()
+    from app.services import units as units_svc
 
     if request.method == 'GET':
         from app.blueprints.spare_parts.models import InventoryStock, SparePart
@@ -126,7 +144,8 @@ def execute_group_for_equipment(group_id, equipment_id):
                                schedule=schedule,
                                required_tools=tools_service.tools_for_activities(activities),
                                lockout=lockout,
-                               procedures=procedures)
+                               procedures=procedures,
+                               photo_rules={a.id: units_svc.photo_required(a) for a in activities})
 
     # =========================
     # POST: procesar checklist
@@ -145,6 +164,20 @@ def execute_group_for_equipment(group_id, equipment_id):
             flash(missing, 'danger')
             return redirect(request.url)
 
+    # Mediciones: valor obligatorio y, si la regla está activa, foto del instrumento
+    measure_errors = []
+    for act in activities:
+        if str(act.id) not in completed_ids or act.measure_unit is None:
+            continue
+        if not request.form.get(f'measurement_{act.id}', '').strip():
+            measure_errors.append(f'«{act.name}»: falta el valor medido')
+        photo = request.files.get(f'photo_{act.id}')
+        if units_svc.photo_required(act) and not (photo and photo.filename):
+            measure_errors.append(f'«{act.name}»: falta la foto de la medición')
+    if measure_errors:
+        flash('No se puede terminar: ' + '; '.join(measure_errors) + '.', 'danger')
+        return redirect(request.url)
+
     measurements = {}
     for act in activities:
         act_id = str(act.id)
@@ -159,6 +192,8 @@ def execute_group_for_equipment(group_id, equipment_id):
             'measured_value': request.form.get(f'measurement_{act.id}', '').strip(),
             'unit': request.form.get(f'unit_{act.id}', '').strip()
         }
+        if act.measure_unit is not None and measurements[act_id]['measured_value']:
+            measurements[act_id]['out_of_range'] = bool(units_svc.out_of_range(act, measurements[act_id]['measured_value']))
 
     # Refacciones / consumibles requeridos (sólo actividades completadas)
     from app.blueprints.spare_parts.services import check_stock_availability
@@ -266,6 +301,9 @@ def execute_group_for_equipment(group_id, equipment_id):
         consumption.record_distributed(part_id, total_qty, completed_acts, current_user.id,
                                        execution_log_id=log.id, work_order_id=work_order.id,
                                        equipment_id=equipment.id)
+
+    # Fotos de las mediciones: quedan como adjuntos de la orden
+    _save_measure_photos(work_order, activities, completed_ids)
 
     # Herramientas confirmadas por el técnico
     tools_service.record_usage_from_form(request.form, current_user.id, work_order_id=work_order.id,

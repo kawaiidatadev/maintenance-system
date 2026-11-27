@@ -180,6 +180,23 @@ def cmd_rates():
     return 0
 
 
+def cmd_mcp():
+    """Servidor MCP (Claude Desktop y otros): sólo lectura y sólo si el administrador lo permitió."""
+    import contextlib
+    if not _require_data():
+        return 3
+    with contextlib.redirect_stdout(sys.stderr):       # la salida estándar es exclusiva del protocolo
+        app = _app()
+        with app.app_context():
+            from app.core.settings_schema import cfg
+            permitted = bool(cfg('ai.mcp_enabled'))
+    if not permitted:
+        sys.stderr.write('El servidor MCP no está permitido (Configuración › Asistente de IA).\n')
+        return 4
+    from app.mcp_server import serve
+    return serve(app)
+
+
 def cmd_check():
     if not _require_data():
         return 3
@@ -305,6 +322,7 @@ def main(argv=None):
     parser.add_argument('--espera', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--tasas', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--mcp', action='store_true', help='servidor MCP de sólo lectura (Claude Desktop)')
     parser.add_argument('--env', metavar='ENTORNO', help='produccion | pruebas | capacitacion')
     parser.add_argument('--seed', metavar='CARPETA', help='datos iniciales (sólo instalación nueva)')
     args = parser.parse_args(argv)
@@ -328,6 +346,8 @@ def main(argv=None):
         return cmd_check()
     if args.tasas:
         return cmd_rates()
+    if args.mcp:
+        return cmd_mcp()
     if args.open:
         return cmd_open()
     return cmd_serve(args.espera)

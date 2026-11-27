@@ -41,7 +41,7 @@
         <div class="col-sm-6 col-lg-3">
             <label class="form-label small mb-1" for="meses">Meses de historia</label>
             <select class="form-select form-select-sm" name="meses" id="meses">
-                {% for m in sd.MONTHS %}<option value="{{ m }}" {{ 'selected' if m == 6 }}>{{ m }} meses</option>{% endfor %}
+                {% for m in sd.MONTHS %}<option value="{{ m }}" {{ 'selected' if m == sd.DEFAULT_MONTHS }}>{{ m }} meses</option>{% endfor %}
             </select>
         </div>
         {% for key, label, help in sd.KNOBS %}

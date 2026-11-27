@@ -23,7 +23,7 @@ class SparePartForm(FlaskForm):
     supplier_part_number = StringField('Número de pieza del proveedor', validators=[Optional(), Length(max=100)])
     category = StringField('Categoría', validators=[Optional(), Length(max=50)])
     technical_data = TextAreaField('Datos técnicos (JSON)', validators=[Optional()])
-    unit = StringField('Unidad', default='pieza', validators=[Optional(), Length(max=20)])
+    unit = StringField('Unidad', default='pza', validators=[Optional(), Length(max=20)])
     criticality = SelectField('Criticidad',
                               choices=[('low', 'Baja'), ('medium', 'Media'), ('high', 'Alta'), ('critical', 'Crítica')],
                               default='medium')

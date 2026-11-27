@@ -286,6 +286,8 @@ def initialize(admin_user=None, admin_pass=None, admin_email=None, with_roadmap=
     seed_data.seed_base_currency()
     seed_data.seed_notification_rules()
     seed_new_rules()
+    from app.services.units import seed_units
+    seed_units()
     if examples:
         seed_data.seed_areas()
 
