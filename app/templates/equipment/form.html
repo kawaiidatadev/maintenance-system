@@ -7,7 +7,7 @@
     <h2 class="mb-0"><i class="fas fa-microchip me-2"></i>{{ 'Editar equipo ' ~ e.code if e.id else 'Nuevo equipo' }}</h2>
     <a class="btn btn-outline-secondary" href="{{ url_for('equipment.view_equipment', id=e.id) if e.id else url_for('equipment.list_equipment') }}">Cancelar</a>
 </div>
-<form method="POST" id="equipmentForm" novalidate>
+<form method="POST" id="equipmentForm" novalidate data-autosave="equipo-{{ e.id or 'nuevo' }}">
     <fieldset class="form-section"><legend><span class="num">1</span>Qué es</legend>
         <div class="row">
             <div class="col-md-7 mb-3"><label class="form-label" for="name">Nombre del equipo</label>
@@ -20,7 +20,8 @@
                 </select></div>
             <div class="col-md-4 mb-3"><label class="form-label" for="recommended_specialty">Especialidad que lo atiende</label>
                 <select class="form-select" id="recommended_specialty" name="recommended_specialty"><option value="">Sin definir</option>
-                    {% for s in ['Electromecánico', 'Eléctrico', 'Mecánico', 'Electrónico', 'Neumático', 'Hidráulico'] %}<option {{ 'selected' if e.recommended_specialty == s }}>{{ s }}</option>{% endfor %}
+                    {% set _specs = specialty_labels %}{% for s in _specs %}<option {{ 'selected' if e.recommended_specialty == s }}>{{ s }}</option>{% endfor %}
+                    {% if e.recommended_specialty and e.recommended_specialty not in _specs %}<option selected>{{ e.recommended_specialty }}</option>{% endif %}
                 </select></div>
         </div>
     </fieldset>
@@ -38,18 +39,41 @@
                 <div class="input-group">
                     <select class="form-select" id="location_id" name="location_id"><option value="">Sin ubicación técnica</option>
                         {% for n in locations %}<option value="{{ n.id }}" {{ 'selected' if e.location_id == n.id }}>{% for p in n.path() %}{{ p.name }}{{ ' › ' if not loop.last }}{% endfor %}</option>{% endfor %}</select>
-                    <a class="btn btn-outline-secondary" href="{{ url_for('assets.hierarchy') }}" target="_blank" rel="noopener" title="Administrar ubicaciones"><i class="fas fa-sitemap"></i></a>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#locMap" aria-expanded="false" aria-controls="locMap" title="Elegir en el mapa de ubicaciones"><i class="fas fa-map me-1"></i>Mapa</button>
+                    <a class="btn btn-outline-secondary" href="{{ url_for('assets.hierarchy') }}" data-refresh-select="location_id" title="Agregar o administrar ubicaciones (al volver, la lista se actualiza)"><i class="fas fa-sitemap"></i></a>
+                </div>
+                <div class="collapse mt-2" id="locMap">
+                  <div class="loc-map card"><div class="card-body p-2">
+                    <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+                      <button type="button" class="btn btn-sm btn-outline-secondary" data-map="in" aria-label="Acercar"><i class="fas fa-plus"></i></button>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" data-map="out" aria-label="Alejar"><i class="fas fa-minus"></i></button>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" data-map="fit"><i class="fas fa-expand me-1"></i>Autoajustar</button>
+                      <input type="search" class="form-control form-control-sm ms-2" style="max-width:220px" placeholder="Buscar ubicación" aria-label="Buscar ubicación" data-map="find">
+                      <span class="small text-muted ms-auto">Haz clic en una ubicación para elegirla.</span>
+                    </div>
+                    <div class="loc-map-view"><div class="loc-map-canvas">
+                      {% macro node(n) %}<li><button type="button" class="loc-node {{ 'is-selected' if equipment.location_id == n.id }}" data-loc="{{ n.id }}" data-top="{{ n.path()[0].name }}" data-name="{{ n.name }}"><small>{{ n.level_label }}</small>{{ n.name }}</button>
+                        {% set kids = locations|selectattr('parent_id', 'equalto', n.id)|list %}{% if kids %}<ul>{% for k in kids %}{{ node(k) }}{% endfor %}</ul>{% endif %}</li>{% endmacro %}
+                      {% set roots = locations|selectattr('parent_id', 'none')|list %}
+                      {% if roots %}<ul class="loc-tree">{% for r in roots %}{{ node(r) }}{% endfor %}</ul>
+                      {% else %}<p class="small text-muted m-2">Todavía no hay ubicaciones técnicas. Agrégalas con el botón <i class="fas fa-sitemap"></i>.</p>{% endif %}
+                    </div></div>
+                  </div></div>
                 </div></div>
             <div class="col-md-6 mb-3"><label class="form-label" for="system_id">Sistema al que pertenece</label>
                 <div class="input-group">
                     <select class="form-select" id="system_id" name="system_id"><option value="">Ninguno</option>
                         {% for s in systems %}<option value="{{ s.id }}" {{ 'selected' if e.system_id == s.id }}>{{ s.code }} · {{ s.name }}</option>{% endfor %}</select>
-                    <a class="btn btn-outline-secondary" href="{{ url_for('equipment.systems') }}" title="Administrar sistemas" target="_blank" rel="noopener"><i class="fas fa-sitemap"></i></a>
+                    <a class="btn btn-outline-secondary" href="{{ url_for('equipment.systems') }}" title="Administrar sistemas (al volver, la lista se actualiza)" data-refresh-select="system_id"><i class="fas fa-sitemap"></i></a>
                 </div></div>
             <div class="col-md-3 mb-3"><label class="form-label" for="location">Ubicación</label>
-                <input class="form-control" id="location" name="location" value="{{ e.location or '' }}" placeholder="Planta 1"></div>
+                <select class="form-select" id="location" name="location"><option value="">— Elige —</option>
+                    {% for t in loc_texts %}<option value="{{ t }}" {{ 'selected' if e.location == t }}>{{ t }}</option>{% endfor %}
+                    {% if e.location and e.location not in loc_texts %}<option value="{{ e.location }}" selected>{{ e.location }}</option>{% endif %}</select></div>
             <div class="col-md-3 mb-3"><label class="form-label" for="plant_section">Sección o línea</label>
-                <input class="form-control" id="plant_section" name="plant_section" value="{{ e.plant_section or '' }}" placeholder="Línea SMT"></div>
+                <select class="form-select" id="plant_section" name="plant_section"><option value="">— Elige —</option>
+                    {% for t in section_texts %}<option value="{{ t }}" {{ 'selected' if e.plant_section == t }}>{{ t }}</option>{% endfor %}
+                    {% if e.plant_section and e.plant_section not in section_texts %}<option value="{{ e.plant_section }}" selected>{{ e.plant_section }}</option>{% endif %}</select></div>
         </div>
     </fieldset>
 
@@ -91,8 +115,11 @@
                     <option value="counter_reading" {{ 'selected' if e.operating_time_method == 'counter_reading' }}>Con horómetro (lecturas)</option>
                     <option value="monthly_record" {{ 'selected' if e.operating_time_method == 'monthly_record' }}>Registro mensual (captura de fin de mes, Excel u OneDrive)</option>
                 </select></div>
-            <div class="col-md-3 mb-3"><label class="form-label" for="estimated_life_hours">Vida útil estimada (h)</label>
-                <input type="number" step="any" class="form-control" id="estimated_life_hours" name="estimated_life_hours" value="{{ e.estimated_life_hours or '' }}"></div>
+            <div class="col-md-3 mb-3"><label class="form-label" for="estimated_life_hours">Vida útil (horas de operación)</label>
+                <input type="number" step="any" min="0" class="form-control" id="estimated_life_hours" name="estimated_life_hours" value="{{ e.estimated_life_hours or '' }}" data-life="h"></div>
+            <div class="col-md-2 mb-3"><label class="form-label" for="useful_life_years">Vida útil (años)</label>
+                <input type="number" step="0.1" min="0" class="form-control" id="useful_life_years" name="useful_life_years" value="{{ e.useful_life_years if e.useful_life_years is not none else '' }}" data-life="y">
+                <div class="form-text" id="lifeNote"></div></div>
             <div class="col-md-4 mb-3"><label class="form-label" for="last_maintenance_date">Último mantenimiento mayor</label>
                 <input type="date" class="form-control" id="last_maintenance_date" name="last_maintenance_date" value="{{ e.last_maintenance_date or '' }}"></div>
         </div>
@@ -132,16 +159,31 @@
                 <select class="form-select" id="responsible_id" name="responsible_id"><option value="">—</option>
                     {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if e.responsible_id == u.id }}>{{ u.full_name or u.username }}</option>{% endfor %}
                 </select></div>
-            <div class="col-md-4 mb-3"><label class="form-label" for="useful_life_years">Vida útil (años)</label>
-                <input type="number" step="0.5" min="0" class="form-control" id="useful_life_years" name="useful_life_years" value="{{ e.useful_life_years if e.useful_life_years is not none else '' }}"></div>
             <div class="col-md-4 mb-3"><label class="form-label" for="end_of_support_date">Fin de soporte del fabricante</label>
                 <input type="date" class="form-control" id="end_of_support_date" name="end_of_support_date" value="{{ e.end_of_support_date or '' }}"></div>
         </div>
-        <label class="form-label">Datos técnicos</label>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><label class="form-label mb-0 me-auto">Datos técnicos</label>
+            <a class="small" href="{{ url_for('assets.tech_specs') }}" target="_blank" rel="noopener"><i class="fas fa-list me-1"></i>Catálogo de datos técnicos</a></div>
+        <datalist id="techSpecList">{% for t in tech_specs %}<option value="{{ t.name }}">{{ t.kind_label }}{{ ' · ' ~ t.unit if t.unit }}</option>{% endfor %}</datalist>
         <div id="specRows" class="d-grid gap-2 mb-2">
             {% set specs = (e.specs or {}) %}
-            {% for k, v in specs.items() %}<div class="input-group input-group-sm spec-row"><input class="form-control" name="spec_key" value="{{ k }}" placeholder="Dato (p. ej. Potencia)" aria-label="Dato técnico"><input class="form-control" name="spec_value" value="{{ v }}" placeholder="Valor (p. ej. 15 kW)" aria-label="Valor"></div>{% endfor %}
-            <div class="input-group input-group-sm spec-row"><input class="form-control" name="spec_key" placeholder="Dato (p. ej. Potencia)" aria-label="Dato técnico"><input class="form-control" name="spec_value" placeholder="Valor (p. ej. 15 kW)" aria-label="Valor"></div>
+            {% for k, v in specs.items() %}{% set rng = v is mapping %}
+            <div class="input-group input-group-sm spec-row">
+                <input class="form-control" name="spec_key" value="{{ k }}" list="techSpecList" placeholder="Dato (elige del catálogo o escribe)" aria-label="Dato técnico">
+                <input class="form-control" name="spec_value" value="{{ '' if rng else v }}" placeholder="Valor (p. ej. 15)" aria-label="Valor" {{ 'hidden' if rng }}>
+                <input class="form-control" name="spec_min" value="{{ v.min if rng and v.min is not none else '' }}" placeholder="Mínimo" aria-label="Mínimo" {{ '' if rng else 'hidden' }}>
+                <input class="form-control" name="spec_max" value="{{ v.max if rng and v.max is not none else '' }}" placeholder="Máximo" aria-label="Máximo" {{ '' if rng else 'hidden' }}>
+                <span class="input-group-text spec-unit">{{ v.unit if rng else '' }}</span>
+                <button type="button" class="btn btn-outline-danger spec-del" aria-label="Quitar dato"><i class="fas fa-times"></i></button>
+            </div>{% endfor %}
+            <div class="input-group input-group-sm spec-row">
+                <input class="form-control" name="spec_key" list="techSpecList" placeholder="Dato (elige del catálogo o escribe)" aria-label="Dato técnico">
+                <input class="form-control" name="spec_value" placeholder="Valor (p. ej. 15)" aria-label="Valor">
+                <input class="form-control" name="spec_min" placeholder="Mínimo" aria-label="Mínimo" hidden>
+                <input class="form-control" name="spec_max" placeholder="Máximo" aria-label="Máximo" hidden>
+                <span class="input-group-text spec-unit"></span>
+                <button type="button" class="btn btn-outline-danger spec-del" aria-label="Quitar dato"><i class="fas fa-times"></i></button>
+            </div>
         </div>
         <button type="button" class="btn btn-sm btn-outline-secondary mb-3" id="addSpec"><i class="fas fa-plus me-1"></i>Otro dato</button>
         <div class="row">
@@ -166,11 +208,86 @@
 </form>
 </div></div>
 <script>
-document.getElementById('addSpec').addEventListener('click', function () {
-    var box = document.getElementById('specRows'), row = box.querySelector('.spec-row:last-child').cloneNode(true);
-    row.querySelectorAll('input').forEach(function (i) { i.value = ''; });
-    box.appendChild(row); row.querySelector('input').focus();
-});
+(function () {
+    // Mapa de ubicaciones: acercar, alejar, autoajustar, buscar y elegir con un clic
+    var view = document.querySelector('.loc-map-view'), canvas = document.querySelector('.loc-map-canvas'), scale = 1;
+    if (!view) return;
+    function zoom(s) { scale = Math.max(0.3, Math.min(2.5, s)); canvas.style.transform = 'scale(' + scale + ')'; canvas.style.transformOrigin = '0 0';
+        view.style.height = Math.max(160, Math.min(520, canvas.scrollHeight * scale + 16)) + 'px'; }
+    function fit() { var w = canvas.scrollWidth || 1; zoom(Math.min(1.4, (view.clientWidth - 16) / w)); }
+    document.querySelectorAll('[data-map]').forEach(function (b) {
+        if (b.dataset.map === 'find') {
+            b.addEventListener('input', function () {
+                var q = b.value.trim().toLowerCase();
+                canvas.querySelectorAll('.loc-node').forEach(function (n) { n.classList.toggle('is-match', !!q && n.textContent.toLowerCase().indexOf(q) >= 0); });
+                var first = canvas.querySelector('.is-match'); if (first) first.scrollIntoView({block: 'nearest', inline: 'center'});
+            });
+            return;
+        }
+        b.addEventListener('click', function () { if (b.dataset.map === 'in') zoom(scale + 0.2); else if (b.dataset.map === 'out') zoom(scale - 0.2); else fit(); });
+    });
+    document.getElementById('locMap').addEventListener('shown.bs.collapse', fit);
+    canvas.addEventListener('click', function (e) {
+        var n = e.target.closest('.loc-node'); if (!n) return;
+        var sel = document.getElementById('location_id'); sel.value = n.dataset.loc; sel.dispatchEvent(new Event('change', {bubbles: true}));
+        canvas.querySelectorAll('.loc-node').forEach(function (x) { x.classList.toggle('is-selected', x === n); });
+    });
+    // Al elegir una ubicación técnica se proponen «Ubicación» (el nivel más alto) y «Sección o línea» (la elegida)
+    document.getElementById('location_id').addEventListener('change', function () {
+        var n = canvas.querySelector('.loc-node[data-loc="' + this.value + '"]'); if (!n) return;
+        [['location', n.dataset.top], ['plant_section', n.dataset.name]].forEach(function (pair) {
+            var s = document.getElementById(pair[0]); if (!s || s.value) return;
+            if (![].some.call(s.options, function (o) { return o.value === pair[1]; })) s.add(new Option(pair[1], pair[1]));
+            s.value = pair[1];
+        });
+    });
+})();
+(function () {
+    var SPECS = {{ spec_kinds|tojson }};
+    var box = document.getElementById('specRows');
+    function apply(row) {
+        var name = (row.querySelector('[name=spec_key]').value || '').trim().toLowerCase(), info = SPECS[name] || null;
+        var range = info && info.kind === 'rango';
+        row.querySelector('[name=spec_value]').hidden = range;
+        row.querySelector('[name=spec_min]').hidden = !range;
+        row.querySelector('[name=spec_max]').hidden = !range;
+        row.querySelector('.spec-unit').textContent = info && info.unit ? info.unit : '';
+        row.querySelector('[name=spec_value]').placeholder = info && info.kind === 'numero' ? 'Número' : 'Valor';
+    }
+    box.addEventListener('input', function (e) { if (e.target.name === 'spec_key') apply(e.target.closest('.spec-row')); });
+    box.addEventListener('change', function (e) { if (e.target.name === 'spec_key') apply(e.target.closest('.spec-row')); });
+    box.addEventListener('click', function (e) {
+        var b = e.target.closest('.spec-del');
+        if (!b) return;
+        var rows = box.querySelectorAll('.spec-row');
+        if (rows.length > 1) b.closest('.spec-row').remove();
+        else b.closest('.spec-row').querySelectorAll('input').forEach(function (i) { i.value = ''; });
+    });
+    document.getElementById('addSpec').addEventListener('click', function () {
+        var rows = box.querySelectorAll('.spec-row'), row = rows[rows.length - 1].cloneNode(true);   // el último renglón, no el último hijo
+        row.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+        box.appendChild(row); apply(row); row.querySelector('input').focus();
+    });
+    box.querySelectorAll('.spec-row').forEach(apply);
+
+    // Vida útil: horas ↔ años con las horas de operación al año del propio equipo (8,760 si opera todo el año)
+    var hours = document.getElementById('estimated_life_hours'), years = document.getElementById('useful_life_years'), note = document.getElementById('lifeNote');
+    function perYear() {
+        var d = parseFloat((document.getElementById('daily_operating_hours') || {}).value), w = parseFloat((document.getElementById('operating_days_per_week') || {}).value);
+        return d > 0 && w > 0 ? d * w * 52 : 8760;
+    }
+    function sync(from) {
+        var py = perYear();
+        if (from === 'h' && hours.value !== '') { years.value = (parseFloat(hours.value) / py).toFixed(1); years.readOnly = true; hours.readOnly = false; }
+        else if (from === 'y' && years.value !== '') { hours.value = Math.round(parseFloat(years.value) * py); hours.readOnly = true; years.readOnly = false; }
+        else { hours.readOnly = false; years.readOnly = false; }
+        note.textContent = 'Calculado con ' + py.toLocaleString('es-MX') + ' h de operación al año' + (hours.readOnly || years.readOnly ? ' · borra el valor para capturar el otro' : '');
+    }
+    hours.addEventListener('input', function () { if (hours.value === '') { years.value = ''; } sync('h'); });
+    years.addEventListener('input', function () { if (years.value === '') { hours.value = ''; } sync('y'); });
+    ['daily_operating_hours', 'operating_days_per_week'].forEach(function (id) { var el = document.getElementById(id); if (el) el.addEventListener('input', function () { sync(hours.readOnly ? 'y' : 'h'); }); });
+    if (hours.value !== '') sync('h'); else if (years.value !== '') sync('y'); else sync('');
+})();
 </script>
 <script>
 (function () {

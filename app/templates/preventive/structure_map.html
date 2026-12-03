@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Mapa estructural de gamas{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-diagram-project me-2"></i>Mapa estructural de gamas</h2>
+  <form method="GET" class="d-flex gap-2"><input type="search" class="form-control" name="q" value="{{ q }}" placeholder="Equipo, gama o actividad" aria-label="Buscar en el mapa"><button class="btn btn-outline-secondary">Buscar</button></form>
+</div>
+<p class="text-muted small mb-3">Cada renglón es una gama. Se lee de izquierda a derecha: <strong>a qué equipos</strong> se aplica → <strong>la gama</strong> (frecuencia y responsable que la programa) →
+  <strong>sus actividades</strong> (las que requieren paro van marcadas) → <strong>quién ejecuta</strong> cada una. Si una actividad no tiene responsable propio, la ejecuta el de la gama.</p>
+<div class="smap-head d-none d-lg-grid small text-muted fw-semibold mb-1"><span>Equipos</span><span>Gama</span><span>Actividades</span><span>Quién ejecuta</span></div>
+{% for r in rows %}{% set g = r.group %}
+<div class="smap-row card mb-3"><div class="card-body p-2">
+  <div class="smap-grid">
+    <div class="smap-lane">
+      <div class="smap-lane-title d-lg-none">Equipos</div>
+      {% for e in r.equipments %}<a class="smap-chip" href="{{ url_for('equipment.view_equipment', id=e.id) }}">{{ e.code }}<small>{{ e.name }}</small></a>{% else %}<span class="small text-warning">Sin equipos</span>{% endfor %}
+    </div>
+    <div class="smap-lane smap-arrow">
+      <div class="smap-lane-title d-lg-none">Gama</div>
+      <a class="smap-node" href="{{ url_for('preventive.group_activities', group_id=g.id) }}"><strong>{{ g.name }}</strong>
+        <small>{{ g.frequency_label }}{{ ' · ' ~ g.specialty_label if g.specialty }}</small>
+        <small><i class="fas fa-user-tie me-1"></i>{{ (g.assigned_to.full_name or g.assigned_to.username) if g.assigned_to else 'Sin responsable de gama' }}</small></a>
+    </div>
+    <div class="smap-lane smap-arrow">
+      <div class="smap-lane-title d-lg-none">Actividades</div>
+      {% for a, people in r.activities %}<div class="smap-act">{{ a.name }}{% if a.requires_shutdown %} <span class="badge text-bg-warning" title="Requiere paro del equipo"><i class="fas fa-power-off"></i></span>{% endif %}{% if a.measure_unit %} <span class="badge text-bg-light border" title="Mide en {{ a.measure_unit.code }}"><i class="fas fa-ruler-combined"></i></span>{% endif %}</div>{% else %}<span class="small text-warning">Sin actividades</span>{% endfor %}
+    </div>
+    <div class="smap-lane smap-arrow">
+      <div class="smap-lane-title d-lg-none">Quién ejecuta</div>
+      {% for a, people in r.activities %}<div class="smap-act">{% if people %}{% for u in people %}<span class="badge text-bg-primary me-1">{{ u.full_name or u.username }}</span>{% endfor %}{% else %}<span class="text-muted small">{{ (g.assigned_to.full_name or g.assigned_to.username) ~ ' (gama)' if g.assigned_to else 'Rol ' ~ ('especializado' if g.responsible_role == 'specialized' else 'externo') }}</span>{% endif %}</div>{% endfor %}
+    </div>
+  </div>
+</div></div>
+{% else %}
+<div class="alert alert-light border">No hay gamas{{ ' que coincidan' if q }}.</div>
+{% endfor %}
+<style>
+  .smap-head, .smap-grid { grid-template-columns: 1.1fr 1.2fr 1.6fr 1.2fr; gap: .75rem; }
+  .smap-grid { display: grid; }
+  @media (max-width: 991.98px) { .smap-grid { grid-template-columns: 1fr; } }
+  .smap-lane { display: flex; flex-direction: column; gap: .3rem; position: relative; }
+  @media (min-width: 992px) { .smap-arrow::before { content: '→'; position: absolute; left: -.7rem; top: .3rem; opacity: .5; } }
+  .smap-lane-title { font-size: .7rem; text-transform: uppercase; opacity: .6; }
+  .smap-chip, .smap-node { display: block; border: 1px solid var(--bs-border-color); border-radius: .45rem; padding: .25rem .5rem; text-decoration: none; color: inherit; font-size: .85rem; }
+  .smap-chip small, .smap-node small { display: block; opacity: .7; font-size: .72rem; }
+  .smap-node { border-color: var(--bs-primary); }
+  .smap-act { font-size: .85rem; min-height: 1.6rem; border-bottom: 1px dashed var(--bs-border-color); padding-bottom: .15rem; }
+</style>
+{% endblock %}

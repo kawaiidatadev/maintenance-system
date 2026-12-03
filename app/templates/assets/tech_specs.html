@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Datos técnicos{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('equipment.list_equipment') }}">Equipos</a></li><li class="breadcrumb-item active">Catálogo de datos técnicos</li></ol></nav>
+<h2 class="mb-1"><i class="fas fa-list-check me-2"></i>Catálogo de datos técnicos</h2>
+<p class="text-muted small mb-3">Los datos que se capturan en la ficha de cada equipo. Al elegir uno en el equipo se usa su nombre y unidad, y los de tipo
+  <strong>rango</strong> piden un mínimo y un máximo (por ejemplo, voltaje de operación 380 – 460 V), útiles como límites de medición.</p>
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a class="btn btn-sm {{ 'btn-primary' if not kind else 'btn-outline-secondary' }}" href="{{ url_for('assets.tech_specs') }}">Todos</a>
+  {% for k, label in kinds %}<a class="btn btn-sm {{ 'btn-primary' if kind == k else 'btn-outline-secondary' }}" href="{{ url_for('assets.tech_specs', tipo=k) }}">{{ label }}</a>{% endfor %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-8">
+    {% if rows %}
+    <div class="table-responsive"><table class="table table-hover align-middle">
+      <thead><tr><th>Dato</th><th>Tipo</th><th>Unidad</th><th>Tipo de equipo</th><th class="text-end">Equipos que lo usan</th><th></th></tr></thead>
+      <tbody>{% for t in rows %}
+        <tr class="{{ 'text-muted' if not t.is_active }}"><td><strong>{{ t.name }}</strong>{% if t.description %}<div class="small text-muted">{{ t.description }}</div>{% endif %}{% if not t.is_active %} <span class="badge bg-secondary">Oculto</span>{% endif %}</td>
+          <td>{{ t.kind_label }}</td><td>{{ t.unit or '—' }}</td><td>{{ t.category or 'Todos' }}</td><td class="text-end">{{ used.get(t.name.lower(), 0) }}</td>
+          <td class="text-end">{% if can_edit %}<a class="btn btn-sm btn-link" href="{{ url_for('assets.tech_specs', editar=t.id, tipo=kind) }}">Editar</a>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<div class="alert alert-light border">No hay datos de ese tipo.</div>{% endif %}
+  </div>
+  {% if can_edit %}
+  <div class="col-lg-4"><div class="card"><div class="card-body">
+    <h6>{{ 'Editar «' ~ edit.name ~ '»' if edit else 'Agregar un dato' }}</h6>
+    <form method="POST">
+      <input type="hidden" name="spec_id" value="{{ edit.id if edit else '' }}">
+      <div class="mb-2"><label class="form-label small" for="spec_name">Nombre</label><input class="form-control form-control-sm" id="spec_name" name="spec_name" maxlength="60" required value="{{ edit.name if edit else '' }}" placeholder="Presión de trabajo"></div>
+      <div class="mb-2"><label class="form-label small" for="spec_kind">Tipo de dato</label>
+        <select class="form-select form-select-sm" id="spec_kind" name="spec_kind">{% for k, label in kinds %}<option value="{{ k }}" {{ 'selected' if edit and edit.kind == k }}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="mb-2"><label class="form-label small" for="spec_unit">Unidad</label><input class="form-control form-control-sm" id="spec_unit" name="spec_unit" maxlength="20" value="{{ edit.unit if edit and edit.unit else '' }}" placeholder="bar, V, kW…"></div>
+      <div class="mb-2"><label class="form-label small" for="spec_category">Tipo de equipo (opcional)</label><input class="form-control form-control-sm" id="spec_category" name="spec_category" maxlength="60" list="catList" value="{{ edit.category if edit and edit.category else '' }}" placeholder="Para todos">
+        <datalist id="catList">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist></div>
+      <div class="mb-3"><label class="form-label small" for="spec_description">Descripción</label><input class="form-control form-control-sm" id="spec_description" name="spec_description" maxlength="200" value="{{ edit.description if edit and edit.description else '' }}"></div>
+      <div class="d-flex gap-2"><button class="btn btn-sm btn-primary">Guardar</button>
+        {% if edit %}<button class="btn btn-sm btn-outline-{{ 'success' if not edit.is_active else 'warning' }}" name="toggle" value="1">{{ 'Mostrar' if not edit.is_active else 'Ocultar' }}</button>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('assets.tech_specs') }}">Cancelar</a>{% endif %}</div>
+    </form>
+  </div></div></div>
+  {% endif %}
+</div>
+{% endblock %}

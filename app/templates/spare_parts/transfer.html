@@ -2,7 +2,7 @@
 
 {% block content %}
 <div class="row">
-    <div class="col-md-8 mx-auto">
+    <div class="col-xl-9 col-lg-11 mx-auto">
         <div class="card">
             <div class="card-header bg-primary text-white">
                 <h4><i class="fas fa-exchange-alt"></i> Transferencia de Stock</h4>
@@ -27,14 +27,14 @@
                          ORIGEN (selección automática)
                          ============================================ -->
                     <div class="row">
-                        <div class="col-md-6 mb-3">
+                        <div class="col-lg-6 mb-3">
                             <label class="form-label fw-bold">Desde (origen) *</label>
                             <select id="fromWarehouse" name="from_warehouse" class="form-select" required disabled>
                                 <option value="">Seleccione primero una refacción</option>
                             </select>
                             <small id="stockInfo" class="text-muted d-block mt-1"></small>
                         </div>
-                        <div class="col-md-6 mb-3">
+                        <div class="col-lg-6 mb-3">
                             <label class="form-label fw-bold">Ubicación origen</label>
                             <input type="text" id="fromLocation" class="form-control" disabled readonly style="background-color: var(--bs-secondary-bg);">
                             <small class="text-muted">Ubicación actual de la refacción en el almacén origen.</small>
@@ -45,7 +45,7 @@
                          DESTINO (JERARQUÍA COMPLETA: Almacén → Ubicación)
                          ============================================ -->
                     <div class="row">
-                        <div class="col-md-6 mb-3">
+                        <div class="col-lg-6 mb-3">
                             <label class="form-label fw-bold">Hacia (destino) *</label>
                             <select id="toWarehouseSelect" name="to_warehouse" class="form-select" required disabled>
                                 <option value="">Seleccione primero una refacción</option>
@@ -57,17 +57,13 @@
                         </div>
 
                         <!-- 🔥 UBICACIÓN DESTINO (AHORA OBLIGATORIA) -->
-                        <div class="col-md-6 mb-3">
+                        <div class="col-lg-6 mb-3">
                             <label class="form-label fw-bold">Ubicación en destino *</label>
-                            <div class="d-flex gap-3 mb-2">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="radio" name="location_option" id="dest_loc_existing" value="existing" checked>
-                                    <label class="form-check-label" for="dest_loc_existing">Seleccionar existente</label>
-                                </div>
-                                <div class="form-check">
-                                    <input class="form-check-input" type="radio" name="location_option" id="dest_loc_new" value="new">
-                                    <label class="form-check-label" for="dest_loc_new">Crear nueva</label>
-                                </div>
+                            <div class="btn-group btn-group-sm w-100 mb-2" role="group" aria-label="Ubicación en destino">
+                                <input class="btn-check" type="radio" name="location_option" id="dest_loc_existing" value="existing" checked data-no-help>
+                                <label class="btn btn-outline-primary" for="dest_loc_existing">Una que ya existe</label>
+                                <input class="btn-check" type="radio" name="location_option" id="dest_loc_new" value="new" data-no-help>
+                                <label class="btn btn-outline-primary" for="dest_loc_new">Crear nueva</label>
                             </div>
                             <div id="dest_loc_existing_div">
                                 <select id="destination_location_select" name="destination_location_select" class="form-select">
@@ -90,11 +86,11 @@
 
                     <!-- Cantidad y comentario -->
                     <div class="row">
-                        <div class="col-md-6 mb-3">
+                        <div class="col-lg-6 mb-3">
                             <label class="form-label fw-bold">Cantidad *</label>
-                            <input type="number" id="quantity" name="quantity" class="form-control" min="1" step="1" required disabled>
+                            <input type="number" id="quantity" name="quantity" class="form-control" min="0" step="any" required disabled>
                         </div>
-                        <div class="col-md-6 mb-3">
+                        <div class="col-lg-6 mb-3">
                             <label class="form-label fw-bold">Motivo / Comentario</label>
                             <input type="text" id="comment" name="comment" class="form-control" placeholder="Ej: Reabastecimiento de almacén sur, ajuste de inventario...">
                             <small class="text-muted">Opcional pero recomendado para trazabilidad</small>

@@ -13,7 +13,7 @@
     'use strict';
     var STORE = 'sami.windows';
     var FLASH = 'sami.windowFlash';
-    var SKIP_PATH = /\.(xlsx|xlsm|xls|csv|pdf|zip|ics|png|jpe?g|gif|svg|docx?|txt|json)$|\/(export|download|descargar|pdf|print|imprimir|labels|logout|login)(\/|$)|\/env\/|\/auth\/|plantilla/i;
+    var SKIP_PATH = /\.(xlsx|xlsm|xls|csv|pdf|zip|ics|png|jpe?g|gif|svg|docx?|txt|json)$|\/(export|download|descargar|pdf|print|imprimir|labels|logout|login)(\/|$)|\/doc\/\d+$|\/uploads\/|\/env\/|\/auth\/|plantilla/i;
     var SKIP_QUERY = /(^|[?&])(export|formato|download)=/i;
 
     function enabled() {

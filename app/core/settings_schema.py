@@ -16,6 +16,8 @@ class Field:
     choices: tuple = ()         # ((valor, etiqueta), …) para select
     min: int = None
     max: int = None
+    show_if: str = ''           # «clave=valor[,valor]»: el campo sólo se muestra si otro ajuste tiene ese valor
+    doc_url: str = ''           # documentación oficial (dónde obtener la clave, modelos)
 
 
 @dataclass
@@ -63,15 +65,23 @@ SEGMENTS = [
         Section('asistente', 'Asistente de IA', 'fa-robot',
                 'Burbuja de chat, proveedor de IA (opcional) y conexión MCP con Claude', [
             Field('ai.chat_enabled', 'Mostrar la burbuja del asistente en todas las pantallas', 'bool', True),
-            Field('ai.provider', 'Proveedor de IA', 'select', 'local', choices=(
-                ('local', 'SAMI sin IA externa (respuestas con los datos del sistema)'),
-                ('openai', 'Compatible con OpenAI: ChatGPT, Azure, Groq, DeepSeek, Gemini, LM Studio, Ollama'),
+            Field('ai.provider', 'Inteligencia artificial', 'select', 'local', choices=(
+                ('local', 'Sin inteligencia artificial (SAMI contesta con sus datos)'),
+                ('openai', 'GPT (OpenAI)'),
                 ('anthropic', 'Claude (Anthropic)'))),
-            Field('ai.base_url', 'Dirección del servicio (sólo «compatible con OpenAI»)', default='https://api.openai.com/v1'),
-            Field('ai.model', 'Modelo', default=''),
-            Field('ai.api_key', 'Clave de API', 'password', ''),
-            Field('ai.share_data', 'Enviar a la IA un resumen de los datos que el usuario puede ver', 'bool', True),
-            Field('ai.timeout', 'Tiempo de espera (segundos)', 'int', 60, min=10, max=300),
+            Field('ai.openai_api_key', 'Clave de API de OpenAI', 'password', '', show_if='ai.provider=openai',
+                  doc_url='https://platform.openai.com/api-keys'),
+            Field('ai.openai_model', 'Modelo de GPT', default='', show_if='ai.provider=openai',
+                  doc_url='https://platform.openai.com/docs/models'),
+            Field('ai.openai_organization', 'Organización de OpenAI (opcional)', default='', show_if='ai.provider=openai',
+                  doc_url='https://platform.openai.com/settings/organization/general'),
+            Field('ai.anthropic_api_key', 'Clave de API de Claude', 'password', '', show_if='ai.provider=anthropic',
+                  doc_url='https://console.anthropic.com/settings/keys'),
+            Field('ai.anthropic_model', 'Modelo de Claude', default='claude-opus-5-5', show_if='ai.provider=anthropic',
+                  doc_url='https://docs.anthropic.com/en/docs/about-claude/models'),
+            Field('ai.share_data', 'Enviar a la IA un resumen de los datos que el usuario puede ver', 'bool', True,
+                  show_if='ai.provider=openai,anthropic'),
+            Field('ai.timeout', 'Tiempo de espera (segundos)', 'int', 60, min=10, max=300, show_if='ai.provider=openai,anthropic'),
             Field('ai.mcp_enabled', 'Permitir el servidor MCP (Claude Desktop y otros clientes)', 'bool', False),
         ], link='config.assistant'),
     ]),

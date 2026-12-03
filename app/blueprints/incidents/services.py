@@ -103,7 +103,7 @@ def change_status(incident, new_status, user, notes=None):
     db.session.commit()
 
 
-def convert_to_work_order(incident, user, assigned_to_id=None, notes=None):
+def convert_to_work_order(incident, user, assigned_to_id=None, notes=None, priority_level=None):
     from app.services.license_service import LicenseService
     from app.utils.work_order_utils import generate_work_order_number
 
@@ -136,6 +136,9 @@ def convert_to_work_order(incident, user, assigned_to_id=None, notes=None):
     if assigned_to_id:
         order.assigned_to_id = assigned_to_id
         order.assigned_at = datetime.utcnow()
+    from app.blueprints.metodo.services import LEVELS
+    if priority_level in LEVELS:              # prioridad decidida al convertir (se puede cambiar después en la OT)
+        order.priority_level = priority_level
     from app.services.folios import insert_with_folio
     insert_with_folio(order, 'number', generate_work_order_number)
     incident = db.session.get(Incident, incident.id)  # recargar por si hubo reintento

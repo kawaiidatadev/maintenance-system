@@ -368,3 +368,39 @@ def search(text, user=None, limit=8):
         out['incidents'] = Incident.query.filter(or_(Incident.number.ilike(like), Incident.title.ilike(like))) \
             .order_by(Incident.created_at.desc()).limit(limit).all()
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Pendientes de alta de cada equipo (lista de equipos, «Mi trabajo»)
+# ---------------------------------------------------------------------------------------------------------
+def pending_flags(equipments):
+    """{equipment_id: [(clave, texto, endpoint, argumentos)]} con lo que le falta a cada equipo para estar completo.
+
+    * sin_analisis — no tiene criticidad (análisis de criticidad y modelo con el diagrama)
+    * sin_plan     — ninguna gama activa lo incluye (y no está retirado)
+    * sin_responsable, sin_ubicacion — datos de la ficha
+    """
+    from app.models.frequency_group import FrequencyGroup
+    ids = [e.id for e in equipments]
+    planned = set()
+    if ids:
+        table = FrequencyGroup.equipments.property.secondary
+        rows = db.session.query(table.c.equipment_id).join(FrequencyGroup, FrequencyGroup.id == table.c.group_id) \
+            .filter(FrequencyGroup.is_active.is_(True), table.c.equipment_id.in_(ids)).all()
+        planned = {r[0] for r in rows}
+    out = {}
+    for e in equipments:
+        flags = []
+        if e.status == 'Retirado':
+            out[e.id] = flags
+            continue
+        if not e.criticality:
+            flags.append(('sin_analisis', 'Sin análisis', 'metodo.diagram', {'key': 'analisis_equipo', 'tipo': 'equipment', 'id': e.id}))
+        if e.id not in planned and (e.asset_level or 'equipo') == 'equipo':
+            flags.append(('sin_plan', 'Sin plan', 'preventive.group_create', {'equipo': e.id}))
+        if not e.responsible_id:
+            flags.append(('sin_responsable', 'Sin responsable', 'equipment.edit_equipment', {'id': e.id}))
+        if not e.location_id:
+            flags.append(('sin_ubicacion', 'Sin ubicación técnica', 'equipment.edit_equipment', {'id': e.id}))
+        out[e.id] = flags
+    return out

@@ -65,10 +65,16 @@ def create():
 @login_required
 def view(id):
     incident = Incident.query.get_or_404(id)
-    technicians = User.query.filter(User.is_active.is_(True),
-                                    User.role.in_(('tecnico', 'supervisor', 'admin'))).order_by(User.username).all()
+    from app.blueprints.metodo.services import LEVELS
+    from app.services.capacity import suggest_assignees
+    candidates = suggest_assignees(incident.equipment_id)
+    technicians = [c['user'] for c in candidates]
+    suggested_level = {'critical': 'P0', 'high': 'P1', 'medium': 'P2', 'low': 'P3'}.get(incident.priority, 'P2')
+    if incident.safety_risk or incident.affects_production:
+        suggested_level = 'P0' if incident.priority in ('critical', 'high') else 'P1'
     return render_template('incidents/view.html', incident=incident, statuses=STATUSES, priorities=PRIORITIES,
-                           categories=categories(), technicians=technicians, can_manage=is_manager())
+                           categories=categories(), technicians=technicians, candidates=candidates, can_manage=is_manager(),
+                           levels=LEVELS, suggested_level=suggested_level)
 
 
 @incidents_bp.route('/<int:id>/pdf')
@@ -144,7 +150,8 @@ def convert(id):
     incident = Incident.query.get_or_404(id)
     assigned_to_id = request.form.get('assigned_to_id', type=int)
     try:
-        order = services.convert_to_work_order(incident, current_user, assigned_to_id, request.form.get('notes'))
+        order = services.convert_to_work_order(incident, current_user, assigned_to_id, request.form.get('notes'),
+                                               priority_level=request.form.get('priority_level') or None)
     except services.IncidentError as exc:
         db.session.rollback()
         flash(str(exc), 'danger')

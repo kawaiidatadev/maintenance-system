@@ -341,10 +341,8 @@ def edit_order(id):
             return redirect(url_for('work_orders.view_order', id=id))
 
         equipments = Equipment.query.order_by(Equipment.code).all()
-        technicians = User.query.filter(
-            User.role.in_(['tecnico', 'supervisor', 'admin']),
-            User.is_active == True
-        ).all()
+        from app.services.capacity import suggest_assignees
+        technicians = [c['user'] for c in suggest_assignees(order.equipment_id)]   # por idoneidad; incluye perfiles propios
         status_choices = [
             ('open', 'Abierta'),
             ('assigned', 'Asignada'),

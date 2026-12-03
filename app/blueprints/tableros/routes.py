@@ -145,8 +145,18 @@ def today():
         missing = operating.months_missing(y, m)
         if missing:
             operating_missing = {'year': y, 'month': m, 'count': len(missing)}
+    equipment_todo = None
+    if current_user.can('equipment', 'editar'):
+        from app.models.equipment import Equipment
+        from app.services.equipment_360 import pending_flags
+        flags = pending_flags(Equipment.query.filter(Equipment.status != 'Retirado').all())
+        n_analysis = sum(1 for f in flags.values() if any(k == 'sin_analisis' for k, *_ in f))
+        n_plan = sum(1 for f in flags.values() if any(k == 'sin_plan' for k, *_ in f))
+        if n_analysis or n_plan:
+            equipment_todo = {'analysis': n_analysis, 'plan': n_plan}
     return render_template('tableros/hoy.html', prev_today=prev_today, prev_week=prev_week, mine=mine, unassigned=unassigned,
-                           samples=samples, rounds=rounds, autonomous=autonomous, incidents=incidents, operating_missing=operating_missing, now=now)
+                           samples=samples, rounds=rounds, autonomous=autonomous, incidents=incidents, operating_missing=operating_missing, now=now,
+                           equipment_todo=equipment_todo)
 
 
 @tableros_bp.route('/capacidad')

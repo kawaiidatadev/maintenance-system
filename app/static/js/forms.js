@@ -61,13 +61,13 @@
         if (!v) msg = r.required ? 'Este dato es obligatorio.' : '';
         else if (r.maxlen && v.length > r.maxlen) msg = 'Hasta ' + r.maxlen + ' caracteres (llevas ' + v.length + ').';
         else if (r.kind === 'int' || r.kind === 'number') {
-            var x = Number(v);
+            var x = Number(v.replace(/,/g, ''));
             if (isNaN(x) || (r.kind === 'int' && !Number.isInteger(x))) msg = 'Escribe un número' + (r.kind === 'int' ? ' entero.' : '.');
             else if (r.min !== undefined && x < r.min) msg = 'No puede ser menor que ' + r.min + '.';
             else if (r.max !== undefined && x > r.max) msg = 'No puede ser mayor que ' + r.max + '.';
             else ['gte', 'lte'].forEach(function (op) {
                 var o = r[op] && field(form, r[op]); if (!o || o.value === '' || msg) return;
-                var y = Number(o.value), lbl = (rules[r[op]] || {}).label || r[op];
+                var y = Number(String(o.value).replace(/,/g, '')), lbl = (rules[r[op]] || {}).label || r[op];
                 if (op === 'gte' && x < y) msg = 'No puede ser menor que «' + lbl + '».';
                 if (op === 'lte' && x > y) msg = 'No puede ser mayor que «' + lbl + '».';
             });

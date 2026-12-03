@@ -46,14 +46,14 @@ def test_bubble_everywhere_but_not_in_windows_and_can_be_disabled(app, admin_cli
     assert admin_client.post('/asistente/preguntar', json={'q': 'hola'}).status_code == 403
 
 
-def test_openai_compatible_provider(app, admin_client, monkeypatch):
+def test_openai_provider(app, admin_client, monkeypatch):
     import requests
     from app.models.setting import Setting
     from app.services.mailer import encrypt_secret
     Setting.set('ai.provider', 'openai')
-    Setting.set('ai.base_url', 'http://ia.ejemplo.invalid/v1')
-    Setting.set('ai.model', 'modelo-x')
-    Setting.set('ai.api_key', encrypt_secret('clave-prueba'))
+    Setting.set('ai.openai_model', 'modelo-x')
+    Setting.set('ai.openai_api_key', encrypt_secret('clave-prueba'))
+    Setting.set('ai.openai_organization', 'org-prueba')
     seen = {}
 
     class R:
@@ -64,12 +64,13 @@ def test_openai_compatible_provider(app, admin_client, monkeypatch):
             return {'choices': [{'message': {'content': 'Hay 2 órdenes abiertas.'}}]}
 
     def fake_post(url, headers=None, json=None, timeout=None):
-        seen.update(url=url, auth=headers.get('Authorization'), body=json)
+        seen.update(url=url, auth=headers.get('Authorization'), org=headers.get('OpenAI-Organization'), body=json)
         return R()
     monkeypatch.setattr(requests, 'post', fake_post)
     res = _ask(admin_client, '¿Cuántas órdenes hay?')
     assert res['answer'] == 'Hay 2 órdenes abiertas.' and res['source'] == 'openai'
-    assert seen['url'].endswith('/chat/completions') and seen['auth'] == 'Bearer clave-prueba'
+    assert seen['url'] == 'https://api.openai.com/v1/chat/completions' and seen['auth'] == 'Bearer clave-prueba'
+    assert seen['org'] == 'org-prueba' and 'max_completion_tokens' in seen['body']
     assert seen['body']['model'] == 'modelo-x' and seen['body']['messages'][0]['role'] == 'system'
 
     def boom(*a, **k):
@@ -84,7 +85,7 @@ def test_claude_provider_uses_official_sdk(app, admin_client, monkeypatch):
     from app.models.setting import Setting
     from app.services.mailer import encrypt_secret
     Setting.set('ai.provider', 'anthropic')
-    Setting.set('ai.api_key', encrypt_secret('sk-ant-prueba'))
+    Setting.set('ai.anthropic_api_key', encrypt_secret('sk-ant-prueba'))
     calls = {}
 
     class Block:
@@ -123,7 +124,8 @@ def test_config_page_and_mcp_snippet(app, admin_client):
     page = admin_client.get('/config/asistente').get_data(as_text=True)
     assert 'Asistente de IA' in page and '--mcp' in page and 'buscar_equipo' in page
     section = admin_client.get('/config/section/asistente').get_data(as_text=True)
-    assert 'ai.provider' in section and 'ai.api_key' in section
+    assert 'ai.provider' in section and 'ai.openai_api_key' in section and 'ai.anthropic_api_key' in section
+    assert 'data-show-if="ai.provider=openai"' in section and 'Ollama' not in section and 'platform.openai.com' in section
 
 
 def test_mcp_protocol(app, plant):

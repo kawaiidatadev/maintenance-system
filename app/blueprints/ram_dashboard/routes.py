@@ -660,7 +660,7 @@ Formato: texto claro, con viñetas y subsecciones. Sé específico y cuantifica 
     except assistant.AIError as exc:
         current_app.logger.warning(f'Análisis con IA: {exc}')
         return jsonify({'error': f'{exc} El análisis con IA necesita un proveedor configurado por el administrador '
-                                 '(ChatGPT, Claude, Ollama en un servidor, etc.).'}), 503
+                                 '(GPT de OpenAI o Claude de Anthropic).'}), 503
 
     print("=" * 80)
     print("🤖 ANÁLISIS CON IA - FINALIZADO")

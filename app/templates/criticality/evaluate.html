@@ -184,8 +184,8 @@
     const formattedEquipment = document.getElementById('formatted_equipment');
 
     function updatePreviews() {
-        const equipCost = parseFloat(equipmentCostInput.value);
-        const downCost = parseFloat(downtimeInput.value);
+        const equipCost = parseFloat(String(equipmentCostInput.value).replace(/,/g, ''));
+        const downCost = parseFloat(String(downtimeInput.value).replace(/,/g, ''));
         const curr = currencySelect.value || 'MXN';
 
         // Actualizar reparación estimada (usando repair_cost del modelo)

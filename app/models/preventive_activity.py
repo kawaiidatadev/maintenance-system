@@ -34,6 +34,8 @@ class PreventiveActivity(db.Model):
     measure_max = db.Column(db.Float)
     photo_required = db.Column(db.Boolean, nullable=True)
     measure_unit = db.relationship('UnitOfMeasure', foreign_keys=[measure_unit_id])
+    measure_points = db.relationship('ActivityMeasurePoint', order_by='ActivityMeasurePoint.position', lazy=True,
+                                     cascade='all, delete-orphan')   # varias lecturas estructuradas (L1–L2, L2–L3…)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     # Relaciones

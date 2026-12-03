@@ -211,6 +211,12 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Usuarios y zonas
     'assets': {
+        'spec_name': 'Nombre del dato técnico tal como se verá en la ficha (Potencia, Presión de trabajo…).',
+        'spec_kind': 'Texto (valor libre), número con unidad, o rango con mínimo y máximo (útil para límites de medición).',
+        'spec_unit': 'Unidad del dato (kW, V, bar, °C…). Se agrega sola al capturarlo en el equipo.',
+        'spec_category': 'Tipo de equipo al que aplica; vacío si aplica a todos.',
+        'spec_description': 'Aclaración opcional de qué significa el dato.',
+        'tipo': 'Filtra el catálogo por tipo de dato.',
         'location_id': 'Ubicación técnica que corresponde a la zona. Déjala sin ligar si no hay equivalente.',
         'level': 'Qué tan grande es la ubicación: planta, edificio, área, línea o zona.',
         'code': 'Clave corta y única de la ubicación, por ejemplo P1-SMT.',
@@ -348,6 +354,9 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Equipos
     'equipment': {
+        'spec_min': 'Valor mínimo del rango (por ejemplo, el voltaje más bajo de operación).',
+        'spec_max': 'Valor máximo del rango.',
+        'vista': 'Filtra la lista: equipos pendientes de análisis de criticidad, con análisis registrado o sin plan de mantenimiento.',
         'responsible_id': 'Persona responsable del equipo (a quien se le avisa y quien responde por su estado).',
         'useful_life_years': 'Años que se espera que el equipo dure. La ficha muestra cuánto lleva consumido.',
         'end_of_support_date': 'Desde cuándo el fabricante deja de vender refacciones o dar soporte. La ficha lo avisa.',
@@ -479,6 +488,7 @@ FIELDS = {
     'implantacion.audit': {'notes': 'Lo que conviene mejorar. Es la base del plan de actuación.'},
     # ------------------------------------------------------------------ Avisos
     'incidents': {
+        'priority_level': 'Prioridad con la que nace la OT (P0 emergencia a P4 parada). Se propone según el aviso; el diagrama ayuda a decidirla y se puede cambiar después.',
         'title': 'Resume el problema en una frase.',
         'description': 'Qué se observa, desde cuándo y en qué condiciones. Cuanto más detalle, más rápido el diagnóstico.',
         'equipment_id': 'Equipo con el problema. Si no está en la lista, deja vacío y escribe la ubicación.',
@@ -583,6 +593,14 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Preventivo
     'preventive': {
+        'activity_name': 'Nombre de la actividad tal como lo verá quien la ejecuta.',
+        'activity_description': 'Qué se hace en la actividad.',
+        'activity_instructions': 'Pasos o cuidados para ejecutarla.',
+        'activity_shutdown': 'Márcalo si esta tarea en particular requiere detener el equipo; no toda la gama necesita paro.',
+        'point_label': 'Nombre del punto de medición (L1–L2, L1–N, Entrada, Zona 1…).',
+        'point_min': 'Mínimo esperado en ese punto; vacío usa el de la actividad.',
+        'point_max': 'Máximo esperado en ese punto; vacío usa el de la actividad.',
+        'point_*': 'Lectura de ese punto de medición; se compara contra su rango esperado.',
         'estimated_minutes': 'Minutos que toma la gama en cada equipo. Con ellos se calcula la carga de trabajo de quien la tiene asignada.',
         'counter_interval_hours': 'Además del calendario, la gama vence cada tantas horas de horómetro: cuando una lectura alcanza la meta, el preventivo se adelanta a hoy.',
         'task_source': 'De dónde sale la tarea: instrucciones del fabricante, protocolo genérico, análisis RCM, experiencia o requisito legal.',

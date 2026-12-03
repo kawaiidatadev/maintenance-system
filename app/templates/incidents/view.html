@@ -84,11 +84,20 @@
     <div class="card border-success mb-3">
         <div class="card-header bg-success text-white fw-semibold"><i class="fas fa-tools me-1"></i>Convertir a orden de trabajo</div>
         <form method="POST" action="{{ url_for('incidents.convert', id=incident.id) }}" class="card-body">
-            <label class="form-label small">Asignar a (opcional)</label>
-            <select name="assigned_to_id" class="form-select form-select-sm mb-2">
+            <label class="form-label small" for="priority_level">Prioridad de la OT</label>
+            <div class="input-group input-group-sm mb-1">
+                <select name="priority_level" id="priority_level" class="form-select">
+                    {% for k, v in levels.items() %}<option value="{{ k }}" {{ 'selected' if k == suggested_level }}>{{ v[0] }} — {{ v[2] }}</option>{% endfor %}
+                </select>
+                <a class="btn btn-outline-secondary" href="{{ url_for('metodo.diagram', key='prioridad') }}" title="Decidir la prioridad con el diagrama"><i class="fas fa-project-diagram"></i></a>
+            </div>
+            <div class="form-text mb-2">Propuesta según la urgencia{{ ', el riesgo' if incident.safety_risk }}{{ ' y el paro de producción' if incident.affects_production }} del aviso. Se puede cambiar después en la OT.</div>
+            <label class="form-label small" for="assigned_to_id">Asignar a (opcional)</label>
+            <select name="assigned_to_id" id="assigned_to_id" class="form-select form-select-sm mb-1">
                 <option value="">— Sin asignar —</option>
-                {% for u in technicians %}<option value="{{ u.id }}">{{ u.full_name or u.username }} ({{ u.role_display }})</option>{% endfor %}
+                {% for c in candidates %}<option value="{{ c.user.id }}">{{ c.user.full_name or c.user.username }} ({{ c.user.role_display }}){% if c.reasons %} · {{ c.reasons|join(', ') }}{% endif %}</option>{% endfor %}
             </select>
+            <div class="form-text mb-2">Ordenados por idoneidad: especialidad, experiencia con el equipo y carga de la semana.</div>
             <textarea name="notes" class="form-control form-control-sm mb-2" rows="2" placeholder="Indicaciones para el técnico"></textarea>
             <button class="btn btn-success w-100" onclick="return confirm('¿Crear la OT a partir de esta incidencia?')">Crear OT</button>
         </form>

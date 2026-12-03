@@ -18,11 +18,11 @@
                         <label class="form-label fw-bold">Refacción</label>
                         <div class="position-relative">
                             <input type="text" id="partSearchInput" class="form-control form-control-lg"
-                                   placeholder="🔍 Buscar por código o nombre..." autocomplete="off">
+                                   placeholder="🔍 Elige de la lista o busca por código o nombre..." autocomplete="off" aria-label="Refacción">
                             <input type="hidden" id="partIdInput" name="part_id" value="">
+                            <div id="searchResults" class="search-results-dropdown" style="display:none;" role="listbox"></div>
                         </div>
-                        <div id="searchResults" class="search-results-dropdown" style="display:none;"></div>
-                        <small class="text-muted">Escribe al menos 2 caracteres para buscar.</small>
+                        <small class="text-muted">Haz clic para ver la lista; escribe para filtrar. Se muestra la existencia por almacén.</small>
                     </div>
 
                     <div id="selectedPartPreview" style="display:none;" class="alert alert-success mt-3">
@@ -62,7 +62,9 @@
 <style>
     .search-results-dropdown {
         position: absolute;
-        z-index: 1000;
+        top: 100%;
+        left: 0;
+        z-index: 1056;
         width: 100%;
         max-height: 300px;
         overflow-y: auto;
@@ -123,10 +125,6 @@
 
         // Función para buscar refacciones
         function searchParts(query) {
-            if (query.length < 2) {
-                resultsContainer.style.display = 'none';
-                return;
-            }
 
             resultsContainer.innerHTML = '<div class="search-result-loading"><i class="fas fa-spinner fa-spin me-2"></i> Buscando...</div>';
             resultsContainer.style.display = 'block';
@@ -141,9 +139,8 @@
 
                     let html = '';
                     data.forEach(part => {
-                        const stockBadge = part.current_stock !== undefined
-                            ? `<span class="badge ${part.current_stock > 0 ? 'bg-success' : 'bg-secondary'}">${part.current_stock} ${part.unit}</span>`
-                            : '';
+                        const detail = (part.by_warehouse || []).map(w => `${w.warehouse}: ${w.stock}`).join(' · ');
+                        const stockBadge = `<span class="badge ${part.current_stock > 0 ? 'bg-success' : 'bg-secondary'}" title="${detail}">${part.current_stock} ${part.unit}</span>`;
                         html += `
                             <div class="search-result-item" data-id="${part.id}" data-code="${part.code}" data-name="${part.name}" data-stock="${part.current_stock || 0}" data-unit="${part.unit || 'pieza'}">
                                 <span class="code">${part.code}</span>
@@ -192,7 +189,10 @@
         }
 
         // Evento de búsqueda con debounce
+        searchInput.addEventListener('focus', function() { if (!partIdInput.value) searchParts(this.value.trim()); });
+        document.addEventListener('click', function(e) { if (!e.target.closest('#selectPartForm .position-relative')) resultsContainer.style.display = 'none'; });
         searchInput.addEventListener('input', function() {
+            partIdInput.value = ''; submitBtn.disabled = true;
             const query = this.value.trim();
             clearTimeout(searchTimeout);
             searchTimeout = setTimeout(() => searchParts(query), 300);

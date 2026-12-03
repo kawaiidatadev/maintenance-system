@@ -105,10 +105,10 @@
         <h5>Actividades existentes</h5>
         <ul class="list-group">
             {% for act in activities %}
-            <li class="list-group-item d-flex flex-column">
+            <li class="list-group-item d-flex flex-column" id="act-{{ act.id }}">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <strong>{{ act.name }}</strong><br>
+                        <strong>{{ act.name }}</strong>{% if act.requires_shutdown %} <span class="badge text-bg-warning" title="Esta actividad requiere detener el equipo (no necesariamente toda la gama)"><i class="fas fa-power-off me-1"></i>Requiere paro</span>{% endif %}<br>
                         <small>{{ act.description }}</small>
                         {% if act.instructions %}
                         <br><span class="text-muted">Instrucciones: {{ act.instructions }}</span>
@@ -132,13 +132,23 @@
                            class="btn btn-outline-info" title="Herramientas requeridas">
                             <i class="fas fa-wrench"></i> Herramientas{% if act.tool_links %} <span class="badge bg-info">{{ act.tool_links|length }}</span>{% endif %}
                         </a>
-                        <!-- ELIMINAR -->
+                        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#edit-act-{{ act.id }}" title="Editar actividad"><i class="fas fa-pen"></i> Editar</button>
+                        <!-- QUITAR (se desactiva; el historial se conserva) -->
                         <form method="POST" action="{{ url_for('preventive.group_activity_delete', activity_id=act.id) }}" style="display:inline;">
-                            <button class="btn btn-outline-danger" onclick="return confirm('¿Eliminar esta actividad?')" title="Eliminar actividad">
+                            <button class="btn btn-outline-danger" onclick="return confirm('¿Quitar esta actividad de la gama? Su historial de ejecuciones se conserva.')" title="Quitar actividad">
                                 <i class="fas fa-trash"></i>
                             </button>
                         </form>
                     </div>
+                </div>
+                <div class="collapse mt-2" id="edit-act-{{ act.id }}">
+                  <form method="POST" action="{{ url_for('preventive.group_activity_edit', activity_id=act.id) }}" class="row g-2 small border rounded p-2">
+                    <div class="col-md-6"><label class="form-label small mb-0" for="an{{ act.id }}">Nombre</label><input class="form-control form-control-sm" id="an{{ act.id }}" name="activity_name" maxlength="200" required value="{{ act.name }}"></div>
+                    <div class="col-md-6 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="activity_shutdown" value="1" id="as{{ act.id }}" {{ 'checked' if act.requires_shutdown }}><label class="form-check-label" for="as{{ act.id }}">Esta actividad requiere parar el equipo</label></div></div>
+                    <div class="col-md-6"><label class="form-label small mb-0" for="ad{{ act.id }}">Descripción</label><textarea class="form-control form-control-sm" id="ad{{ act.id }}" name="activity_description" rows="2">{{ act.description or '' }}</textarea></div>
+                    <div class="col-md-6"><label class="form-label small mb-0" for="ai{{ act.id }}">Instrucciones</label><textarea class="form-control form-control-sm" id="ai{{ act.id }}" name="activity_instructions" rows="2">{{ act.instructions or '' }}</textarea></div>
+                    <div class="col-12"><button class="btn btn-sm btn-primary">Guardar cambios</button></div>
+                  </form>
                 </div>
                 <!-- Medición (opcional): sólo para tareas que leen un instrumento -->
                 <details class="mt-1 small" {{ 'open' if act.measure_unit_id }}>
@@ -154,12 +164,37 @@
                     <div class="col-md-2 form-check ms-2">
                         <input class="form-check-input" type="checkbox" name="photo_required" id="ph{{ act.id }}" {{ 'checked' if act.photo_required is not false }} {{ 'disabled' if current_user.role != 'admin' }}>
                         <label class="form-check-label small" for="ph{{ act.id }}" title="Sólo el administrador puede quitarla">Pedir foto</label></div>
-                    <div class="col-md-1"><button class="btn btn-sm btn-outline-primary">Guardar</button></div>
+                    <div class="col-12">
+                      <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                        <strong class="small">Puntos de medición</strong>
+                        <span class="text-muted small">Varias lecturas en la misma tarea (por ejemplo L1–L2, L2–L3, L1–N).</span>
+                        <select class="form-select form-select-sm ms-auto" style="max-width:260px" data-point-preset aria-label="Usar una configuración">
+                          <option value="">Usar una configuración…</option>
+                          {% for name, pts in point_presets.items() %}<option value="{{ pts|join('|') }}">{{ name }}</option>{% endfor %}
+                        </select>
+                      </div>
+                      <table class="table table-sm align-middle mb-1" data-points>
+                        <thead><tr><th>Punto</th><th style="width:120px">Mínimo</th><th style="width:120px">Máximo</th><th style="width:40px"></th></tr></thead>
+                        <tbody>
+                        {% for p in act.measure_points %}<tr><td><input class="form-control form-control-sm" name="point_label" value="{{ p.label }}" maxlength="60" aria-label="Punto"></td>
+                          <td><input class="form-control form-control-sm" name="point_min" type="number" step="any" value="{{ p.min_value if p.min_value is not none else '' }}" aria-label="Mínimo"></td>
+                          <td><input class="form-control form-control-sm" name="point_max" type="number" step="any" value="{{ p.max_value if p.max_value is not none else '' }}" aria-label="Máximo"></td>
+                          <td><button type="button" class="btn btn-sm btn-link text-danger" data-del-point aria-label="Quitar punto"><i class="fas fa-times"></i></button></td></tr>{% endfor %}
+                        <tr><td><input class="form-control form-control-sm" name="point_label" maxlength="60" placeholder="Nuevo punto" aria-label="Punto"></td>
+                          <td><input class="form-control form-control-sm" name="point_min" type="number" step="any" aria-label="Mínimo"></td>
+                          <td><input class="form-control form-control-sm" name="point_max" type="number" step="any" aria-label="Máximo"></td>
+                          <td><button type="button" class="btn btn-sm btn-link text-danger" data-del-point aria-label="Quitar punto"><i class="fas fa-times"></i></button></td></tr>
+                        </tbody>
+                      </table>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" data-add-point><i class="fas fa-plus me-1"></i>Otro punto</button>
+                      <span class="text-muted small ms-2">Si un punto tiene mínimo o máximo propios, se usan esos; si no, los de la actividad.</span>
+                    </div>
+                    <div class="col-md-2"><button class="btn btn-sm btn-outline-primary">Guardar</button></div>
                 </form>
                 </details>
                 <!-- Lista de responsables actuales (mini vista) -->
                 <div class="mt-1">
-                    <small class="text-muted">Responsables:</small>
+                    <small class="text-muted" title="Quién ejecuta esta tarea. El responsable de la gama la programa y da seguimiento.">Ejecuta:</small>
                     {% if act.responsibles %}
                         {% for r in act.responsibles %}
                             <span class="badge-responsible">
@@ -173,7 +208,7 @@
                             </span>
                         {% endfor %}
                     {% else %}
-                        <span class="text-muted fst-italic">Sin responsables asignados</span>
+                        <span class="text-muted fst-italic">{% if group.assigned_to %}{{ group.assigned_to.full_name or group.assigned_to.username }} (responsable de la gama){% else %}quien tenga la gama asignada (rol {{ 'especializado' if group.responsible_role == 'specialized' else 'externo' }}){% endif %}</span>
                     {% endif %}
                 </div>
             </li>
@@ -457,5 +492,27 @@
             language: { noResults: function() { return 'No se encontraron usuarios'; } }
         });
     });
+</script>
+<script>
+(function pointRows() {
+    function blank(tb) {
+        var row = tb.rows[tb.rows.length - 1].cloneNode(true);
+        row.querySelectorAll('input').forEach(function (x) { x.value = ''; });
+        return row;
+    }
+    document.addEventListener('click', function (e) {
+        var add = e.target.closest('[data-add-point]'), del = e.target.closest('[data-del-point]');
+        if (add) { var tb = add.closest('form').querySelector('[data-points] tbody'); tb.appendChild(blank(tb)); }
+        if (del) { var body = del.closest('tbody'); if (body.rows.length > 1) del.closest('tr').remove(); else del.closest('tr').querySelectorAll('input').forEach(function (x) { x.value = ''; }); }
+    });
+    document.addEventListener('change', function (e) {
+        if (!e.target.matches('[data-point-preset]') || !e.target.value) return;
+        var tb = e.target.closest('form').querySelector('[data-points] tbody'), tpl = blank(tb);
+        tb.innerHTML = '';
+        e.target.value.split('|').forEach(function (label) { var r = tpl.cloneNode(true); r.querySelector('[name=point_label]').value = label; tb.appendChild(r); });
+        tb.appendChild(tpl.cloneNode(true));
+        e.target.value = '';
+    });
+})();
 </script>
 {% endblock %}

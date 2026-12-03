@@ -491,8 +491,8 @@ def add_movement(part_id):
     if request.method == 'POST':
         movement_type = request.form.get('movement_type')
         # ✅ Conversión segura a int
-        quantity = safe_int(request.form.get('quantity'))
-        warehouse = request.form.get('warehouse', 'General')
+        quantity = safe_float(request.form.get('quantity'))      # admite decimales (litros, metros…)
+        warehouse = (request.form.get('warehouse') or 'General').strip() or 'General'
         reference_number = request.form.get('reference_number', '')
         description = request.form.get('description', '')
 
@@ -515,7 +515,9 @@ def add_movement(part_id):
         else:
             flash('Error: Stock insuficiente para la salida', 'danger')
             return redirect(request.url)
-    return render_template('spare_parts/movement_form.html', part=part)
+    stocks = InventoryStock.query.filter_by(spare_part_id=part.id).order_by(InventoryStock.warehouse).all()
+    warehouses = sorted({w for (w,) in db.session.query(InventoryStock.warehouse).distinct() if w} | {'General'})
+    return render_template('spare_parts/movement_form.html', part=part, stocks=stocks, warehouses=warehouses)
 
 
 # ============================================
@@ -713,8 +715,7 @@ def api_equipment_spare_parts(equipment_id):
 # ============================================
 @spare_parts_bp.route('/suggest-code', methods=['GET'])
 @login_required
-@admin_required
-def suggest_code():
+def suggest_code():     # cualquiera con permiso de crear refacciones (lo controla el registro de módulos)
     item_type = request.args.get('item_type', 'spare').strip().lower()
     prefix = 'REF' if item_type == 'spare' else 'CON'
     codes = db.session.query(SparePart.code).filter(SparePart.code.ilike(f'{prefix}%')).all()
@@ -733,13 +734,12 @@ def suggest_code():
             except ValueError:
                 continue
     next_number = max_num + 1
-    next_code = f"{prefix}{next_number}"
+    next_code = f"{prefix}{next_number:04d}"
     return jsonify({'code': next_code, 'prefix': prefix, 'next_number': next_number})
 
 
 @spare_parts_bp.route('/validate-code', methods=['GET'])
 @login_required
-@admin_required
 def validate_code():
     code = request.args.get('code', '').strip()
     part_id = request.args.get('id')
@@ -807,7 +807,11 @@ def download_document(doc_id):
     full_path = static_path(doc.file_path)
     directory = os.path.dirname(full_path)
     filename = os.path.basename(full_path)
-    return send_from_directory(directory, filename, as_attachment=True, download_name=doc.filename)
+    if not os.path.exists(full_path):
+        flash(f'El archivo «{doc.filename}» ya no está en la carpeta de datos. Súbelo de nuevo.', 'warning')
+        return redirect(url_for('spare_parts.view', id=doc.spare_part_id))
+    inline = request.args.get('ver') == '1' and (doc.mime_type or '').startswith(('image/', 'application/pdf'))
+    return send_from_directory(directory, filename, as_attachment=not inline, download_name=doc.filename)
 
 
 @spare_parts_bp.route('/doc/delete/<int:doc_id>', methods=['POST'])
@@ -954,16 +958,17 @@ def transfer_post():
 @login_required
 def api_spare_parts_search():
     q = request.args.get('q', '').strip()
-    if len(q) < 2:
-        return jsonify([])
-    parts = SparePart.query.filter(
-        SparePart.is_active == True,
-        db.or_(
-            SparePart.code.ilike(f'%{q}%'),
-            SparePart.name.ilike(f'%{q}%')
-        )
-    ).limit(20).all()
-    data = [{'id': p.id, 'code': p.code, 'name': p.name, 'unit': p.unit} for p in parts]
+    query = SparePart.query.filter(SparePart.is_active == True)  # noqa: E712
+    if q:                                    # sin texto: las primeras refacciones (la lista se ve sin escribir nada)
+        query = query.filter(db.or_(SparePart.code.ilike(f'%{q}%'), SparePart.name.ilike(f'%{q}%')))
+    parts = query.order_by(SparePart.code).limit(30 if q else 50).all()
+    stock = {}
+    if parts:
+        for pid, wh, qty in db.session.query(InventoryStock.spare_part_id, InventoryStock.warehouse, InventoryStock.current_stock)                 .filter(InventoryStock.spare_part_id.in_([p.id for p in parts])):
+            stock.setdefault(pid, []).append((wh or 'General', float(qty or 0)))
+    data = [{'id': p.id, 'code': p.code, 'name': p.name, 'unit': p.unit or 'pza',
+             'current_stock': round(sum(v for _, v in stock.get(p.id, [])), 2),
+             'by_warehouse': [{'warehouse': w, 'stock': v} for w, v in stock.get(p.id, [])]} for p in parts]
     return jsonify(data)
 
 

@@ -66,7 +66,7 @@
     }
 
     /* Vuelve a pedir la pantalla y copia las opciones nuevas de la lista; elige la que apareció. */
-    function refresh(sel) {
+    function refresh(sel, keep) {
         var before = {};
         Array.prototype.forEach.call(sel.options, function (o) { before[o.value] = true; });
         return fetch(window.location.href, {credentials: 'same-origin', headers: {'X-Requested-With': 'fetch'}})
@@ -82,10 +82,27 @@
                     sel.add(opt);
                     added = added || o.value;
                 });
-                if (added) pick(sel, added);
+                if (added && !keep) pick(sel, added);
             })
             .catch(function () { /* sin red: se queda como estaba */ });
     }
+
+    /* Enlaces «administrar» junto a una lista (data-refresh-select="id"): se abren en ventana y, al cerrarla o al
+     * volver de otra pestaña, la lista se recarga con lo nuevo sin perder lo capturado en el formulario. */
+    document.addEventListener('click', function (e) {
+        var a = e.target.closest('a[data-refresh-select]');
+        if (!a) return;
+        var sel = document.getElementById(a.dataset.refreshSelect), h = host();
+        if (!sel) return;
+        e.preventDefault();
+        if (h) h.open(a.href, a.title || 'Administrar', null, {onClose: function () { refresh(sel); }});
+        else { window.open(a.href, '_blank'); }
+    });
+    window.addEventListener('focus', function () {
+        document.querySelectorAll('a[data-refresh-select]').forEach(function (a) {
+            var sel = document.getElementById(a.dataset.refreshSelect); if (sel) refresh(sel, true);
+        });
+    });
 
     function openEntity(sel) {
         var url = CFG.entity[sel.name];

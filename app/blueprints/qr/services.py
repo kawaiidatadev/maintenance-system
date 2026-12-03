@@ -50,9 +50,21 @@ def base_url():
     if configured:
         return configured.rstrip('/')
     try:
-        return request.host_url.rstrip('/')
+        current = request.host_url.rstrip('/')
     except RuntimeError:
-        return (current_app.config.get('BASE_URL') or '').rstrip('/')
+        current = (current_app.config.get('BASE_URL') or '').rstrip('/')
+    # Abierto en la PC del servidor (localhost): el celular no llega a esa dirección. Se usa la misma que el QR de
+    # «Otros equipos y celular» (IP de la red), que sí la reconocen los teléfonos.
+    host = current.split('://', 1)[-1].split(':')[0].lower()
+    if host in ('localhost', '127.0.0.1', '::1', '[::1]', '') or host.endswith('.localhost'):
+        try:
+            from app.services import netinfo
+            urls = netinfo.share_urls()
+            if urls:
+                return urls[0][0].rstrip('/')
+        except Exception:   # noqa: BLE001
+            pass
+    return current
 
 
 def scan_url(token):

@@ -45,21 +45,47 @@
             {% endif %}
         {% endif %}
     {% elif mp.kind == 'equipment' %}
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <span class="small text-muted">Criticidad:</span>
-            {% if mp.obj.criticality %}<span class="badge text-bg-{{ {'A':'danger','B':'warning','C':'secondary'}[mp.obj.criticality] }} fs-6">{{ mp.obj.criticality }}</span>{% else %}<span class="badge text-bg-warning">Sin analizar</span>{% endif %}
-            <span class="small text-muted ms-2">Modelo:</span><strong>{{ mp.model or '—' }}</strong>
-            {% if mp.obj.has_legal_maintenance %}<span class="badge text-bg-info">+ Legal</span>{% endif %}
-            {% if mp.obj.has_subcontracted %}<span class="badge text-bg-info">+ Subcontratado</span>{% endif %}
-            {% if mp.decision %}<span class="small text-muted">· decidido con diagrama {{ mp.decision.created_at.strftime('%d/%m/%Y') }}</span>{% endif %}
+        {% set crit = mp.obj.criticality %}
+        <div class="row g-2">
+          <div class="col-md-6">
+            <div class="border rounded p-2 h-100">
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <strong class="small">Criticidad y modelo de mantenimiento</strong>
+                <span class="badge text-bg-light border small ms-auto" title="Se decide una vez por equipo y aplica a todas sus gamas y órdenes">Alcance: equipo</span>
+              </div>
+              {% if crit %}
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <span class="badge text-bg-{{ {'A':'danger','B':'warning','C':'secondary'}[crit] }} fs-6">{{ crit }} · {{ {'A': 'Crítico', 'B': 'Importante', 'C': 'Prescindible'}[crit] }}</span>
+                  <span>Modelo: <strong>{{ mp.model or 'sin definir' }}</strong></span>
+                  {% if mp.obj.has_legal_maintenance %}<span class="badge text-bg-info" title="Además tiene mantenimiento obligatorio por ley">+ Legal</span>{% endif %}
+                  {% if mp.obj.has_subcontracted %}<span class="badge text-bg-info" title="Parte del mantenimiento lo hace un proveedor">+ Subcontratado</span>{% endif %}
+                </div>
+                <div class="small text-muted mt-1">{% if mp.decision %}Decidido con el diagrama el {{ mp.decision.created_at.strftime('%d/%m/%Y') }}{% if mp.decision.user %} por {{ mp.decision.user.full_name or mp.decision.user.username }}{% endif %}.{% else %}Registrado en la ficha.{% endif %}
+                  <a href="{{ url_for('metodo.diagram', key='analisis_equipo', tipo='equipment', id=mp.obj.id) }}">Actualizar el análisis</a></div>
+              {% else %}
+                <div class="alert alert-warning py-2 px-2 small mb-2"><i class="fas fa-hourglass-half me-1"></i><strong>Pendiente:</strong> todavía no se analiza su criticidad. Se hace una vez y define el modelo de mantenimiento.</div>
+                <a class="btn btn-sm btn-primary" href="{{ url_for('metodo.diagram', key='analisis_equipo', tipo='equipment', id=mp.obj.id) }}"><i class="fas fa-project-diagram me-1"></i>Analizar criticidad y modelo</a>
+              {% endif %}
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="border rounded p-2 h-100">
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <strong class="small">Estrategias por modo de fallo</strong>
+                <span class="badge text-bg-light border small ms-auto" title="Cada modo de fallo del equipo puede tener su propia estrategia; un equipo puede tener varias">Alcance: modo de fallo del equipo</span>
+              </div>
+              {% if mp.strategies %}
+                <ul class="small mb-1 ps-3">{% for s in mp.strategies %}<li><strong>{{ s.outcome }}</strong>{% if s.summary %} <span class="text-muted">— {{ s.summary[:110] }}</span>{% endif %}</li>{% endfor %}</ul>
+                <a class="small" href="{{ url_for('metodo.diagram', key='estrategia_fallo', tipo='equipment', id=mp.obj.id) }}">Agregar o revisar estrategias</a>
+              {% else %}
+                <p class="small text-muted mb-1">Sin estrategias registradas. Para cada falla importante, el diagrama ayuda a decidir si conviene preventivo, predictivo, rediseño o dejarla fallar.</p>
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='estrategia_fallo', tipo='equipment', id=mp.obj.id) }}"><i class="fas fa-shield-alt me-1"></i>Definir estrategia por modo de fallo</a>
+              {% endif %}
+            </div>
+          </div>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-sm btn-primary" href="{{ url_for('metodo.diagram', key='analisis_equipo', tipo='equipment', id=mp.obj.id) }}"><i class="fas fa-project-diagram me-1"></i>Analizar criticidad y modelo</a>
-            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='estrategia_fallo', tipo='equipment', id=mp.obj.id) }}"><i class="fas fa-shield-alt me-1"></i>Estrategia por modo de fallo</a>
-            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('metodo.diagnostics', equipo=mp.obj.id) }}"><i class="fas fa-stethoscope me-1"></i>Ayuda al diagnóstico ({{ mp.diagnostics|length }})</a>
-        </div>
-        {% if mp.strategies %}<div class="small mt-2"><span class="text-muted">Estrategias registradas:</span>
-            {% for s in mp.strategies %}<span class="badge text-bg-light border me-1" title="{{ s.summary }}">{{ s.outcome }}</span>{% endfor %}</div>{% endif %}
+        <div class="small text-muted mt-2"><i class="fas fa-circle-info me-1"></i>La <strong>criticidad</strong> se decide por equipo; la <strong>estrategia</strong> por cada modo de fallo; la <strong>frecuencia y las tareas</strong> viven en las gamas (alcance: gama) y cada <strong>actividad</strong> puede tener su propio responsable y su propia exigencia de paro.
+          {% if mp.diagnostics %}· <a href="{{ url_for('metodo.diagnostics', equipo=mp.obj.id) }}">Ayuda al diagnóstico ({{ mp.diagnostics|length }})</a>{% endif %}</div>
         {% if mp.p4_orders %}<div class="small mt-2 text-warning-emphasis"><i class="fas fa-hourglass-half me-1"></i>{{ mp.p4_orders|length }} OT esperan una parada de este equipo · <a href="{{ url_for('metodo.windows') }}">planificar ventana</a></div>{% endif %}
     {% elif mp.kind == 'spare_part' %}
         <div class="d-flex flex-wrap align-items-center gap-2">

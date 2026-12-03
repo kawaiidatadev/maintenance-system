@@ -368,7 +368,8 @@
                                         <td>{{ format_datetime(doc.uploaded_at) }}</td>
                                         <td>
                                             <div class="btn-group btn-group-sm">
-                                                <a href="{{ url_for('spare_parts.download_document', doc_id=doc.id) }}" class="btn btn-sm btn-success" title="Descargar">
+                                                {% if (doc.mime_type or '').startswith(('image/', 'application/pdf')) %}<a href="{{ url_for('spare_parts.download_document', doc_id=doc.id, ver=1) }}" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" title="Ver"><i class="fas fa-eye"></i></a>{% endif %}
+                                                <a href="{{ url_for('spare_parts.download_document', doc_id=doc.id) }}" class="btn btn-sm btn-success" title="Descargar" download data-no-loader>
                                                     <i class="fas fa-download"></i>
                                                 </a>
                                                 {% if current_user.role == 'admin' %}

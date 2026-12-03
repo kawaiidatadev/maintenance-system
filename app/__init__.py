@@ -291,6 +291,11 @@ def create_app(config_class=None):
     from app.services.masters import failure_modes as _failure_modes, TASK_SOURCES as _task_sources
     app.jinja_env.globals['failure_modes'] = _failure_modes    # modos de falla para clasificar correctivos
     app.jinja_env.globals['task_sources'] = _task_sources      # origen de las tareas de un plan
+    from app.models.tech_spec import spec_text as _spec_text
+    app.jinja_env.filters['spec_text'] = _spec_text             # valor legible de un dato técnico
+    from app.services.num_words import amount_words as _amount_words, quantity_words as _quantity_words
+    app.jinja_env.globals['en_letras'] = _amount_words          # monto en letras: en_letras(1250.5, 'MXN')
+    app.jinja_env.globals['cantidad_en_letras'] = _quantity_words
 
     @app.context_processor
     def inject_today():
@@ -386,6 +391,8 @@ def create_app(config_class=None):
                 seed_units()                # unidades de medida estandarizadas
                 from app.services.masters import seed_failure_modes
                 seed_failure_modes()        # lista de modos de falla para clasificar correctivos
+                from app.models.tech_spec import seed_defaults as seed_tech_specs
+                seed_tech_specs()           # catálogo inicial de datos técnicos
                 from app.blueprints.safety.services import seed_default_procedure
                 seed_default_procedure()
                 from app.core.access import seed_profiles

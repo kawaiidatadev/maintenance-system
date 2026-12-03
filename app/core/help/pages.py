@@ -1,6 +1,10 @@
 """Explicación de cada pantalla: (qué es, qué haces aquí, qué afecta)."""
 
 PAGES = {
+    'assets.tech_specs': ('Catálogo de los datos técnicos que se capturan en los equipos.', 'Agrega, edita u oculta datos; filtra por tipo.', 'Los equipos eligen sus datos de este catálogo; los rangos piden mínimo y máximo.'),
+    'admin.rename_area': ('Cambia el nombre de un área desde la tabla.', 'Presiona el lápiz junto al nombre.', 'El nombre cambia en paros, responsables y reportes; queda en la bitácora.'),
+    'preventive.group_activity_edit': ('Edita una actividad de la gama.', 'Presiona Editar, cambia los datos y guarda.', 'Las próximas ejecuciones usan los datos nuevos; el historial no cambia.'),
+    'preventive.structure_map': ('Mapa estructural: equipos, gamas, actividades y quién ejecuta cada una.', 'Busca un equipo o gama y sigue cada renglón de izquierda a derecha.', 'No modifica datos.'),
     'compras.budget': ('Presupuesto de mantenimiento contra el costo real del año.', 'Agrega montos por alcance y rubro; revisa el avance contra lo esperado.', 'No modifica datos.'),
     'compras.budget_create': ('Agrega un presupuesto anual.', 'Elige año, alcance, rubro y monto.', 'Se compara contra el costo real del año.'),
     'compras.budget_edit': ('Cambia el monto o las notas de un presupuesto.', 'Presiona Editar, cambia y guarda.', 'Queda registrado en la bitácora.'),

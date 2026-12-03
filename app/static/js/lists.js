@@ -49,7 +49,8 @@
         pager.className = 'sami-pager d-flex justify-content-end gap-1 mt-2';
         wrap.parentNode.insertBefore(pager, wrap.nextSibling);
         var input = bar.querySelector('input'), size = bar.querySelector('select'), menu = bar.querySelector('.dropdown-menu');
-        input.value = state.q || '';
+        input.value = '';      // la búsqueda no se recuerda: una búsqueda vieja dejaba vacías otras listas de la misma pantalla
+        delete state.q;
         size.value = String(state.size);
 
         headers.forEach(function (th, i) {
@@ -102,7 +103,8 @@
             var start = n ? page * n : 0, end = n ? start + n : rows.length;
             all.forEach(function (r) { r.style.display = 'none'; if (details.has(r)) details.get(r).classList.remove('show'); });
             rows.slice(start, end).forEach(function (r) { r.style.display = ''; });
-            bar.querySelector('.sami-count').textContent = rows.length ? 'Mostrando ' + (start + 1) + '–' + Math.min(end, rows.length) + ' de ' + rows.length + (rows.length !== all.length ? ' (de ' + all.length + ')' : '') : 'Sin coincidencias';
+            bar.querySelector('.sami-count').textContent = rows.length ? 'Mostrando ' + (start + 1) + '–' + Math.min(end, rows.length) + ' de ' + rows.length + (rows.length !== all.length ? ' (de ' + all.length + ')' : '') : (input.value ? 'Ninguna fila contiene «' + input.value + '» (hay ' + all.length + ')' : 'Sin renglones');
+            if (state.hidden.length) bar.querySelector('.sami-count').textContent += ' · ' + state.hidden.length + ' columna(s) oculta(s)';
             pager.innerHTML = '';
             if (pages > 1) {
                 var add = function (label, p, active, disabled) {
@@ -115,7 +117,7 @@
             }
             persist();
         }
-        function persist() { var all2 = load(); state.q = input.value; state.size = +size.value; all2[index] = state; save(all2); }
+        function persist() { var all2 = load(); state.size = +size.value; delete state.q; all2[index] = state; save(all2); }
         input.addEventListener('input', function () { page = 0; render(); });
         size.addEventListener('change', function () { page = 0; render(); });
         bar.querySelector('button[title^="Descargar"]').addEventListener('click', function () {

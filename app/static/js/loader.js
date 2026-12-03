@@ -13,7 +13,7 @@
     var text = el.querySelector('.sl-text');
     var DEFAULT = text ? text.textContent : 'Cargando…';
     var timer = null, slowTimer = null, depth = 0;
-    var SKIP = /(\/export|\/descargar|\/download|\/plantilla|\/(excel|pdf)(\/|\?|$)|\.xlsx?(\?|$)|\.csv(\?|$)|\.pdf(\?|$)|\.zip(\?|$)|\.ics(\?|$)|[?&](formato|format)=(xlsx|pdf|csv))/i;
+    var SKIP = /(\/export|\/descargar|\/download|\/plantilla|\/doc\/\d+(\?|$)|\/uploads\/|\/(excel|pdf)(\/|\?|$)|\.xlsx?(\?|$)|\.csv(\?|$)|\.pdf(\?|$)|\.zip(\?|$)|\.ics(\?|$)|[?&](formato|format)=(xlsx|pdf|csv))/i;
 
     function show(msg, delay) {
         if (text) text.textContent = msg || DEFAULT;

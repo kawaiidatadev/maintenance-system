@@ -160,3 +160,58 @@ def counter_due():
         if st and st['left'] is not None and st['left'] <= 0.1 * float(sch.group.counter_interval_hours):
             out.append((sch, st))
     return sorted(out, key=lambda t: t[1]['left'])
+
+
+# ---------------------------------------------------------------------------------------------------------
+# A quién asignar: personas con permiso sobre órdenes, ordenadas por idoneidad
+# ---------------------------------------------------------------------------------------------------------
+def suggest_assignees(equipment_id=None, specialty=None, day=None):
+    """[{'user', 'score', 'reasons', 'load_pct'}] de mayor a menor idoneidad.
+
+    Cuenta: especialidad del usuario contra la del equipo o la OT, órdenes que ya atendió en ese equipo, órdenes del
+    mismo tipo de trabajo y su carga de la semana (los más saturados bajan). Incluye a cualquiera con permiso de
+    editar órdenes, no sólo a los roles «técnico» o «supervisor» (los perfiles propios o de LDAP también cuentan)."""
+    from sqlalchemy import func
+    from app.models.equipment import Equipment
+    from app.models.user import User
+    from app.models.work_order import WorkOrder
+    from app.services.masters import fold
+    eq = db.session.get(Equipment, equipment_id) if equipment_id else None
+    wanted = fold(specialty or (eq.recommended_specialty if eq is not None else '') or '')
+    users = [u for u in User.query.filter(User.is_active.is_(True), User.deleted_at.is_(None)).all()
+             if u.role in ('tecnico', 'supervisor', 'admin') or _can(u, 'work_orders', 'editar') or _can(u, 'work_orders', 'crear')]
+    loads = {r['user'].id: r for r in capacity(day)['rows']}
+    on_equipment = {}
+    if eq is not None:
+        for uid, n in (db.session.query(WorkOrder.assigned_to_id, func.count(WorkOrder.id))
+                       .filter(WorkOrder.equipment_id == eq.id, WorkOrder.status.in_(('completed', 'closed')))
+                       .group_by(WorkOrder.assigned_to_id)):
+            on_equipment[uid] = n
+    out = []
+    for u in users:
+        score, reasons = 0.0, []
+        skills = fold(getattr(u, 'skills', '') or '')
+        if wanted and skills and any(w and w in skills for w in wanted.split()):
+            score += 3
+            reasons.append('especialidad')
+        n = on_equipment.get(u.id, 0)
+        if n:
+            score += min(6, 2 * n)
+            reasons.append(f'{n} OT en este equipo')
+        load = loads.get(u.id)
+        pct = load['pct'] if load else None
+        if pct is not None:
+            score -= (pct or 0) / 25.0
+            if pct > 85:
+                reasons.append(f'carga {pct:.0f} %')
+        if u.role == 'tecnico':
+            score += 1
+        out.append({'user': u, 'score': round(score, 1), 'reasons': reasons, 'load_pct': pct})
+    return sorted(out, key=lambda r: (-r['score'], (r['user'].full_name or r['user'].username or '').lower()))
+
+
+def _can(user, module, action):
+    try:
+        return bool(user.can(module, action))
+    except Exception:   # noqa: BLE001
+        return False

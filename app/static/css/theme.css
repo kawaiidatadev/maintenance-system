@@ -53,7 +53,8 @@
 
 /* --- Marca, áreas de trabajo y barra lateral ------------------------------ */
 .navbar { min-height: 60px; padding-top: .4rem !important; padding-bottom: .4rem !important; box-shadow: none !important; }
-.brand-logo { background: #fff; border-radius: .5rem; padding: 3px 7px; display: inline-flex; align-items: center; height: 40px; }
+.brand-logo { background: transparent; border-radius: .5rem; padding: 3px 7px; display: inline-flex; align-items: center; height: 40px; }
+.brand-logo.brand-logo--plate { background: #fff; }   /* sólo JPG: no tiene transparencia */
 .brand-logo img { max-height: 32px; max-width: 130px; object-fit: contain; }
 .brand-mark { width: 36px; height: 36px; }
 .brand-name { display: flex; flex-direction: column; line-height: 1.15; white-space: normal; max-width: 44vw; }
@@ -738,3 +739,17 @@ body.sami-simple-mode .sami-sidebar, body.sami-simple-mode #samiSidebarToggle, b
              font-size: .65rem; color: #fff; background: #6c757d; }
 .eq-tl-primary .eq-tl-dot { background: var(--brand-accent, #2563EB); } .eq-tl-success .eq-tl-dot { background: #198754; }
 .eq-tl-warning .eq-tl-dot { background: #f59e0b; } .eq-tl-danger .eq-tl-dot { background: #dc3545; } .eq-tl-dark .eq-tl-dot { background: #343a40; }
+
+/* Mapa de ubicaciones técnicas (formulario del equipo) */
+.loc-map-view { overflow: auto; border: 1px solid var(--bs-border-color); border-radius: .5rem; background: var(--sami-surface, transparent); height: 260px; }
+.loc-map-canvas { padding: .5rem; width: max-content; transition: transform .15s ease; }
+.loc-tree, .loc-tree ul { list-style: none; margin: 0; padding-left: 1.4rem; position: relative; }
+.loc-tree { padding-left: 0; }
+.loc-tree ul::before { content: ''; position: absolute; left: .55rem; top: 0; bottom: .9rem; border-left: 1px dashed var(--bs-border-color); }
+.loc-tree li { position: relative; margin: .25rem 0; }
+.loc-tree ul > li::before { content: ''; position: absolute; left: -.85rem; top: 1rem; width: .8rem; border-top: 1px dashed var(--bs-border-color); }
+.loc-node { border: 1px solid var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-body-color); border-radius: .45rem; padding: .25rem .6rem; font-size: .85rem; text-align: left; }
+.loc-node small { display: block; font-size: .65rem; text-transform: uppercase; opacity: .65; letter-spacing: .03em; }
+.loc-node:hover, .loc-node:focus-visible { border-color: var(--bs-primary); outline: none; }
+.loc-node.is-selected { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
+.loc-node.is-match { box-shadow: 0 0 0 3px rgba(255, 193, 7, .6); }

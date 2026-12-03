@@ -248,6 +248,24 @@ def edit_area(id):
     return redirect(url_for('admin.areas'))
 
 
+@admin_bp.route('/area/<int:id>/rename', methods=['POST'])
+@login_required
+@line_stops_admin_required
+def rename_area(id):
+    """Cambia sólo el nombre del área (desde la tabla, sin abrir el formulario)."""
+    area = Area.query.get_or_404(id)
+    name = ' '.join(((request.get_json(silent=True) or {}).get('name') or '').split())[:100]
+    if not name:
+        return jsonify({'success': False, 'error': 'Escribe el nombre.'})
+    if Area.query.filter(Area.name == name, Area.id != area.id, Area.parent_id == area.parent_id).first():
+        return jsonify({'success': False, 'error': 'Ya hay un área con ese nombre en el mismo nivel.'})
+    from app.core.access import audit
+    audit('line_stops', 'Área renombrada', f'{area.name} → {name}')
+    area.name = name
+    db.session.commit()
+    return jsonify({'success': True, 'name': name})
+
+
 @admin_bp.route('/area/toggle/<int:id>', methods=['POST'])
 @login_required
 @line_stops_admin_required
@@ -302,7 +320,8 @@ def get_area_responsibles(id):
     for r in responsables:
         if not r.user or not r.user.is_active:
             continue
-        data = {'id': r.id, 'user_id': r.user_id, 'username': r.user.username, 'email': r.user.email}
+        data = {'id': r.id, 'user_id': r.user_id, 'username': r.user.username, 'email': r.user.email,
+                'full_name': r.user.full_name or '', 'edit_url': url_for('admin.edit_user', id=r.user_id) if current_user.role == 'admin' else ''}
         if r.position == 'line_leader':
             result['leaders'].append(data)
         elif r.position == 'supervisor':

@@ -42,9 +42,25 @@ def allowed_file(filename):
 @equipment_bp.route('/')
 @login_required
 def list_equipment():
-    equipments = Equipment.query.order_by(Equipment.code).all()
+    from app.services.equipment_360 import pending_flags
+    everything = Equipment.query.order_by(Equipment.code).all()
+    flags = pending_flags(everything)
+    view = request.args.get('vista') or ''
+    counts = {'todos': len(everything),
+              'pendientes': sum(1 for e in everything if any(f[0] == 'sin_analisis' for f in flags[e.id])),
+              'analizados': sum(1 for e in everything if e.criticality),
+              'sin_plan': sum(1 for e in everything if any(f[0] == 'sin_plan' for f in flags[e.id]))}
+    if view == 'pendientes':
+        equipments = [e for e in everything if any(f[0] == 'sin_analisis' for f in flags[e.id])]
+    elif view == 'analizados':
+        equipments = [e for e in everything if e.criticality]
+    elif view == 'sin_plan':
+        equipments = [e for e in everything if any(f[0] == 'sin_plan' for f in flags[e.id])]
+    else:
+        equipments = everything
     currency_choices = get_currency_choices(include_empty=False)
-    return render_template('equipment/list.html', equipments=equipments, currency_choices=currency_choices)
+    return render_template('equipment/list.html', equipments=equipments, currency_choices=currency_choices, flags=flags,
+                           view=view, counts=counts)
 
 
 from app.services.ram_service import calculate_ram_indicators
@@ -126,10 +142,28 @@ def _fill_equipment(equipment, form):
     if 'end_of_support_date' in form:
         equipment.end_of_support_date = _date(form.get('end_of_support_date'))
     if 'spec_key' in form:
+        from app.models.tech_spec import TechSpec
+        catalog = {t.name.lower(): t for t in TechSpec.query.all()}
+        keys, values = form.getlist('spec_key'), form.getlist('spec_value')
+        mins, maxs = form.getlist('spec_min'), form.getlist('spec_max')
         specs = {}
-        for k, v in zip(form.getlist('spec_key'), form.getlist('spec_value')):
-            k, v = (k or '').strip()[:60], (v or '').strip()[:200]
-            if k and v:
+        for i, k in enumerate(keys):
+            k = (k or '').strip()[:60]
+            v = ((values[i] if i < len(values) else '') or '').strip()[:200]
+            lo = ((mins[i] if i < len(mins) else '') or '').strip()[:30]
+            hi = ((maxs[i] if i < len(maxs) else '') or '').strip()[:30]
+            if not k:
+                continue
+            spec = catalog.get(k.lower())
+            if spec is not None:
+                k = spec.name
+            if spec is not None and spec.kind == 'rango':
+                if lo or hi:
+                    specs[k] = {'min': _num(lo) if _num(lo) is not None else lo, 'max': _num(hi) if _num(hi) is not None else hi,
+                                'unit': spec.unit or ''}
+            elif v:
+                if spec is not None and spec.kind == 'numero' and spec.unit and not v.lower().endswith(spec.unit.lower()):
+                    v = f'{v} {spec.unit}'
                 specs[k] = v
         equipment.specs = specs or None
     for name in ('installation_date', 'commissioning_date', 'last_maintenance_date', 'warranty_until'):
@@ -167,7 +201,31 @@ def _form_page(equipment):
     return render_template('equipment/form.html', equipment=equipment, systems=System.query.order_by(System.code).all(),
                            currency_choices=get_currency_choices(include_empty=False), asset_levels=ASSET_LEVELS, strategies=STRATEGIES,
                            parents=parents, locations=AssetLocation.query.filter_by(is_active=True).order_by(AssetLocation.code).all(),
-                           users=_active_users())
+                           users=_active_users(), tech_specs=_tech_specs(),
+                           spec_kinds={t.name.lower(): {'kind': t.kind, 'unit': t.unit or ''} for t in _tech_specs()},
+                           loc_texts=_distinct(Equipment.location), section_texts=_distinct(Equipment.plant_section),
+                           specialty_labels=_specialty_labels())
+
+
+def _specialty_labels():
+    from app.services.specialties import choices
+    base = ['Electromecánico', 'Eléctrico', 'Mecánico', 'Electrónico', 'Neumático', 'Hidráulico']
+    from app.services.specialties import canonical
+    have = {canonical(b) for b in base}
+    return base + [label for value, label in choices() if value not in have and canonical(label) not in have]
+
+
+def _distinct(column):
+    from app.blueprints.assets.models import AssetLocation
+    values = {(v or '').strip() for (v,) in db.session.query(column).distinct() if v and v.strip()}
+    if column is Equipment.location:          # los niveles altos de la jerarquía también son ubicaciones
+        values |= {n.name for n in AssetLocation.query.filter(AssetLocation.parent_id.is_(None))}
+    return sorted(values, key=str.lower)
+
+
+def _tech_specs():
+    from app.models.tech_spec import TechSpec
+    return TechSpec.query.filter_by(is_active=True).order_by(TechSpec.name).all()
 
 
 def _active_users():
@@ -600,7 +658,8 @@ def equipment_dossier_export(id):
             ('Instalación', e.installation_date), ('Puesta en marcha', e.commissioning_date), ('Valor', float(e.equipment_cost) if e.equipment_cost else None),
             ('Moneda', e.currency_code), ('Vida útil (años)', e.useful_life_years), ('Fin de soporte', e.end_of_support_date),
             ('Código ERP', e.external_code), ('Activo fijo', e.fixed_asset_code), ('Centro de costo', e.cost_center)]
-    rows += [(f'Dato técnico · {k}', v) for k, v in (e.specs or {}).items()]
+    from app.models.tech_spec import spec_text
+    rows += [(f'Dato técnico · {k}', spec_text(v)) for k, v in (e.specs or {}).items()]
     for r in rows:
         ws.append(list(r))
     for row in ws.iter_rows(max_col=1):

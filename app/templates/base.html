@@ -248,7 +248,7 @@
         </button>
         {% endif %}
         <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('dashboard.index') }}">
-            {% if company_logo %}<span class="brand-logo"><img src="{{ url_for('static', filename=company_logo) }}" alt=""></span>
+            {% if company_logo %}<span class="brand-logo{{ ' brand-logo--plate' if company_logo.lower().endswith(('.jpg', '.jpeg')) }}"><img src="{{ url_for('static', filename=company_logo) }}" alt=""></span>
             {% else %}<span title="SAMI · un producto de PAGI">{{ sami_mark('brand-mark') }}</span>{% endif %}
             <span class="brand-name"><strong>{{ company_name }}</strong>{% if brand_tagline %}<small>{{ brand_tagline }}</small>{% endif %}</span>
         </a>
@@ -712,6 +712,8 @@
 <script src="{{ url_for('static', filename='js/shell.js', v=app_version) }}"></script>
 {% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/windows.js', v=app_version) }}"></script>{% endif %}
 {% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/forms.js', v=app_version) }}"></script>
+<script src="{{ url_for('static', filename='js/money.js', v=app_version) }}"></script>
+<script src="{{ url_for('static', filename='js/autosave.js', v=app_version) }}"></script>
 <script src="{{ url_for('static', filename='js/lists.js', v=app_version) }}"></script>
 {% if sami_quickadd is defined %}<script>window.SAMI_QUICKADD = {{ sami_quickadd()|tojson }};</script>
 <script src="{{ url_for('static', filename='js/quickadd.js', v=app_version) }}"></script>{% endif %}

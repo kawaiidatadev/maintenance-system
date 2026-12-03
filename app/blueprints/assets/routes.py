@@ -167,3 +167,48 @@ def area_map():
     by_name = {fold(loc.name): loc.id for loc in locations}
     suggested = {a.id: by_name.get(fold(a.name)) for a in areas if not a.location_id}
     return render_template('assets/area_map.html', areas=areas, locations=locations, suggested=suggested, can_edit=_can_edit())
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Catálogo de datos técnicos (lo que se captura en «Datos técnicos» del equipo)
+# ---------------------------------------------------------------------------------------------------------
+@assets_bp.route('/datos-tecnicos', methods=['GET', 'POST'])
+@login_required
+def tech_specs():
+    from app.models.tech_spec import KINDS, TechSpec
+    if request.method == 'POST':
+        if not _can_edit():
+            abort(403)
+        spec = db.session.get(TechSpec, request.form.get('spec_id', type=int) or 0) or TechSpec()
+        name = ' '.join((request.form.get('spec_name') or '').split())[:60]
+        kind = request.form.get('spec_kind') if request.form.get('spec_kind') in dict(KINDS) else 'texto'
+        if not name:
+            flash('Escribe el nombre del dato.', 'danger')
+            return redirect(url_for('assets.tech_specs'))
+        dup = TechSpec.query.filter(func.lower(TechSpec.name) == name.lower(), TechSpec.id != (spec.id or 0)).first()
+        if dup:
+            flash(f'«{dup.name}» ya existe en el catálogo.', 'warning')
+            return redirect(url_for('assets.tech_specs'))
+        spec.name, spec.kind = name, kind
+        spec.unit = (request.form.get('spec_unit') or '').strip()[:20] or None
+        spec.category = (request.form.get('spec_category') or '').strip()[:60] or None
+        spec.description = (request.form.get('spec_description') or '').strip()[:200] or None
+        if request.form.get('toggle'):
+            spec.is_active = not spec.is_active
+        db.session.add(spec)
+        db.session.commit()
+        flash('Catálogo de datos técnicos actualizado.', 'success')
+        return redirect(url_for('assets.tech_specs', tipo=request.args.get('tipo') or ''))
+    kind = request.args.get('tipo') or ''
+    q = TechSpec.query
+    if kind:
+        q = q.filter_by(kind=kind)
+    rows = q.order_by(TechSpec.is_active.desc(), TechSpec.name).all()
+    used = {}
+    for (specs,) in db.session.query(Equipment.specs).filter(Equipment.specs.isnot(None)):
+        for k in (specs or {}):
+            used[k.lower()] = used.get(k.lower(), 0) + 1
+    categories = sorted({c for (c,) in db.session.query(Equipment.category).filter(Equipment.category.isnot(None)) if c})
+    edit = db.session.get(TechSpec, request.args.get('editar', type=int) or 0)
+    return render_template('assets/tech_specs.html', rows=rows, kinds=KINDS, kind=kind, used=used, categories=categories, edit=edit,
+                           can_edit=_can_edit())

@@ -37,7 +37,8 @@
                             {% for area in areas %}
                             <tr>
                                 <td>{{ area.id }}</td>
-                                <td>{{ area.name }}</td>
+                                <td><span class="area-name" data-area-name="{{ area.id }}">{{ area.name }}</span>
+                                    <button type="button" class="btn btn-sm btn-link p-0 ms-1" onclick="renameArea({{ area.id }})" title="Cambiar el nombre" aria-label="Cambiar el nombre de {{ area.name }}"><i class="fas fa-pen fa-xs"></i></button></td>
                                 <td>
                                     {% if area.parent %}
                                         {{ area.parent.name }}
@@ -48,23 +49,23 @@
                                     {% endif %}
                                 </td>
                                 <td>{{ area.description or '-' }}</td>
-                                <td>
+                                <td data-resp-cell="{{ area.id }}-line_leader">
                                     {% for resp in area.responsibles if resp.position == 'line_leader' and resp.is_active %}
-                                        <span class="badge bg-warning text-dark mb-1 d-block">{{ resp.user.username }}</span>
+                                        <span class="badge bg-warning text-dark mb-1 d-block">{{ resp.user.full_name or resp.user.username }}</span>
                                     {% else %}
                                         <span class="text-muted">-</span>
                                     {% endfor %}
                                 </td>
-                                <td>
+                                <td data-resp-cell="{{ area.id }}-supervisor">
                                     {% for resp in area.responsibles if resp.position == 'supervisor' and resp.is_active %}
-                                        <span class="badge bg-primary mb-1 d-block">{{ resp.user.username }}</span>
+                                        <span class="badge bg-primary mb-1 d-block">{{ resp.user.full_name or resp.user.username }}</span>
                                     {% else %}
                                         <span class="text-muted">-</span>
                                     {% endfor %}
                                 </td>
-                                <td>
+                                <td data-resp-cell="{{ area.id }}-manager">
                                     {% for resp in area.responsibles if resp.position == 'manager' and resp.is_active %}
-                                        <span class="badge bg-info mb-1 d-block">{{ resp.user.username }}</span>
+                                        <span class="badge bg-info mb-1 d-block">{{ resp.user.full_name or resp.user.username }}</span>
                                     {% else %}
                                         <span class="text-muted">-</span>
                                     {% endfor %}
@@ -258,22 +259,40 @@
                 document.getElementById('leaders_list').innerHTML = renderResponsiblesList(data.leaders, 'line_leader');
                 document.getElementById('supervisors_list').innerHTML = renderResponsiblesList(data.supervisors, 'supervisor');
                 document.getElementById('managers_list').innerHTML = renderResponsiblesList(data.managers, 'manager');
+                paintRow(areaId, data);
             });
     }
 
+    const BADGE = {line_leader: 'bg-warning text-dark', supervisor: 'bg-primary', manager: 'bg-info'};
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
     function renderResponsiblesList(responsibles, position) {
         if (responsibles.length === 0) return '<p class="text-muted">No hay responsables asignados</p>';
         let html = '<div class="list-group">';
         responsibles.forEach(r => {
-            html += `<div class="list-group-item d-flex justify-content-between align-items-center">
-                        ${r.username} (${r.email})
-                        <button class="btn btn-sm btn-danger" onclick="removeResponsible(${r.id}, '${position}')">
-                            <i class="fas fa-trash"></i>
-                        </button>
+            html += `<div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                        <span>${esc(r.full_name || r.username)} <small class="text-muted">${esc(r.username)}${r.email ? ' · ' + esc(r.email) : ''}</small></span>
+                        <span class="text-nowrap">${r.edit_url ? `<a class="btn btn-sm btn-outline-secondary" href="${r.edit_url}" target="_blank" rel="noopener" title="Editar nombre y datos de la persona"><i class="fas fa-user-pen"></i></a>` : ''}
+                        <button class="btn btn-sm btn-danger" onclick="removeResponsible(${r.id}, '${position}')" title="Quitar como responsable"><i class="fas fa-trash"></i></button></span>
                     </div>`;
         });
         html += '</div>';
         return html;
+    }
+    // Actualiza en la tabla principal los responsables del área, sin recargar la página
+    function paintRow(areaId, data) {
+        [['line_leader', data.leaders], ['supervisor', data.supervisors], ['manager', data.managers]].forEach(([pos, list]) => {
+            const cell = document.querySelector(`[data-resp-cell="${areaId}-${pos}"]`);
+            if (!cell) return;
+            cell.innerHTML = list.length ? list.map(r => `<span class="badge ${BADGE[pos]} mb-1 d-block">${esc(r.full_name || r.username)}</span>`).join('')
+                                         : '<span class="text-muted">-</span>';
+        });
+    }
+    function renameArea(id) {
+        const span = document.querySelector(`[data-area-name="${id}"]`);
+        const name = prompt('Nuevo nombre del área', span ? span.textContent.trim() : '');
+        if (!name || !name.trim()) return;
+        fetch(`/admin/area/${id}/rename`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: name.trim()})})
+            .then(r => r.json()).then(d => { if (d.success) { span.textContent = d.name; } else { alert(d.error || 'No se pudo cambiar el nombre'); } });
     }
 
     function addResponsible() {

@@ -119,7 +119,30 @@
 
                     <!-- Medición: sólo en las tareas que leen un instrumento (las demás no piden valor ni unidad) -->
                     {% set _mu = act.measure_unit %}{% set _photo = photo_rules.get(act.id) %}
-                    {% if _mu %}
+                    {% if _mu and act.measure_points %}
+                    <div class="row mt-2 g-2 pv-measure">
+                        <div class="col-12"><label class="form-label small mb-1"><i class="fas fa-ruler-combined me-1"></i>Lecturas en {{ _mu.label }} <span class="text-danger">*</span></label></div>
+                        {% for p in act.measure_points %}
+                        <div class="col-6 col-md-3">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text">{{ p.label }}</span>
+                                <input type="text" inputmode="decimal" class="form-control" name="point_{{ act.id }}_{{ p.id }}" aria-label="Lectura {{ p.label }}" data-measure-required="1"
+                                       data-min="{{ p.min_value if p.min_value is not none else (act.measure_min if act.measure_min is not none else '') }}" data-max="{{ p.max_value if p.max_value is not none else (act.measure_max if act.measure_max is not none else '') }}">
+                                <span class="input-group-text">{{ (p.unit or _mu).code }}</span>
+                            </div>
+                            {% set lo = p.min_value if p.min_value is not none else act.measure_min %}{% set hi = p.max_value if p.max_value is not none else act.measure_max %}
+                            {% if lo is not none or hi is not none %}<div class="form-text">Esperado {{ lo if lo is not none else '—' }} a {{ hi if hi is not none else '—' }}</div>{% endif %}
+                        </div>
+                        {% endfor %}
+                        <input type="hidden" name="unit_{{ act.id }}" value="{{ _mu.code }}">
+                        {% if _photo %}
+                        <div class="col-12">
+                            <label class="form-label small" for="photo_{{ act.id }}"><i class="fas fa-camera me-1"></i>Foto del instrumento con la lectura <span class="text-danger">*</span></label>
+                            <input type="file" class="form-control form-control-sm measure-photo" id="photo_{{ act.id }}" name="photo_{{ act.id }}" accept="image/*" capture="environment" data-activity-id="{{ act.id }}">
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% elif _mu %}
                     <div class="row mt-2 g-2 pv-measure">
                         <div class="col-md-4">
                             <label class="form-label small" for="measurement_{{ act.id }}"><i class="fas fa-ruler-combined me-1"></i>Lectura en {{ _mu.label }} <span class="text-danger">*</span></label>

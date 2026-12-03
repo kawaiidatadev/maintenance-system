@@ -106,6 +106,15 @@
       <a class="btn btn-outline-danger w-100" href="{{ url_for('incidents.index') }}"><i class="fas fa-inbox me-1"></i>{{ incidents }} aviso(s) por atender</a>
     </section>
     {% endif %}
+    {% if equipment_todo %}
+    <section class="today-block">
+      <h5><i class="fas fa-microchip me-1 text-warning"></i>Equipos por completar</h5>
+      <div class="list-group">
+        {% if equipment_todo.analysis %}<a class="list-group-item list-group-item-action small" href="{{ url_for('equipment.list_equipment', vista='pendientes') }}"><i class="fas fa-project-diagram me-1"></i><strong>{{ equipment_todo.analysis }}</strong> sin análisis de criticidad</a>{% endif %}
+        {% if equipment_todo.plan %}<a class="list-group-item list-group-item-action small" href="{{ url_for('equipment.list_equipment', vista='sin_plan') }}"><i class="fas fa-calendar-plus me-1"></i><strong>{{ equipment_todo.plan }}</strong> sin plan de mantenimiento</a>{% endif %}
+      </div>
+    </section>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

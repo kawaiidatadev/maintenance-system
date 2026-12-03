@@ -172,7 +172,11 @@ def execute_group_for_equipment(group_id, equipment_id):
     for act in activities:
         if str(act.id) not in completed_ids or act.measure_unit is None:
             continue
-        if not request.form.get(f'measurement_{act.id}', '').strip():
+        if act.measure_points:
+            empty = [p.label for p in act.measure_points if not (request.form.get(f'point_{act.id}_{p.id}') or '').strip()]
+            if empty:
+                measure_errors.append(f'«{act.name}»: falta la lectura de {", ".join(empty)}')
+        elif not request.form.get(f'measurement_{act.id}', '').strip():
             measure_errors.append(f'«{act.name}»: falta el valor medido')
         photo = request.files.get(f'photo_{act.id}')
         if units_svc.photo_required(act) and not (photo and photo.filename):
@@ -195,7 +199,22 @@ def execute_group_for_equipment(group_id, equipment_id):
             'measured_value': request.form.get(f'measurement_{act.id}', '').strip(),
             'unit': request.form.get(f'unit_{act.id}', '').strip()
         }
-        if act.measure_unit is not None and measurements[act_id]['measured_value']:
+        if act.measure_unit is not None and act.measure_points:
+            points = []
+            for p in act.measure_points:
+                value = (request.form.get(f'point_{act.id}_{p.id}') or '').strip()
+                lo = p.min_value if p.min_value is not None else act.measure_min
+                hi = p.max_value if p.max_value is not None else act.measure_max
+                try:
+                    v = float(value.replace(',', '.'))
+                    bad = (lo is not None and v < lo) or (hi is not None and v > hi)
+                except ValueError:
+                    bad = False
+                points.append({'label': p.label, 'value': value, 'min': lo, 'max': hi, 'out_of_range': bad})
+            measurements[act_id]['points'] = points
+            measurements[act_id]['measured_value'] = '; '.join(f"{x['label']}: {x['value']}" for x in points if x['value'])
+            measurements[act_id]['out_of_range'] = any(x['out_of_range'] for x in points)
+        elif act.measure_unit is not None and measurements[act_id]['measured_value']:
             measurements[act_id]['out_of_range'] = bool(units_svc.out_of_range(act, measurements[act_id]['measured_value']))
 
     # Refacciones / consumibles requeridos (sólo actividades completadas)

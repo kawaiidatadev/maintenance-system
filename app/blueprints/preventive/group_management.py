@@ -122,11 +122,16 @@ def _gama_form_data(group=None):
         selected = [int(x) for x in (request.form.getlist('equipment_ids') or request.args.getlist('equipo')) if str(x).isdigit()]
     return {
         'group': group, 'equipments': equipments, 'freq_presets': FREQ_PRESETS, 'freq_types': FREQ_TYPES_FORM,
-        'freq_preset': preset or request.form.get('freq_preset') or 'months:1', 'specialties': FrequencyGroup.SPECIALTIES,
+        'freq_preset': preset or request.form.get('freq_preset') or 'months:1', 'specialties': _specialty_choices(),
         'all_users': User.query.filter(User.is_active.is_(True)).order_by(User.full_name, User.username).all(),
         'selected_equipment_ids': selected,
         'duplicates': gamas.duplicates(),
     }
+
+
+def _specialty_choices():
+    from app.services.specialties import choices
+    return choices()
 
 
 def _apply_gama_fields(group, form):
@@ -136,7 +141,9 @@ def _apply_gama_fields(group, form):
     raw_tol = form.get('tolerance_days')
     group.tolerance_days = max(0, int(raw_tol)) if str(raw_tol or '').isdigit() else 2
     group.responsible_role = form.get('responsible_role') if form.get('responsible_role') in ('specialized', 'external') else 'specialized'
-    group.specialty = form.get('specialty') if form.get('specialty') in dict(FrequencyGroup.SPECIALTIES) else None
+    from app.services.specialties import canonical
+    raw = (form.get('specialty') or '').strip()
+    group.specialty = canonical(raw)[:30] if raw else None      # base, de los equipos o agregada con «+»
     group.requires_shutdown = 'requires_shutdown' in form
     group.is_legal_requirement = 'is_legal_requirement' in form
     group.legal_reference = form.get('legal_reference', '') if group.is_legal_requirement else ''
@@ -277,11 +284,12 @@ def group_activities(group_id):
     standard_activities = StandardActivity.query.filter_by(is_active=True).all()
     all_users = User.query.filter_by(is_active=True).order_by(User.username).all()
 
+    from app.models.measure_point import PRESETS
     return render_template('preventive/group_activities.html',
                            group=group,
                            activities=activities,
                            standard_activities=standard_activities,
-                           all_users=all_users)
+                           all_users=all_users, point_presets=PRESETS)
 
 
 @preventive_bp.route('/groups/activity/add/<int:group_id>', methods=['POST'])
@@ -331,20 +339,60 @@ def activity_measure(activity_id):
         activity.measure_min, activity.measure_max = activity.measure_max, activity.measure_min
     if current_user.role == 'admin':
         activity.photo_required = bool(request.form.get('photo_required'))
+    # Puntos de medición (varias lecturas en la misma tarea)
+    from app.models.measure_point import ActivityMeasurePoint
+    labels, mins, maxs = request.form.getlist('point_label'), request.form.getlist('point_min'), request.form.getlist('point_max')
+    activity.measure_points.clear()
+    for i, label in enumerate(labels):
+        label = ' '.join((label or '').split())[:60]
+        if not label:
+            continue
+        def _val(lst):
+            raw = ((lst[i] if i < len(lst) else '') or '').strip().replace(',', '.')
+            try:
+                return float(raw) if raw else None
+            except ValueError:
+                return None
+        lo, hi = _val(mins), _val(maxs)
+        if lo is not None and hi is not None and lo > hi:
+            lo, hi = hi, lo
+        activity.measure_points.append(ActivityMeasurePoint(label=label, min_value=lo, max_value=hi, position=i))
+    if activity.measure_points and activity.measure_unit_id is None:
+        flash('Elige qué mide la actividad (la unidad) para que los puntos se puedan capturar.', 'warning')
     db.session.commit()
-    flash(f'Medición de «{activity.name}» guardada.', 'success')
+    flash(f'Medición de «{activity.name}» guardada' + (f' con {len(activity.measure_points)} punto(s).' if activity.measure_points else '.'), 'success')
     return redirect(url_for('preventive.group_activities', group_id=activity.group_id))
+
+
+@preventive_bp.route('/groups/activity/edit/<int:activity_id>', methods=['POST'])
+@login_required
+@admin_required
+def group_activity_edit(activity_id):
+    """Cambia nombre, descripción, instrucciones y si la actividad (no toda la gama) requiere parar el equipo."""
+    activity = PreventiveActivity.query.get_or_404(activity_id)
+    name = ' '.join((request.form.get('activity_name') or '').split())[:200]
+    if not name:
+        flash('La actividad necesita un nombre.', 'danger')
+        return redirect(url_for('preventive.group_activities', group_id=activity.group_id))
+    activity.name = name
+    activity.description = (request.form.get('activity_description') or '').strip()
+    activity.instructions = (request.form.get('activity_instructions') or '').strip()
+    activity.requires_shutdown = request.form.get('activity_shutdown') == '1'
+    db.session.commit()
+    flash(f'Actividad «{activity.name}» actualizada.', 'success')
+    return redirect(url_for('preventive.group_activities', group_id=activity.group_id) + f'#act-{activity.id}')
 
 
 @preventive_bp.route('/groups/activity/delete/<int:activity_id>', methods=['POST'])
 @login_required
 @admin_required
 def group_activity_delete(activity_id):
+    """Quita la actividad de la gama. No se borra: se desactiva para conservar el historial de sus ejecuciones."""
     activity = PreventiveActivity.query.get_or_404(activity_id)
     group_id = activity.group_id
-    db.session.delete(activity)
+    activity.is_active = False
     db.session.commit()
-    flash('Actividad eliminada', 'success')
+    flash('Actividad quitada de la gama (su historial se conserva).', 'success')
     return redirect(url_for('preventive.group_activities', group_id=group_id))
 
 
@@ -682,3 +730,24 @@ def how_it_works():
              'sin_tareas': len([g for g in active if not [a for a in g.activities if a.is_active]])}
     without = [e for e in main_equipment if e.id not in covered][:12]
     return render_template('preventive/how_it_works.html', stats=stats, without=without)
+
+
+@preventive_bp.route('/mapa-estructural')
+@login_required
+def structure_map():
+    """Mapa estructural: cómo se relacionan equipos, gamas, actividades y responsables (diagrama de carriles)."""
+    q = (request.args.get('q') or '').strip().lower()
+    groups = FrequencyGroup.query.filter_by(is_active=True).order_by(FrequencyGroup.name).all()
+    rows = []
+    for g in groups:
+        acts = [a for a in g.activities if a.is_active]
+        eqs = list(g.equipments)
+        text = ' '.join([g.name] + [e.code + ' ' + e.name for e in eqs] + [a.name for a in acts]).lower()
+        if q and q not in text:
+            continue
+        executors = []
+        for a in acts:
+            people = [r.user for r in (a.responsibles or []) if r.user]
+            executors.append((a, people))
+        rows.append({'group': g, 'equipments': eqs, 'activities': executors})
+    return render_template('preventive/structure_map.html', rows=rows, q=request.args.get('q') or '')

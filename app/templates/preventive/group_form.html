@@ -15,7 +15,7 @@
       <a href="{{ url_for('preventive.how_it_works') }}">Ver cómo funciona el preventivo</a>.
     </div>
 
-    <form method="POST" id="gamaForm" novalidate>
+    <form method="POST" id="gamaForm" novalidate data-autosave="gama-{{ group.id if group else 'nueva' }}">
       <input type="hidden" name="equipment_field" value="1">
       <div class="card mb-3"><div class="card-body">
         <h5 class="card-title"><span class="badge bg-primary me-2">1</span>Qué y cada cuánto</h5>
@@ -37,7 +37,7 @@
           </div>
           <div class="col-md-4">
             <label class="form-label fw-semibold" for="specialty">Especialidad</label>
-            <select class="form-select" name="specialty" id="specialty" data-no-add>
+            <select class="form-select" name="specialty" id="specialty">
               <option value="">— Sin especificar —</option>
               {% for val, label in specialties %}<option value="{{ val }}" {{ 'selected' if (f.get('specialty') or (group.specialty if group else '')) == val }}>{{ label }}</option>{% endfor %}
             </select>
@@ -46,7 +46,7 @@
             <label class="form-label" for="estimated_minutes">Duración estimada por equipo (min)</label>
             <input type="number" class="form-control" name="estimated_minutes" id="estimated_minutes" min="0" value="{{ f.get('estimated_minutes') or (group.estimated_minutes if group and group.estimated_minutes else '') }}" placeholder="Para la capacidad del personal">
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4" id="counterCol">
             <label class="form-label" for="counter_interval_hours">También cada (horas de horómetro)</label>
             <input type="number" step="any" class="form-control" name="counter_interval_hours" id="counter_interval_hours" min="0" value="{{ f.get('counter_interval_hours') or (group.counter_interval_hours if group and group.counter_interval_hours else '') }}" placeholder="Opcional, p. ej. 500">
           </div>
@@ -77,7 +77,7 @@
         <div class="gama-eqs border rounded p-2" id="eqList">
           {% for e in equipments %}
           <label class="gama-eq" data-search="{{ (e.code ~ ' ' ~ e.name ~ ' ' ~ (e.category or ''))|lower }}">
-            <input class="form-check-input me-2" type="checkbox" name="equipment_ids" value="{{ e.id }}" data-category="{{ e.category or '' }}" {{ 'checked' if e.id in selected_equipment_ids }}>
+            <input class="form-check-input me-2" type="checkbox" name="equipment_ids" value="{{ e.id }}" data-category="{{ e.category or '' }}" data-specialty="{{ e.recommended_specialty or '' }}" data-counter="{{ '1' if e.operating_time_method == 'counter_reading' else '' }}" {{ 'checked' if e.id in selected_equipment_ids }}>
             <strong>{{ e.code }}</strong> · {{ e.name }} <small class="text-muted">{{ e.category or '' }}</small>
           </label>
           {% else %}<div class="text-muted small p-2">Aún no hay equipos dados de alta.</div>{% endfor %}
@@ -103,11 +103,13 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label class="form-label" for="assigned_to_id">Técnico asignado (opcional)</label>
+            <label class="form-label" for="assigned_to_id">Responsable de la gama (opcional)</label>
             <select class="form-select" name="assigned_to_id" id="assigned_to_id" data-no-add>
               <option value="">Cualquiera de mantenimiento</option>
               {% for u in all_users %}<option value="{{ u.id }}" {{ 'selected' if (f.get('assigned_to_id')|string if f else (group.assigned_to_id|string if group and group.assigned_to_id else '')) == u.id|string }}>{{ u.full_name or u.username }}</option>{% endfor %}
             </select>
+            <div class="form-text"><strong>Responsable de la gama:</strong> quien la tiene en su lista, la programa y responde porque se cumpla.
+              <strong>Responsable de una actividad</strong> (en la lista de actividades): quien ejecuta esa tarea en particular. Si una actividad no tiene responsable propio, la ejecuta el de la gama.</div>
           </div>
           <div class="col-md-6">
             <label class="form-label" for="description">Para qué sirve</label>
@@ -148,6 +150,37 @@
     var names = Object.keys(cats), cat = names.length === 1 ? ' de ' + names[0].toLowerCase() : (names.length ? ' de ' + names.length + ' tipos de equipo' : '');
     document.getElementById('name').value = 'Gama ' + freq + specText + cat;
   });
+})();
+</script>
+<script>
+(function syncByEquipment() {
+    // Las opciones dependen de los equipos elegidos: el horómetro sólo si alguno lleva lecturas, y la especialidad
+    // se propone con la del equipo (la lista ya incluye las especialidades registradas en los equipos).
+    var list = document.getElementById('eqList'), col = document.getElementById('counterCol'), spec = document.getElementById('specialty');
+    if (!list || !col) return;
+    var hint = document.createElement('div');
+    hint.className = 'form-text';
+    col.appendChild(hint);
+    var MAP = {'mecanico': 'mecanica', 'electrico': 'electrica', 'electronico': 'electronica'};
+    function fold(s) { return (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+    function sync() {
+        var checked = Array.prototype.slice.call(list.querySelectorAll('input[name=equipment_ids]:checked'));
+        var counter = checked.some(function (c) { return c.dataset.counter === '1'; });
+        var input = document.getElementById('counter_interval_hours');
+        col.querySelectorAll('input').forEach(function (i) { i.disabled = checked.length > 0 && !counter && !i.value; });
+        hint.textContent = !checked.length ? '' : counter ? 'Al menos un equipo elegido lleva lecturas de horómetro.'
+            : 'Ningún equipo elegido tiene horómetro: márcalo en su ficha (Cómo se cuentan › Con horómetro) para usar esta opción.';
+        if (spec && !spec.value && checked.length) {
+            var s = checked.map(function (c) { return c.dataset.specialty; }).filter(Boolean)[0];
+            if (s) {
+                var key = MAP[fold(s)] || fold(s);
+                var opt = Array.prototype.find.call(spec.options, function (o) { return fold(o.value) === key || fold(o.textContent) === fold(s); });
+                if (opt) spec.value = opt.value;
+            }
+        }
+    }
+    list.addEventListener('change', sync);
+    sync();
 })();
 </script>
 {% endblock %}

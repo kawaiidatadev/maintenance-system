@@ -27,11 +27,14 @@ las preguntas abiertas las contesta esa IA y, si falla, contesta SAMI.</p>
     <div class="card h-100"><div class="card-body">
       <h5><i class="fas fa-list-check me-1"></i>¿Qué proveedor elegir?</h5>
       <ul class="small mb-0">
-        <li><strong>Sin IA externa:</strong> gratis, sin internet. Contesta órdenes, avisos, preventivos, existencias, equipos y «cómo hago…».</li>
-        <li><strong>ChatGPT:</strong> dirección <code>https://api.openai.com/v1</code>, el modelo que contrataste y tu clave de API.</li>
-        <li><strong>Groq, DeepSeek, Azure, Gemini:</strong> también «compatible con OpenAI»; usa la dirección que da cada servicio.</li>
-        <li><strong>Ollama o LM Studio en un servidor de la empresa:</strong> «compatible con OpenAI» con <code>http://servidor:11434/v1</code> o <code>http://servidor:1234/v1</code>, sin clave. Nada sale de la red.</li>
-        <li><strong>Claude:</strong> elige «Claude (Anthropic)» y pega la clave de <em>console.anthropic.com</em>. Modelo vacío usa <code>claude-opus-5-5</code>.</li>
+        <li><strong>Sin inteligencia artificial:</strong> gratis, sin internet. Contesta órdenes, avisos, preventivos, existencias, equipos y «cómo hago…».</li>
+        <li><strong>GPT (OpenAI):</strong> pide sólo la clave de API, el modelo contratado y, si tu cuenta tiene varias, la organización.
+          <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Crear la clave</a> ·
+          <a href="https://platform.openai.com/docs/models" target="_blank" rel="noopener noreferrer">Lista de modelos</a></li>
+        <li><strong>Claude (Anthropic):</strong> pide sólo la clave de API y el modelo (vacío usa <code>claude-opus-5-5</code>).
+          <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">Crear la clave</a> ·
+          <a href="https://docs.anthropic.com/en/docs/about-claude/models" target="_blank" rel="noopener noreferrer">Lista de modelos</a></li>
+        <li>Cada proveedor guarda sus propios datos: cambiar de uno a otro no mezcla claves ni modelos.</li>
       </ul>
     </div></div>
   </div>

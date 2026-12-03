@@ -5,10 +5,10 @@ Funciona en tres modos (Configuración › Asistente de IA):
 * ``local`` (por defecto, sin internet ni instalar nada): entiende preguntas frecuentes y contesta con los datos
   reales del sistema (órdenes, avisos, preventivos vencidos, existencias, equipos, paros) y con la ayuda de cada
   pantalla («¿cómo registro…?»). Siempre está disponible y es el respaldo de los otros dos.
-* ``openai``: cualquier servicio compatible con la API de chat de OpenAI (ChatGPT, Azure OpenAI, Groq, DeepSeek,
-  Gemini en su modo compatible, LM Studio u Ollama en un servidor de la empresa). Se configura la dirección, el
-  modelo y la clave.
-* ``anthropic``: Claude, con el SDK oficial de Anthropic.
+* ``openai``: GPT, con la API oficial de OpenAI (clave, modelo y, si aplica, organización).
+* ``anthropic``: Claude, con el SDK oficial de Anthropic (clave y modelo).
+
+Cada proveedor guarda sus propios datos; cambiar de uno a otro no mezcla claves ni modelos.
 
 Con un proveedor externo se le envía un resumen de los datos que el usuario puede ver (si el administrador lo
 permite) para que conteste con información de la planta. Si el proveedor falla, contesta el modo local.
@@ -20,9 +20,10 @@ from datetime import datetime, timedelta
 
 from app.core.catalogs import fold
 
-PROVIDERS = (('local', 'SAMI sin IA externa (respuestas con los datos del sistema)'),
-             ('openai', 'Compatible con OpenAI: ChatGPT, Azure, Groq, DeepSeek, Gemini, LM Studio, Ollama'),
+PROVIDERS = (('local', 'Sin inteligencia artificial (SAMI contesta con sus datos)'),
+             ('openai', 'GPT (OpenAI)'),
              ('anthropic', 'Claude (Anthropic)'))
+OPENAI_URL = 'https://api.openai.com/v1'
 DEFAULT_CLAUDE_MODEL = 'claude-opus-5-5'
 SYSTEM_PROMPT = (
     'Eres el asistente de SAMI, el sistema de gestión de mantenimiento industrial de la planta. Contestas en español '
@@ -38,13 +39,27 @@ SYSTEM_PROMPT = (
 def settings():
     from app.core.settings_schema import cfg
     from app.services.mailer import decrypt_secret
+    from app.models.setting import Setting
     provider = cfg('ai.provider') or 'local'
+    provider = provider if provider in dict(PROVIDERS) else 'local'
+    legacy_key, legacy_model = decrypt_secret(Setting.get('ai.api_key') or ''), (Setting.get('ai.model') or '').strip()
+    if provider == 'openai':
+        key = decrypt_secret(cfg('ai.openai_api_key') or '') or legacy_key
+        model = (cfg('ai.openai_model') or '').strip() or legacy_model
+        org = (cfg('ai.openai_organization') or '').strip()
+    elif provider == 'anthropic':
+        key = decrypt_secret(cfg('ai.anthropic_api_key') or '') or legacy_key
+        model = (cfg('ai.anthropic_model') or '').strip() or legacy_model
+        org = ''
+    else:
+        key, model, org = '', '', ''
     return {
         'enabled': bool(cfg('ai.chat_enabled')),
-        'provider': provider if provider in dict(PROVIDERS) else 'local',
-        'base_url': (cfg('ai.base_url') or '').strip().rstrip('/'),
-        'model': (cfg('ai.model') or '').strip(),
-        'api_key': decrypt_secret(cfg('ai.api_key') or ''),
+        'provider': provider,
+        'base_url': OPENAI_URL,
+        'model': model,
+        'api_key': key,
+        'organization': org,
         'share_data': bool(cfg('ai.share_data')),
         'timeout': int(cfg('ai.timeout') or 60),
     }
@@ -55,8 +70,8 @@ def provider_label(conf=None):
     if conf['provider'] == 'anthropic':
         return f"Claude · {conf['model'] or DEFAULT_CLAUDE_MODEL}"
     if conf['provider'] == 'openai':
-        return conf['model'] or 'IA compatible con OpenAI'
-    return 'SAMI (sin IA externa)'
+        return f"GPT · {conf['model'] or 'sin modelo'}"
+    return 'SAMI (sin inteligencia artificial)'
 
 
 class AIError(RuntimeError):
@@ -68,20 +83,23 @@ class AIError(RuntimeError):
 # ---------------------------------------------------------------------------------------------------------
 def _openai_chat(conf, system, messages, max_tokens):
     import requests
-    if not conf['base_url'] or not conf['model']:
-        raise AIError('Falta la dirección o el modelo del proveedor compatible con OpenAI.')
+    if not conf['api_key'] or not conf['model']:
+        raise AIError('Falta la clave de API o el modelo de GPT (Configuración › Asistente de IA).')
     headers = {'Content-Type': 'application/json'}
     if conf['api_key']:
         headers['Authorization'] = f"Bearer {conf['api_key']}"
-    body = {'model': conf['model'], 'messages': [{'role': 'system', 'content': system}] + messages, 'max_tokens': max_tokens}
+    if conf.get('organization'):
+        headers['OpenAI-Organization'] = conf['organization']
+    # max_completion_tokens: el nombre vigente del límite en la API de chat de OpenAI (max_tokens quedó en desuso)
+    body = {'model': conf['model'], 'messages': [{'role': 'system', 'content': system}] + messages, 'max_completion_tokens': max_tokens}
     try:
         r = requests.post(conf['base_url'] + '/chat/completions', headers=headers, json=body, timeout=conf['timeout'])
     except requests.RequestException as exc:
         raise AIError(f'No hubo respuesta del proveedor ({exc.__class__.__name__}).') from exc
     if r.status_code in (401, 403):
-        raise AIError('El proveedor rechazó la clave (revisa la clave de API).')
+        raise AIError('OpenAI rechazó la clave (revisa la clave de API y la organización).')
     if r.status_code == 404:
-        raise AIError('El proveedor no reconoce la dirección o el modelo.')
+        raise AIError(f'OpenAI no reconoce el modelo «{conf["model"]}».')
     if r.status_code == 429:
         raise AIError('El proveedor está limitando las peticiones; intenta en un momento.')
     if r.status_code >= 400:

@@ -74,7 +74,10 @@ class FrequencyGroup(db.Model):
 
     @property
     def specialty_label(self):
-        return dict(self.SPECIALTIES).get(self.specialty or '', '')
+        if not self.specialty:
+            return ''
+        from app.services.specialties import label
+        return label(self.specialty)
 
     # ==============================================
     # PROPIEDADES

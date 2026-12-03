@@ -22,3 +22,5 @@ from .activation_code import ActivationCode
 from .currency import Currency, UserCurrencyPreference
 from .activity_responsible import ActivityResponsible
 from app.models.purchasing import SparePartKit, KitItem, PurchaseOrder, PurchaseOrderLine, Budget  # noqa: E402,F401
+from app.models.tech_spec import TechSpec  # noqa: E402,F401
+from app.models.measure_point import ActivityMeasurePoint  # noqa: E402,F401

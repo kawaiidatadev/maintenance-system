@@ -90,7 +90,7 @@
         </table></div>
       </div>
       <h6 class="mt-2">Datos técnicos</h6>
-      {% if equipment.specs %}<div class="row g-2">{% for k, v in equipment.specs.items() %}<div class="col-6 col-md-3"><div class="smp-kpi"><small>{{ k }}</small><strong>{{ v }}</strong></div></div>{% endfor %}</div>
+      {% if equipment.specs %}<div class="row g-2">{% for k, v in equipment.specs.items() %}<div class="col-6 col-md-3"><div class="smp-kpi"><small>{{ k }}</small><strong>{{ v|spec_text }}</strong></div></div>{% endfor %}</div>
       {% else %}<p class="small text-muted">Sin datos técnicos. Agrégalos al editar el equipo (potencia, voltaje, capacidad…).</p>{% endif %}
     </div>
 
@@ -541,37 +541,39 @@
                         <div class="row g-3">
                             <div class="col-md-4">
                                 <label class="form-label">Costo de Reparación (CR)</label>
-                                <input type="number" id="cr" class="form-control" value="{{ equipment.repair_cost or 0 }}" step="1000">
+                                <input type="number" id="cr" class="form-control" value="{{ equipment.repair_cost or 0 }}" step="1000" data-money>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Costo de Sustitución (CS)</label>
-                                <input type="number" id="cs" class="form-control" placeholder="Ej: 500000" step="10000">
+                                <input type="number" id="cs" class="form-control" placeholder="Ej: 500000" step="10000" value="{{ equipment.equipment_cost if equipment.equipment_cost else '' }}" data-money>
+                                <small class="text-muted">{{ 'Propuesto: el costo del equipo de su ficha.' if equipment.equipment_cost else 'Precio de un equipo nuevo equivalente.' }}</small>
                             </div>
                             <!-- 🔥 CAMPO RUL CON SELECTOR DE UNIDAD -->
                             <div class="col-md-4">
                                 <label class="form-label">Vida Útil Remanente (RUL)</label>
+                                {% set rul_known = equipment.estimated_life_hours and equipment.total_operating_hours is not none and equipment.total_operating_hours > 0 %}
                                 <div class="input-group">
-                                    <input type="number" id="rul" class="form-control" step="0.5" placeholder="Ej: 5">
-                                    <select id="rul_unit" class="form-select" style="max-width: 90px;">
-                                        <option value="hours">Horas</option>
-                                        <option value="years" selected>Años</option>
+                                    <input type="number" id="rul" class="form-control" step="any" placeholder="Ej: 5"
+                                           {% if rul_known %}value="{{ (equipment.estimated_life_hours - equipment.total_operating_hours)|round|int }}" readonly{% endif %}>
+                                    <select id="rul_unit" class="form-select" style="max-width: 90px;" {{ 'disabled' if rul_known }}>
+                                        <option value="hours" {{ 'selected' if rul_known }}>Horas</option>
+                                        <option value="years" {{ '' if rul_known else 'selected' }}>Años</option>
                                     </select>
                                 </div>
-                                <small class="text-muted">
-                                    Especifica la vida útil restante en la unidad seleccionada.
-                                    {% if equipment.estimated_life_hours and equipment.total_operating_hours %}
-                                        (Estimado: {{ (equipment.estimated_life_hours - equipment.total_operating_hours)|round|int }} horas)
-                                    {% endif %}
+                                <small class="text-muted" id="rulNote">
+                                    {% if rul_known %}Calculada de la ficha: vida útil {{ '{:,.0f}'.format(equipment.estimated_life_hours) }} h − {{ '{:,.0f}'.format(equipment.total_operating_hours) }} h trabajadas.
+                                        Un número negativo significa que ya superó su vida útil. <a href="#" id="rulUnlock">Capturar otro valor</a>
+                                    {% else %}Vida útil que le queda. Puede ser negativa si ya superó su vida útil.{% endif %}
                                 </small>
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">Vida Útil máquina nueva - años</label>
-                                <input type="number" id="new_life" class="form-control" step="0.5" placeholder="Ej: 10">
+                                <input type="number" id="new_life" class="form-control" step="0.5" placeholder="Ej: 10" value="{{ equipment.useful_life_years if equipment.useful_life_years else '' }}">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">Umbral de sustitución (%)</label>
-                                <input type="number" id="umbral" class="form-control" value="70" step="5" min="0" max="100">
-                                <small class="text-muted">Si CR > X% de CS, recomendar sustitución</small>
+                                <input type="number" id="umbral" class="form-control" value="70" step="5" min="1" max="100">
+                                <small class="text-muted" id="umbralNote">Si reparar cuesta más de este porcentaje de lo que cuesta un equipo nuevo, conviene sustituir.</small>
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label">Disponibilidad de fondos</label>
@@ -716,7 +718,7 @@
     // ============================================
     function getElementValue(id) {
         const el = document.getElementById(id);
-        return el ? parseFloat(el.value) || 0 : 0;
+        return el ? parseFloat(String(el.value).replace(/,/g, '')) || 0 : 0;
     }
 
     function getElementText(id) {
@@ -731,6 +733,23 @@
     // ============================================
     // ANÁLISIS CAR/CAS AVANZADO (MULTIFACTORIAL)
     // ============================================
+    (function () {
+        var u = document.getElementById('umbral'), note = document.getElementById('umbralNote'), cs = document.getElementById('cs');
+        function explain() {
+            var p = parseFloat(String(u.value).replace(/,/g, '')) || 0, c = parseFloat(String(cs.value).replace(/,/g, '')) || 0;
+            var level = p >= 80 ? 'Muy tolerante: casi siempre se repara.' : p >= 60 ? 'Equilibrado (lo usual en la industria).' : p >= 40 ? 'Exigente: se sustituye antes.' : 'Muy exigente: cualquier reparación cara lleva a sustituir.';
+            note.innerHTML = (c > 0 ? 'Con ' + p + ' %: si reparar cuesta más de <strong>' + formatCurrency(c * p / 100) + '</strong> (el ' + p + ' % de ' + formatCurrency(c) + '), se recomienda sustituir. ' : 'Si reparar cuesta más del ' + p + ' % de un equipo nuevo, se recomienda sustituir. ') + level;
+        }
+        if (u && note && cs) { u.addEventListener('input', explain); cs.addEventListener('input', explain); explain(); }
+        var lock = document.getElementById('rulUnlock');
+        if (lock) lock.addEventListener('click', function (e) {
+            e.preventDefault();
+            var r = document.getElementById('rul'); r.readOnly = false; r.focus();
+            document.getElementById('rul_unit').disabled = false;
+            lock.remove();
+        });
+    })();
+
     document.getElementById('calculateBtn')?.addEventListener('click', function() {
         // ============================================
         // 1. OBTENER DATOS DE ENTRADA
@@ -748,15 +767,16 @@
         // ============================================
         // 2. PREPROCESAMIENTO: RUL en horas
         // ============================================
-        if (rulUnit === 'years' && rul > 0) {
-            rul = rul * 8760;
+        const rulGiven = (document.getElementById('rul')?.value || '').trim() !== '';
+        if (rulUnit === 'years') {
+            rul = rul * 8760;                 // también negativa: años que ya se pasó de su vida útil
         }
-        const rulHours = rul;
+        const rulHours = rulGiven ? rul : 0;
 
         const newLifeHours = newLife > 0 ? newLife * 8760 : null;
 
         let rulPercentage = null;
-        if (rulHours > 0 && newLifeHours && newLifeHours > 0) {
+        if (rulGiven && newLifeHours && newLifeHours > 0) {
             rulPercentage = (rulHours / newLifeHours) * 100;
         }
 
@@ -767,7 +787,8 @@
         let economicDesc = '';
         if (cr > 0 && cs > 0) {
             const ratio = (cr / cs) * 100;
-            economicScore = Math.min(ratio, 100);
+            // El umbral decide: reparar al costo del umbral vale 70 puntos (inclina a sustituir); la mitad, 35.
+            economicScore = Math.max(0, Math.min(100, (ratio / umbral) * 70));
             if (ratio > umbral) {
                 economicDesc = `El costo de reparación (${formatCurrency(cr)}) representa el ${ratio.toFixed(1)}% del costo de sustitución (${formatCurrency(cs)}), superando el umbral del ${umbral}%.`;
             } else {
@@ -787,7 +808,12 @@
         // Factor RUL
         let rulScore = 0;
         let rulDesc = '';
-        if (rulHours > 0 && newLifeHours && newLifeHours > 0) {
+        if (rulGiven && rulHours <= 0) {
+            rulScore = 25;
+            rulDesc = rulHours < 0
+                ? `Ya superó su vida útil por ${Math.abs(rulHours).toLocaleString('es-MX', {maximumFractionDigits: 0})} horas (${(Math.abs(rulHours) / 8760).toFixed(1)} años).`
+                : `Llegó al final de su vida útil.`;
+        } else if (rulHours > 0 && newLifeHours && newLifeHours > 0) {
             if (rulPercentage < 20) {
                 rulScore = 25;
                 rulDesc = `La vida útil remanente (${rulPercentage.toFixed(0)}% de la vida útil total) es muy corta.`;
@@ -800,7 +826,7 @@
             }
         } else if (rulHours > 0 && !newLifeHours) {
             rulScore = 10;
-            rulDesc = `RUL especificado (${rulHours} horas) pero sin vida útil de máquina nueva.`;
+            rulDesc = `Le quedan ${rulHours.toLocaleString('es-MX', {maximumFractionDigits: 0})} horas, pero falta la vida útil de una máquina nueva para compararlas.`;
         } else {
             rulScore = 0;
             rulDesc = `No se especificó RUL o vida útil de máquina nueva.`;
@@ -864,7 +890,7 @@
         const analisisTexto = document.getElementById('analisisTexto');
 
         if (resultadoDiv && analisisTexto) {
-            const rulDisplay = rulUnit === 'years' ? (rulHours / 8760).toFixed(1) + ' años' : (rulHours > 0 ? rulHours + ' horas' : 'No especificado');
+            const rulDisplay = !rulGiven ? 'No especificado' : (rulUnit === 'years' ? (rulHours / 8760).toFixed(1) + ' años' : rulHours.toLocaleString('es-MX', {maximumFractionDigits: 0}) + ' horas');
 
             analisisTexto.innerHTML = `
                 <div class="alert alert-${color}">

@@ -11,6 +11,14 @@
     {% endif %}
 </div>
 
+{% set counts = counts if counts is defined else none %}{% set flags = flags if flags is defined else {} %}{% set view = view if view is defined else '' %}
+{% if counts %}<p class="text-muted small mb-2">Cada equipo muestra lo que le falta para estar completo. Haz clic en la etiqueta para resolverlo ahí mismo.</p>
+<ul class="nav nav-pills small mb-3 flex-wrap gap-1">
+    <li class="nav-item"><a class="nav-link {{ 'active' if not view }}" href="{{ url_for('equipment.list_equipment') }}">Todos <span class="badge text-bg-light">{{ counts.todos }}</span></a></li>
+    <li class="nav-item"><a class="nav-link {{ 'active' if view == 'pendientes' }}" href="{{ url_for('equipment.list_equipment', vista='pendientes') }}"><i class="fas fa-hourglass-half me-1"></i>Pendientes de análisis de criticidad <span class="badge text-bg-warning">{{ counts.pendientes }}</span></a></li>
+    <li class="nav-item"><a class="nav-link {{ 'active' if view == 'analizados' }}" href="{{ url_for('equipment.list_equipment', vista='analizados') }}"><i class="fas fa-check me-1"></i>Con análisis registrado <span class="badge text-bg-success">{{ counts.analizados }}</span></a></li>
+    <li class="nav-item"><a class="nav-link {{ 'active' if view == 'sin_plan' }}" href="{{ url_for('equipment.list_equipment', vista='sin_plan') }}"><i class="fas fa-calendar-xmark me-1"></i>Sin plan de mantenimiento <span class="badge text-bg-secondary">{{ counts.sin_plan }}</span></a></li>
+</ul>{% endif %}
 <div class="card">
     <div class="card-body">
         <div class="table-responsive">
@@ -22,7 +30,8 @@
                         <th>Sistema</th>
                         <th>Ubicación</th>
                         <th>Fabricante</th>
-                        <th>Estado</th>
+                        <th>Criticidad</th>
+                        <th>Estado y pendientes</th>
                         <th>Acciones</th>
                     </tr>
                 </thead>
@@ -41,10 +50,14 @@
                         </td>
                         <td>{{ eq.location or '-' }}</td>
                         <td>{{ eq.manufacturer or '-' }}</td>
+                        <td>{% if eq.criticality %}<span class="badge text-bg-{{ {'A': 'danger', 'B': 'warning', 'C': 'secondary'}.get(eq.criticality, 'secondary') }}" title="Criticidad {{ eq.criticality }}">{{ {'A': 'A · Crítico', 'B': 'B · Importante', 'C': 'C · Prescindible'}.get(eq.criticality, eq.criticality) }}</span>{% else %}<span class="text-muted small">—</span>{% endif %}</td>
                         <td>
                             <span class="badge bg-{{ 'success' if eq.status == 'Operativo' else 'warning' if eq.status == 'Mantenimiento' else 'danger' }}">
                                 {{ eq.status }}
                             </span> {{ sami_tags(eq, 2) }}
+                            {% for key, label, endpoint, args in flags.get(eq.id, []) %}
+                            <a class="badge rounded-pill text-decoration-none {{ 'text-bg-warning' if key in ('sin_analisis', 'sin_plan') else 'text-bg-light border' }}" href="{{ url_for(endpoint, **args) }}" title="Pendiente: {{ label|lower }}. Clic para resolverlo."><i class="fas fa-{{ {'sin_analisis': 'project-diagram', 'sin_plan': 'calendar-plus', 'sin_responsable': 'user-plus', 'sin_ubicacion': 'map-marker-alt'}[key] }} me-1"></i>{{ label }}</a>
+                            {% endfor %}
                         </td>
                         <td>
                             <!-- Botón VER (nueva vista de detalle) -->
@@ -64,7 +77,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="7" class="text-center">No hay equipos registrados</td>
+                        <td colspan="8" class="text-center">{{ 'Ningún equipo en esta vista.' if view else 'No hay equipos registrados' }}</td>
                     </tr>
                     {% endfor %}
                 </tbody>

@@ -101,6 +101,7 @@ MENU = [
         I('Plan de mantenimiento', 'fa-drafting-compass', module='preventive', action='crear', children=[
             I('1 · Tareas estándar', 'fa-book', 'preventive.catalog', 'preventive', 'crear'),
             I('2 · Gamas de mantenimiento', 'fa-layer-group', 'preventive.groups_list', 'preventive', 'crear'),
+            I('Mapa estructural de gamas', 'fa-diagram-project', 'preventive.structure_map', 'preventive'),
             I('Nueva gama', 'fa-plus', 'preventive.group_create', 'preventive', 'crear'),
             I('Planes archivados', 'fa-file-lines', 'documents.index', 'documents', section='plans'),
         ]),
@@ -113,6 +114,7 @@ MENU = [
     ('activos', 'Equipos', 'fa-microchip', [
         I('Jerarquía de la planta', 'fa-sitemap', 'assets.hierarchy', 'equipment'),
         I('Zonas y ubicaciones técnicas', 'fa-diagram-project', 'assets.area_map', 'equipment'),
+        I('Catálogo de datos técnicos', 'fa-list-check', 'assets.tech_specs', 'equipment'),
         I('Lista de equipos', 'fa-list', 'equipment.list_equipment', 'equipment'),
         I('Árbol por sistema', 'fa-diagram-project', 'equipment.tree_view', 'equipment'),
         I('Sistemas', 'fa-diagram-project', 'equipment.systems', 'equipment'),
