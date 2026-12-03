@@ -9,6 +9,15 @@
             </div>
             <div class="card-body">
                 <form method="POST" class="block-on-submit" id="completeForm" enctype="multipart/form-data">
+                    {% if required_ppe %}
+                    <div class="card border-warning mb-3">
+                        <div class="card-header bg-warning bg-opacity-25 fw-semibold small"><i class="fas fa-helmet-safety me-1"></i>Equipo de protección personal — confirma que cuentas con él</div>
+                        <div class="card-body py-2">{% for p in required_ppe %}
+                            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="ppe_ok_{{ p.id }}" value="1" id="ppe{{ p.id }}" required>
+                                <label class="form-check-label" for="ppe{{ p.id }}"><strong>{{ p.name }}</strong> <span class="text-muted small">{{ p.category_label }}</span></label></div>{% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
                     <!-- ========== CAMPOS EXISTENTES (sin cambios) ========== -->
                     <div class="row">
                         <div class="col-md-6 mb-3">

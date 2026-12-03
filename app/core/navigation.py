@@ -171,14 +171,15 @@ MENU = [
             I('Mapa de ubicaciones', 'fa-sitemap', 'spare_parts.location_map', 'spare_parts'),
             I('Administrar', 'fa-cog', 'spare_parts.locations_admin', 'spare_parts', 'configurar'),
         ]),
+        I('Equipo de protección personal', 'fa-helmet-safety', 'epp.index', 'ppe'),
         I('Herramientas', 'fa-wrench', module='tools', children=[
             I('Catálogo', 'fa-th', 'tools.index', 'tools'),
             I('Nueva herramienta', 'fa-plus', 'tools.create', 'tools', 'crear'),
         ]),
-        I('Ayuda', 'fa-question-circle', 'spare_parts.help', 'spare_parts'),
     ]),
     ('personal', 'Personal', 'fa-people-group', [
         I('Costos y nómina', 'fa-sack-dollar', 'personal.index', 'personnel'),
+        I('Capacitación', 'fa-graduation-cap', 'capacitacion.index', 'training'),
         I('Agregar persona o sueldo', 'fa-user-plus', 'personal.rate_create', 'personnel', 'crear'),
         I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
         I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),

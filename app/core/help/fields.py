@@ -5,6 +5,36 @@ Clave: módulo (blueprint) → {nombre del campo o patrón: texto}. Se busca pri
 """
 
 FIELDS = {
+    # ------------------------------------------------------------------ Equipo de protección personal
+    'epp': {
+        'code': 'Código interno del EPP.', 'name': 'Nombre del equipo de protección (casco dieléctrico, lentes de seguridad…).',
+        'category': 'Qué parte del cuerpo protege.', 'standard': 'Norma que cumple (NOM, ANSI, EN…).',
+        'description': 'Descripción y uso.', 'components': 'Elementos que lo componen (arnés, filtros, barbiquejo…).',
+        'sizes': 'Tallas o dimensiones disponibles.', 'supplier_id': 'Proveedor que lo surte.', 'unit_cost': 'Costo de cada pieza.',
+        'currency_code': 'Moneda del costo.', 'stock_qty': 'Piezas en existencia; baja al registrar entregas.',
+        'acquired_on': 'Fecha en que se compró el lote.', 'valid_until': 'Hasta cuándo es válido el lote o su certificado.',
+        'life_months': 'Meses que dura cada pieza entregada; con ello se calcula cuándo reponerla.',
+        'photo': 'Fotografía del EPP.', 'document': 'Ficha técnica o certificado.', 'categoria': 'Filtra por lo que protege.',
+        'ver': 'Mostrar también el EPP dado de baja.', 'target': 'Dónde se exige: en un equipo, una gama, una actividad o a un perfil.',
+        'req_equipment': 'Equipo en el que se exige.', 'req_group': 'Gama en la que se exige.', 'req_activity': 'Actividad en la que se exige.',
+        'req_profile': 'Perfil al que se exige siempre.', 'req_notes': 'Aclaración opcional.',
+        'assign_user': 'Persona que recibe el EPP.', 'assign_size': 'Talla entregada.', 'assign_qty': 'Piezas entregadas.',
+        'assign_date': 'Fecha de entrega.', 'assign_until': 'Vencimiento de lo entregado; vacío se calcula con la vida útil.',
+        'assign_notes': 'Nota de la entrega.',
+    },
+    # ------------------------------------------------------------------ Capacitación
+    'capacitacion': {
+        'code': 'Código del curso.', 'name': 'Nombre del curso.', 'category': 'Tipo de curso (seguridad, técnico, calidad…).',
+        'description': 'Temario o descripción.', 'provider': 'Quién lo imparte.', 'duration_hours': 'Duración en horas.',
+        'cost': 'Costo por persona.', 'currency_code': 'Moneda del costo.', 'mandatory': 'Si es obligatorio para los perfiles marcados.',
+        'required_profiles': 'Perfiles que deben tenerlo vigente; sin marcar, todos.', 'recurrence_months': 'Cada cuántos meses se repite; vacío, una sola vez.',
+        'has_exam': 'Si se evalúa con examen.', 'passing_score': 'Calificación mínima para aprobar.', 'format_file': 'Temario, formato de asistencia o examen.',
+        'starts_at': 'Fecha y hora de inicio.', 'ends_at': 'Fecha y hora de fin.', 'location': 'Dónde se imparte.', 'instructor': 'Quién lo imparte.',
+        'capacity': 'Cupo máximo.', 'invite_required': 'Convoca como obligatoria a cada persona que debe tener el curso y no lo tiene vigente.',
+        'invite_users': 'Personas que se convocan de forma opcional.', 'session_notes': 'Notas de la sesión.',
+        'att_*': 'Márcalo si la persona asistió.', 'score_*': 'Calificación del examen.', 'evidence_*': 'Constancia o lista firmada en PDF.',
+        'add_user': 'Persona que se agrega a la sesión.', 'add_mandatory': 'Si su asistencia es obligatoria.', 'accion': 'Acción a realizar.',
+    },
     # ------------------------------------------------------------------ Compras y proveedores
     'compras': {
         'q': 'Busca por código, nombre, RFC o por lo que surte el proveedor.',
@@ -250,6 +280,7 @@ FIELDS = {
         'group_id': 'Grupo del plan preventivo donde se agregará la tarea.',
     },
     'admin': {
+        'new_password': 'Sólo cuentas propias de SAMI (sin LDAP): al menos 10 caracteres con letras y números. Se guarda cifrada.',
         'shift': 'Turno en que trabaja la persona (informativo para repartir el trabajo).',
         'weekly_hours': 'Horas que la persona tiene disponibles por semana para órdenes y preventivos. Si se deja vacío se suponen 48.',
         'skills': 'Especialidades de la persona (eléctrica, mecánica, PLC…), separadas por coma.',
@@ -276,6 +307,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Configuración
     'config': {
+        'local_password': 'Sólo para quien no tiene cuenta de red: contraseña propia de SAMI (10 caracteres o más, con letras y números). Vacío: entra con su cuenta de red.',
         'unit_code': 'Abreviatura oficial de la unidad, como se verá en todo el sistema (pza, L, °C, bar).',
         'unit_name': 'Nombre completo de la unidad.',
         'magnitude': 'Qué tipo de cantidad es: longitud, masa, temperatura, presión…',
@@ -593,6 +625,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Preventivo
     'preventive': {
+        'ppe_ok_*': 'Confirma que cuentas con este equipo de protección antes de terminar.',
         'activity_name': 'Nombre de la actividad tal como lo verá quien la ejecuta.',
         'activity_description': 'Qué se hace en la actividad.',
         'activity_instructions': 'Pasos o cuidados para ejecutarla.',
@@ -761,6 +794,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Almacén
     'spare_parts': {
+        'stock_class': 'A: se guarda siempre; B: se localiza rápido cuando hace falta; C: no se prevé. Decide alertas y compras sugeridas.',
         'external_code': 'Código del artículo en el ERP (ItemCode en SAP Business One). Con él se cruzan consumos y existencias.',
         'replacement_code': 'Código de la refacción que reemplaza a ésta cuando ya no se fabrica.',
         'is_discontinued': 'Márcala si el fabricante ya no la surte: aparece señalada y no se sugiere en las compras.',
@@ -814,6 +848,14 @@ FIELDS = {
         'consumables_only': 'Excluye refacciones y deja sólo consumibles.',
     },
     'tools': {
+        'calibration_interval_months': 'Cada cuántos meses se calibra; con ello se calcula la próxima fecha. Vacío: calibración no recurrente.',
+        'purchase_cost': 'Lo que costó la herramienta.', 'currency_code': 'Moneda del costo.', 'purchase_date': 'Fecha de compra; con ella se calcula el costo anual y la vida consumida.',
+        'useful_life_months': 'Meses que se espera que dure.', 'replace_at_wear_pct': 'Con este desgaste se recomienda reemplazarla.',
+        'ev_kind': 'Tipo de registro: reparación, revisión de desgaste, reemplazo u otro gasto.', 'ev_date': 'Fecha del registro.', 'ev_cost': 'Costo del registro.',
+        'ev_currency': 'Moneda del costo.', 'ev_wear': 'Desgaste estimado (0 a 100 %).', 'ev_notes': 'Nota del registro.',
+        'cal_date': 'Fecha de la calibración.', 'cal_due': 'Hasta cuándo es válida; vacío se calcula con la recurrencia.', 'cal_provider': 'Laboratorio o proveedor que calibró.',
+        'cal_cost': 'Costo de la calibración.', 'cal_currency': 'Moneda del costo.', 'cal_result': 'Aprobada, ajustada o rechazada (rechazada la manda a reparación).',
+        'cal_certificate': 'Certificado de calibración.', 'cal_notes': 'Notas de la calibración.',
         'code': 'Clave única de la herramienta.', 'name': 'Nombre de la herramienta.',
         'category': 'Grupo al que pertenece.', 'description': 'Para qué se usa.',
         'brand': 'Marca.', 'model': 'Modelo.', 'serial_number': 'Número de serie.',
@@ -826,6 +868,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Órdenes
     'work_orders': {
+        'ppe_ok_*': 'Confirma que cuentas con este equipo de protección antes de terminar la orden.',
         'estimated_hours': 'Horas hombre que se espera tome la orden; alimentan la capacidad del personal.',
         'labor_user_id': 'Persona que trabajó en la orden.',
         'labor_date': 'Día en que se trabajó.',

@@ -24,3 +24,5 @@ from .activity_responsible import ActivityResponsible
 from app.models.purchasing import SparePartKit, KitItem, PurchaseOrder, PurchaseOrderLine, Budget  # noqa: E402,F401
 from app.models.tech_spec import TechSpec  # noqa: E402,F401
 from app.models.measure_point import ActivityMeasurePoint  # noqa: E402,F401
+from app.models.ppe import PPEItem, PPERequirement, PPEAssignment  # noqa: E402,F401
+from app.models.training import Course, TrainingSession, TrainingRecord  # noqa: E402,F401

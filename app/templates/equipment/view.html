@@ -92,6 +92,11 @@
       <h6 class="mt-2">Datos técnicos</h6>
       {% if equipment.specs %}<div class="row g-2">{% for k, v in equipment.specs.items() %}<div class="col-6 col-md-3"><div class="smp-kpi"><small>{{ k }}</small><strong>{{ v|spec_text }}</strong></div></div>{% endfor %}</div>
       {% else %}<p class="small text-muted">Sin datos técnicos. Agrégalos al editar el equipo (potencia, voltaje, capacidad…).</p>{% endif %}
+      {% set _ppe = ppe_required(equipment=equipment) %}
+      <div class="mt-3"><div class="d-flex align-items-center gap-2 mb-1"><strong class="small"><i class="fas fa-helmet-safety me-1"></i>Equipo de protección personal que exige</strong>
+        <a class="small ms-auto" href="{{ url_for('epp.index') }}">Catálogo de EPP</a></div>
+        {% if _ppe %}{% for p in _ppe %}<a class="badge text-bg-warning text-decoration-none me-1" href="{{ url_for('epp.view', item_id=p.id) }}">{{ p.name }}</a>{% endfor %}
+        {% else %}<span class="small text-muted">Ninguno registrado. Desde el catálogo de EPP se indica qué se exige en este equipo.</span>{% endif %}</div>
     </div>
 
     {% for key in ('mantenimiento', 'ordenes', 'fallas', 'refacciones', 'costos', 'mediciones', 'documentos', 'historial') %}

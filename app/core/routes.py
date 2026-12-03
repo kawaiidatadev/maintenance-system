@@ -136,7 +136,7 @@ def access_denied():
 def users():
     require()
     from app.models.user import User
-    from app.services.ldap_auth import is_ldap_account
+    from app.services.ldap_auth import is_ldap_account, local_login_allowed
     query = User.query
     q = (request.args.get('q') or '').strip()
     if q:
@@ -162,7 +162,7 @@ def users():
                           LoginAttempt.created_at >= datetime.utcnow() - timedelta(days=1))
                   .group_by(LoginAttempt.username).all())
     return render_template('config/users.html', rows=rows, profiles=Profile.query.filter_by(is_active=True)
-                           .order_by(Profile.name).all(), failed=failed, last_admin=_last_admin_ids())
+                           .order_by(Profile.name).all(), failed=failed, last_admin=_last_admin_ids(), local_accounts=local_login_allowed())
 
 
 def _last_admin_ids():
@@ -179,9 +179,15 @@ def user_create():
     require()
     from app.models.user import User
     from app.services.ldap_auth import LDAP_HASH_PREFIX, LdapSettings, normalize_username
-    username = normalize_username(request.form.get('username'))
+    from app.services.ldap_auth import local_login_allowed, local_password_problem
+    local_password = request.form.get('local_password') or ''
+    use_local = bool(local_password) and local_login_allowed()
+    username = (request.form.get('username') or '').strip().lower()[:80] if use_local else normalize_username(request.form.get('username'))
     if not username:
-        flash('Indica el usuario de red.', 'danger')
+        flash('Indica el usuario.', 'danger')
+        return redirect(url_for('config.users'))
+    if use_local and local_password_problem(local_password):
+        flash(local_password_problem(local_password), 'danger')
         return redirect(url_for('config.users'))
     if User.query.filter(func.lower(User.username) == username).first():
         flash('Ese usuario ya existe.', 'danger')
@@ -190,8 +196,13 @@ def user_create():
     email = f'{username}@{LdapSettings.load().upn_suffix or "ldap.local"}'
     if User.query.filter(func.lower(User.email) == email.lower()).first():
         email = f'{username}+{secrets.token_hex(3)}@ldap.local'
+    if use_local:
+        from werkzeug.security import generate_password_hash
+        email = f'{username}@sami.local'
+        if User.query.filter(func.lower(User.email) == email).first():
+            email = f'{username}+{secrets.token_hex(3)}@sami.local'
     user = User(username=username, email=email, role=profile.base_role, is_active=True,
-                password_hash=LDAP_HASH_PREFIX + secrets.token_hex(16))
+                password_hash=generate_password_hash(local_password) if use_local else LDAP_HASH_PREFIX + secrets.token_hex(16))
     db.session.add(user)
     db.session.flush()
     assign_profile(user, profile, current_user.id)

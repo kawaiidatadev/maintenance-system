@@ -38,6 +38,8 @@ class WorkOrder(db.Model):
     # Fase 5: Cierre
     resolution_summary = db.Column(db.Text)
     downtime_hours = db.Column(db.Float, default=0)
+    downtime_started_at = db.Column(db.DateTime)    # cuándo dejó de operar el equipo (v2.16)
+    downtime_ended_at = db.Column(db.DateTime)      # cuándo volvió a estar disponible
     labor_hours = db.Column(db.Float)                 # horas hombre reales (mano de obra)
     estimated_hours = db.Column(db.Float)             # horas hombre estimadas (capacidad)
     cost_center = db.Column(db.String(40))            # centro de costo (se hereda del equipo)

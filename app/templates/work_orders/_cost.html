@@ -1,0 +1,30 @@
+{# Costo total de la OT y control del paro del equipo #}
+{% set oc = order_cost_panel(order) %}
+<div class="card mb-3" id="costo-ot"><div class="card-header fw-semibold d-flex align-items-center flex-wrap gap-2">
+  <span class="me-auto"><i class="fas fa-coins me-1"></i>Costo de la orden</span>
+  {% if oc %}<span class="fs-6">Total: <strong>{{ fmt_money(oc.total, oc.currency) }}</strong></span>{% endif %}
+</div><div class="card-body">
+  {% if oc %}
+  <div class="row g-2 mb-2">{% for label, t in oc.rows %}
+    <div class="col-6 col-md"><div class="smp-kpi"><small>{{ label }}</small><strong>{{ fmt_money(t.amount, oc.currency) }}</strong></div></div>{% endfor %}
+    <div class="col-6 col-md"><div class="smp-kpi"><small>Herramientas (por uso)</small><strong>{{ fmt_money(oc.tools, oc.currency) }}</strong></div></div>
+  </div>
+  {% if oc.missing %}<p class="small text-warning mb-2"><i class="fas fa-triangle-exclamation me-1"></i>Hay montos sin tipo de cambio que no se sumaron.</p>{% endif %}
+  {% if oc.lines or oc.tool_lines %}<details class="small"><summary>Ver el desglose</summary>
+    <table class="table table-sm mt-2 mb-0"><tbody>{% for l in oc.lines %}<tr><td>{{ l.description }}</td><td class="text-end">{{ fmt_money(l.conversion.amount, oc.currency) if l.conversion and l.conversion.ok else '—' }}</td></tr>{% endfor %}
+      {% for tool, amount in oc.tool_lines %}<tr><td>Uso de {{ tool.code }} {{ tool.name }}</td><td class="text-end">{{ fmt_money(amount, oc.currency) }}</td></tr>{% endfor %}</tbody></table></details>{% endif %}
+  {% endif %}
+  <hr class="my-2">
+  <div class="d-flex flex-wrap align-items-center gap-2 small">
+    <strong><i class="fas fa-power-off me-1"></i>Paro del equipo:</strong>
+    {% if order.downtime_started_at and not order.downtime_ended_at %}<span class="badge text-bg-danger">Detenido desde {{ format_datetime(order.downtime_started_at) }}</span>
+    {% elif order.downtime_started_at %}<span>{{ format_datetime(order.downtime_started_at) }} → {{ format_datetime(order.downtime_ended_at) }} · <strong>{{ '%g'|format(order.downtime_hours or 0) }} h</strong></span>
+    {% else %}<span class="text-muted">{{ ('%g'|format(order.downtime_hours) ~ ' h capturadas') if order.downtime_hours else 'sin registrar' }}</span>{% endif %}
+    {% if order.status not in ('closed', 'cancelled') and (current_user.role in ('admin', 'supervisor') or order.assigned_to_id == current_user.id) %}
+    <form method="POST" action="{{ url_for('work_orders.downtime_mark', id=order.id) }}" class="ms-auto d-flex gap-1">
+      {% if not order.downtime_started_at or order.downtime_ended_at %}<button class="btn btn-sm btn-outline-danger" name="paro" value="inicio">El equipo se detuvo ahora</button>{% endif %}
+      {% if order.downtime_started_at and not order.downtime_ended_at %}<button class="btn btn-sm btn-success" name="paro" value="fin">El equipo ya está disponible</button>{% endif %}
+    </form>{% endif %}
+  </div>
+  <p class="small text-muted mb-0 mt-1">El paro se marca sólo si el trabajo detiene el equipo; en los preventivos, sólo las actividades marcadas «Requiere paro» lo detienen.</p>
+</div></div>

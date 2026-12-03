@@ -10,11 +10,13 @@
             <div class="login-brand">{{ sami_mark('animated', size=46) }}
                 <div><strong>SAMI</strong><small>Gestión de mantenimiento · un producto de PAGI</small></div></div>
             <h1 class="h5 mb-1">Iniciar sesión</h1>
-            <p class="text-muted small mb-3">Usa tu <strong>cuenta de red de la empresa</strong>, la misma de Windows{% if ldap and ldap.netbios %} (<code>usuario</code> o <code>{{ ldap.netbios }}\usuario</code>){% endif %}.</p>
+            {% if ldap and ldap.enabled %}<p class="text-muted small mb-3">Usa tu <strong>cuenta de red de la empresa</strong>, la misma de Windows{% if ldap.netbios %} (<code>usuario</code> o <code>{{ ldap.netbios }}\usuario</code>){% endif %}{% if local_accounts %}, o tu usuario de SAMI{% endif %}.</p>
+            {% else %}<p class="text-muted small mb-3">Usa tu <strong>usuario y contraseña de SAMI</strong>.</p>{% endif %}
             {% include '_env_login_hint.html' %}
             {% if first_time %}
             <div class="alert alert-info small">
                 {% if on_host %}<strong>Primer uso.</strong> Todavía no hay usuarios. La primera persona que entre en esta computadora quedará como <strong>administradora</strong>; podrá nombrar a otras después.
+                {% if local_accounts and not (ldap and ldap.enabled) %} Sin LDAP: escribe el usuario y una contraseña nueva (10 caracteres o más, con letras y números); será tu cuenta de administrador.{% endif %}
                 {% else %}<strong>Falta el primer administrador.</strong> Debe entrar en la computadora donde se instaló SAMI.{% endif %}
             </div>
             {% endif %}

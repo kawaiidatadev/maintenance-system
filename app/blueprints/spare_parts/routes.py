@@ -91,6 +91,8 @@ def _apply_master_fields(part):
     """Código del ERP y obsolescencia (descontinuada y la refacción que la reemplaza)."""
     part.external_code = (request.form.get('external_code') or '').strip()[:60] or None
     part.is_discontinued = request.form.get('is_discontinued') == '1'
+    if 'stock_class' in request.form:                     # clase A/B/C (también se decide con el diagrama)
+        part.stock_class = request.form.get('stock_class') if request.form.get('stock_class') in ('A', 'B', 'C') else None
     code = (request.form.get('replacement_code') or '').strip()
     repl = SparePart.query.filter(SparePart.code == code).first() if code else None
     part.replacement_part_id = repl.id if repl and repl.id != part.id else None

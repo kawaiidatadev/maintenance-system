@@ -26,6 +26,13 @@ OPEN_WO = ('open', 'assigned', 'in_progress')
 MODEL_LABELS = {'correctivo': 'Correctivo', 'condicional': 'Condicional', 'sistematico': 'Sistemático',
                 'alta_disponibilidad': 'Alta disponibilidad'}
 STOCK_CLASSES = {'A': ('A · En stock', 'danger'), 'B': ('B · Localizado', 'warning'), 'C': ('C · No se prevé', 'secondary')}
+STOCK_CLASS_HELP = {
+    'A': 'Debe haber siempre en el almacén: su falta pararía un equipo crítico o su entrega tarda más de lo que se puede esperar. '
+         'SAMI avisa al llegar al mínimo, la sugiere en «Desde faltantes» y la cuenta en el valor del inventario de seguridad.',
+    'B': 'No se guarda, pero se sabe dónde conseguirla rápido (proveedor local, otra planta, consignación). Se registra quién la surte y en '
+         'cuánto tiempo; no genera alerta de mínimo.',
+    'C': 'No se prevé tenerla ni localizarla: su falla es poco probable o el equipo puede esperar. No genera alertas ni compras sugeridas.',
+}
 STRATEGIES = {'condicion': 'Basado en condición', 'sistematico': 'Sustitución sistemática',
               'prueba_funcional': 'Prueba funcional (fallo oculto)', 'rediseno': 'Rediseño / mejora',
               'correctivo': 'Correctivo + inspección visual'}

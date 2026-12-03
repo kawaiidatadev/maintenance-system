@@ -30,6 +30,23 @@ def _fill(tool, form):
     tool.requires_calibration = bool(form.get('requires_calibration'))
     due = form.get('calibration_due')
     tool.calibration_due = datetime.strptime(due, '%Y-%m-%d').date() if due else None
+    # Costos, calibración recurrente y desgaste
+    def _num(name):
+        raw = (form.get(name) or '').replace(',', '').strip()
+        try:
+            return float(raw) if raw else None
+        except ValueError:
+            return None
+    if 'purchase_cost' in form:
+        tool.purchase_cost = _num('purchase_cost')
+        tool.currency_code = form.get('currency_code') or tool.currency_code or 'MXN'
+        pd_ = form.get('purchase_date')
+        tool.purchase_date = datetime.strptime(pd_, '%Y-%m-%d').date() if pd_ else None
+        life = _num('useful_life_months')
+        tool.useful_life_months = int(life) if life else None
+        interval = _num('calibration_interval_months')
+        tool.calibration_interval_months = int(interval) if interval else None
+        tool.replace_at_wear_pct = _num('replace_at_wear_pct') or 80
 
 
 def _save_photo(tool):
@@ -110,9 +127,77 @@ def edit(id):
 @tools_bp.route('/<int:id>')
 @login_required
 def view(id):
+    from app.blueprints.tools.models import CAL_RESULTS, EVENT_KINDS, tool_economics
     tool = Tool.query.get_or_404(id)
     activities = PreventiveActivity.query.filter_by(is_active=True).order_by(PreventiveActivity.name).all()
-    return render_template('tools/view.html', tool=tool, activities=activities, can_manage=is_manager())
+    return render_template('tools/view.html', tool=tool, activities=activities, can_manage=is_manager(),
+                           eco=tool_economics(tool), cal_results=CAL_RESULTS, event_kinds=EVENT_KINDS, today=datetime.utcnow().date())
+
+
+@tools_bp.route('/<int:id>/calibracion', methods=['POST'])
+@login_required
+def calibration_add(id):
+    """Registra una calibración con su certificado. Si es recurrente, la siguiente fecha se calcula sola."""
+    from dateutil.relativedelta import relativedelta
+    from app.blueprints.tools.models import CAL_RESULTS, ToolCalibration
+    tool = Tool.query.get_or_404(id)
+    try:
+        done = datetime.strptime(request.form.get('cal_date') or '', '%Y-%m-%d').date()
+    except ValueError:
+        flash('Indica la fecha de la calibración.', 'danger')
+        return redirect(url_for('tools.view', id=tool.id))
+    due_raw = request.form.get('cal_due')
+    due = datetime.strptime(due_raw, '%Y-%m-%d').date() if due_raw else (
+        done + relativedelta(months=tool.calibration_interval_months) if tool.calibration_interval_months else None)
+    raw = (request.form.get('cal_cost') or '').replace(',', '').strip()
+    cal = ToolCalibration(tool_id=tool.id, performed_on=done, due_on=due, provider=(request.form.get('cal_provider') or '').strip()[:150] or None,
+                          cost=float(raw) if raw.replace('.', '', 1).isdigit() else None, currency_code=request.form.get('cal_currency') or tool.currency_code or 'MXN',
+                          result=request.form.get('cal_result') if request.form.get('cal_result') in CAL_RESULTS else 'aprobada',
+                          notes=(request.form.get('cal_notes') or '').strip()[:300] or None, created_by_id=current_user.id)
+    cert = request.files.get('cal_certificate')
+    if cert and cert.filename:
+        try:
+            cal.certificate_path = save_upload(cert, 'tools', allowed={'pdf', 'jpg', 'jpeg', 'png'})['relative_path']
+        except UploadError as exc:
+            flash(str(exc), 'warning')
+    db.session.add(cal)
+    tool.requires_calibration = True
+    tool.calibration_due = due
+    if cal.result == 'rechazada':
+        tool.status = 'repair'
+    db.session.commit()
+    flash('Calibración registrada.' + (f' Próxima: {due:%d/%m/%Y}.' if due else ' Sin próxima fecha (no recurrente).'), 'success')
+    return redirect(url_for('tools.view', id=tool.id) + '#calibraciones')
+
+
+@tools_bp.route('/<int:id>/evento', methods=['POST'])
+@login_required
+def cost_event_add(id):
+    """Registra una reparación, una revisión de desgaste o un reemplazo, con su costo."""
+    from app.blueprints.tools.models import EVENT_KINDS, ToolCostEvent
+    tool = Tool.query.get_or_404(id)
+    kind = request.form.get('ev_kind') if request.form.get('ev_kind') in EVENT_KINDS else 'otro'
+    try:
+        when = datetime.strptime(request.form.get('ev_date') or '', '%Y-%m-%d').date()
+    except ValueError:
+        when = datetime.utcnow().date()
+    def _num(name):
+        raw = (request.form.get(name) or '').replace(',', '').strip()
+        try:
+            return float(raw) if raw else None
+        except ValueError:
+            return None
+    ev = ToolCostEvent(tool_id=tool.id, kind=kind, occurred_on=when, cost=_num('ev_cost'), currency_code=request.form.get('ev_currency') or tool.currency_code or 'MXN',
+                       wear_pct=_num('ev_wear'), notes=(request.form.get('ev_notes') or '').strip()[:300] or None, created_by_id=current_user.id)
+    db.session.add(ev)
+    if ev.wear_pct is not None:
+        tool.wear_pct = max(0.0, min(100.0, ev.wear_pct))
+    if kind == 'reemplazo':
+        tool.wear_pct = 0.0
+        tool.purchase_date = when
+    db.session.commit()
+    flash(f'{EVENT_KINDS[kind]} registrada.', 'success')
+    return redirect(url_for('tools.view', id=tool.id) + '#costos')
 
 
 @tools_bp.route('/<int:id>/retire', methods=['POST'])

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar EPP' if item.id else 'Nuevo EPP' }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('epp.index') }}">EPP</a></li><li class="breadcrumb-item active">{{ item.code if item.id else 'Nuevo' }}</li></ol></nav>
+<h2 class="mb-3"><i class="fas fa-helmet-safety me-2"></i>{{ 'Editar ' ~ item.name if item.id else 'Nuevo equipo de protección personal' }}</h2>
+<form method="POST" enctype="multipart/form-data" class="card" data-autosave="epp-{{ item.id or 'nuevo' }}"><div class="card-body">
+  <fieldset class="form-section"><legend><span class="num">1</span>Qué es</legend>
+  <div class="row g-3">
+    <div class="col-sm-4 col-md-2"><label class="form-label" for="code">Código</label><input class="form-control" id="code" name="code" maxlength="40" value="{{ item.code or '' }}"></div>
+    <div class="col-sm-8 col-md-5"><label class="form-label" for="name">Nombre <span class="text-danger">*</span></label><input class="form-control" id="name" name="name" maxlength="150" required value="{{ item.name or '' }}" placeholder="Casco dieléctrico clase E"></div>
+    <div class="col-sm-6 col-md-2"><label class="form-label" for="category">Protege</label>
+      <select class="form-select" id="category" name="category">{% for k, l in categories %}<option value="{{ k }}" {{ 'selected' if item.category == k }}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6 col-md-3"><label class="form-label" for="standard">Norma que cumple</label><input class="form-control" id="standard" name="standard" maxlength="100" value="{{ item.standard or '' }}" placeholder="NOM-017-STPS"></div>
+    <div class="col-md-6"><label class="form-label" for="description">Descripción</label><textarea class="form-control" id="description" name="description" rows="2">{{ item.description or '' }}</textarea></div>
+    <div class="col-md-6"><label class="form-label" for="components">Elementos que lo componen</label><textarea class="form-control" id="components" name="components" rows="2" placeholder="Arnés, suspensión de 4 puntos, barbiquejo">{{ item.components or '' }}</textarea></div>
+    <div class="col-md-6"><label class="form-label" for="sizes">Tallas o dimensiones</label><input class="form-control" id="sizes" name="sizes" maxlength="200" value="{{ item.sizes or '' }}" placeholder="CH, M, G, EG · o 25 a 31 cm"></div>
+  </div></fieldset>
+  <fieldset class="form-section"><legend><span class="num">2</span>Proveedor, costo y vigencia</legend>
+  <div class="row g-3">
+    <div class="col-md-4"><label class="form-label" for="supplier_id">Proveedor</label>
+      <select class="form-select" id="supplier_id" name="supplier_id"><option value="">—</option>{% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if item.supplier_id == s.id }}>{{ s.code }} · {{ s.name }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6 col-md-3"><label class="form-label" for="unit_cost">Costo unitario</label><input class="form-control" id="unit_cost" name="unit_cost" inputmode="decimal" value="{{ item.unit_cost if item.unit_cost is not none else '' }}"></div>
+    <div class="col-sm-6 col-md-2"><label class="form-label" for="currency_code">Moneda</label>
+      <select class="form-select" id="currency_code" name="currency_code">{% for c in currencies %}<option value="{{ c.code }}" {{ 'selected' if item.currency_code == c.code }}>{{ c.code }}</option>{% endfor %}</select></div>
+    <div class="col-sm-6 col-md-3"><label class="form-label" for="stock_qty">Existencia</label><input type="number" min="0" class="form-control" id="stock_qty" name="stock_qty" value="{{ item.stock_qty or 0 }}"></div>
+    <div class="col-sm-6 col-md-4"><label class="form-label" for="acquired_on">Fecha de adquisición</label><input type="date" class="form-control" id="acquired_on" name="acquired_on" value="{{ item.acquired_on.isoformat() if item.acquired_on else '' }}"></div>
+    <div class="col-sm-6 col-md-4"><label class="form-label" for="valid_until">Vigente hasta</label><input type="date" class="form-control" id="valid_until" name="valid_until" value="{{ item.valid_until.isoformat() if item.valid_until else '' }}"></div>
+    <div class="col-sm-6 col-md-4"><label class="form-label" for="life_months">Vida útil de cada pieza (meses)</label><input type="number" min="0" class="form-control" id="life_months" name="life_months" value="{{ item.life_months or '' }}"></div>
+  </div></fieldset>
+  <fieldset class="form-section"><legend><span class="num">3</span>Foto y documentos</legend>
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label" for="photo">Fotografía</label><input type="file" class="form-control" id="photo" name="photo" accept="image/*">
+      {% if item.photo_path %}<img src="{{ url_for('static', filename=item.photo_path) }}" alt="" class="mt-2 rounded border" style="max-height:110px">{% endif %}</div>
+    <div class="col-md-6"><label class="form-label" for="document">Ficha técnica o certificado</label><input type="file" class="form-control" id="document" name="document" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx">
+      {% if item.document_path %}<a class="small d-inline-block mt-2" href="{{ url_for('static', filename=item.document_path) }}" target="_blank" rel="noopener">Ver documento actual</a>{% endif %}</div>
+  </div></fieldset>
+  <div class="d-flex gap-2 mt-3"><button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('epp.view', item_id=item.id) if item.id else url_for('epp.index') }}">Cancelar</a></div>
+</div></form>
+{% endblock %}

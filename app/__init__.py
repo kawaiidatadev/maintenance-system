@@ -272,6 +272,10 @@ def create_app(config_class=None):
     app.register_blueprint(personal_bp)            # costos de personal (nómina)
     from app.blueprints.compras import compras_bp
     app.register_blueprint(compras_bp)             # proveedores, órdenes de compra y presupuesto
+    from app.blueprints.epp import epp_bp
+    app.register_blueprint(epp_bp)                 # equipo de protección personal
+    from app.blueprints.capacitacion import capacitacion_bp
+    app.register_blueprint(capacitacion_bp)        # cursos, sesiones y vigencia de la formación
 
     # Control de acceso por perfiles (módulo × acción) y menú jerárquico
     from app.core import access
@@ -296,6 +300,10 @@ def create_app(config_class=None):
     from app.services.num_words import amount_words as _amount_words, quantity_words as _quantity_words
     app.jinja_env.globals['en_letras'] = _amount_words          # monto en letras: en_letras(1250.5, 'MXN')
     app.jinja_env.globals['cantidad_en_letras'] = _quantity_words
+    def _stock_class_info():
+        from app.blueprints.metodo.services import STOCK_CLASSES, STOCK_CLASS_HELP
+        return {'classes': STOCK_CLASSES, 'help': STOCK_CLASS_HELP}
+    app.jinja_env.globals['stock_class_info'] = _stock_class_info  # clases A/B/C de repuesto con su significado
 
     @app.context_processor
     def inject_today():

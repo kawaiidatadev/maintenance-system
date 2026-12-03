@@ -512,7 +512,8 @@
     <div class="sl-box">
         {{ sami_mark('animated', network=true) }}
         <div class="sl-text">Cargando…</div>
-        <button type="button" class="btn btn-sm btn-light sl-close">Sigue tardando · ocultar</button>
+        <div class="sl-sub small"></div>
+        <button type="button" class="btn btn-sm btn-light sl-close">Ocultar este aviso (el proceso sigue)</button>
     </div>
 </div>
 <script src="{{ url_for('static', filename='js/loader.js', v=app_version) }}"></script>

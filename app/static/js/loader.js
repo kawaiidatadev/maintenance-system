@@ -12,11 +12,36 @@
     if (!el) return;
     var text = el.querySelector('.sl-text');
     var DEFAULT = text ? text.textContent : 'Cargando…';
-    var timer = null, slowTimer = null, depth = 0;
+    var timer = null, slowTimer = null, depth = 0, steps = [], started = 0;
+    var sub = el.querySelector('.sl-sub');
+    // Mensajes que avanzan según lo que se está haciendo, para que se note que el proceso sigue
+    var FLOW = {
+        save: ['Guardando cambios…', 'Enviando la información al servidor…', 'Esperando confirmación del servidor…', 'Actualizando los registros relacionados…'],
+        nav: ['Actualizando información…', 'Estableciendo comunicación con el servidor…', 'Esperando respuesta del servidor…', 'Procesando datos…'],
+        sync: ['Sincronizando información…', 'Esperando respuesta del servidor…', 'Procesando datos…', 'Terminando de sincronizar…']
+    };
+    function kindOf(msg) {
+        if (!msg) return 'nav';
+        var m = msg.toLowerCase();
+        if (/guard|registr|envi|aplic|import|subi|crear|elimin|borr|actualiz.*registro/.test(m)) return 'save';
+        if (/sincron/.test(m)) return 'sync';
+        return 'nav';
+    }
+    function tick() {
+        var secs = Math.round((Date.now() - started) / 1000), flow = FLOW[steps.kind] || FLOW.nav;
+        var i = Math.min(flow.length - 1, Math.floor(secs / 3));
+        if (secs >= 3 && text) text.textContent = (i === 0 && steps.first) ? steps.first : flow[i];
+        if (sub) sub.textContent = secs >= 2 ? (secs + ' s' + (secs >= 12 ? ' · el servidor sigue trabajando; puedes esperar u ocultar este aviso.' : '')) : '';
+    }
     var SKIP = /(\/export|\/descargar|\/download|\/plantilla|\/doc\/\d+(\?|$)|\/uploads\/|\/(excel|pdf)(\/|\?|$)|\.xlsx?(\?|$)|\.csv(\?|$)|\.pdf(\?|$)|\.zip(\?|$)|\.ics(\?|$)|[?&](formato|format)=(xlsx|pdf|csv))/i;
 
-    function show(msg, delay) {
-        if (text) text.textContent = msg || DEFAULT;
+    function show(msg, delay, kind) {
+        steps = {kind: kind || kindOf(msg), first: msg};
+        if (text) text.textContent = msg || (FLOW[steps.kind] || FLOW.nav)[0] || DEFAULT;
+        if (sub) sub.textContent = '';
+        started = Date.now();
+        clearInterval(steps.iv);
+        steps.iv = setInterval(tick, 1000);
         clearTimeout(timer);
         clearTimeout(slowTimer);
         timer = setTimeout(function () {
@@ -29,6 +54,7 @@
     function hide() {
         clearTimeout(timer);
         clearTimeout(slowTimer);
+        if (steps && steps.iv) clearInterval(steps.iv);
         depth = 0;
         el.classList.remove('on', 'slow');
         el.removeAttribute('aria-busy');
@@ -76,7 +102,8 @@
         if (SKIP.test(action) || (btn && btn.hasAttribute('data-no-loader'))) return;
         setTimeout(function () {
             if (e.defaultPrevented) return;
-            show((btn && btn.getAttribute('data-loading-text')) || form.getAttribute('data-loading-text'));
+            show((btn && btn.getAttribute('data-loading-text')) || form.getAttribute('data-loading-text'), undefined,
+                 (form.method || 'get').toLowerCase() === 'post' ? 'save' : 'nav');
         }, 0);
     });
 
@@ -85,7 +112,7 @@
     HTMLFormElement.prototype.submit = function () {
         var action = this.getAttribute('action') || location.href;
         if (!this.hasAttribute('data-no-loader') && !(this.target && this.target !== '_self') && !SKIP.test(action)) {
-            show(this.getAttribute('data-loading-text'));
+            show(this.getAttribute('data-loading-text'), undefined, (this.method || 'get').toLowerCase() === 'post' ? 'save' : 'nav');
         }
         return nativeSubmit.apply(this, arguments);
     };

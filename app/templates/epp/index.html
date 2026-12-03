@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Equipo de protección personal{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-helmet-safety me-2"></i>Equipo de protección personal (EPP)</h2>
+  {% if has_perm('ppe', 'crear') %}<a class="btn btn-primary" href="{{ url_for('epp.create') }}"><i class="fas fa-plus me-1"></i>Nuevo EPP</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">Catálogo del EPP, dónde se exige (equipo, gama, actividad o perfil) y a quién se entregó. Antes de ejecutar un trabajo que lo exige,
+  quien lo ejecuta confirma con una casilla que cuenta con él.</p>
+<div class="d-flex flex-wrap gap-1 mb-3">
+  <a class="btn btn-sm {{ 'btn-primary' if not cat else 'btn-outline-secondary' }}" href="{{ url_for('epp.index', ver=ver) }}">Todos</a>
+  {% for k, label in categories %}<a class="btn btn-sm {{ 'btn-primary' if cat == k else 'btn-outline-secondary' }}" href="{{ url_for('epp.index', categoria=k, ver=ver) }}">{{ label }}</a>{% endfor %}
+  <a class="btn btn-sm btn-link ms-auto" href="{{ url_for('epp.index', categoria=cat, ver='' if ver == 'todos' else 'todos') }}">{{ 'Sólo activos' if ver == 'todos' else 'Incluir dados de baja' }}</a>
+</div>
+{% if not items %}
+<div class="alert alert-light border">No hay EPP registrado{{ ' en esta categoría' if cat }}.</div>
+{% else %}
+<div class="row g-3">{% for i in items %}
+  <div class="col-sm-6 col-lg-4 col-xl-3"><a class="card h-100 text-decoration-none text-reset {{ 'opacity-50' if not i.is_active }}" href="{{ url_for('epp.view', item_id=i.id) }}">
+    {% if i.photo_path %}<img src="{{ url_for('static', filename=i.photo_path) }}" class="card-img-top" style="height:140px;object-fit:contain;background:var(--bs-tertiary-bg)" alt="">{% endif %}
+    <div class="card-body p-2">
+      <div class="d-flex align-items-start gap-1 mb-1"><strong class="me-auto">{{ i.name }}</strong><span class="badge text-bg-light border">{{ i.category_label }}</span></div>
+      <div class="small text-muted">{{ i.code }}{{ ' · ' ~ i.standard if i.standard }}</div>
+      <div class="small mt-1">
+        {% if i.unit_cost %}{{ fmt_money(i.unit_cost, i.currency_code) }} · {% endif %}Existencia: {{ i.stock_qty or 0 }}
+        {% if i.expired %}<span class="badge text-bg-danger ms-1">Vencido</span>{% elif i.valid_until %}<span class="text-muted"> · vence {{ i.valid_until.strftime('%d/%m/%Y') }}</span>{% endif %}
+      </div>
+      <div class="small text-muted mt-1">Se exige en {{ i.requirements|length }} lugar(es) · {{ i.assignments|selectattr('returned_on', 'none')|list|length }} entregado(s)</div>
+    </div></a></div>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

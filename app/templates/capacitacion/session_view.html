@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Sesión de {{ c.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('capacitacion.index') }}">Capacitación</a></li><li class="breadcrumb-item"><a href="{{ url_for('capacitacion.course_view', course_id=c.id) }}">{{ c.code }}</a></li><li class="breadcrumb-item active">{{ s.starts_at.strftime('%d/%m/%Y') }}</li></ol></nav>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-chalkboard-user me-2"></i>{{ c.name }} <span class="badge text-bg-{{ s.status_info[1] }} fs-6 align-middle">{{ s.status_info[0] }}</span></h2>
+</div>
+<p class="small text-muted mb-3">{{ s.starts_at.strftime('%d/%m/%Y %H:%M') }}{{ ' a ' ~ s.ends_at.strftime('%H:%M') if s.ends_at }} · {{ s.location or 'Sin lugar' }} · {{ s.instructor or 'Sin instructor' }}{{ ' · cupo ' ~ s.capacity if s.capacity }}
+  {% if c.has_exam %} · calificación mínima {{ '%g'|format(c.passing_score or 0) }}{% endif %}</p>
+{% set editable = has_perm('training', 'editar') and s.status != 'cancelada' %}
+<form method="POST" enctype="multipart/form-data">
+<div class="table-responsive"><table class="table align-middle">
+  <thead><tr><th>Persona</th><th>Convocatoria</th><th>Asistió</th>{% if c.has_exam %}<th style="width:110px">Calificación</th>{% endif %}<th>Resultado</th><th>Evidencia (PDF)</th></tr></thead>
+  <tbody>{% for r in s.records %}
+    <tr><td><a href="{{ url_for('capacitacion.person', user_id=r.user_id) }}">{{ r.user.full_name or r.user.username }}</a></td>
+      <td><span class="badge text-bg-{{ 'warning' if r.mandatory else 'light border' }}">{{ 'Obligatoria' if r.mandatory else 'Opcional' }}</span></td>
+      <td><input class="form-check-input" type="checkbox" name="att_{{ r.id }}" value="1" {{ 'checked' if r.attended }} {{ 'disabled' if not editable }} aria-label="Asistió {{ r.user.username }}"></td>
+      {% if c.has_exam %}<td><input class="form-control form-control-sm" name="score_{{ r.id }}" inputmode="decimal" value="{{ '%g'|format(r.score) if r.score is not none else '' }}" {{ 'disabled' if not editable }} aria-label="Calificación"></td>{% endif %}
+      <td>{% if r.passed %}<span class="badge text-bg-success">Aprobado</span>{% if r.valid_until %} <span class="small text-muted">hasta {{ r.valid_until.strftime('%d/%m/%Y') }}</span>{% endif %}
+          {% elif r.attended is sameas false %}<span class="badge text-bg-secondary">No asistió</span>{% elif r.attended and not r.passed %}<span class="badge text-bg-danger">No aprobado</span>{% else %}<span class="text-muted small">—</span>{% endif %}</td>
+      <td>{% if r.evidence_path %}<a class="small me-2" href="{{ url_for('static', filename=r.evidence_path) }}" target="_blank" rel="noopener">Ver</a>{% endif %}
+        {% if editable %}<input type="file" class="form-control form-control-sm d-inline-block" style="max-width:220px" name="evidence_{{ r.id }}" accept=".pdf,.jpg,.png" aria-label="Evidencia">{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="text-muted">Nadie convocado todavía.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if editable and s.records %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <button class="btn btn-primary" name="accion" value="guardar"><i class="fas fa-save me-1"></i>Guardar asistencia</button>
+  {% if s.status == 'programada' %}<button class="btn btn-success" name="accion" value="cerrar"><i class="fas fa-check me-1"></i>Guardar y marcar como realizada</button>{% endif %}
+  {% if s.status == 'programada' %}<button class="btn btn-outline-danger ms-auto" name="accion" value="cancelar" onclick="return confirm('¿Cancelar la sesión?')">Cancelar sesión</button>{% endif %}
+</div>
+{% endif %}
+</form>
+{% if editable and others %}
+<form method="POST" class="row g-2 align-items-end">
+  <input type="hidden" name="accion" value="agregar">
+  <div class="col-md-5"><label class="form-label small" for="add_user">Agregar a la sesión</label>
+    <select class="form-select form-select-sm" id="add_user" name="add_user">{% for u in others %}<option value="{{ u.id }}">{{ u.full_name or u.username }}</option>{% endfor %}</select></div>
+  <div class="col-md-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="add_mandatory" value="1" id="add_mandatory"><label class="form-check-label small" for="add_mandatory">Obligatoria</label></div></div>
+  <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100">Agregar</button></div>
+</form>
+{% endif %}
+{% endblock %}

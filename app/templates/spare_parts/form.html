@@ -27,6 +27,21 @@
                     {% for u in _units %}<option value="{{ u.code }}" {{ 'selected' if u.code == _cur }}>{{ u.label }}</option>{% endfor %}
                 </select></div>
             <div class="col-md-4 mb-3">{{ form.criticality.label(class="form-label") }}{{ form.criticality(class="form-select") }}</div>
+            {% set _sc = stock_class_info() %}
+            <div class="col-md-8 mb-3"><label class="form-label" for="stock_class">Clase de repuesto</label>
+                <div class="input-group">
+                    <select class="form-select" id="stock_class" name="stock_class">
+                        <option value="">— Sin clasificar (decidir después) —</option>
+                        {% for k, v in _sc.classes.items() %}<option value="{{ k }}" {{ 'selected' if part and part.stock_class == k }}>{{ v[0] }}</option>{% endfor %}
+                    </select>
+                    <a class="btn btn-outline-secondary" href="{{ url_for('metodo.diagram', key='repuesto') }}" title="Decidir con el diagrama"><i class="fas fa-project-diagram me-1"></i>Diagrama</a>
+                </div>
+                <div class="form-text" id="stockClassHelp"></div>
+                <script>
+                  (function () { var H = {{ _sc.help|tojson }}, s = document.getElementById('stock_class'), h = document.getElementById('stockClassHelp');
+                    function sync() { h.textContent = H[s.value] || 'La clase decide si se guarda en almacén (A), se localiza cuando hace falta (B) o no se prevé (C). Se puede cambiar después desde su ficha.'; }
+                    s.addEventListener('change', sync); sync(); })();
+                </script></div>
             <div class="col-md-8 mb-3 d-flex align-items-end">
                 <div class="form-check">
                     {{ form.is_emergency(class="form-check-input", id="is_emergency") }}

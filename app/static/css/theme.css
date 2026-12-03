@@ -660,6 +660,7 @@ body.sami-simple-mode .sami-sidebar, body.sami-simple-mode #samiSidebarToggle, b
 .sl-close { display: none; }
 .sami-loader:not(.on) * { animation-play-state: paused !important; }
 .sami-loader.slow .sl-close { display: inline-block; }
+.sl-sub { margin-top: .35rem; min-height: 1.1em; color: var(--bs-secondary-color); text-align: center; max-width: 320px; }
 .sw-loading .sami-mark { width: 84px; height: auto; overflow: visible; }
 @media print { .sami-loader { display: none !important; } }
 @media (prefers-reduced-motion: reduce) {

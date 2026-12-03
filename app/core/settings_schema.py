@@ -93,6 +93,7 @@ SEGMENTS = [
         Section('ldap', 'LDAP / Active Directory', 'fa-network-wired',
                 'Inicio de sesión con la cuenta de red. Al guardar aquí, estos valores sustituyen a sami.env.', [
             Field('ldap.enabled', 'Usar LDAP / Active Directory', 'bool', True),
+            Field('auth.local_accounts', 'Permitir cuentas propias de SAMI (usuario y contraseña, sin LDAP)', 'bool', False),
             Field('ldap.server', 'Servidor(es) LDAP', default='',
                   help='Varios separados por coma (respaldo automático). Ej.: ldap://dc01.empresa.local'),
             Field('ldap.base_dn', 'Base DN', default='', help='Ej.: DC=empresa,DC=local'),

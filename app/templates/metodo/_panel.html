@@ -91,6 +91,7 @@
         <div class="d-flex flex-wrap align-items-center gap-2">
             <span class="small text-muted">Clase de repuesto:</span>
             {% if mp.stock_class %}<span class="badge text-bg-{{ mp.stock_class[1] }} fs-6">{{ mp.stock_class[0] }}</span>{% else %}<span class="badge text-bg-warning">Sin clasificar</span>{% endif %}
+            {% if mp.obj.stock_class %}<span class="small text-muted w-100">{{ stock_class_info().help.get(mp.obj.stock_class, '') }}</span>{% endif %}
             <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ url_for('metodo.diagram', key='repuesto', tipo='spare_part', id=mp.obj.id) }}"><i class="fas fa-project-diagram me-1"></i>Clasificar con el diagrama</a>
         </div>
     {% endif %}

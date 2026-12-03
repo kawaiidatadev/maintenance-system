@@ -44,13 +44,16 @@
         var item = document.getElementById('samiAssistantToggle');
         if (item) item.querySelector('span').textContent = store.get('off', false) ? 'Mostrar el asistente' : 'Ocultar el asistente';
     }
+    // En fase de captura: el menú de usuario detiene la propagación de sus clics y el aviso nunca llegaba
     document.addEventListener('click', function (e) {
         var t = e.target.closest('#samiAssistantToggle');
         if (!t) return;
         e.preventDefault();
+        e.stopPropagation();
         store.set('off', !store.get('off', false));
         applyHidden();
-    });
+        if (!store.get('off', false)) { bubble.classList.add('sa-pulse'); setTimeout(function () { bubble.classList.remove('sa-pulse'); }, 1200); }
+    }, true);
     root.querySelector('.sa-off').addEventListener('click', function () { store.set('off', true); applyHidden(); });
     root.querySelector('.sa-min').addEventListener('click', function () { toggle(false); });
     root.querySelector('.sa-clear').addEventListener('click', function () {

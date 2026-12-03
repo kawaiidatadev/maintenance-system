@@ -295,13 +295,33 @@ def is_ldap_account(user):
 
 
 def local_login_allowed():
-    """Las contraseñas propias de SAMI no existen para el usuario final: sólo se entra por LDAP.
+    """¿Se aceptan cuentas propias de SAMI (usuario y contraseña cifrada)?
 
-    Única excepción: el código fuente en desarrollo/pruebas, con SAMI_DEV_LOCAL_LOGIN=1. El ejecutable
-    instalado nunca la acepta, aunque la variable esté definida.
+    * Sí, si el administrador lo permitió (ajuste «auth.local_accounts») o si LDAP está apagado: empresas sin
+      directorio activo o personas sin cuenta de red.
+    * En el código fuente en desarrollo/pruebas, también con SAMI_DEV_LOCAL_LOGIN=1 (el ejecutable instalado no
+      toma en cuenta esa variable).
     """
     import config
-    return not config.IS_FROZEN and _env_bool('SAMI_DEV_LOCAL_LOGIN')
+    if not config.IS_FROZEN and _env_bool('SAMI_DEV_LOCAL_LOGIN'):
+        return True
+    try:
+        from app.core.settings_schema import cfg
+        return bool(cfg('auth.local_accounts')) or not bool(cfg('ldap.enabled'))
+    except Exception:   # noqa: BLE001
+        return False
+
+
+MIN_LOCAL_PASSWORD = 10
+
+
+def local_password_problem(password):
+    """Texto del problema de una contraseña propia de SAMI, o None si es aceptable."""
+    if len(password or '') < MIN_LOCAL_PASSWORD:
+        return f'La contraseña debe tener al menos {MIN_LOCAL_PASSWORD} caracteres.'
+    if (password or '').isdigit() or (password or '').isalpha():
+        return 'La contraseña debe combinar letras y números o símbolos.'
+    return None
 
 
 def provision_user(result, settings=None, claim_admin=False):

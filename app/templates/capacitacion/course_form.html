@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Editar curso' if c.id else 'Nuevo curso' }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('capacitacion.index') }}">Capacitación</a></li><li class="breadcrumb-item active">{{ c.code if c.id else 'Nuevo curso' }}</li></ol></nav>
+<h2 class="mb-3"><i class="fas fa-graduation-cap me-2"></i>{{ 'Editar ' ~ c.name if c.id else 'Nuevo curso' }}</h2>
+<form method="POST" enctype="multipart/form-data" class="card" data-autosave="curso-{{ c.id or 'nuevo' }}"><div class="card-body">
+  <div class="row g-3">
+    <div class="col-sm-4 col-md-2"><label class="form-label" for="code">Código</label><input class="form-control" id="code" name="code" maxlength="30" value="{{ c.code or '' }}"></div>
+    <div class="col-sm-8 col-md-6"><label class="form-label" for="name">Nombre <span class="text-danger">*</span></label><input class="form-control" id="name" name="name" maxlength="150" required value="{{ c.name or '' }}" placeholder="Trabajos eléctricos seguros (NOM-029)"></div>
+    <div class="col-sm-6 col-md-4"><label class="form-label" for="category">Tipo</label><input class="form-control" id="category" name="category" maxlength="60" list="catTypes" value="{{ c.category or '' }}">
+      <datalist id="catTypes"><option value="Seguridad"><option value="Técnico"><option value="Calidad"><option value="Inducción"><option value="Normativo"></datalist></div>
+    <div class="col-12"><label class="form-label" for="description">Temario o descripción</label><textarea class="form-control" id="description" name="description" rows="2">{{ c.description or '' }}</textarea></div>
+    <div class="col-sm-6 col-md-4"><label class="form-label" for="provider">Quién lo imparte</label><input class="form-control" id="provider" name="provider" maxlength="120" value="{{ c.provider or '' }}" placeholder="Interno o empresa"></div>
+    <div class="col-sm-6 col-md-2"><label class="form-label" for="duration_hours">Duración (h)</label><input type="number" step="0.5" min="0" class="form-control" id="duration_hours" name="duration_hours" value="{{ c.duration_hours or '' }}"></div>
+    <div class="col-sm-6 col-md-3"><label class="form-label" for="cost">Costo por persona</label><input class="form-control" id="cost" name="cost" inputmode="decimal" value="{{ c.cost if c.cost is not none else '' }}"></div>
+    <div class="col-sm-6 col-md-3"><label class="form-label" for="currency_code">Moneda</label>
+      <select class="form-select" id="currency_code" name="currency_code">{% for cur in currencies %}<option value="{{ cur.code }}" {{ 'selected' if c.currency_code == cur.code }}>{{ cur.code }}</option>{% endfor %}</select></div>
+    <div class="col-md-4"><div class="form-check form-switch mt-md-4"><input class="form-check-input" type="checkbox" id="mandatory" name="mandatory" value="1" {{ 'checked' if c.mandatory }}><label class="form-check-label" for="mandatory">Obligatorio</label></div></div>
+    <div class="col-md-4"><label class="form-label" for="recurrence_months">Se repite cada (meses)</label><input type="number" min="0" class="form-control" id="recurrence_months" name="recurrence_months" value="{{ c.recurrence_months or '' }}" placeholder="Vacío: una sola vez"></div>
+    <div class="col-md-4"><label class="form-label" for="format_file">Formato o temario (PDF, Word, Excel)</label><input type="file" class="form-control" id="format_file" name="format_file" accept=".pdf,.docx,.xlsx,.jpg,.png">
+      {% if c.format_path %}<a class="small" href="{{ url_for('static', filename=c.format_path) }}" target="_blank" rel="noopener">Ver el actual</a>{% endif %}</div>
+    <div class="col-md-8"><label class="form-label">Obligatorio para los perfiles (ninguno marcado: para todos)</label>
+      <div class="d-flex flex-wrap gap-3 border rounded p-2">{% for p in profiles %}<div class="form-check"><input class="form-check-input" type="checkbox" name="required_profiles" value="{{ p.key }}" id="rp{{ p.id }}" {{ 'checked' if p.key in c.profile_keys() }}><label class="form-check-label" for="rp{{ p.id }}">{{ p.name }}</label></div>{% endfor %}</div></div>
+    <div class="col-md-2"><div class="form-check form-switch mt-md-4"><input class="form-check-input" type="checkbox" id="has_exam" name="has_exam" value="1" {{ 'checked' if c.has_exam }}><label class="form-check-label" for="has_exam">Lleva examen</label></div></div>
+    <div class="col-md-2"><label class="form-label" for="passing_score">Calificación mínima</label><input type="number" step="0.1" min="0" class="form-control" id="passing_score" name="passing_score" value="{{ c.passing_score if c.passing_score is not none else '' }}" placeholder="80"></div>
+  </div>
+  <div class="d-flex gap-2 mt-3"><button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button>
+    <a class="btn btn-outline-secondary" href="{{ url_for('capacitacion.course_view', course_id=c.id) if c.id else url_for('capacitacion.index') }}">Cancelar</a></div>
+</div></form>
+{% endblock %}

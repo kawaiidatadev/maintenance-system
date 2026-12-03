@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('epp.index') }}">EPP</a></li><li class="breadcrumb-item active">{{ item.code }}</li></ol></nav>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto"><i class="fas fa-helmet-safety me-2"></i>{{ item.code }} · {{ item.name }}
+    {% if not item.is_active %}<span class="badge bg-secondary fs-6">Dado de baja</span>{% elif item.expired %}<span class="badge bg-danger fs-6">Vencido</span>{% endif %}</h2>
+  {% if has_perm('ppe', 'editar') %}<a class="btn btn-outline-secondary" href="{{ url_for('epp.edit', item_id=item.id) }}"><i class="fas fa-pen me-1"></i>Editar</a>
+  <form method="POST" action="{{ url_for('epp.toggle', item_id=item.id) }}"><button class="btn btn-outline-{{ 'success' if not item.is_active else 'warning' }}">{{ 'Reactivar' if not item.is_active else 'Dar de baja' }}</button></form>{% endif %}
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="card h-100"><div class="card-body small">
+    {% if item.photo_path %}<img src="{{ url_for('static', filename=item.photo_path) }}" alt="" class="img-fluid rounded border mb-2" style="max-height:180px">{% endif %}
+    <dl class="row mb-0">
+      <dt class="col-5">Protege</dt><dd class="col-7">{{ item.category_label }}</dd>
+      <dt class="col-5">Norma</dt><dd class="col-7">{{ item.standard or '—' }}</dd>
+      <dt class="col-5">Proveedor</dt><dd class="col-7">{% if item.supplier %}<a href="{{ url_for('compras.supplier_view', supplier_id=item.supplier_id) }}">{{ item.supplier.name }}</a>{% else %}—{% endif %}</dd>
+      <dt class="col-5">Costo unitario</dt><dd class="col-7">{{ fmt_money(item.unit_cost, item.currency_code) if item.unit_cost else '—' }}</dd>
+      <dt class="col-5">Existencia</dt><dd class="col-7">{{ item.stock_qty or 0 }}</dd>
+      <dt class="col-5">Tallas</dt><dd class="col-7">{{ item.sizes or '—' }}</dd>
+      <dt class="col-5">Adquirido</dt><dd class="col-7">{{ item.acquired_on.strftime('%d/%m/%Y') if item.acquired_on else '—' }}</dd>
+      <dt class="col-5">Vigente hasta</dt><dd class="col-7 {{ 'text-danger fw-semibold' if item.expired }}">{{ item.valid_until.strftime('%d/%m/%Y') if item.valid_until else '—' }}</dd>
+      <dt class="col-5">Vida por pieza</dt><dd class="col-7">{{ (item.life_months ~ ' meses') if item.life_months else '—' }}</dd>
+    </dl>
+    {% if item.components %}<p class="mt-2 mb-1"><strong>Componentes:</strong> {{ item.components }}</p>{% endif %}
+    {% if item.description %}<p class="mb-1">{{ item.description }}</p>{% endif %}
+    {% if item.document_path %}<a href="{{ url_for('static', filename=item.document_path) }}" target="_blank" rel="noopener"><i class="fas fa-file me-1"></i>Ficha técnica o certificado</a>{% endif %}
+  </div></div></div>
+  <div class="col-lg-8"><div class="card h-100" id="exigencias"><div class="card-body">
+    <h6>Dónde se exige</h6>
+    <p class="small text-muted">Quien ejecute una actividad, gama u OT de estos lugares deberá confirmar que cuenta con este EPP.</p>
+    {% if item.requirements %}<ul class="list-group mb-3">{% for r in item.requirements %}
+      <li class="list-group-item d-flex align-items-center gap-2 small"><span class="me-auto">{{ r.target_label }}{% if r.notes %} <span class="text-muted">— {{ r.notes }}</span>{% endif %}</span>
+        {% if has_perm('ppe', 'editar') %}<form method="POST" action="{{ url_for('epp.requirement_remove', req_id=r.id) }}"><button class="btn btn-sm btn-link text-danger" aria-label="Quitar exigencia"><i class="fas fa-times"></i></button></form>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="small text-muted">Todavía no se exige en ningún lugar.</p>{% endif %}
+    {% if has_perm('ppe', 'editar') %}
+    <form method="POST" action="{{ url_for('epp.requirement_add', item_id=item.id) }}" class="row g-2 align-items-end" id="reqForm">
+      <div class="col-md-3"><label class="form-label small" for="target">Exigir en</label>
+        <select class="form-select form-select-sm" id="target" name="target">{% for k, l in targets %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+      <div class="col-md-5" data-target="equipment"><label class="form-label small" for="req_equipment">Equipo</label>
+        <select class="form-select form-select-sm" id="req_equipment" name="req_equipment">{% for e in equipments %}<option value="{{ e.id }}">{{ e.code }} · {{ e.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-5" data-target="group" hidden><label class="form-label small" for="req_group">Gama</label>
+        <select class="form-select form-select-sm" id="req_group" name="req_group">{% for g in groups %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-5" data-target="activity" hidden><label class="form-label small" for="req_activity">Actividad</label>
+        <select class="form-select form-select-sm" id="req_activity" name="req_activity">{% for g, a in activities %}<option value="{{ a.id }}">{{ g.name }} › {{ a.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-5" data-target="profile" hidden><label class="form-label small" for="req_profile">Perfil</label>
+        <select class="form-select form-select-sm" id="req_profile" name="req_profile">{% for p in profiles %}<option value="{{ p.key }}">{{ p.name }}</option>{% endfor %}</select></div>
+      <div class="col-md-4"><label class="form-label small" for="req_notes">Nota</label><input class="form-control form-control-sm" id="req_notes" name="req_notes" maxlength="200" placeholder="Opcional"></div>
+      <div class="col-12"><button class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i>Agregar exigencia</button></div>
+    </form>
+    <script>
+      (function () { var t = document.getElementById('target'); function s() { document.querySelectorAll('#reqForm [data-target]').forEach(function (d) { d.hidden = d.dataset.target !== t.value; }); } t.addEventListener('change', s); s(); })();
+    </script>
+    {% endif %}
+  </div></div></div>
+</div>
+<div class="card" id="entregas"><div class="card-body">
+  <h6>Entregas al personal</h6>
+  {% if item.assignments %}
+  <div class="table-responsive"><table class="table table-sm align-middle">
+    <thead><tr><th>Persona</th><th>Talla</th><th class="text-end">Cantidad</th><th>Entregado</th><th>Vence</th><th>Estado</th><th></th></tr></thead>
+    <tbody>{% for a in item.assignments %}
+      <tr><td>{{ a.user.full_name or a.user.username if a.user }}</td><td>{{ a.size or '—' }}</td><td class="text-end">{{ a.quantity }}</td>
+        <td>{{ a.delivered_on.strftime('%d/%m/%Y') }}</td><td>{{ a.valid_until.strftime('%d/%m/%Y') if a.valid_until else '—' }}</td>
+        <td>{% if a.returned_on %}<span class="badge text-bg-secondary">Devuelto {{ a.returned_on.strftime('%d/%m/%Y') }}</span>{% elif a.expired %}<span class="badge text-bg-danger">Vencido: reponer</span>{% else %}<span class="badge text-bg-success">En uso</span>{% endif %}</td>
+        <td class="text-end">{% if not a.returned_on and has_perm('ppe', 'editar') %}<form method="POST" action="{{ url_for('epp.assignment_return', assignment_id=a.id) }}"><button class="btn btn-sm btn-link">Registrar devolución</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="small text-muted">Sin entregas registradas.</p>{% endif %}
+  {% if has_perm('ppe', 'editar') %}
+  <form method="POST" action="{{ url_for('epp.assignment_add', item_id=item.id) }}" class="row g-2 align-items-end">
+    <div class="col-md-4"><label class="form-label small" for="assign_user">Entregar a</label>
+      <select class="form-select form-select-sm" id="assign_user" name="assign_user"><option value="">—</option>{% for u in users %}<option value="{{ u.id }}">{{ u.full_name or u.username }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="assign_size">Talla</label><input class="form-control form-control-sm" id="assign_size" name="assign_size" maxlength="20"></div>
+    <div class="col-6 col-md-1"><label class="form-label small" for="assign_qty">Cantidad</label><input type="number" min="1" class="form-control form-control-sm" id="assign_qty" name="assign_qty" value="1"></div>
+    <div class="col-6 col-md-2"><label class="form-label small" for="assign_date">Fecha</label><input type="date" class="form-control form-control-sm" id="assign_date" name="assign_date" value="{{ today.isoformat() }}"></div>
+    <div class="col-6 col-md-3"><label class="form-label small" for="assign_until">Vence (vacío: según vida útil)</label><input type="date" class="form-control form-control-sm" id="assign_until" name="assign_until"></div>
+    <div class="col-md-9"><input class="form-control form-control-sm" name="assign_notes" maxlength="200" placeholder="Nota (opcional)" aria-label="Nota de la entrega"></div>
+    <div class="col-md-3"><button class="btn btn-sm btn-primary w-100">Registrar entrega</button></div>
+  </form>
+  {% endif %}
+</div></div>
+{% endblock %}

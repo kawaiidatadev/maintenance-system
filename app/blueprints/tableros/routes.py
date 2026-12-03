@@ -154,9 +154,17 @@ def today():
         n_plan = sum(1 for f in flags.values() if any(k == 'sin_plan' for k, *_ in f))
         if n_analysis or n_plan:
             equipment_todo = {'analysis': n_analysis, 'plan': n_plan}
+    training = None
+    try:
+        from app.blueprints.capacitacion import my_training_alerts
+        training = my_training_alerts(current_user)
+        if not (training['sessions'] or training['due']):
+            training = None
+    except Exception:   # noqa: BLE001 - base sin tablas de capacitación
+        training = None
     return render_template('tableros/hoy.html', prev_today=prev_today, prev_week=prev_week, mine=mine, unassigned=unassigned,
                            samples=samples, rounds=rounds, autonomous=autonomous, incidents=incidents, operating_missing=operating_missing, now=now,
-                           equipment_todo=equipment_todo)
+                           equipment_todo=equipment_todo, training=training)
 
 
 @tableros_bp.route('/capacidad')

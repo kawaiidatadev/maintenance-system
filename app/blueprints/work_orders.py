@@ -428,12 +428,21 @@ def complete_order(id):
         from app.blueprints.safety import services as safety
         lockout = safety.open_lockout('work_order', str(order.id))
 
+        try:
+            from app.models.ppe import required_for
+            required_ppe = required_for(equipment=order.equipment, user=current_user) if order.equipment else required_for(user=current_user)
+        except Exception:   # noqa: BLE001
+            required_ppe = []
         if request.method == 'POST':
             if lockout:
                 missing = safety.release_requirements_missing(lockout, request.files)
                 if missing:
                     flash(missing, 'danger')
                     return redirect(request.url)
+            missing_ppe = [p.name for p in required_ppe if request.form.get(f'ppe_ok_{p.id}') != '1']
+            if missing_ppe:
+                flash('Confirma que cuentas con el equipo de protección personal: ' + ', '.join(missing_ppe) + '.', 'danger')
+                return redirect(request.url)
             order.status = 'completed'
             order.completion_date = datetime.utcnow()
             order.resolution = request.form.get('resolution')
@@ -548,7 +557,7 @@ def complete_order(id):
         return render_template('work_orders/complete.html',
                                order=order,
                                equipment_spare_parts=equipment_spare_parts,
-                               lockout=lockout)
+                               lockout=lockout, required_ppe=required_ppe)
     except Exception as e:
         current_app.logger.error(f"Error en complete_order para ID {id}: {str(e)}")
         flash('Ocurrió un error al completar la orden. Por favor, intente nuevamente.', 'danger')
@@ -1083,3 +1092,53 @@ def labor_withdraw(entry_id):
     db.session.commit()
     flash('Renglón de horas quitado.', 'info')
     return redirect(url_for('work_orders.view_order', id=order.id) + '#mano-de-obra')
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Paro del equipo (inicio y fin) y costo total de la OT
+# ---------------------------------------------------------------------------------------------------------
+@work_orders_bp.route('/<int:id>/paro', methods=['POST'])
+@login_required
+def downtime_mark(id):
+    """Marca cuándo el equipo dejó de operar y cuándo volvió; las horas de paro se calculan solas."""
+    order = WorkOrder.query.get_or_404(id)
+    if order.status in ('closed', 'cancelled'):
+        flash('La orden está cerrada.', 'warning')
+        return redirect(url_for('work_orders.view_order', id=id))
+    action = request.form.get('paro')
+    now = datetime.utcnow()
+    if action == 'inicio':
+        order.downtime_started_at, order.downtime_ended_at = now, None
+        flash('Registrado: el equipo está detenido desde ahora.', 'warning')
+    elif action == 'fin' and order.downtime_started_at:
+        order.downtime_ended_at = now
+        order.downtime_hours = round((now - order.downtime_started_at).total_seconds() / 3600.0, 2)
+        flash(f'Registrado: el equipo vuelve a estar disponible. Paro de {order.downtime_hours:g} h.', 'success')
+    db.session.commit()
+    return redirect(url_for('work_orders.view_order', id=id) + '#costo-ot')
+
+
+@work_orders_bp.app_context_processor
+def _cost_helpers():
+    def order_cost_panel(order):
+        """Costo de la OT por rubro (mismo cálculo que los reportes) más el uso de herramientas."""
+        try:
+            from app.services.costs import RUBROS, order_cost
+            cost = order_cost(order)
+        except Exception:   # noqa: BLE001
+            return None
+        tools_total, tool_lines = 0.0, []
+        try:
+            from app.blueprints.tools.models import ToolUsage, tool_economics
+            for u in ToolUsage.query.filter_by(work_order_id=order.id).all():
+                eco = tool_economics(u.tool)
+                if eco['per_use']:
+                    tools_total += eco['per_use'] * (u.quantity or 1)
+                    tool_lines.append((u.tool, eco['per_use'] * (u.quantity or 1)))
+        except Exception:   # noqa: BLE001
+            pass
+        rows = [(RUBROS[k], cost.totals[k]) for k in RUBROS]
+        total = float(cost.total.amount) + tools_total
+        return {'rows': rows, 'tools': tools_total, 'tool_lines': tool_lines, 'total': total, 'currency': cost.currency,
+                'missing': cost.total.missing, 'lines': cost.lines}
+    return {'order_cost_panel': order_cost_panel}

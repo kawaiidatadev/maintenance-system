@@ -80,6 +80,16 @@ NEW_COLUMNS = [
     ('standard_activities', 'task_source', 'VARCHAR(20)'),
     ('frequency_groups', 'estimated_minutes', 'INTEGER'),
     ('frequency_groups', 'counter_interval_hours', 'FLOAT'),
+    ('work_orders', 'downtime_started_at', 'DATETIME'),
+    ('work_orders', 'downtime_ended_at', 'DATETIME'),
+    # Costos, calibración y desgaste de herramientas (v2.16)
+    ('tools', 'purchase_cost', 'NUMERIC(14,2)'),
+    ('tools', 'currency_code', 'VARCHAR(3)'),
+    ('tools', 'purchase_date', 'DATE'),
+    ('tools', 'useful_life_months', 'INTEGER'),
+    ('tools', 'calibration_interval_months', 'INTEGER'),
+    ('tools', 'wear_pct', 'FLOAT'),
+    ('tools', 'replace_at_wear_pct', 'FLOAT'),
 ]
 
 

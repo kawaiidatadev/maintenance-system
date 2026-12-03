@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Capacitación{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-graduation-cap me-2"></i>Capacitación del personal</h2>
+  <a class="btn btn-outline-secondary" href="{{ url_for('capacitacion.person', user_id=current_user.id) }}"><i class="fas fa-id-card me-1"></i>Mi historial</a>
+  {% if has_perm('training', 'crear') %}<a class="btn btn-primary" href="{{ url_for('capacitacion.course_create') }}"><i class="fas fa-plus me-1"></i>Nuevo curso</a>{% endif %}
+</div>
+<p class="text-muted small mb-3">Cursos con su recurrencia, sesiones programadas, asistencia, evaluación y evidencia. El cumplimiento cuenta a las personas que deben tener cada curso obligatorio vigente.</p>
+<div class="row g-3">
+  <div class="col-lg-8">
+    {% if courses %}
+    <div class="table-responsive"><table class="table table-hover align-middle">
+      <thead><tr><th>Curso</th><th>Tipo</th><th>Recurrencia</th><th style="min-width:180px">Cumplimiento</th></tr></thead>
+      <tbody>{% for c in courses %}{% set ok, total = compliance[c.id] %}
+        <tr><td><a href="{{ url_for('capacitacion.course_view', course_id=c.id) }}"><strong>{{ c.name }}</strong></a><div class="small text-muted">{{ c.code }}{{ ' · ' ~ c.category if c.category }}{{ ' · ' ~ '%g'|format(c.duration_hours) ~ ' h' if c.duration_hours }}</div></td>
+          <td>{% if c.mandatory %}<span class="badge text-bg-warning">Obligatorio</span>{% else %}<span class="badge text-bg-light border">Opcional</span>{% endif %}{% if c.has_exam %} <span class="badge text-bg-light border">Con examen</span>{% endif %}</td>
+          <td>{{ ('Cada ' ~ c.recurrence_months ~ ' meses') if c.recurrence_months else 'Una vez' }}</td>
+          <td>{% if total %}{% set pct = (100 * ok / total)|round|int %}
+            <div class="progress" style="height:16px" role="progressbar" aria-label="Cumplimiento de {{ c.name }}" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-{{ 'success' if pct >= 90 else 'warning' if pct >= 60 else 'danger' }}" style="width: {{ pct }}%"></div></div>
+            <div class="small text-muted">{{ ok }} de {{ total }} con el curso vigente</div>{% else %}<span class="small text-muted">{{ 'No aplica a nadie todavía' if c.mandatory else 'Opcional' }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<div class="alert alert-light border">Todavía no hay cursos. {% if has_perm('training', 'crear') %}<a href="{{ url_for('capacitacion.course_create') }}">Registra el primero</a>.{% endif %}</div>{% endif %}
+  </div>
+  <div class="col-lg-4"><div class="card"><div class="card-body">
+    <h6><i class="fas fa-calendar-days me-1"></i>Próximas sesiones</h6>
+    {% if upcoming %}<ul class="list-unstyled small mb-0">{% for s in upcoming %}
+      <li class="mb-2"><a href="{{ url_for('capacitacion.session_view', session_id=s.id) }}"><strong>{{ s.starts_at.strftime('%d/%m/%Y %H:%M') }}</strong> · {{ s.course.name }}</a>
+        <div class="text-muted">{{ s.location or 'Sin lugar' }} · {{ s.records|length }} convocado(s)</div></li>{% endfor %}</ul>
+    {% else %}<p class="small text-muted mb-0">Sin sesiones programadas.</p>{% endif %}
+  </div></div></div>
+</div>
+{% endblock %}

@@ -1,6 +1,7 @@
 """Descripción de cada ajuste del Centro de configuración."""
 
 SETTINGS_HELP = {
+    'auth.local_accounts': 'Para empresas sin directorio (LDAP/Active Directory) o para personas sin cuenta de red: el administrador da de alta el usuario con una contraseña de al menos 10 caracteres, que se guarda cifrada. Si LDAP está apagado, SAMI usa sólo estas cuentas.',
     'erp.mode': 'Con SAP Business One, los artículos, su costo, los proveedores y las compras formales viven en el ERP: SAMI genera solicitudes, registra recepciones y exporta los consumos. Sin ERP, SAMI lleva las compras ligeras.',
     'erp.b1_service_layer_url': 'Ej.: https://servidor-sap:50000/b1s/v1. Sólo se usa para probar la conexión; los intercambios son por archivo.',
     'erp.b1_company_db': 'Nombre de la base de datos de la empresa en SAP Business One (CompanyDB).',

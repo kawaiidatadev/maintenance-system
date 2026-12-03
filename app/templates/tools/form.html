@@ -17,6 +17,13 @@
         <div class="col-md-4"><label class="form-label">Foto</label><input type="file" name="photo" class="form-control" accept="image/*" capture="environment"></div>
         <div class="col-md-4 d-flex align-items-end"><div class="form-check"><input class="form-check-input" type="checkbox" name="requires_calibration" value="1" id="rc" {{ 'checked' if tool.requires_calibration }}><label class="form-check-label" for="rc">Requiere calibración</label></div></div>
         <div class="col-md-4"><label class="form-label">Vence calibración</label><input type="date" name="calibration_due" class="form-control" value="{{ tool.calibration_due.isoformat() if tool.calibration_due else '' }}"></div>
+        <div class="col-md-4"><label class="form-label" for="calibration_interval_months">Calibrar cada (meses)</label><input type="number" min="0" name="calibration_interval_months" id="calibration_interval_months" class="form-control" value="{{ tool.calibration_interval_months or '' }}" placeholder="Vacío: no recurrente"></div>
+        <div class="col-12"><h6 class="mt-2 mb-0">Costo, vida útil y desgaste</h6></div>
+        <div class="col-md-3"><label class="form-label" for="purchase_cost">Costo de compra</label><input name="purchase_cost" id="purchase_cost" class="form-control" inputmode="decimal" value="{{ tool.purchase_cost if tool.purchase_cost is not none else '' }}"></div>
+        <div class="col-md-2"><label class="form-label" for="currency_code">Moneda</label><select name="currency_code" id="currency_code" class="form-select">{% for c in ['MXN', 'USD', 'EUR'] %}<option {{ 'selected' if (tool.currency_code or 'MXN') == c }}>{{ c }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="form-label" for="purchase_date">Fecha de compra</label><input type="date" name="purchase_date" id="purchase_date" class="form-control" value="{{ tool.purchase_date.isoformat() if tool.purchase_date else '' }}"></div>
+        <div class="col-md-2"><label class="form-label" for="useful_life_months">Vida útil (meses)</label><input type="number" min="0" name="useful_life_months" id="useful_life_months" class="form-control" value="{{ tool.useful_life_months or '' }}"></div>
+        <div class="col-md-2"><label class="form-label" for="replace_at_wear_pct">Reemplazar al (% desgaste)</label><input type="number" min="1" max="100" name="replace_at_wear_pct" id="replace_at_wear_pct" class="form-control" value="{{ tool.replace_at_wear_pct if tool.replace_at_wear_pct is not none else 80 }}"></div>
     </div>
     <div class="mt-3 d-flex gap-2">
         <button class="btn btn-primary"><i class="fas fa-save me-1"></i>Guardar</button>

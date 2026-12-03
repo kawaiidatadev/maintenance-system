@@ -10,7 +10,8 @@
 <div class="collapse mb-3" id="newUser">
     <form method="POST" action="{{ url_for('config.user_create') }}" class="card card-body">
         <div class="row g-2 align-items-end">
-            <div class="col-md-5"><label class="form-label small" for="nu-user">Usuario de red</label><input id="nu-user" name="username" class="form-control" required placeholder="jperez"></div>
+            <div class="col-md-5"><label class="form-label small" for="nu-user">{{ 'Usuario' if local_accounts else 'Usuario de red' }}</label><input id="nu-user" name="username" class="form-control" required placeholder="jperez"></div>
+            {% if local_accounts %}<div class="col-md-5"><label class="form-label small" for="nu-pass">Contraseña de SAMI (sólo si no usa cuenta de red)</label><input id="nu-pass" name="local_password" type="password" class="form-control" autocomplete="new-password" minlength="10" placeholder="Vacío: entra con su cuenta de red"></div>{% endif %}
             <div class="col-md-5"><label class="form-label small" for="nu-profile">Perfil</label>
                 <select id="nu-profile" name="profile" class="form-select">{% for p in profiles %}<option value="{{ p.key }}" {{ 'selected' if p.key == 'tecnico' }}>{{ p.name }}</option>{% endfor %}</select></div>
             <div class="col-md-2"><button class="btn btn-success w-100">Autorizar</button></div>

@@ -45,6 +45,54 @@
         {% endif %}
     </div>
     <div class="col-lg-8">
+        <div class="card mb-3" id="costos">
+            <div class="card-header fw-semibold d-flex align-items-center"><span class="me-auto"><i class="fas fa-coins me-1"></i>Costo y reemplazo</span>
+                {% if eco.next_calibration %}<span class="small {{ 'text-danger fw-semibold' if eco.next_calibration < today else 'text-muted' }}">Próxima calibración: {{ eco.next_calibration.strftime('%d/%m/%Y') }}</span>{% endif %}</div>
+            <div class="card-body small">
+                <div class="row g-2 mb-2">
+                    <div class="col-6 col-md-3"><div class="smp-kpi"><small>Compra</small><strong>{{ fmt_money(eco.purchase, eco.currency) }}</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="smp-kpi"><small>Calibraciones</small><strong>{{ fmt_money(eco.calibrations, eco.currency) }}</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="smp-kpi"><small>Reparaciones y otros</small><strong>{{ fmt_money(eco.events, eco.currency) }}</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="smp-kpi"><small>Total</small><strong>{{ fmt_money(eco.total, eco.currency) }}</strong></div></div>
+                </div>
+                <p class="mb-1">{% if eco.per_year %}Costo anual: <strong>{{ fmt_money(eco.per_year, eco.currency) }}</strong> · {% endif %}{% if eco.per_use %}Por uso ({{ eco.uses }} usos): <strong>{{ fmt_money(eco.per_use, eco.currency) }}</strong> · {% endif %}
+                    Desgaste: <strong>{{ ('%.0f'|format(tool.wear_pct) ~ ' %') if tool.wear_pct is not none else 'sin revisar' }}</strong> (reemplazar al {{ '%.0f'|format(tool.replace_at_wear_pct or 80) }} %)</p>
+                {% if eco.replace %}<div class="alert alert-warning py-1 px-2 mb-2"><i class="fas fa-rotate me-1"></i><strong>Conviene reemplazarla:</strong> {{ eco.replace|join('; ') }}.</div>{% endif %}
+                {% if tool.cost_events %}<table class="table table-sm mb-2"><tbody>{% for e in tool.cost_events %}<tr><td>{{ e.occurred_on.strftime('%d/%m/%Y') }}</td><td>{{ event_kinds.get(e.kind, e.kind) }}</td><td class="text-end">{{ fmt_money(e.cost, e.currency_code) if e.cost else '—' }}</td><td>{{ ('%.0f'|format(e.wear_pct) ~ ' %') if e.wear_pct is not none else '' }}</td><td class="text-muted">{{ e.notes or '' }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+                {% if can_manage %}
+                <form method="POST" action="{{ url_for('tools.cost_event_add', id=tool.id) }}" class="row g-2 align-items-end">
+                    <div class="col-md-3"><label class="form-label small" for="ev_kind">Registrar</label><select class="form-select form-select-sm" id="ev_kind" name="ev_kind">{% for k, v in event_kinds.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+                    <div class="col-md-2"><label class="form-label small" for="ev_date">Fecha</label><input type="date" class="form-control form-control-sm" id="ev_date" name="ev_date" value="{{ today.isoformat() }}"></div>
+                    <div class="col-md-2"><label class="form-label small" for="ev_cost">Costo</label><input class="form-control form-control-sm" id="ev_cost" name="ev_cost" inputmode="decimal"></div>
+                    <div class="col-md-1"><label class="form-label small" for="ev_currency">Moneda</label><select class="form-select form-select-sm" id="ev_currency" name="ev_currency">{% for c in ['MXN', 'USD', 'EUR'] %}<option>{{ c }}</option>{% endfor %}</select></div>
+                    <div class="col-md-2"><label class="form-label small" for="ev_wear">Desgaste %</label><input type="number" min="0" max="100" class="form-control form-control-sm" id="ev_wear" name="ev_wear"></div>
+                    <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100">Agregar</button></div>
+                    <div class="col-12"><input class="form-control form-control-sm" name="ev_notes" maxlength="300" placeholder="Nota (opcional)" aria-label="Nota del registro"></div>
+                </form>{% endif %}
+            </div>
+        </div>
+        <div class="card mb-3" id="calibraciones">
+            <div class="card-header fw-semibold"><i class="fas fa-scale-balanced me-1"></i>Calibraciones {% if tool.calibration_interval_months %}<span class="badge text-bg-light border">cada {{ tool.calibration_interval_months }} meses</span>{% else %}<span class="badge text-bg-light border">no recurrente</span>{% endif %}</div>
+            <div class="card-body small">
+                {% if tool.calibrations %}<table class="table table-sm mb-2"><thead><tr><th>Fecha</th><th>Vigente hasta</th><th>Proveedor</th><th class="text-end">Costo</th><th>Resultado</th><th>Certificado</th></tr></thead><tbody>
+                {% for c in tool.calibrations %}<tr><td>{{ c.performed_on.strftime('%d/%m/%Y') }}</td><td>{{ c.due_on.strftime('%d/%m/%Y') if c.due_on else '—' }}</td><td>{{ c.provider or '—' }}</td>
+                    <td class="text-end">{{ fmt_money(c.cost, c.currency_code) if c.cost else '—' }}</td><td><span class="badge text-bg-{{ cal_results.get(c.result, ('', 'secondary'))[1] }}">{{ cal_results.get(c.result, (c.result,))[0] }}</span></td>
+                    <td>{% if c.certificate_path %}<a href="{{ url_for('static', filename=c.certificate_path) }}" target="_blank" rel="noopener">Ver</a>{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table>
+                {% else %}<p class="text-muted">Sin calibraciones registradas.</p>{% endif %}
+                {% if can_manage %}
+                <form method="POST" action="{{ url_for('tools.calibration_add', id=tool.id) }}" enctype="multipart/form-data" class="row g-2 align-items-end">
+                    <div class="col-md-2"><label class="form-label small" for="cal_date">Fecha</label><input type="date" class="form-control form-control-sm" id="cal_date" name="cal_date" value="{{ today.isoformat() }}" required></div>
+                    <div class="col-md-2"><label class="form-label small" for="cal_due">Vigente hasta</label><input type="date" class="form-control form-control-sm" id="cal_due" name="cal_due" title="Vacío: se calcula con la recurrencia"></div>
+                    <div class="col-md-3"><label class="form-label small" for="cal_provider">Proveedor o laboratorio</label><input class="form-control form-control-sm" id="cal_provider" name="cal_provider" maxlength="150"></div>
+                    <div class="col-md-2"><label class="form-label small" for="cal_cost">Costo</label><input class="form-control form-control-sm" id="cal_cost" name="cal_cost" inputmode="decimal"></div>
+                    <div class="col-md-1"><label class="form-label small" for="cal_currency">Moneda</label><select class="form-select form-select-sm" id="cal_currency" name="cal_currency">{% for c in ['MXN', 'USD', 'EUR'] %}<option>{{ c }}</option>{% endfor %}</select></div>
+                    <div class="col-md-2"><label class="form-label small" for="cal_result">Resultado</label><select class="form-select form-select-sm" id="cal_result" name="cal_result">{% for k, v in cal_results.items() %}<option value="{{ k }}">{{ v[0] }}</option>{% endfor %}</select></div>
+                    <div class="col-md-6"><label class="form-label small" for="cal_certificate">Certificado (PDF o imagen)</label><input type="file" class="form-control form-control-sm" id="cal_certificate" name="cal_certificate" accept=".pdf,.jpg,.jpeg,.png"></div>
+                    <div class="col-md-4"><label class="form-label small" for="cal_notes">Notas</label><input class="form-control form-control-sm" id="cal_notes" name="cal_notes" maxlength="300"></div>
+                    <div class="col-md-2"><button class="btn btn-sm btn-outline-primary w-100">Registrar</button></div>
+                </form>{% endif %}
+            </div>
+        </div>
         <div class="card mb-3">
             <div class="card-header fw-semibold">Actividades que la requieren</div>
             <ul class="list-group list-group-flush">

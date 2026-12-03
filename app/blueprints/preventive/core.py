@@ -84,6 +84,21 @@ def _save_measure_photos(work_order, activities, completed_ids):
                                   description=f'Foto de medición: {act.name}'[:200], uploaded_by_id=current_user.id))
 
 
+def _ppe_for(group, equipment, activities):
+    """EPP exigido para ejecutar la gama en el equipo (sin repetir)."""
+    try:
+        from app.models.ppe import required_for
+    except Exception:   # noqa: BLE001
+        return []
+    seen = {}
+    for item in required_for(equipment=equipment, group=group, user=current_user):
+        seen[item.id] = item
+    for act in activities:
+        for item in required_for(activity=act):
+            seen[item.id] = item
+    return list(seen.values())
+
+
 @preventive_bp.route('/execute-group/<int:group_id>/<int:equipment_id>', methods=['GET', 'POST'])
 @login_required
 def execute_group_for_equipment(group_id, equipment_id):
@@ -146,6 +161,7 @@ def execute_group_for_equipment(group_id, equipment_id):
                                stock_data=stock_data,
                                schedule=schedule,
                                required_tools=tools_service.tools_for_activities(activities),
+                               required_ppe=_ppe_for(group, equipment, activities),
                                lockout=lockout,
                                procedures=procedures,
                                photo_rules={a.id: units_svc.photo_required(a) for a in activities})
@@ -166,6 +182,12 @@ def execute_group_for_equipment(group_id, equipment_id):
         if missing:
             flash(missing, 'danger')
             return redirect(request.url)
+
+    # EPP: quien ejecuta confirma que cuenta con cada elemento exigido (equipo, gama, actividades y su perfil)
+    missing_ppe = [p.name for p in _ppe_for(group, equipment, activities) if request.form.get(f'ppe_ok_{p.id}') != '1']
+    if missing_ppe:
+        flash('Confirma que cuentas con el equipo de protección personal: ' + ', '.join(missing_ppe) + '.', 'danger')
+        return redirect(request.url)
 
     # Mediciones: valor obligatorio y, si la regla está activa, foto del instrumento
     measure_errors = []

@@ -106,6 +106,15 @@
       <a class="btn btn-outline-danger w-100" href="{{ url_for('incidents.index') }}"><i class="fas fa-inbox me-1"></i>{{ incidents }} aviso(s) por atender</a>
     </section>
     {% endif %}
+    {% if training %}
+    <section class="today-block">
+      <h5><i class="fas fa-graduation-cap me-1 text-info"></i>Capacitación</h5>
+      <div class="list-group">
+        {% for r in training.sessions %}<a class="list-group-item list-group-item-action small" href="{{ url_for('capacitacion.session_view', session_id=r.session_id) }}"><i class="fas fa-calendar me-1"></i>{{ r.session.starts_at.strftime('%d/%m %H:%M') }} · {{ r.course.name }}{{ ' (obligatoria)' if r.mandatory }}</a>{% endfor %}
+        {% for c, st in training.due %}<a class="list-group-item list-group-item-action small" href="{{ url_for('capacitacion.person', user_id=current_user.id) }}"><i class="fas fa-triangle-exclamation me-1 text-warning"></i>{{ c.name }}: {{ {'vencido': 'vencido', 'por_vencer': 'por vencer', 'pendiente': 'pendiente'}[st] }}</a>{% endfor %}
+      </div>
+    </section>
+    {% endif %}
     {% if equipment_todo %}
     <section class="today-block">
       <h5><i class="fas fa-microchip me-1 text-warning"></i>Equipos por completar</h5>

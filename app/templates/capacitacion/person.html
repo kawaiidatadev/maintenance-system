@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Formación de {{ u.full_name or u.username }}{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('capacitacion.index') }}">Capacitación</a></li><li class="breadcrumb-item active">{{ u.full_name or u.username }}</li></ol></nav>
+<h2 class="mb-3"><i class="fas fa-id-card me-2"></i>Formación de {{ u.full_name or u.username }}</h2>
+<div class="row g-3">
+  <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+    <h6>Cursos que debe tener</h6>
+    {% if required %}<ul class="list-group">{% for c, st, rec in required %}
+      <li class="list-group-item d-flex align-items-center gap-2 small"><a class="me-auto" href="{{ url_for('capacitacion.course_view', course_id=c.id) }}">{{ c.name }}</a>
+        <span class="badge text-bg-{{ labels[st][1] }}">{{ labels[st][0] }}</span>{% if rec and rec.valid_until %}<span class="text-muted">{{ rec.valid_until.strftime('%d/%m/%Y') }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="small text-muted mb-0">No tiene cursos obligatorios.</p>{% endif %}
+  </div></div></div>
+  <div class="col-lg-7"><div class="card h-100"><div class="card-body">
+    <h6>Historial</h6>
+    {% if history %}<table class="table table-sm align-middle mb-0"><thead><tr><th>Fecha</th><th>Curso</th><th>Resultado</th><th>Evidencia</th></tr></thead><tbody>
+    {% for r in history %}<tr><td>{{ r.session.starts_at.strftime('%d/%m/%Y') }}</td><td>{{ r.course.name }}</td>
+      <td>{% if r.passed %}<span class="badge text-bg-success">Aprobado{{ ' · ' ~ '%g'|format(r.score) if r.score is not none }}</span>{% elif r.attended is sameas false %}<span class="badge text-bg-secondary">No asistió</span>{% elif r.attended %}<span class="badge text-bg-danger">No aprobado</span>{% else %}<span class="badge text-bg-primary">Convocado</span>{% endif %}</td>
+      <td>{% if r.evidence_path %}<a href="{{ url_for('static', filename=r.evidence_path) }}" target="_blank" rel="noopener">Ver</a>{% else %}—{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="small text-muted mb-0">Sin registros.</p>{% endif %}
+  </div></div></div>
+</div>
+{% endblock %}

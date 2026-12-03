@@ -33,7 +33,7 @@ def _finish_login(user, remember):
 def _render_login(settings):
     on_host = netinfo.is_host_request(request.remote_addr)
     return render_template('login.html', ldap=settings, on_host=on_host, first_time=succession.can_claim_first_admin(),
-                           share=netinfo.share_urls() if on_host else [])
+                           share=netinfo.share_urls() if on_host else [], local_accounts=ldap_auth.local_login_allowed())
 
 
 @auth_bp.route('/login', methods=['GET', 'POST'])
@@ -89,7 +89,35 @@ def login():
             flash(ldap_result.message, 'danger')
             return _render_login(settings)
 
-        # Sólo código fuente en desarrollo o pruebas automáticas (el programa instalado nunca entra aquí)
+        # Cuentas propias de SAMI: primer administrador de una instalación sin LDAP (sólo en la PC del servidor)
+        if (ldap_auth.local_login_allowed() and succession.can_claim_first_admin() and netinfo.is_host_request(request.remote_addr)
+                and not (ldap_result and ldap_result.status == 'ok') and username):
+            problem = ldap_auth.local_password_problem(password)
+            if problem:
+                flash('Para crear el primer administrador: ' + problem, 'danger')
+                return _render_login(settings)
+            from werkzeug.security import generate_password_hash
+            user = User.query.filter(func.lower(User.username) == username.lower()).first()
+            if user is None:
+                user = User(username=username[:80], email=f'{username[:60]}@sami.local', role='admin', is_active=True)
+                db.session.add(user)
+            user.password_hash = generate_password_hash(password)
+            user.role, user.is_active = 'admin', True
+            db.session.commit()
+            try:
+                from app.core.access import assign_profile
+                from app.core.models import Profile
+                prof = Profile.query.filter_by(key='admin').first()
+                if prof:
+                    assign_profile(user, prof, user.id)
+                    db.session.commit()
+            except Exception:   # noqa: BLE001
+                db.session.rollback()
+            record_login(username, True, 'local')
+            flash('Eres la primera persona en entrar: quedaste como administrador de SAMI con una cuenta propia.', 'info')
+            return _finish_login(user, remember)
+
+        # Cuentas propias de SAMI (sin LDAP) o código fuente en desarrollo/pruebas
         if ldap_auth.local_login_allowed():
             user = User.query.filter(func.lower(User.username) == username.lower()).first()
             if (user and not ldap_auth.is_ldap_account(user) and user.is_active

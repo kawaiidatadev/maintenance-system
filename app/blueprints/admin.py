@@ -105,6 +105,18 @@ def edit_user(id):
                 setattr(user, name, datetime.strptime(request.form.get(name) or '', '%Y-%m-%d').date())
             except ValueError:
                 setattr(user, name, None)
+        new_password = request.form.get('new_password') or ''
+        if new_password:
+            from app.services import ldap_auth
+            if not ldap_auth.local_login_allowed() or ldap_auth.is_ldap_account(user):
+                flash('Esta persona entra con su cuenta de red: su contraseña se cambia en la red de la empresa.', 'warning')
+            elif ldap_auth.local_password_problem(new_password):
+                flash(ldap_auth.local_password_problem(new_password), 'danger')
+                return redirect(url_for('admin.edit_user', id=user.id))
+            else:
+                from werkzeug.security import generate_password_hash
+                user.password_hash = generate_password_hash(new_password)
+                audit('users', 'Contraseña de SAMI cambiada', user.username)
         user.shift = (request.form.get('shift') or '').strip()[:30] or None          # capacidad del personal
         user.skills = (request.form.get('skills') or '').strip()[:300] or None
         try:
