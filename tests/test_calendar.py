@@ -32,6 +32,11 @@ def test_feed_returns_preventives_for_both_equipment(app, admin_client, plant):
 
 
 def test_kpis_timeline_and_heatmap(app, admin_client, plant):
+    from app import db
+    from app.models.preventive_schedule import PreventiveSchedule
+    for s in PreventiveSchedule.query.filter_by(group_id=plant['group']):      # sin depender de cuántos días tiene el mes
+        s.next_due_date = datetime.utcnow() + timedelta(days=10)
+    db.session.commit()
     kpis = admin_client.get('/preventive/planner/kpis').get_json()
     assert {'overdue', 'this_week', 'next_30', 'compliance'} <= set(kpis)
     assert kpis['next_30'] >= 2

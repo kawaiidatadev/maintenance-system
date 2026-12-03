@@ -51,6 +51,7 @@ MENU = [
     ]),
     ('trabajo', 'Mi trabajo', 'fa-circle-play', [
         I('Por hacer hoy', 'fa-circle-play', 'tableros.today', 'dashboard'),
+        I('Mi capacitación', 'fa-graduation-cap', 'capacitacion.mine', 'training'),
         I('Preventivos por ejecutar', 'fa-play', 'preventive.tasks', 'preventive'),
         I('Autónomo pendiente', 'fa-broom', 'autonomous.pending', 'autonomous'),
         I('Reportar una falla', 'fa-bullhorn', 'incidents.create', 'incidents', 'crear'),
@@ -179,7 +180,7 @@ MENU = [
     ]),
     ('personal', 'Personal', 'fa-people-group', [
         I('Costos y nómina', 'fa-sack-dollar', 'personal.index', 'personnel'),
-        I('Capacitación', 'fa-graduation-cap', 'capacitacion.index', 'training'),
+        I('Capacitación', 'fa-graduation-cap', 'capacitacion.index', 'training', 'crear'),
         I('Agregar persona o sueldo', 'fa-user-plus', 'personal.rate_create', 'personnel', 'crear'),
         I('Usuarios', 'fa-users', 'config.users', 'settings', 'configurar'),
         I('Perfiles y permisos', 'fa-id-badge', 'config.profiles', 'settings', 'configurar'),

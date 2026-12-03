@@ -1,6 +1,7 @@
 """Explicación de cada pantalla: (qué es, qué haces aquí, qué afecta)."""
 
 PAGES = {
+    'capacitacion.mine': ('Tu historial de formación y los cursos que debes tener vigentes.', 'Revisa lo que te falta y tus próximas sesiones.', 'No modifica datos.'),
     'work_orders.downtime_mark': ('Marca cuándo se detuvo el equipo y cuándo volvió a operar.', 'Presiona «El equipo se detuvo ahora» y, al terminar, «El equipo ya está disponible».', 'Calcula las horas de paro de la OT y su costo de paro.'),
     'tools.calibration_add': ('Registra una calibración de la herramienta.', 'Captura fecha, proveedor, costo, resultado y certificado.', 'Calcula la próxima calibración; si se rechazó, la manda a reparación.'),
     'tools.cost_event_add': ('Registra una reparación, revisión de desgaste o reemplazo.', 'Elige el tipo, el costo y el desgaste.', 'Suma al costo de la herramienta y actualiza su desgaste.'),

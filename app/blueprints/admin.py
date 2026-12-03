@@ -137,7 +137,8 @@ def edit_user(id):
         flash(f'Ficha de {user.username} actualizada', 'success')
         return redirect(url_for('config.users'))
 
-    return render_template('admin/edit_user.html', user=user, alternative_email=alternative_email, areas=areas,
+    from app.services.ldap_auth import local_login_allowed
+    return render_template('admin/edit_user.html', user=user, alternative_email=alternative_email, areas=areas, local_accounts=local_login_allowed(),
                            locked=identity.locked_fields(user))
 
 

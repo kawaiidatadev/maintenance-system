@@ -156,6 +156,10 @@ def test_admin_cannot_change_username_or_password(app, client, ad):
 def test_no_screen_offers_to_change_a_password(app):
     root = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'app', 'templates')
     allowed = {'login.html', 'auth/ldap_test.html', 'config/backups.html', 'config/reset.html', 'config/zero_point.html'}
+    # 2.16: cuentas propias de SAMI para empresas sin LDAP; los campos sólo aparecen si están permitidas
+    for f in ('config/users.html', 'admin/edit_user.html'):
+        assert 'local_accounts' in open(os.path.join(root, f), encoding='utf-8').read(), f
+    allowed |= {'config/users.html', 'admin/edit_user.html'}
     found = set()
     for folder, _, files in os.walk(root):
         for f in files:

@@ -239,6 +239,13 @@ def session_view(session_id):
                            others=[u for u in _active_users() if u.id not in invited])
 
 
+@capacitacion_bp.route('/mia')
+@login_required
+def mine():
+    """Mi historial de formación (acceso directo desde «Mi trabajo»)."""
+    return person(current_user.id)
+
+
 @capacitacion_bp.route('/persona/<int:user_id>')
 @login_required
 def person(user_id):

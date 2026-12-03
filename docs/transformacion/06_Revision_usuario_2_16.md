@@ -1,0 +1,103 @@
+# 06 · Revisión de usuario (76 observaciones) y recomendaciones de diseño — estado en 2.16.0
+
+Estado al 03/12/2026. **Hecho** = implementado y con prueba; **Parcial** = mejora aplicada pero falta parte de lo pedido;
+**Pendiente** = no se tocó en esta versión. La revisión de diseño se hizo sobre la rama antigua `feature/roadmap-completo`
+(2.9.0); varias de sus observaciones ya estaban resueltas en `feature/cmms-integral`.
+
+## 1. Registro y configuración de equipos
+| # | Observación | Estado | Qué se hizo |
+|---|---|---|---|
+| 1 | Zonas y responsables se actualizan sin recargar | Hecho | Al agregar o quitar un responsable, la fila de la tabla se repinta sola. |
+| 2 | Editar nombres de áreas y responsables | Hecho | Lápiz junto al nombre del área (renombra sin abrir el formulario, queda en bitácora); en la lista de responsables, botón para editar los datos de la persona. |
+| 3 | Catálogos de perfiles de usuario | Pendiente | Los perfiles ya se crean y copian en Perfiles y permisos; falta un catálogo libre de «puestos». |
+| 4 | Ubicaciones nuevas no aparecían al volver | Hecho | El botón de ubicaciones abre en ventana y al cerrarla (o al volver de otra pestaña) la lista se recarga. |
+| 5 | Ubicación y sección como listas + mapa | Hecho | Ubicación y Sección son listas (con «+»); mapa navegable de ubicaciones técnicas con acercar, alejar, autoajustar y búsqueda; elegir una ubicación propone Ubicación y Sección. |
+| 6 | Estrategia y horas como diagramas | Parcial | La ficha muestra el resultado del diagrama con su alcance; el formulario del equipo aún usa casillas para estrategias. |
+| 7 | Miles con comas y cantidad en letras | Hecho | `static/js/money.js`: separador de miles mientras se escribe y monto en letras debajo de cada campo de dinero (se envía sin comas). |
+| 8 | Vida útil duplicada | Hecho | Una sola «Vida útil» en horas y años ligados (el calculado queda bloqueado). |
+| 9 | «Otro dato» no funcionaba; catálogo de datos técnicos | Hecho | Corregido (la ayuda insertaba un texto que rompía el botón). Catálogo `tech_specs` con tipo texto, número o rango (mín./máx.), unidad y tipo de equipo; filtros por tipo. |
+| 10 | Autoguardado; criticidad como pendiente | Hecho | Borrador automático en el navegador con opción de recuperarlo; «Mi trabajo» muestra equipos sin análisis y sin plan. |
+| 11 | Separar equipos con/sin análisis | Hecho | Filtros «Pendientes de análisis», «Con análisis» y «Sin plan» con contadores. |
+| 12 | Mostrar el resultado en lugar del botón | Hecho | La ficha muestra criticidad, modelo, legal/subcontratado, fecha y autor; «Actualizar el análisis» queda como enlace secundario. |
+| 13 | Estados y acciones en la lista | Hecho | Etiquetas «Sin análisis», «Sin plan», «Sin responsable», «Sin ubicación técnica» que llevan a resolverlo (Sin plan abre la nueva gama con el equipo marcado). |
+| 14 | Opciones según el equipo (horómetro) | Hecho | En la gama, el horómetro sólo se habilita si algún equipo elegido lleva lecturas. |
+| 15 | Especialidades del equipo en las gamas | Hecho | Una sola lista de especialidades (`services/specialties.py`); la gama propone la del equipo. |
+| 16 | Responsable de gama vs. de actividad | Hecho | Definido y explicado en pantalla: la gama la programa y responde; la actividad la ejecuta su responsable o, si no tiene, el de la gama. |
+| 17 | Estrategia por modo de fallo en el expediente | Hecho | Se listan en la ficha del equipo con su resumen. |
+| 18 | Mapa estructural | Hecho | `/preventive/mapa-estructural`: equipos → gama → actividades → quién ejecuta. |
+| 19 | Alcance de las estrategias | Hecho | Etiquetas «Alcance: equipo / modo de fallo» y nota de qué vive en gama y en actividad. |
+| 20 | Ayuda al diagnóstico fuera del registro | Hecho | Pasa a un enlace pequeño; los análisis existentes muestran resultados. |
+| 21 | Catálogo y gestión de EPP | Hecho | Módulo `/epp`: catálogo con proveedor, costo, vigencia, tallas, componentes, foto y ficha; exigencias por equipo, gama, actividad o perfil; entregas y devoluciones; confirmación obligatoria al ejecutar preventivos y al terminar OT. |
+
+## 2. Criticidad, cálculos y configuración
+| # | Observación | Estado | Qué se hizo |
+|---|---|---|---|
+| 22 | Formato numérico en criticidad | Hecho | Mismo formato de montos y letras. |
+| 23 | Vida remanente bloqueada si ya existe | Hecho | Se calcula de la ficha y queda bloqueada (se puede desbloquear). |
+| 24 | Umbral con explicación dinámica | Hecho | Muestra el monto equivalente y qué tan exigente es. |
+| 25 | Validar cálculos | Hecho | El umbral no influía en la decisión (sólo en el texto); ahora la define. Se quitó un script duplicado sin uso. |
+| 26 | Vida negativa; quitar Ollama | Hecho | Vida negativa = vida superada; Ollama/LM Studio eliminados de textos y configuración. |
+| 27 | QR de equipos no abría en el celular | Hecho | Usaba la dirección `localhost` del servidor; ahora usa la IP de red, igual que el QR de acceso. |
+| 28 | Mensajes dinámicos de carga | Hecho | Mensajes que avanzan según la operación (guardar, actualizar, sincronizar) y tiempo transcurrido. |
+| 29 | Monitoreo de conexiones | Pendiente | |
+| 30 | PNG conservan transparencia | Hecho | El servidor ya guardaba el original; el fondo blanco era del estilo; ahora sólo los JPG llevan placa blanca. |
+| 31 | Envío de correos a varios destinatarios | Pendiente | |
+| 32 | Sin LDAP ni rutas de red | Hecho (autenticación) | Cuentas propias de SAMI con contraseña cifrada (ajuste o LDAP apagado), primer administrador local en la PC del servidor, alta y cambio de contraseña. El producto no trae rutas de la empresa (prueba `test_producto`). |
+| 33 | Punto cero selectivo | Pendiente | |
+| 34 | Estados en español con explicación | Parcial | Las pantallas nuevas usan etiquetas en español; falta revisar todas las antiguas. |
+| 35 | Listas de valores vacías | Hecho | Una búsqueda guardada (p. ej. «DIMA») se aplicaba a todas las listas; ya no se recuerda la búsqueda y se indica si hay columnas ocultas. |
+| 36 | IA: Sin IA / GPT / Claude | Hecho | Campos propios por proveedor, se muestran según la opción, con enlaces a la documentación oficial. |
+
+## 3–6. Personal, almacén, herramientas y administración
+| # | Observación | Estado | Qué se hizo |
+|---|---|---|---|
+| 37 | Turnos, funciones, cobertura y formación | Parcial | Turno, especialidades y horas (2.15) + capacitación (2.16); falta una vista de cobertura por zona y turno. |
+| 38 | «Sugerir» no funcionaba | Hecho | Sólo respondía a administradores; ahora a quien puede crear refacciones, y un error no bloquea el formulario. |
+| 39 | Vida útil horas ↔ años en refacciones | Hecho | El valor calculado queda bloqueado. |
+| 40 | Refacciones de emergencia | Pendiente | La marca existe; faltan controles de uso. |
+| 41 | Órdenes de compra como tarjetas y flujo | Pendiente | |
+| 42 | Registrar movimiento: lista y stock en cero | Hecho | La búsqueda no devolvía existencias; la lista sale bajo el campo, se ve sin escribir y muestra existencia por almacén; el formulario muestra la existencia actual y acepta decimales. |
+| 43 | Transferencias: texto encimado | Hecho | Tarjeta más ancha y elección de ubicación con botones. |
+| 44 | Clasificación de repuesto en el alta | Hecho | Clase A/B/C en el formulario con enlace al diagrama. |
+| 45 | «Descargar» abría ventana en blanco | Hecho | El enlace se abría en una ventana interna; ahora descarga directo y PDF/imágenes tienen «Ver». |
+| 46 | Referencias con hipervínculo en movimientos | Pendiente | |
+| 47 | Cantidades en letras en reportes | Hecho | Reporte de consumo. |
+| 48 | Hipervínculos que abren en otra pestaña | Pendiente | |
+| 49 | Filtros en asignar refacciones a actividades | Pendiente | |
+| 50–51 | Fusión de ubicaciones | Pendiente | |
+| 52–53 | Costos, calibración, desgaste y reemplazo de herramientas | Hecho | Costo de compra, vida útil, calibraciones con certificado (recurrentes o no), reparaciones y desgaste; costo total, anual y por uso; recomendación de reemplazo con razones. |
+| 54 | Quitar ayuda del almacén | Hecho | |
+| 55 | «Mostrar asistente» no funcionaba | Hecho | El menú detenía el clic; ahora se escucha en captura. |
+| 56 | Marcar pasos de la guía como completados/omitidos | Pendiente | |
+| 57 | Aviso recurrente de «falta responsable» | Pendiente | |
+| 58 | Puesta a punto con incidencias | Pendiente | |
+
+## 7–8. Gamas, actividades, incidencias y OT
+| # | Observación | Estado | Qué se hizo |
+|---|---|---|---|
+| 59 | Editar actividades | Hecho | Además, quitar una actividad la desactiva (conserva su historial). |
+| 60 | Varias mediciones estructuradas | Hecho | Puntos de medición por actividad con configuraciones (monofásico, bifásico, trifásico estrella/delta, corriente por fase, vibración, megger…); se captura un valor por punto y cada uno se compara con su rango. |
+| 61 | Prioridad al convertir incidencia | Hecho | Se propone según el aviso, con enlace al diagrama, y queda en la OT. |
+| 62 | Sólo aparecía el administrador | Hecho | Se listan todos los que pueden trabajar órdenes (incluye perfiles propios/LDAP). |
+| 63 | Sugerir personal adecuado | Hecho | Orden por especialidad, experiencia con el equipo y carga de la semana (también al editar la OT). |
+| 64 | Costo total y paro en la OT | Hecho | Tarjeta con total y desglose (refacciones, servicios, mano de obra, paro, uso de herramientas); botones de inicio y fin del paro; paro por actividad en las gamas. |
+| 65–68 | Repuestos, ciclo de vida, horas y cierre de OT | Parcial | Costos y horas consolidados en la tarjeta de costo y la mano de obra por técnico (2.15); falta unificar cierre/complemento en un solo formato. |
+
+## 9–10. Formación, documentación e integraciones
+| # | Observación | Estado | Qué se hizo |
+|---|---|---|---|
+| 69 | Descripción de clasificaciones de repuestos | Hecho | Texto de cada clase al elegirla y en la ficha. |
+| 70 | Cursos y programas de formación | Hecho | Módulo `/capacitacion`: cursos (obligatorios por perfil, recurrencia, examen, formato), sesiones, convocatoria obligatoria/opcional con aviso, asistencia, calificaciones, evidencia, vigencia, cumplimiento y historial por persona; aparece en «Mi trabajo». |
+| 71 | Archivo documental con trazabilidad | Pendiente | |
+| 72 | Vincular OT con servicios | Pendiente | |
+| 73 | Sistema integral de notificaciones | Pendiente | |
+| 74 | Validar afección RAM | Pendiente | |
+| 75 | QR por usuario para app sin conexión | Pendiente | Requiere una app móvil propia. |
+| 76 | Componentes y jerarquía | Pendiente | |
+
+## Recomendaciones de diseño
+Aplicado en esta versión: estados con texto e icono en las pantallas nuevas, pendientes accionables en la lista de equipos y en
+«Mi trabajo», carga contra capacidad (2.15), indicadores con su base («n de m»), formularios largos en secciones con
+autoguardado, estados vacíos con acción, foco y etiquetas en los controles nuevos, versión vertical de los diagramas nuevos.
+Pendiente: catálogo único de estados para todo el sistema, tarjetas comunes de OT/paro/preventivo con responsable,
+antigüedad y siguiente acción, carriles por puesto en los flujos, vista de permisos efectivos y diferencias entre perfiles.

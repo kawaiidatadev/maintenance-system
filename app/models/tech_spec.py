@@ -38,7 +38,12 @@ def spec_text(value):
     """Texto legible de un valor de ``Equipment.specs``."""
     if isinstance(value, dict):
         unit = value.get('unit') or ''
-        lo, hi = value.get('min'), value.get('max')
+
+        def n(x):        # 380.0 → «380», 12.5 → «12.5», 1500 → «1,500»
+            if isinstance(x, (int, float)):
+                return f'{x:,.10g}' if abs(x) >= 1000 else f'{x:g}'
+            return x
+        lo, hi = n(value.get('min')), n(value.get('max'))
         if lo not in (None, '') and hi not in (None, ''):
             return f'{lo} – {hi} {unit}'.strip()
         if lo not in (None, ''):

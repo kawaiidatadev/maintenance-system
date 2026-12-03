@@ -39,7 +39,7 @@
             <div class="col-md-6 mb-3"><label for="birth_date" class="form-label">Fecha de nacimiento</label>
                 <input type="date" class="form-control" id="birth_date" name="birth_date" value="{{ user.birth_date.strftime('%Y-%m-%d') if user.birth_date else '' }}"></div>
             {% set _ldap_acc = (user.password_hash or '').startswith('ldap$') %}
-            {% if not _ldap_acc %}<div class="col-md-6 mb-3"><label for="new_password" class="form-label">Nueva contraseña de SAMI</label>
+            {% if local_accounts and not _ldap_acc %}<div class="col-md-6 mb-3"><label for="new_password" class="form-label">Nueva contraseña de SAMI</label>
                 <input type="password" class="form-control" id="new_password" name="new_password" autocomplete="new-password" minlength="10" placeholder="Vacío: no cambia"></div>{% endif %}
             <div class="col-md-4 mb-3"><label for="shift" class="form-label">Turno</label>
                 <input class="form-control" id="shift" name="shift" maxlength="30" value="{{ user.shift or '' }}" placeholder="Matutino, 1.º, mixto…"></div>
