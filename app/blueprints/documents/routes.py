@@ -210,8 +210,25 @@ def archive(id):
 @login_required
 def equipment_documents(equipment_id):
     equipment = Equipment.query.get_or_404(equipment_id)
-    return render_template('documents/equipment.html', equipment=equipment,
-                           documents=services.documents_for_equipment(equipment), can_manage=is_manager())
+    from datetime import datetime, timedelta
+    from app.blueprints.documents.models import SECTIONS
+    docs = services.documents_for_equipment(equipment)
+    grouped = {}
+    for d in docs:
+        grouped.setdefault(d.section, []).append(d)
+    # Lo que normalmente debe tener el expediente de un equipo
+    expected = [('manuals', 'Manual o diagramas del fabricante')]
+    if any(g.is_active for g in getattr(equipment, 'frequency_groups', [])):
+        expected.append(('plans', 'Plan de mantenimiento (se genera con el botón «Generar plan»)'))
+    if getattr(equipment, 'requires_loto', False) or getattr(equipment, 'lockout_procedures', None):
+        expected.append(('safety', 'Procedimiento de seguridad / bloqueo'))
+    missing = [(k, label) for k, label in expected if k not in grouped]
+    stale_before = datetime.utcnow() - timedelta(days=365)
+    stale = [d for d in docs if d.current and d.current.uploaded_at and d.current.uploaded_at < stale_before]
+    order = [k for k in SECTIONS if k in grouped]
+    return render_template('documents/equipment.html', equipment=equipment, documents=docs, grouped=grouped, order=order,
+                           sections=SECTIONS, missing=missing, stale=stale, stale_before=stale_before,
+                           can_manage=is_manager())
 
 
 @documents_bp.route('/plans/generate/<int:equipment_id>', methods=['POST'])

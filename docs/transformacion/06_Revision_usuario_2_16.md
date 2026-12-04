@@ -1,4 +1,4 @@
-# 06 · Revisión de usuario (76 observaciones) y recomendaciones de diseño — estado en 2.17.0
+# 06 · Revisión de usuario (76 observaciones) y recomendaciones de diseño — estado en 2.18.0
 
 Estado al 03/12/2026. **Hecho** = implementado y con prueba; **Parcial** = mejora aplicada pero falta parte de lo pedido;
 **Pendiente** = no se tocó en esta versión. La revisión de diseño se hizo sobre la rama antigua `feature/roadmap-completo`
@@ -95,9 +95,19 @@ Estado al 03/12/2026. **Hecho** = implementado y con prueba; **Parcial** = mejor
 | 75 | QR por usuario para app sin conexión | Pendiente | Requiere una app móvil propia. |
 | 76 | Componentes y jerarquía | Pendiente | |
 
-## Recomendaciones de diseño
-Aplicado en esta versión: estados con texto e icono en las pantallas nuevas, pendientes accionables en la lista de equipos y en
-«Mi trabajo», carga contra capacidad (2.15), indicadores con su base («n de m»), formularios largos en secciones con
-autoguardado, estados vacíos con acción, foco y etiquetas en los controles nuevos, versión vertical de los diagramas nuevos.
-Pendiente: catálogo único de estados para todo el sistema, tarjetas comunes de OT/paro/preventivo con responsable,
-antigüedad y siguiente acción, carriles por puesto en los flujos, vista de permisos efectivos y diferencias entre perfiles.
+## Recomendaciones de diseño (2.18.0)
+Aplicado antes (2.15–2.17): pendientes accionables en equipos y «Mi trabajo», carga contra capacidad, indicadores con su
+base («n de m»), formularios largos en secciones con autoguardado, foco y etiquetas en controles nuevos.
+
+Aplicado en 2.18.0:
+
+| Recs. | Qué se hizo |
+|---|---|
+| 1–12 Catálogo y tarjetas | `app/core/status_catalog.py`: un solo vocabulario de estados con texto + icono + significado (pendiente, en curso, en espera, vencido, completado, cancelado), quién actúa y la siguiente acción; prioridad separada del estado y del plazo; puestos traducidos. Tarjeta común (`_record_card.html`) para OT, avisos y paros: folio y equipo, estado, prioridad, plazo, responsable con puesto, tiempo en la etapa, motivo de detención, botón de la siguiente acción y quién actualizó. |
+| 13–27 Flujos | Recorrido con carriles por puesto (`app/core/flows.py`, `_swimlanes.html`) en OT, aviso, paro de línea y orden de compra: camino recorrido, paso actual con persona y próxima acción, rombos de decisión con salidas etiquetadas y la tomada marcada, pasos fuera del camino, pasos en paralelo, historial (quién, cuándo, decisión, comentario), «Volver al paso actual», «Sólo el recorrido», búsqueda de paso y versión vertical en celular. Sin porcentajes engañosos. |
+| 28–44 Permisos | Permisos efectivos por persona con su origen (cuenta, perfil directo o por rol base, rol propio de Paros, registros compartidos); comparar perfiles; editor con columna de módulo fija, búsqueda, filtros («sólo los que cambié»), contador de cambios pendientes, barra de guardar fija con personas afectadas, confirmación en cambios masivos, última modificación con vínculo al historial y «n/a» explicado; lista de usuarios con cuenta / cómo entra / perfil por separado y motivos visibles de acciones deshabilitadas; sucesión numerada con disponibilidad; aprobaciones con turno, firmas «n de m» y fecha de escalamiento. |
+| 61–74 Pantallas | OT: tabla y «tarjetas por etapa» con los mismos filtros. Avisos y paros: vista de tarjetas, tiempo detenido y siguiente decisión en el encabezado. Bloqueos: activos primero con equipo aislado, responsable y hora de liberación. Preventivos: lista por atraso / criticidad / responsable, vencidos aparte, carga por responsable y «próxima» sin color de alerta. Préstamos de herramientas con responsable, fecha límite y estado de devolución. Expediente de documentos por tipo, con «qué falta» y vigencia (más de un año sin actualizar). |
+| 75–86 Formularios, correo, accesibilidad | Acciones destructivas separadas y con motivo; estados vacíos con acción; correo con la misma tarjeta (título, estado en texto, responsable, lo que sigue, vencimiento y enlace) y legible en celular; estados con texto + forma además del color; `aria-label` en botones de sólo icono; encabezados con `scope` y `caption`; tablas con desplazamiento y tarjetas en celular. |
+
+Siguiente paso sugerido por la revisión: validar con tareas reales en planta (encontrar una OT vencida, decir quién debe
+aprobar y por qué) antes de extender las tarjetas a más pantallas.

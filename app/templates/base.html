@@ -514,7 +514,7 @@
 </div>
 
 {% if current_user.is_authenticated or request.endpoint == 'auth.login' %}<script type="application/json" id="sami-help">{{ {'fields': field_helps, 'glossary': help_glossary}|tojson }}</script>
-<script src="{{ url_for('static', filename='js/help.js', v='28') }}" defer></script>{% endif %}
+<script src="{{ url_for('static', filename='js/help.js', v='29') }}" defer></script>{% endif %}
 <!-- Pantalla de carga: difumina todo el sistema y muestra el logo con su red neuronal (static/js/loader.js) -->
 <div id="samiLoader" class="sami-loader" role="status" aria-live="polite">
     <div class="sl-box">

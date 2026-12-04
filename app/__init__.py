@@ -280,6 +280,10 @@ def create_app(config_class=None):
     # Control de acceso por perfiles (módulo × acción) y menú jerárquico
     from app.core import access
     access.install(app)
+    from app.core import status_catalog
+    status_catalog.install(app)        # catálogo único de estados, prioridades y puestos
+    from app.core import flows as _flows
+    _flows.install(app)                # recorridos con carriles por puesto
     from app.core import windows
     windows.install(app)
     from app.core import quickadd

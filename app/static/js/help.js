@@ -27,7 +27,7 @@
         var group = el.closest('.btn-group, .db-legend'), table = el.closest('table, .select2-container');
         var multi = /^(radio|checkbox)$/.test(el.type);
         if (multi && el.form && el.form.querySelector('[data-help-for="' + CSS.escape(el.name) + '"]')) return;
-        if (table || group || el.closest('.sami-sidebar, .md-toolbar, .pal, .dropdown-menu')) return;      // ahí basta la ayuda al pasar el cursor
+        if (table || group || el.closest('.sami-sidebar, .md-toolbar, .pal, .dropdown-menu, .navbar, header, [role="search"]')) return;      // ahí basta la ayuda al pasar el cursor
         var box = el.closest('.form-check, .input-group') || el;
         var next = box.nextElementSibling;
         while (next && (next.matches('.select2, .invalid-feedback, datalist') || next.tagName === 'LABEL' && multi)) { box = next; next = next.nextElementSibling; }

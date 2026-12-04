@@ -13,6 +13,13 @@
     </div>
 </div>
 
+{% set inst = instance %}<div class="mb-3">{% set t = inst.turn %}{% if t %}
+            <div class="d-flex flex-wrap gap-3 p-2 rounded border bg-body-tertiary" role="group" aria-label="Turno de aprobación">
+                <div><div class="text-muted text-uppercase" style="font-size:.68rem">Tiene el turno</div><strong><i class="fas fa-user-check me-1" aria-hidden="true"></i>{{ t.who }}</strong>{% if t.delegated %} <span class="text-muted">(delegado)</span>{% endif %}</div>
+                <div><div class="text-muted text-uppercase" style="font-size:.68rem">Nivel</div>{{ t.level }} de {{ t.levels }} · {{ t.step }}</div>
+                <div><div class="text-muted text-uppercase" style="font-size:.68rem">Firmas</div><strong>{{ t.signed }} de {{ t.required }}</strong>{% if t.signers %} <span class="text-muted">({{ t.signers|join(', ') }})</span>{% endif %}</div>
+                <div><div class="text-muted text-uppercase" style="font-size:.68rem">Escala</div>{% if t.escalated %}{{ meaning_chip('vencido', 'Ya escaló') }}{% elif t.escalate_at %}{% if t.overdue %}{{ meaning_chip('vencido', 'Plazo vencido') }}{% else %}{{ format_datetime(t.escalate_at) }}{% endif %}{% else %}<span class="text-muted">No escala</span>{% endif %}</div>
+            </div>{% endif %}</div>
 {% if instance.definition %}
 <div class="card mb-3"><div class="card-body">
     <div class="small text-muted mb-2">Regla: <strong>{{ instance.definition.name }}</strong> · {{ instance.definition.conditions_text }}</div>

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Comparar perfiles{% endblock %}
+{% block content %}
+{% set crumbs = ['Perfiles y permisos', 'Comparar'] %}{% include 'config/_crumbs.html' %}
+<h2 class="mb-1"><i class="fas fa-code-compare me-2" aria-hidden="true"></i>Comparar perfiles</h2>
+<p class="text-muted small">Qué permisos tiene uno y el otro no. Útil antes de copiar un perfil base o para explicar por qué dos personas ven cosas distintas.</p>
+<form class="row g-2 align-items-end mb-3" method="get">
+  <div class="col-md-4"><label class="form-label small" for="pa">Perfil A</label>
+    <select id="pa" name="a" class="form-select">{% for p in profiles %}<option value="{{ p.id }}" {{ 'selected' if a and p.id == a.id }}>{{ p.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-4"><label class="form-label small" for="pb">Perfil B</label>
+    <select id="pb" name="b" class="form-select">{% for p in profiles %}<option value="{{ p.id }}" {{ 'selected' if b and p.id == b.id }}>{{ p.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" name="todo" value="1" id="todo" {{ 'checked' if show_all }}><label class="form-check-label small" for="todo">Ver también lo igual</label></div></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Comparar</button></div>
+</form>
+{% if result %}
+<div class="d-flex flex-wrap gap-2 mb-2">
+  <span class="perm-diff-add px-2 py-1 rounded"><i class="fas fa-plus me-1" aria-hidden="true"></i>{{ result.only_a }} sólo en «{{ a.name }}»</span>
+  <span class="perm-diff-del px-2 py-1 rounded"><i class="fas fa-minus me-1" aria-hidden="true"></i>{{ result.only_b }} sólo en «{{ b.name }}»</span>
+  <span class="small text-muted align-self-center">{{ result.changed_modules }} módulo(s) con diferencias</span>
+</div>
+{% if not result.changed_modules %}
+<div class="alert alert-success"><i class="fas fa-equals me-1" aria-hidden="true"></i>Los dos perfiles tienen exactamente los mismos permisos.</div>
+{% endif %}
+<div class="card"><div class="table-responsive">
+<table class="table table-sm align-middle mb-0 perm-matrix">
+  <caption class="visually-hidden">Diferencias de permisos entre {{ a.name }} y {{ b.name }}</caption>
+  <thead><tr><th scope="col" class="perm-mod">Módulo</th>{% for x, label in actions.items() %}<th scope="col" class="text-center small">{{ label }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in result.rows if r.changed or show_all %}
+  <tr><th scope="row" class="perm-mod fw-normal"><i class="fas {{ r.module.icon }} me-1 text-muted" aria-hidden="true"></i>{{ r.module.name }}</th>
+    {% for c in r.cells %}<td class="text-center small">
+      {% if c is none %}<span class="text-muted">n/a</span>
+      {% elif c == 'a' %}<span class="perm-diff-add px-1 rounded">Sólo A</span>
+      {% elif c == 'b' %}<span class="perm-diff-del px-1 rounded">Sólo B</span>
+      {% elif c == 'both' %}<i class="fas fa-check text-success-emphasis" aria-hidden="true"></i><span class="visually-hidden">Ambos</span>
+      {% else %}<span class="text-muted" aria-label="Ninguno">·</span>{% endif %}
+    </td>{% endfor %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div></div>
+<p class="small text-muted mt-2">Paros de línea no aparece: usa roles propios del módulo, no el perfil.</p>
+{% endif %}
+{% endblock %}

@@ -2,48 +2,73 @@
 {% block title %}Perfil {{ profile.name }}{% endblock %}
 {% block content %}
 {% set crumbs = ['Perfiles y permisos', profile.name] %}{% include 'config/_crumbs.html' %}
-<form method="POST">
-<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <h2 class="mb-0"><i class="fas fa-id-badge me-2"></i>{{ profile.name }}</h2>
-    <div class="d-flex gap-2">
-        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setAll(true)">Marcar todo</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setAll(false)">Desmarcar todo</button>
-        <button class="btn btn-primary" {{ 'disabled' if profile.key == 'admin' }}><i class="fas fa-save me-1"></i>Guardar</button>
+{% set locked = profile.key == 'admin' %}
+<form method="POST" id="profileForm">
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-id-badge me-2" aria-hidden="true"></i>{{ profile.name }}</h2>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('config.profile_compare', a=profile.id, b=(others[0].id if others else profile.id)) }}"><i class="fas fa-code-compare me-1" aria-hidden="true"></i>Comparar con otro perfil</a>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('config.users', profile=profile.key) }}"><i class="fas fa-users me-1" aria-hidden="true"></i>{{ users_count }} persona(s) con este perfil</a>
     </div>
 </div>
+<p class="small text-muted mb-3"><i class="fas fa-clock-rotate-left me-1" aria-hidden="true"></i>Última modificación de permisos:
+    {% if last[0] %}<strong>{{ last[0] }}</strong> · {% endif %}{{ format_datetime(last[1]) if last[1] else 'sin registro' }}
+    · <a href="{{ url_for('config.audit', q='perfil ' ~ profile.key) }}">ver historial</a></p>
 <div class="card card-body mb-3">
     <div class="row g-2">
-        <div class="col-md-4"><label class="form-label small">Nombre</label><input name="name" class="form-control" value="{{ profile.name }}"></div>
-        <div class="col-md-4"><label class="form-label small">Descripción</label><input name="description" class="form-control" value="{{ profile.description or '' }}"></div>
-        <div class="col-md-2"><label class="form-label small">Rol base</label>
-            <select name="base_role" class="form-select" {{ 'disabled' if profile.is_system }}>
-                {% for r in ['admin','supervisor','manager','line_leader','tecnico','viewer'] %}<option value="{{ r }}" {{ 'selected' if profile.base_role == r }}>{{ r }}</option>{% endfor %}
-            </select></div>
+        <div class="col-md-4"><label class="form-label small" for="pf-name">Nombre</label><input id="pf-name" name="name" class="form-control" value="{{ profile.name }}"></div>
+        <div class="col-md-4"><label class="form-label small" for="pf-desc">Descripción</label><input id="pf-desc" name="description" class="form-control" value="{{ profile.description or '' }}"></div>
+        <div class="col-md-2"><label class="form-label small" for="pf-role">Rol base</label>
+            <select id="pf-role" name="base_role" class="form-select" {{ 'disabled' if profile.is_system }} aria-describedby="pf-role-why">
+                {% for r in ['admin','supervisor','manager','line_leader','tecnico','viewer'] %}<option value="{{ r }}" {{ 'selected' if profile.base_role == r }}>{{ role_labels.get(r, r) }}</option>{% endfor %}
+            </select>
+            {% if profile.is_system %}<div id="pf-role-why" class="form-text">Perfil de sistema: su rol base no se cambia.</div>{% endif %}</div>
         <div class="col-md-2 d-flex align-items-end"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" value="1" id="act" {{ 'checked' if profile.is_active }} {{ 'disabled' if profile.is_system }}><label for="act" class="form-check-label">Activo</label></div></div>
     </div>
-    {% if profile.key == 'admin' %}<div class="alert alert-info small mt-2 mb-0">El perfil Administrador siempre tiene acceso total.</div>{% endif %}
+    {% if locked %}<div class="alert alert-info small mt-2 mb-0"><i class="fas fa-lock me-1" aria-hidden="true"></i>No se puede editar: el perfil Administrador siempre tiene acceso total, para que nunca se quede la planta sin quien administre.</div>{% endif %}
 </div>
-<div class="card"><div class="table-responsive">
-<table class="table table-sm align-middle mb-0 perm-matrix">
-    <thead class="table-light sticky-top">
-        <tr><th>Módulo</th>{% for a, label in actions.items() %}<th class="text-center small">{{ label }}<br><input type="checkbox" class="form-check-input col-toggle" data-action="{{ a }}" title="Toda la columna"></th>{% endfor %}</tr>
+
+<div class="card">
+  <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+    <input type="search" id="modSearch" class="form-control form-control-sm" style="max-width:240px" placeholder="Buscar módulo" aria-label="Buscar módulo">
+    <select id="modFilter" class="form-select form-select-sm" style="max-width:220px" aria-label="Filtrar módulos">
+        <option value="">Todos los módulos</option>
+        <option value="on">Sólo con algún permiso</option>
+        <option value="off">Sólo sin permisos</option>
+        <option value="changed">Sólo los que cambié</option>
+    </select>
+    {% if not locked %}
+    <div class="ms-auto d-flex gap-1">
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setAll(true)">Marcar todo</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setAll(false)">Desmarcar todo</button>
+    </div>
+    {% endif %}
+  </div>
+  <div class="table-responsive" style="max-height:68vh">
+  <table class="table table-sm align-middle mb-0 perm-matrix">
+    <caption class="visually-hidden">Permisos del perfil por módulo y acción</caption>
+    <thead>
+        <tr><th scope="col" class="perm-mod">Módulo</th>{% for a, label in actions.items() %}<th scope="col" class="text-center small">{{ label }}{% if not locked %}<br><input type="checkbox" class="form-check-input col-toggle" data-action="{{ a }}" aria-label="Marcar toda la columna {{ label }}">{% endif %}</th>{% endfor %}</tr>
     </thead>
     <tbody>
     {% for seg_key, modules in grouped.items() %}
-        <tr class="table-secondary"><td colspan="{{ actions|length + 1 }}"><i class="fas {{ segments[seg_key][1] }} me-1"></i><strong>{{ segments[seg_key][0] }}</strong></td></tr>
+        <tr class="table-secondary perm-seg"><th scope="rowgroup" colspan="{{ actions|length + 1 }}" class="perm-mod"><i class="fas {{ segments[seg_key][1] }} me-1" aria-hidden="true"></i>{{ segments[seg_key][0] }}</th></tr>
         {% for m in modules %}
-        <tr>
-            <td><i class="fas {{ m.icon }} me-1 text-muted"></i>{{ m.name }} <input type="checkbox" class="form-check-input row-toggle ms-1" data-module="{{ m.key }}" title="Toda la fila"><div class="small text-muted">{{ m.description }}</div></td>
+        <tr class="perm-row" data-name="{{ (m.name ~ ' ' ~ (m.description or ''))|lower }}">
+            <th scope="row" class="perm-mod fw-normal"><i class="fas {{ m.icon }} me-1 text-muted" aria-hidden="true"></i>{{ m.name }}
+                {% if not locked and m.key != 'line_stops' %}<input type="checkbox" class="form-check-input row-toggle ms-1" data-module="{{ m.key }}" aria-label="Marcar toda la fila {{ m.name }}">{% endif %}
+                <div class="small text-muted">{{ m.description }}</div></th>
             {% if m.key == 'line_stops' %}
-            <td colspan="{{ actions|length }}" class="small text-muted"><i class="fas fa-info-circle me-1"></i>Se gestiona aparte, con roles propios del módulo:
+            <td colspan="{{ actions|length }}" class="small text-muted"><i class="fas fa-info-circle me-1" aria-hidden="true"></i>Se gestiona aparte, con roles propios del módulo:
                 <a href="{{ url_for('line_stops.members') }}">Paros de línea › Miembros y roles</a>. No depende del perfil del sistema.</td>
             {% else %}
             {% for a in actions %}
             <td class="text-center">
                 {% if a in m.actions %}
                 <input type="checkbox" class="form-check-input perm" name="p_{{ m.key }}_{{ a }}" data-module="{{ m.key }}" data-action="{{ a }}" value="1"
-                       {{ 'checked' if profile.key == 'admin' or (m.key, a) in perms }} {{ 'disabled' if profile.key == 'admin' }}>
-                {% else %}<span class="text-muted">—</span>{% endif %}
+                       aria-label="{{ m.name }}: {{ actions[a] }}"
+                       {{ 'checked' if locked or (m.key, a) in perms }} {{ 'disabled' if locked }}>
+                {% else %}<span class="text-muted small" title="Esta acción no existe en {{ m.name }}">n/a</span>{% endif %}
             </td>
             {% endfor %}
             {% endif %}
@@ -51,21 +76,69 @@
         {% endfor %}
     {% endfor %}
     </tbody>
-</table>
-</div></div>
+  </table>
+  </div>
+  <div class="card-footer small text-muted">«n/a»: la acción no existe en ese módulo. Marcar cualquier acción marca también «Ver», porque sin verlo no se puede usar.</div>
+</div>
+
+{% if not locked %}
+<div class="perm-savebar mt-2" id="saveBar" role="region" aria-label="Guardar cambios">
+    <span id="pendingText" class="me-auto" aria-live="polite">Sin cambios pendientes.</span>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="undoBtn" disabled>Deshacer cambios</button>
+    <button class="btn btn-primary" id="saveBtn" disabled><i class="fas fa-save me-1" aria-hidden="true"></i>Guardar</button>
+</div>
+{% endif %}
 </form>
 <script>
-function setAll(v){ document.querySelectorAll('.perm:not([disabled])').forEach(c => c.checked = v); }
-document.querySelectorAll('.col-toggle').forEach(t => t.addEventListener('change', () =>
-    document.querySelectorAll(`.perm[data-action="${t.dataset.action}"]:not([disabled])`).forEach(c => c.checked = t.checked)));
-document.querySelectorAll('.row-toggle').forEach(t => t.addEventListener('change', () =>
-    document.querySelectorAll(`.perm[data-module="${t.dataset.module}"]:not([disabled])`).forEach(c => c.checked = t.checked)));
-// Cualquier acción implica "ver"
-document.querySelectorAll('.perm').forEach(c => c.addEventListener('change', () => {
-    if (c.checked && c.dataset.action !== 'ver') {
-        const ver = document.querySelector(`.perm[data-module="${c.dataset.module}"][data-action="ver"]`);
-        if (ver) ver.checked = true;
-    }
-}));
+(function(){
+  var USERS = {{ users_count }};
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.perm:not([disabled])'));
+  boxes.forEach(function(c){ c.dataset.orig = c.checked ? '1' : '0'; });
+  window.setAll = function(v){ boxes.forEach(function(c){ c.checked = v; }); refresh(); };
+  document.querySelectorAll('.col-toggle').forEach(function(t){ t.addEventListener('change', function(){
+    boxes.filter(function(c){ return c.dataset.action === t.dataset.action; }).forEach(function(c){ c.checked = t.checked; }); fixVer(); refresh(); }); });
+  document.querySelectorAll('.row-toggle').forEach(function(t){ t.addEventListener('change', function(){
+    boxes.filter(function(c){ return c.dataset.module === t.dataset.module; }).forEach(function(c){ c.checked = t.checked; }); refresh(); }); });
+  function fixVer(){
+    boxes.forEach(function(c){ if (c.checked && c.dataset.action !== 'ver') {
+      var ver = document.querySelector('.perm[data-module="' + c.dataset.module + '"][data-action="ver"]'); if (ver) ver.checked = true; } });
+  }
+  boxes.forEach(function(c){ c.addEventListener('change', function(){ fixVer(); refresh(); }); });
+  var text = document.getElementById('pendingText'), save = document.getElementById('saveBtn'), undo = document.getElementById('undoBtn');
+  function refresh(){
+    var add = 0, del = 0, mods = {};
+    boxes.forEach(function(c){
+      var changed = (c.checked ? '1' : '0') !== c.dataset.orig;
+      c.closest('td').classList.toggle('perm-diff-add', changed && c.checked);
+      c.closest('td').classList.toggle('perm-diff-del', changed && !c.checked);
+      c.closest('tr').dataset.changed = '';
+      if (changed) { if (c.checked) add++; else del++; mods[c.dataset.module] = 1; }
+    });
+    Object.keys(mods).forEach(function(m){ var r = document.querySelector('.perm[data-module="' + m + '"]'); if (r) r.closest('tr').dataset.changed = '1'; });
+    var n = Object.keys(mods).length;
+    if (!text) return;
+    if (!add && !del) { text.textContent = 'Sin cambios pendientes.'; save.disabled = true; undo.disabled = true; return; }
+    text.innerHTML = '<strong>Cambios sin guardar:</strong> ' + n + ' módulo(s) · <span class="perm-diff-add px-1 rounded">+' + add + ' permiso(s)</span> <span class="perm-diff-del px-1 rounded">−' + del + ' permiso(s)</span> · afecta a <strong>' + USERS + '</strong> persona(s)';
+    save.disabled = false; undo.disabled = false;
+  }
+  if (undo) undo.addEventListener('click', function(){ boxes.forEach(function(c){ c.checked = c.dataset.orig === '1'; }); refresh(); });
+  document.getElementById('profileForm').addEventListener('submit', function(e){
+    var big = boxes.filter(function(c){ return (c.checked ? '1' : '0') !== c.dataset.orig; }).length;
+    if (big >= 15 && !confirm('Vas a cambiar ' + big + ' permisos de golpe y afecta a ' + USERS + ' persona(s). ¿Guardar?')) e.preventDefault();
+  });
+  // búsqueda y filtro
+  var q = document.getElementById('modSearch'), f = document.getElementById('modFilter');
+  function filter(){
+    var t = (q.value || '').trim().toLowerCase(), mode = f.value;
+    document.querySelectorAll('.perm-row').forEach(function(r){
+      var perms = r.querySelectorAll('.perm'), on = Array.prototype.some.call(perms, function(c){ return c.checked; });
+      var hide = (t && r.dataset.name.indexOf(t) < 0) || (mode === 'on' && !on) || (mode === 'off' && on) || (mode === 'changed' && r.dataset.changed !== '1');
+      r.hidden = hide;
+    });
+  }
+  q.addEventListener('input', filter); f.addEventListener('change', filter);
+  window.addEventListener('beforeunload', function(e){ if (save && !save.disabled && !window._saving) { e.preventDefault(); e.returnValue = ''; } });
+  document.getElementById('profileForm').addEventListener('submit', function(){ window._saving = true; });
+})();
 </script>
 {% endblock %}

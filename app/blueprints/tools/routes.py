@@ -244,9 +244,16 @@ def checkin(usage_id):
 def my_loans():
     from datetime import timedelta
     from app.core.settings_schema import cfg
+    from app.core.access import can
+    max_days = cfg('tools.max_loan_days')
     loans = ToolUsage.query.filter_by(user_id=current_user.id, usage_type='checkout', returned_at=None).all()
-    limit = datetime.utcnow() - timedelta(days=cfg('tools.max_loan_days'))
-    return render_template('tools/my_loans.html', loans=loans, overdue_before=limit, max_days=cfg('tools.max_loan_days'))
+    others = []
+    if can(current_user, 'tools', 'editar'):
+        others = (ToolUsage.query.filter(ToolUsage.usage_type == 'checkout', ToolUsage.returned_at.is_(None),
+                                         ToolUsage.user_id != current_user.id).order_by(ToolUsage.created_at).all())
+    limit = datetime.utcnow() - timedelta(days=max_days)
+    return render_template('tools/my_loans.html', loans=loans, others=others, overdue_before=limit, max_days=max_days,
+                           due_delta=timedelta(days=max_days), now=datetime.utcnow())
 
 
 # ------------------------------------------------------------------

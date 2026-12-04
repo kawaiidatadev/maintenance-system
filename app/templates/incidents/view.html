@@ -5,10 +5,11 @@
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>
         <h2 class="mb-1">{{ incident.number }} · {{ incident.title }}</h2>
-        <span class="badge bg-{{ incident.status_class }} fs-6">{{ incident.status_label }}</span>
-        <span class="badge bg-{{ incident.priority_class }} fs-6">Prioridad {{ incident.priority_label }}</span>
-        {% if incident.safety_risk %}<span class="badge bg-danger fs-6"><i class="fas fa-hard-hat me-1"></i>Riesgo de seguridad</span>{% endif %}
-        {% if incident.affects_production %}<span class="badge bg-warning text-dark fs-6"><i class="fas fa-industry me-1"></i>Afecta producción</span>{% endif %}
+        {{ status_chip('incident', incident.status) }}
+        {{ priority_chip(incident.priority_level or incident.priority) }}
+        {{ sla_chip(incident.priority_due_at, incident.status in ('converted', 'closed', 'discarded')) }}
+        {% if incident.safety_risk %}<span class="sami-flag"><i class="fas fa-hard-hat" aria-hidden="true"></i>Riesgo de seguridad</span>{% endif %}
+        {% if incident.affects_production %}<span class="sami-flag"><i class="fas fa-industry" aria-hidden="true"></i>Afecta producción</span>{% endif %}
     </div>
     <div class="d-flex gap-2">
         <a href="{{ url_for('incidents.pdf', id=incident.id) }}" target="_blank" class="btn btn-outline-danger"><i class="fas fa-file-pdf me-1"></i>PDF</a>
@@ -16,6 +17,7 @@
         <a href="{{ url_for('incidents.index') }}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>Incidencias</a>
     </div>
 </div>
+{% from '_swimlanes.html' import swimlanes with context %}{{ swimlanes('incident', incident, open=False) }}
 
 <div class="row g-3">
 <div class="col-lg-8">

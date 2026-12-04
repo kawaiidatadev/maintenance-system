@@ -132,6 +132,7 @@ PAGES = {
     'documents.equipment_documents': ('Documentos de un equipo.', 'Abre los que necesites.', 'No modifica datos.'),
     # Planificar
     'preventive.calendar': ('El programa de mantenimiento en el tiempo.', 'Cambia de vista, filtra y, si tienes permiso, arrastra para mover fechas.', 'Mover una fecha reprograma ese equipo y queda en su historial.'),
+    'preventive.planner_list': ('El calendario como lista: vencidos aparte y luego lo próximo.', 'Ordena por atraso, criticidad o responsable y elige cuántos días ver.', 'Sólo consulta; «Ejecutar» abre la lista de tareas del equipo.'),
     'preventive.dashboard': ('Programa por gama: cada gama con sus equipos, la última y la próxima fecha.', 'Abre un equipo para ejecutar su lista de tareas.', 'Al ejecutar se calcula la próxima fecha desde el día real.'),
     'preventive.tasks': ('Pendientes de ejecutar: lo que vence o está por vencer.', 'Filtra, ejecuta o reprograma.', 'Los cambios de fecha quedan en el historial.'),
     'preventive.groups_list': ('Gamas: paquetes de tareas que se hacen juntas (misma frecuencia, especialidad y condición).', 'Crea gamas, agrégales equipos y tareas; une las repetidas.', 'Cada equipo de la gama tiene su propia fecha y su propia orden.'),
@@ -251,6 +252,8 @@ PAGES = {
     'config.users': ('Quién entra y con qué permisos.', 'Preautoriza cuentas de red, cambia el perfil o desbloquea.', 'Los permisos cambian de inmediato.'),
     'config.profiles': ('Perfiles: conjuntos de permisos.', 'Crea perfiles o ajusta los existentes.', 'Afecta a todas las personas con ese perfil.'),
     'config.profile_edit': ('Permisos de un perfil.', 'Marca qué puede hacer en cada módulo.', 'Lo no marcado desaparece para esas personas.'),
+    'config.profile_compare': ('Qué permisos tiene un perfil y el otro no.', 'Elige dos perfiles; «Ver también lo igual» muestra todo.', 'Sólo consulta; no cambia permisos.'),
+    'config.user_permissions': ('Lo que una persona puede hacer y de dónde viene cada permiso.', 'Busca un módulo o deja sólo los que tienen acceso; pasa el cursor para ver el origen.', 'Sólo consulta; los cambios se hacen en su perfil o en Paros › Miembros.'),
     'reports.pdf_documents': ('Encabezados y pies de los documentos.', 'Elige un documento y personalízalo.', 'Cambia los PDF que se generen desde ahora.'),
     'reports.config': ('Encabezado y pie de un documento.', 'Pon texto o imagen en cada parte; la vista previa se actualiza.', 'Sólo cambia este documento.'),
     'reports.config_template': ('Encabezado y pie de una plantilla.', 'Pon texto o imagen en cada parte.', 'Sólo cambia esta plantilla.'),

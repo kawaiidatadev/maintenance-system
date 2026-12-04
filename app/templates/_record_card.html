@@ -1,0 +1,28 @@
+{# Tarjeta común (OT, aviso, paro). c = dict de app/services/cards.py #}
+{% macro record_card(c) -%}
+<article class="sami-card {{ 'is-done' if c.done }}" aria-label="{{ c.kind }} {{ c.folio }}">
+  <header class="sami-card-head">
+    <a class="sami-card-folio" href="{{ c.url }}"><i class="fas {{ c.icon }} me-1" aria-hidden="true"></i>{{ c.folio }}</a>
+    {% if c.equipment %}<div class="sami-card-eq text-truncate" title="{{ c.equipment }}">{{ c.equipment }}</div>{% endif %}
+    {% if c.area %}<div class="sami-card-area text-truncate">{{ c.area }}</div>{% endif %}
+  </header>
+  <div class="sami-card-tags">
+    {{ status_chip(c.entity, c.status) }}
+    {% if c.show_priority %}{{ priority_chip(c.priority) }}{% endif %}
+    {{ sla_chip(c.due, c.done) }}
+    {% for f in c.flags or [] %}<span class="sami-flag"><i class="fas fa-circle-exclamation" aria-hidden="true"></i>{{ f }}</span>{% endfor %}
+  </div>
+  {% if c.title %}<p class="sami-card-title">{{ c.title }}</p>{% endif %}
+  <dl class="sami-card-meta">
+    <div><dt>{{ c.responsible_label or 'Responsable' }}</dt><dd>{% if c.responsible %}{{ c.responsible }}{% else %}<span class="text-warning-emphasis"><i class="fas fa-user-slash me-1" aria-hidden="true"></i>Sin responsable</span>{% endif %}</dd></div>
+    {% if not c.done and c.who_acts %}<div><dt>Le toca a</dt><dd>{{ c.who_acts }}</dd></div>{% endif %}
+    <div><dt>{{ 'Duró' if c.done and c.stopped else 'En esta etapa' }}</dt><dd>{{ c.stopped if c.stopped else age_text(c.since) or '—' }}</dd></div>
+    {% if c.reason %}<div class="sami-card-reason"><dt>Detenido por</dt><dd><i class="fas fa-hourglass-half me-1" aria-hidden="true"></i>{{ c.reason }}</dd></div>{% endif %}
+  </dl>
+  <footer class="sami-card-foot">
+    <small class="text-muted">{% if c.updated_by %}Actualizó {{ c.updated_by }}{% endif %}{% if c.updated_at %} · hace {{ age_text(c.updated_at) }}{% endif %}</small>
+    {% if c.next and c.next_url %}<a class="btn btn-sm btn-primary sami-card-action" href="{{ c.next_url }}">{{ c.next }}</a>
+    {% else %}<a class="btn btn-sm btn-outline-secondary sami-card-action" href="{{ c.url }}">Ver</a>{% endif %}
+  </footer>
+</article>
+{%- endmacro %}

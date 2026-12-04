@@ -96,6 +96,22 @@ def list_orders():
             else:
                 query = query.order_by(desc(column))
 
+        vista = request.args.get('vista') or 'tabla'
+        if vista == 'tarjetas':
+            # Tarjetas por etapa (mismos filtros): las abiertas completas y las últimas cerradas
+            from app.core.status_catalog import info as _status_info
+            from app.services.cards import work_order_cards
+            stages = ('open', 'assigned', 'in_progress', 'completed', 'closed')
+            lanes = []
+            for st in stages:
+                if status and st != status:
+                    continue
+                rows = query.filter(WorkOrder.status == st).limit(12 if st == 'closed' else 60).all()
+                lanes.append((st, _status_info('work_order', st)[0], _status_info('work_order', st)[2], work_order_cards(rows)))
+            return render_template('work_orders/list.html', orders=[], pagination=None, lanes=lanes, vista=vista,
+                                   tipo_actual=tipo, status_actual=status, sort_by=sort_by, sort_order=sort_order,
+                                   total=sum(len(l[3]) for l in lanes))
+
         pagination = query.paginate(page=page, per_page=per_page, error_out=False)
         orders = pagination.items
 
@@ -105,11 +121,12 @@ def list_orders():
                                tipo_actual=tipo,
                                status_actual=status,
                                sort_by=sort_by,
-                               sort_order=sort_order)
+                               sort_order=sort_order, vista=vista, total=pagination.total)
     except Exception as e:
-        current_app.logger.error(f"Error en list_orders: {str(e)}")
+        current_app.logger.exception(f"Error en list_orders: {str(e)}")
         flash('Ocurrió un error al cargar la lista de órdenes. Por favor, intente nuevamente.', 'danger')
-        return render_template('work_orders/list.html', orders=[], pagination=None)
+        return render_template('work_orders/list.html', orders=[], pagination=None, vista='tabla', total=0,
+                               tipo_actual='todos', status_actual='', sort_by='created_at', sort_order='desc')
 
 
 @work_orders_bp.route('/create', methods=['GET', 'POST'])

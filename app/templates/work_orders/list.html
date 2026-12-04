@@ -1,138 +1,146 @@
 {% extends "base.html" %}
+{% from '_record_card.html' import record_card with context %}
 
 {% macro sort_link(column, label) %}
     {% set new_order = 'asc' if sort_by == column and sort_order == 'desc' else 'desc' %}
-    <a href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status=status_actual, page=1, sort=column, order=new_order) }}" class="text-white text-decoration-none">
+    <a href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status=status_actual, page=1, sort=column, order=new_order, vista=vista) }}" class="text-white text-decoration-none">
         {{ label }}
         {% if sort_by == column %}
-            <i class="fas fa-sort-{{ 'up' if sort_order == 'asc' else 'down' }}"></i>
+            <i class="fas fa-sort-{{ 'up' if sort_order == 'asc' else 'down' }}" aria-hidden="true"></i>
         {% else %}
-            <i class="fas fa-sort text-muted"></i>
+            <i class="fas fa-sort text-muted" aria-hidden="true"></i>
         {% endif %}
     </a>
 {% endmacro %}
+
+{% set STATUS_FILTERS = [('open', 'Por asignar'), ('assigned', 'Asignadas'), ('in_progress', 'En ejecución'), ('completed', 'Por validar'), ('closed', 'Cerradas'), ('cancelled', 'Canceladas')] %}
+{% set TIPOS = {'corrective': 'Correctivos', 'preventive': 'Preventivos'} %}
 
 {% block content %}
 <div class="row">
     <div class="col-md-12">
         <div class="card shadow-sm border-0">
             <div class="card-header bg-primary text-white py-3">
-                <h4 class="mb-0"><i class="fas fa-clipboard-list"></i> Órdenes de Trabajo</h4>
+                <h4 class="mb-0"><i class="fas fa-clipboard-list" aria-hidden="true"></i> Órdenes de Trabajo</h4>
             </div>
             <div class="card-body">
 
-                <!-- Botón nueva OT y filtros -->
-                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                    <div>
-                        <a href="{{ url_for('work_orders.create_order') }}" class="btn btn-success">
-                            <i class="fas fa-plus"></i> Nueva OT
-                        </a>
+                <!-- Nueva OT, vista y filtros (los mismos en tabla y tarjetas) -->
+                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                    <a href="{{ url_for('work_orders.create_order') }}" class="btn btn-success">
+                        <i class="fas fa-plus" aria-hidden="true"></i> Nueva OT
+                    </a>
+
+                    <div class="btn-group" role="group" aria-label="Vista">
+                        <a href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status=status_actual, sort=sort_by, order=sort_order, vista='tabla') }}"
+                           class="btn btn-outline-secondary {{ 'active' if vista != 'tarjetas' }}"><i class="fas fa-table me-1" aria-hidden="true"></i>Tabla</a>
+                        <a href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status=status_actual, sort=sort_by, order=sort_order, vista='tarjetas') }}"
+                           class="btn btn-outline-secondary {{ 'active' if vista == 'tarjetas' }}"><i class="fas fa-table-columns me-1" aria-hidden="true"></i>Tarjetas por etapa</a>
                     </div>
 
-                    <div class="btn-group" role="group">
-                        <a href="{{ url_for('work_orders.list_orders', tipo='todos', status=status_actual, page=1, sort=sort_by, order=sort_order) }}"
+                    <div class="btn-group" role="group" aria-label="Tipo de orden">
+                        <a href="{{ url_for('work_orders.list_orders', tipo='todos', status=status_actual, page=1, sort=sort_by, order=sort_order, vista=vista) }}"
                            class="btn btn-outline-secondary {% if tipo_actual == 'todos' %}active{% endif %}">
-                            <i class="fas fa-list"></i> Todos
+                            <i class="fas fa-list" aria-hidden="true"></i> Todos
                         </a>
-                        <a href="{{ url_for('work_orders.list_orders', tipo='corrective', status=status_actual, page=1, sort=sort_by, order=sort_order) }}"
+                        <a href="{{ url_for('work_orders.list_orders', tipo='corrective', status=status_actual, page=1, sort=sort_by, order=sort_order, vista=vista) }}"
                            class="btn btn-outline-primary {% if tipo_actual == 'corrective' %}active{% endif %}">
-                            <i class="fas fa-wrench"></i> Correctivos
+                            <i class="fas fa-wrench" aria-hidden="true"></i> Correctivos
                         </a>
-                        <a href="{{ url_for('work_orders.list_orders', tipo='preventive', status=status_actual, page=1, sort=sort_by, order=sort_order) }}"
+                        <a href="{{ url_for('work_orders.list_orders', tipo='preventive', status=status_actual, page=1, sort=sort_by, order=sort_order, vista=vista) }}"
                            class="btn btn-outline-success {% if tipo_actual == 'preventive' %}active{% endif %}">
-                            <i class="fas fa-calendar-check"></i> Preventivos
+                            <i class="fas fa-calendar-check" aria-hidden="true"></i> Preventivos
                         </a>
                     </div>
 
                     <div class="dropdown">
-                        <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
-                            <i class="fas fa-filter"></i> Estado: {{ status_actual|capitalize or 'Todos' }}
+                        <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="fas fa-filter" aria-hidden="true"></i> Estado: {{ (STATUS_FILTERS|selectattr(0, 'equalto', status_actual)|map(attribute=1)|first) or 'Todos' }}
                         </button>
                         <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='', page=1, sort=sort_by, order=sort_order) }}">Todos</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='open', page=1, sort=sort_by, order=sort_order) }}">Abiertas</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='assigned', page=1, sort=sort_by, order=sort_order) }}">Asignadas</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='in_progress', page=1, sort=sort_by, order=sort_order) }}">En Progreso</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='completed', page=1, sort=sort_by, order=sort_order) }}">Completadas</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='closed', page=1, sort=sort_by, order=sort_order) }}">Cerradas</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='cancelled', page=1, sort=sort_by, order=sort_order) }}">Canceladas</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='', page=1, sort=sort_by, order=sort_order, vista=vista) }}">Todos</a></li>
+                            {% for key, label in STATUS_FILTERS %}
+                            <li><a class="dropdown-item d-flex gap-2 align-items-center" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status=key, page=1, sort=sort_by, order=sort_order, vista=vista) }}">{{ status_chip('work_order', key, small=True) }}</a></li>
+                            {% endfor %}
                         </ul>
                     </div>
                 </div>
 
-                <!-- Tabla de órdenes -->
+                {# Filtros activos: visibles y se quitan uno por uno #}
+                {% if (tipo_actual and tipo_actual != 'todos') or status_actual %}
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-3 small" aria-label="Filtros activos">
+                    <span class="text-muted">Filtros:</span>
+                    {% if tipo_actual and tipo_actual != 'todos' %}<a class="badge rounded-pill text-bg-light border text-decoration-none" href="{{ url_for('work_orders.list_orders', tipo='todos', status=status_actual, vista=vista) }}" aria-label="Quitar filtro de tipo">{{ TIPOS.get(tipo_actual, tipo_actual) }} <i class="fas fa-xmark ms-1" aria-hidden="true"></i></a>{% endif %}
+                    {% if status_actual %}<a class="badge rounded-pill text-bg-light border text-decoration-none" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='', vista=vista) }}" aria-label="Quitar filtro de estado">Estado: {{ STATUS_FILTERS|selectattr(0, 'equalto', status_actual)|map(attribute=1)|first }} <i class="fas fa-xmark ms-1" aria-hidden="true"></i></a>{% endif %}
+                    <span class="text-muted ms-auto">{{ total }} orden(es)</span>
+                </div>
+                {% endif %}
+
+                {% if vista == 'tarjetas' %}
+                {# Tarjetas por etapa: lo que requiere acción, con quién la tiene y qué sigue #}
+                <div class="sami-board" role="list">
+                    {% for key, title, who, cards in lanes %}
+                    <section class="sami-lane" role="listitem" aria-label="{{ title }}">
+                        <div class="sami-lane-head"><span>{{ status_chip('work_order', key) }}<small>Le toca a: {{ who or '—' }}</small></span><span class="badge text-bg-secondary">{{ cards|length }}</span></div>
+                        {% for c in cards %}{{ record_card(c) }}{% else %}<div class="small text-muted text-center py-3">Sin órdenes en esta etapa</div>{% endfor %}
+                        {% if key == 'closed' and cards %}<a class="small text-center" href="{{ url_for('work_orders.list_orders', tipo=tipo_actual, status='closed', vista='tabla') }}">Ver todas las cerradas</a>{% endif %}
+                    </section>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <!-- Tabla de órdenes: para ordenar y comparar -->
                 <div class="table-responsive">
                     <table class="table table-hover table-bordered align-middle">
+                        <caption class="visually-hidden">Órdenes de trabajo</caption>
                         <thead class="table-dark">
                             <tr>
-                                <th>{{ sort_link('number', 'N° OT') }}</th>
-                                <th>{{ sort_link('equipment', 'Equipo') }}</th>
-                                <th>{{ sort_link('type', 'Tipo') }}</th>
-                                <th>{{ sort_link('problem', 'Problema') }}</th>
-                                <th>{{ sort_link('assigned_to', 'Asignado a') }}</th>
-                                <th>{{ sort_link('status', 'Estado') }}</th>
-                                <th>{{ sort_link('created_at', 'Fecha Reporte') }}</th>
-                                <th>Acciones</th>
+                                <th scope="col">{{ sort_link('number', 'N° OT') }}</th>
+                                <th scope="col">{{ sort_link('equipment', 'Equipo') }}</th>
+                                <th scope="col">{{ sort_link('problem', 'Problema') }}</th>
+                                <th scope="col">Prioridad</th>
+                                <th scope="col">{{ sort_link('assigned_to', 'Responsable') }}</th>
+                                <th scope="col">{{ sort_link('status', 'Estado') }}</th>
+                                <th scope="col">Plazo</th>
+                                <th scope="col">{{ sort_link('created_at', 'Fecha reporte') }}</th>
+                                <th scope="col">Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for order in orders %}
+                            {% set _i = status_info('work_order', order.status) %}
                             <tr>
                                 <td>
                                     <strong>{{ order.number }}</strong>
                                     {% if order.work_type == 'preventive' %}
-                                        <i class="fas fa-calendar-check text-success" title="Mantenimiento preventivo"></i>
+                                        <span class="d-block small text-success"><i class="fas fa-calendar-check" aria-hidden="true"></i> Preventivo</span>
                                     {% else %}
-                                        <i class="fas fa-wrench text-primary" title="Mantenimiento correctivo"></i>
+                                        <span class="d-block small text-primary"><i class="fas fa-wrench" aria-hidden="true"></i> Correctivo</span>
                                     {% endif %}
                                 </td>
                                 <td>
                                     {{ order.equipment.code if order.equipment else '-' }}<br>
                                     <small class="text-muted">{{ order.equipment.name if order.equipment else 'Sin equipo' }}</small>
                                 </td>
-                                <td>
-                                    {% if order.work_type == 'corrective' %}
-                                        <span class="badge bg-primary"><i class="fas fa-wrench"></i> Correctivo</span>
-                                    {% elif order.work_type == 'preventive' %}
-                                        <span class="badge bg-success"><i class="fas fa-calendar-check"></i> Preventivo</span>
-                                    {% else %}
-                                        <span class="badge bg-secondary">-</span>
-                                    {% endif %}
-                                </td>
                                 <td>{{ order.problem_description[:80] }}{% if order.problem_description|length > 80 %}...{% endif %}<div>{{ sami_tags(order, 3) }}</div></td>
+                                <td>{% if order.work_type == 'corrective' %}{{ priority_chip(order.priority_level) }}{% else %}<span class="small text-muted">Plan</span>{% endif %}</td>
                                 <td>
                                     {% if order.assigned_to %}
-                                        {{ order.assigned_to.username }}
+                                        {{ order.assigned_to.full_name or order.assigned_to.username }}<small class="d-block text-muted">{{ position(order.assigned_to) }}</small>
                                     {% else %}
-                                        <span class="text-muted">No asignado</span>
+                                        <span class="text-warning-emphasis"><i class="fas fa-user-slash me-1" aria-hidden="true"></i>Sin responsable</span>
                                     {% endif %}
                                  </td>
-                                <td>
-                                    {% if order.status == 'open' %}
-                                        <span class="badge bg-secondary">Abierta</span>
-                                    {% elif order.status == 'assigned' %}
-                                        <span class="badge bg-info">Asignada</span>
-                                    {% elif order.status == 'in_progress' %}
-                                        <span class="badge bg-warning">En Progreso</span>
-                                    {% elif order.status == 'completed' %}
-                                        <span class="badge bg-success">Completada</span>
-                                    {% elif order.status == 'closed' %}
-                                        <span class="badge bg-dark">Cerrada</span>
-                                    {% elif order.status == 'cancelled' %}
-                                        <span class="badge bg-danger">Cancelada</span>
-                                    {% else %}
-                                        <span class="badge bg-secondary">{{ order.status }}</span>
-                                    {% endif %}
-                                 </td>
+                                <td>{{ status_chip('work_order', order.status) }}{% if _i[3] %}<small class="d-block text-muted mt-1">Sigue: {{ _i[3] }}</small>{% endif %}</td>
+                                <td>{{ sla_chip(order.priority_due_at, order.status in ('completed', 'closed', 'cancelled')) or '—' }}</td>
                                 <td>{{ format_datetime(order.created_at) }}</td>
                                 <td>
                                     <div class="btn-group btn-group-sm">
-                                        <a href="{{ url_for('work_orders.view_order', id=order.id) }}" class="btn btn-info" title="Ver detalles">
-                                            <i class="fas fa-eye"></i>
+                                        <a href="{{ url_for('work_orders.view_order', id=order.id) }}" class="btn btn-info" title="Ver detalles" aria-label="Ver {{ order.number }}">
+                                            <i class="fas fa-eye" aria-hidden="true"></i>
                                         </a>
                                         {% if order.can_edit(current_user) %}
-                                        <a href="{{ url_for('work_orders.edit_order', id=order.id) }}" class="btn btn-warning" title="Editar">
-                                            <i class="fas fa-edit"></i>
+                                        <a href="{{ url_for('work_orders.edit_order', id=order.id) }}" class="btn btn-warning" title="Editar" aria-label="Editar {{ order.number }}">
+                                            <i class="fas fa-edit" aria-hidden="true"></i>
                                         </a>
                                         {% endif %}
                                     </div>
@@ -140,9 +148,10 @@
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="8" class="text-center py-4">
-                                    <i class="fas fa-inbox fa-3x text-muted mb-2 d-block"></i>
-                                    No hay órdenes de trabajo registradas.
+                                <td colspan="9" class="text-center py-4">
+                                    <i class="fas fa-inbox fa-3x text-muted mb-2 d-block" aria-hidden="true"></i>
+                                    No hay órdenes de trabajo {{ 'con estos filtros' if status_actual or tipo_actual != 'todos' else 'registradas' }}.
+                                    <div class="mt-2"><a class="btn btn-sm btn-outline-primary" href="{{ url_for('work_orders.create_order') }}">Crear una orden</a></div>
                                 </td>
                             </tr>
                             {% endfor %}
@@ -154,17 +163,14 @@
                 {% if pagination and pagination.pages > 1 %}
                 <nav aria-label="Paginación" class="mt-4">
                     <ul class="pagination justify-content-center">
-                        <!-- Anterior -->
                         <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
                             <a class="page-link" href="{{ url_for('work_orders.list_orders', page=pagination.prev_num, tipo=tipo_actual, status=status_actual, sort=sort_by, order=sort_order) if pagination.has_prev else '#' }}">
-                                <i class="fas fa-chevron-left"></i> Anterior
+                                <i class="fas fa-chevron-left" aria-hidden="true"></i> Anterior
                             </a>
                         </li>
-
-                        <!-- Numeración de páginas -->
                         {% for p in range(1, pagination.pages + 1) %}
                             {% if p == pagination.page %}
-                                <li class="page-item active"><span class="page-link">{{ p }}</span></li>
+                                <li class="page-item active" aria-current="page"><span class="page-link">{{ p }}</span></li>
                             {% elif p <= 5 or p > pagination.pages - 5 or (p >= pagination.page - 2 and p <= pagination.page + 2) %}
                                 <li class="page-item">
                                     <a class="page-link" href="{{ url_for('work_orders.list_orders', page=p, tipo=tipo_actual, status=status_actual, sort=sort_by, order=sort_order) }}">{{ p }}</a>
@@ -173,15 +179,14 @@
                                 <li class="page-item disabled"><span class="page-link">...</span></li>
                             {% endif %}
                         {% endfor %}
-
-                        <!-- Siguiente -->
                         <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
                             <a class="page-link" href="{{ url_for('work_orders.list_orders', page=pagination.next_num, tipo=tipo_actual, status=status_actual, sort=sort_by, order=sort_order) if pagination.has_next else '#' }}">
-                                Siguiente <i class="fas fa-chevron-right"></i>
+                                Siguiente <i class="fas fa-chevron-right" aria-hidden="true"></i>
                             </a>
                         </li>
                     </ul>
                 </nav>
+                {% endif %}
                 {% endif %}
             </div>
         </div>

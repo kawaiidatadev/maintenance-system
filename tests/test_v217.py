@@ -197,7 +197,7 @@ def test_purchase_orders_cards_flow_and_history(app, admin_client, plant):
     cards = admin_client.get('/compras/ordenes').get_data(as_text=True)
     assert 'Tarjetas por etapa' in cards and po.number in cards and 'Recibir el material' in cards
     view = admin_client.get(f'/compras/ordenes/{po.id}').get_data(as_text=True)
-    assert 'Historial de la orden' in view and 'PO-778' in view
+    assert 'Recorrido de la orden de compra' in view and 'Historial: quién, cuándo' in view and 'PO-778' in view
     assert 'Responsable' in admin_client.get('/compras/ordenes?vista=tabla').get_data(as_text=True)
 
 

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Permisos de {{ u.full_name or u.username }}{% endblock %}
+{% block content %}
+{% set crumbs = ['Usuarios', u.full_name or u.username, 'Permisos efectivos'] %}{% include 'config/_crumbs.html' %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto"><i class="fas fa-user-shield me-2" aria-hidden="true"></i>{{ u.full_name or u.username }}</h2>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('config.users', q=u.username) }}"><i class="fas fa-arrow-left me-1" aria-hidden="true"></i>Usuarios</a>
+  {% if eff.profile %}<a class="btn btn-outline-primary btn-sm" href="{{ url_for('config.profile_edit', profile_id=eff.profile.id) }}"><i class="fas fa-id-badge me-1" aria-hidden="true"></i>Editar su perfil</a>{% endif %}
+</div>
+<p class="text-muted small">Lo que esta persona puede hacer hoy y <strong>de dónde viene cada permiso</strong>. Son cuatro cosas distintas: cómo entra, su perfil, su rol en módulos con roles propios y lo que otras personas le compartieron.</p>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card h-100"><div class="card-body">
+    <div class="small text-muted text-uppercase fw-semibold mb-1">1 · Cuenta</div>
+    {{ meaning_chip(eff.account.state[1], eff.account.state[0]) }}
+    <div class="mt-2"><strong>{{ eff.account.origin }}</strong></div>
+    <div class="small text-muted">{{ eff.account.origin_hint }} {{ eff.account.state[2] }}</div>
+    <div class="small mt-1">Usuario: <code>{{ u.username }}</code></div>
+  </div></div></div>
+  <div class="col-md-3"><div class="card h-100"><div class="card-body">
+    <div class="small text-muted text-uppercase fw-semibold mb-1">2 · Perfil</div>
+    <strong>{{ eff.profile.name if eff.profile else 'Sin perfil' }}</strong>
+    <div class="small text-muted">{{ eff.profile_source }}</div>
+    <div class="small mt-1">Puesto: {{ position(u) or eff.role }}</div>
+    {% if eff.is_admin %}<div class="small mt-1 text-primary-emphasis"><i class="fas fa-crown me-1" aria-hidden="true"></i>Rol Administrador: tiene todo, sin importar el perfil.</div>{% endif %}
+  </div></div></div>
+  <div class="col-md-3"><div class="card h-100"><div class="card-body">
+    <div class="small text-muted text-uppercase fw-semibold mb-1">3 · Rol propio de un módulo</div>
+    <strong>Paros de línea:</strong> {{ eff.ls_label or 'No participa' }}
+    <div class="small text-muted">Se asigna en <a href="{{ url_for('line_stops.members') }}">Paros de línea › Miembros y roles</a>; no depende del perfil.</div>
+  </div></div></div>
+  <div class="col-md-3"><div class="card h-100"><div class="card-body">
+    <div class="small text-muted text-uppercase fw-semibold mb-1">4 · Registros compartidos</div>
+    {% if eff.shared %}<strong>{{ eff.shared|length }} tarea(s) del roadmap</strong>
+      <div class="small text-muted">Alcance: <strong>lectura y comentarios</strong>; no puede editarlas ni borrarlas.</div>
+      <ul class="small mb-0 ps-3 mt-1">{% for t in eff.shared[:4] %}<li>{{ t.title }}</li>{% endfor %}</ul>
+    {% else %}<span class="text-muted">Nadie le ha compartido registros.</span>{% endif %}
+  </div></div></div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <strong class="me-auto">Permisos efectivos · {{ eff.granted }} acción(es) permitida(s)</strong>
+    <input type="search" class="form-control form-control-sm" style="max-width:220px" placeholder="Buscar módulo" aria-label="Buscar módulo" id="permSearch">
+    <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="onlyGranted"><label class="form-check-label small" for="onlyGranted">Sólo módulos con acceso</label></div>
+  </div>
+  <div class="table-responsive" style="max-height:70vh">
+  <table class="table table-sm align-middle mb-0 perm-matrix">
+    <caption class="visually-hidden">Permisos por módulo y acción, con su origen</caption>
+    <thead><tr><th scope="col" class="perm-mod">Módulo</th>{% for a, label in eff.actions.items() %}<th scope="col" class="text-center small">{{ label }}</th>{% endfor %}<th scope="col" class="small">De dónde viene</th></tr></thead>
+    <tbody>
+    {% for seg in eff.segments %}
+      <tr class="table-secondary perm-seg"><th scope="rowgroup" colspan="{{ eff.actions|length + 2 }}" class="perm-mod"><i class="fas {{ seg.icon }} me-1" aria-hidden="true"></i>{{ seg.name }}</th></tr>
+      {% for r in seg.rows %}
+      <tr class="perm-row" data-name="{{ r.module.name|lower }}" data-any="{{ 1 if r.any else 0 }}">
+        <th scope="row" class="perm-mod fw-normal"><i class="fas {{ r.module.icon }} me-1 text-muted" aria-hidden="true"></i>{{ r.module.name }}</th>
+        {% for c in r.cells %}
+        <td class="text-center" title="{{ c.source }}">
+          {% if not c.applies %}<span class="text-muted small" aria-label="No aplica">n/a</span>
+          {% elif c.allowed %}<span class="text-success-emphasis"><i class="fas fa-check" aria-hidden="true"></i><span class="visually-hidden">Permitido</span></span>
+          {% else %}<span class="text-muted"><i class="fas fa-xmark" aria-hidden="true"></i><span class="visually-hidden">No permitido</span></span>{% endif %}
+        </td>
+        {% endfor %}
+        <td class="small">
+          {% if r.via == 'modulo' %}<span class="perm-src"><i class="fas fa-layer-group me-1" aria-hidden="true"></i>{{ r.cells[0].source }}</span>
+          {% elif r.via == 'admin' %}<span class="perm-src"><i class="fas fa-crown me-1" aria-hidden="true"></i>Rol Administrador</span>
+          {% elif r.any %}<span class="perm-src"><i class="fas fa-id-badge me-1" aria-hidden="true"></i>Perfil «{{ eff.profile.name }}»</span>
+          {% else %}<span class="text-muted">Sin acceso</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="card-footer small text-muted">«n/a»: la acción no existe en ese módulo (por ejemplo, no hay nada que aprobar en Unidades). Pasa el cursor sobre una celda para ver su origen exacto.</div>
+</div>
+<script>
+(function(){
+  var q = document.getElementById('permSearch'), only = document.getElementById('onlyGranted');
+  function apply(){
+    var t = (q.value || '').trim().toLowerCase();
+    document.querySelectorAll('.perm-row').forEach(function(r){
+      r.hidden = (t && r.dataset.name.indexOf(t) < 0) || (only.checked && r.dataset.any !== '1');
+    });
+  }
+  q.addEventListener('input', apply); only.addEventListener('change', apply);
+})();
+</script>
+{% endblock %}

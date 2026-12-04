@@ -49,6 +49,7 @@
         box-shadow: 0 0 10px rgba(220, 53, 69, 0.3);
     }
 </style>
+{% from '_swimlanes.html' import swimlanes with context %}{{ swimlanes('line_stop', stop) }}
 <div class="row">
     <div class="col-md-12">
         <div class="card">

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Preventivos en lista{% endblock %}
+{% macro rows_table(items, caption) -%}
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle mb-0">
+  <caption class="visually-hidden">{{ caption }}</caption>
+  <thead class="table-light"><tr><th scope="col">Fecha</th><th scope="col">Situación</th><th scope="col">Equipo</th><th scope="col">Criticidad</th><th scope="col">Preventivo</th><th scope="col">Responsable</th><th scope="col" class="text-end">Acción</th></tr></thead>
+  <tbody>
+  {% for r in items %}
+  <tr>
+    <td class="text-nowrap">{{ r.next_due[8:10] }}/{{ r.next_due[5:7] }}/{{ r.next_due[0:4] }}</td>
+    <td>{% if r.status == 'overdue' %}{{ meaning_chip('vencido', 'Vencido hace ' ~ (-r.days_left) ~ ' d') }}
+        {% elif r.days_left == 0 %}{{ meaning_chip('pendiente', 'Toca hoy') }}
+        {% else %}<span class="sami-sla"><i class="far fa-clock" aria-hidden="true"></i>En {{ r.days_left }} d</span>{% endif %}
+        {% if r.postponed %}<span class="sami-flag" title="{{ r.postpone_reason }}"><i class="fas fa-forward" aria-hidden="true"></i>Pospuesto</span>{% endif %}
+        {% if r.requires_shutdown %}<span class="sami-flag"><i class="fas fa-power-off" aria-hidden="true"></i>Requiere paro</span>{% endif %}</td>
+    <td><a href="{{ r.urls.equipment }}">{{ r.equipment_code }}</a><div class="small text-muted">{{ r.equipment_name }}</div></td>
+    <td>{% if r.criticality in ('A', 'B', 'C') %}<span class="sami-prio" title="Criticidad del equipo"><i class="fas fa-layer-group" aria-hidden="true"></i>{{ r.criticality }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+    <td>{{ r.group_name }}<div class="small text-muted">{{ r.frequency }}</div></td>
+    <td>{{ r.responsible or 'Sin responsable' }}</td>
+    <td class="text-end"><a class="btn btn-sm btn-primary" href="{{ r.urls.execute }}">Ejecutar</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <h2 class="mb-0 me-auto"><i class="fas fa-list-ol me-2" aria-hidden="true"></i>Preventivos en lista</h2>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('preventive.calendar') }}"><i class="fas fa-calendar-alt me-1" aria-hidden="true"></i>Volver al calendario</a>
+</div>
+<p class="small text-muted">Lo mismo que el calendario, ordenado para decidir qué atender primero. Los vencidos van aparte; lo que «se acerca» no se marca en color de alerta.</p>
+<form class="d-flex flex-wrap gap-2 align-items-end mb-3" method="get">
+  <div><label class="form-label small mb-0" for="orden">Ordenar por</label>
+    <select id="orden" name="orden" class="form-select form-select-sm" onchange="this.form.submit()">
+      <option value="atraso" {{ 'selected' if order == 'atraso' }}>Atraso (lo más vencido primero)</option>
+      <option value="criticidad" {{ 'selected' if order == 'criticidad' }}>Criticidad del equipo (A primero)</option>
+      <option value="responsable" {{ 'selected' if order == 'responsable' }}>Responsable</option>
+    </select></div>
+  <div><label class="form-label small mb-0" for="dias">Próximos días</label>
+    <select id="dias" name="dias" class="form-select form-select-sm" onchange="this.form.submit()">
+      {% for d in [7, 14, 30, 60, 90] %}<option value="{{ d }}" {{ 'selected' if horizon == d }}>{{ d }} días</option>{% endfor %}
+    </select></div>
+  <noscript><button class="btn btn-sm btn-primary">Aplicar</button></noscript>
+</form>
+
+<div class="row g-3">
+  <div class="col-lg-9">
+    <div class="card mb-3 border-danger-subtle">
+      <div class="card-header fw-semibold"><i class="fas fa-triangle-exclamation me-1 text-danger" aria-hidden="true"></i>Vencidos · {{ overdue|length }}</div>
+      {% if overdue %}{{ rows_table(overdue, 'Preventivos vencidos') }}
+      {% else %}<div class="card-body text-muted"><i class="fas fa-circle-check text-success me-1" aria-hidden="true"></i>No hay preventivos vencidos.</div>{% endif %}
+    </div>
+    <div class="card">
+      <div class="card-header fw-semibold"><i class="far fa-clock me-1" aria-hidden="true"></i>Próximos {{ horizon }} días · {{ upcoming|length }}</div>
+      {% if upcoming %}{{ rows_table(upcoming, 'Preventivos próximos') }}
+      {% else %}<div class="card-body text-muted">Nada programado en este periodo.</div>{% endif %}
+    </div>
+  </div>
+  <div class="col-lg-3">
+    <div class="card">
+      <div class="card-header fw-semibold">Carga por responsable</div>
+      <ul class="list-group list-group-flush small">
+        {% for who, c in load %}
+        <li class="list-group-item">
+          <div class="d-flex justify-content-between"><strong>{{ who }}</strong><span>{{ c.overdue + c.soon + c.ok }}</span></div>
+          <div class="text-muted">{% if c.overdue %}<span class="text-danger-emphasis">{{ c.overdue }} vencido(s)</span> · {% endif %}{{ c.soon + c.ok }} próximo(s)</div>
+        </li>
+        {% else %}<li class="list-group-item text-muted">Sin preventivos en el periodo.</li>{% endfor %}
+      </ul>
+      <div class="card-footer small text-muted">Periodo: hoy y los próximos {{ horizon }} días, más todo lo vencido.</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

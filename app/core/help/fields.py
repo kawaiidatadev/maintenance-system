@@ -307,6 +307,8 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Configuración
     'config': {
+        'a': 'Primer perfil a comparar.', 'b': 'Segundo perfil a comparar.',
+        'todo': 'Muestra también los módulos donde los dos perfiles son iguales.',
         'borrar': 'Grupo de datos que se borra en el punto cero; desmarcado se conserva.',
         'extra': 'Datos que normalmente se conservan y que también puedes restablecer.',
         'local_password': 'Sólo para quien no tiene cuenta de red: contraseña propia de SAMI (10 caracteres o más, con letras y números). Vacío: entra con su cuenta de red.',
@@ -627,6 +629,8 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Preventivo
     'preventive': {
+        'orden': 'Cómo ordenar la lista: por atraso, por criticidad del equipo o por responsable.',
+        'dias': 'Cuántos días hacia adelante se muestran (lo vencido siempre aparece).',
         'ppe_ok_*': 'Confirma que cuentas con este equipo de protección antes de terminar.',
         'activity_name': 'Nombre de la actividad tal como lo verá quien la ejecuta.',
         'activity_description': 'Qué se hace en la actividad.',

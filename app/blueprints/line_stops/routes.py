@@ -190,11 +190,16 @@ def list_stops():
     stops = query.order_by(LineStop.started_at.desc()).all()
     areas = get_available_areas()
 
+    vista = 'tarjetas' if request.args.get('vista') == 'tarjetas' else 'tabla'
+    cards = []
+    if vista == 'tarjetas':
+        from app.services.cards import line_stop_card
+        cards = [line_stop_card(s) for s in stops[:120]]
     return render_template('line_stops/list.html',
                            stops=stops,
                            areas=areas,
                            status_filter=status_filter,
-                           area_filter=area_filter)
+                           area_filter=area_filter, vista=vista, cards=cards)
 
 
 @line_stops_bp.route('/create', methods=['GET', 'POST'])

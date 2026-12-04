@@ -34,6 +34,8 @@
                 {% set url = doc_url(i.doc_type, i.doc_id) %}{% if url %}<a href="{{ url }}">{{ i.doc_label }}</a>{% else %}{{ i.doc_label }}{% endif %}
                 <div class="small text-muted">{{ i.definition.name if i.definition else '' }}</div></td>
             <td>{{ i.current_level }}/{{ i.total_levels }}<div class="small text-muted">{{ i.current_step.name if i.current_step else '' }}</div>
+                {% set t = i.turn %}{% if t %}<div class="small">Firmas: <strong>{{ t.signed }} de {{ t.required }}</strong></div>
+                <div class="small">{% if t.escalated %}{{ meaning_chip('vencido', 'Ya escaló') }}{% elif t.escalate_at %}{% if t.overdue %}{{ meaning_chip('vencido', 'Plazo vencido') }}{% else %}Escala: {{ format_datetime(t.escalate_at) }}{% endif %}{% else %}<span class="text-muted">No escala</span>{% endif %}</div>{% endif %}
                 {% if i.delegated_to %}<div class="small text-info">delegado a {{ i.delegated_to.username }}</div>{% endif %}</td>
             <td class="text-end">{{ money_fmt(i.amount_base) if (i.amount_base is not none and money_fmt is defined) else ('—' if i.amount_base is none else i.amount_base) }}
                 {% if i.amount_note %}<div class="small text-muted">{{ i.amount_note }}</div>{% endif %}</td>
@@ -42,11 +44,11 @@
             <td>
                 <form method="POST" action="{{ url_for('workflows.approve_decision', instance_id=i.id) }}" class="d-flex flex-wrap gap-1">
                     <input name="comment" class="form-control form-control-sm" placeholder="Comentario">
-                    <button name="decision" value="approve" class="btn btn-sm btn-success" title="Aprobar"><i class="fas fa-check"></i></button>
-                    <button name="decision" value="reject" class="btn btn-sm btn-outline-danger" title="Rechazar (requiere comentario)"><i class="fas fa-times"></i></button>
+                    <button name="decision" value="approve" class="btn btn-sm btn-success" title="Aprobar" aria-label="Aprobar {{ i.doc_label }}"><i class="fas fa-check" aria-hidden="true"></i></button>
+                    <button name="decision" value="reject" class="btn btn-sm btn-outline-danger" title="Rechazar (requiere comentario)" aria-label="Rechazar {{ i.doc_label }} (requiere comentario)"><i class="fas fa-times" aria-hidden="true"></i></button>
                     {% if not i.current_step or i.current_step.allow_delegation %}
                     <select name="user_id" class="form-select form-select-sm" style="max-width:140px"><option value="">Delegar a…</option>{% for u in users if u.id != current_user.id %}<option value="{{ u.id }}">{{ u.username }}</option>{% endfor %}</select>
-                    <button name="decision" value="delegate" class="btn btn-sm btn-outline-secondary" title="Delegar"><i class="fas fa-share"></i></button>
+                    <button name="decision" value="delegate" class="btn btn-sm btn-outline-secondary" title="Delegar" aria-label="Delegar {{ i.doc_label }}"><i class="fas fa-share" aria-hidden="true"></i></button>
                     {% endif %}
                 </form>
             </td>

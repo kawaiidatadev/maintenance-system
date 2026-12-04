@@ -131,6 +131,26 @@ class WorkflowInstance(db.Model):
         return len(self.definition.steps) if self.definition else 0
 
     @property
+    def turn(self):
+        """Quién tiene el turno, cuántas firmas lleva el nivel actual y cuándo escala (o None si ya cerró)."""
+        step = self.current_step
+        if self.state != 'pending' or not step:
+            return None
+        since = self.level_started_at or self.created_at
+        signed = [a for a in self.actions if a.action == 'approve' and a.level == self.current_level
+                  and (not since or not a.created_at or a.created_at >= since)]
+        escalate_at = None
+        if step.escalate_days and since:
+            from datetime import timedelta
+            escalate_at = since + timedelta(days=step.escalate_days)
+        who = self.delegated_to.username if self.delegated_to else step.approver_label
+        return {'who': who, 'delegated': bool(self.delegated_to), 'step': step.name, 'level': self.current_level,
+                'levels': self.total_levels, 'signed': len(signed), 'required': step.required_approvals or 1,
+                'signers': [a.user.username for a in signed if a.user], 'escalate_at': escalate_at,
+                'escalated': bool(self.escalated_level and self.escalated_level >= self.current_level),
+                'overdue': bool(escalate_at and escalate_at < datetime.utcnow())}
+
+    @property
     def age_hours(self):
         end = self.closed_at or datetime.utcnow()
         return round((end - self.created_at).total_seconds() / 3600, 1) if self.created_at else 0

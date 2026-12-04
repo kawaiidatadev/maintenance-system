@@ -1,0 +1,47 @@
+{# Recorrido con carriles por puesto. Uso: {% from '_swimlanes.html' import swimlanes with context %}{{ swimlanes('work_order', order) }} #}
+{% macro swimlanes(entity, record, open=True) -%}
+{% set f = flow_build(entity, record) %}
+{% set hist = flow_history(entity, record) %}
+<section class="sami-flow mb-3" id="flow-{{ entity }}-{{ record.id }}" aria-label="{{ f.title }}">
+  <div class="sami-flow-tools">
+    <strong class="me-2"><i class="fas fa-diagram-project me-1" aria-hidden="true"></i>{{ f.title }}</strong>
+    <span class="small">
+      {% if f.extra %}<span class="sami-status s-{{ 'vencido' if f.current else 'completado' }} me-1"><i class="fas fa-stopwatch" aria-hidden="true"></i>{{ f.extra[0] }}: {{ f.extra[1] }}</span>{% endif %}
+      {% if f.current %}<strong>Paso actual:</strong> {{ f.current }}{% if f.who_role %} · le toca a <strong>{{ f.who or f.who_role }}</strong>{% endif %}{% if f.next %} · próxima acción: <strong>{{ f.next }}</strong>{% endif %}
+      {% else %}<strong>Resultado:</strong> {{ f.result or '—' }}{% endif %}
+      · {{ f.done_count }} paso(s) completado(s)
+    </span>
+    <div class="ms-auto d-flex flex-wrap gap-1 align-items-center">
+      <input type="search" class="form-control form-control-sm" style="width:150px" placeholder="Buscar paso" aria-label="Buscar paso en el recorrido"
+             oninput="(function(q,root){q=q.trim().toLowerCase();root.querySelectorAll('.sami-node').forEach(function(n){n.style.outline=q&&n.textContent.toLowerCase().indexOf(q)>=0?'3px solid var(--bs-warning)':'';});})(this.value, this.closest('.sami-flow'))">
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="this.closest('.sami-flow').classList.toggle('compact'); this.textContent = this.closest('.sami-flow').classList.contains('compact') ? 'Ver todo' : 'Sólo el recorrido';">Sólo el recorrido</button>
+      {% if f.current %}<button type="button" class="btn btn-sm btn-outline-primary" onclick="var n=this.closest('.sami-flow').querySelector('.sami-node.current'); if(n){n.scrollIntoView({behavior:'smooth',block:'center',inline:'center'}); n.focus();}">Volver al paso actual</button>{% endif %}
+    </div>
+  </div>
+  <div class="sami-lanes" style="--cols: {{ f.cols }}">
+    {% for lane in f.lanes %}
+    <div class="sami-swim">
+      <div class="sami-swim-head"><strong>{{ lane.name }}</strong><span class="text-muted">{{ lane.hint }}</span>{% if lane.turn %}<span class="badge text-bg-primary d-block mt-1">Tiene el turno</span>{% endif %}</div>
+      <div class="sami-swim-body" style="--cols: {{ f.cols }}">
+        {% for n in lane.nodes %}
+        <div class="sami-node {{ n.state }} {{ 'decision' if n.kind == 'decision' }}" style="grid-column: {{ n.col }}" tabindex="0"
+             aria-label="{{ n.text }}: {{ n.state_text }}"{% if n.state == 'current' %} aria-current="step"{% endif %}>
+          <span class="n-state">{% if n.state == 'done' %}<i class="fas fa-check me-1" aria-hidden="true"></i>{% elif n.state == 'current' %}<i class="fas fa-location-dot me-1" aria-hidden="true"></i>{% endif %}{{ n.state_text }}{{ ' · decisión' if n.kind == 'decision' }}</span>
+          {{ n.text }}
+          {% if n.outs %}<div class="n-out">{% for label, dest, taken in n.outs %}<span class="{{ 'taken' if taken }}">{{ '✔ ' if taken }}{{ label }}</span>{% endfor %}</div>{% endif %}
+          {% if n.state == 'current' %}<div class="n-who"><i class="fas fa-user me-1" aria-hidden="true"></i>{{ f.who or f.who_role }}{% if f.next %} · {{ f.next }}{% endif %}</div>{% endif %}
+          {% if n.kind not in ('end', 'alt') and not loop.last %}<span class="n-arrow" aria-hidden="true">▶</span>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <details class="sami-flow-hist" {{ 'open' if open and hist }}>
+    <summary>Historial: quién, cuándo, decisión y comentario ({{ hist|length }})</summary>
+    {% if hist %}<ol class="ps-0 mt-2 mb-0">{% for when, who, what, note in hist %}
+      <li><strong>{{ what }}</strong> · {{ format_datetime(when) if when }}{% if who %} · {{ who }}{% endif %}{% if note %}<br><span class="text-muted">«{{ note }}»</span>{% endif %}</li>{% endfor %}</ol>
+    {% else %}<p class="small text-muted mb-0 mt-2">Aún no hay cambios registrados.</p>{% endif %}
+  </details>
+</section>
+{%- endmacro %}

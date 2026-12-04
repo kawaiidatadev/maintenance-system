@@ -11,7 +11,7 @@ Endpoints JSON que alimentan la página ``preventive.calendar``:
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from flask import Response, jsonify, request, url_for
+from flask import Response, jsonify, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import db
@@ -22,7 +22,7 @@ from app.services import schedule_service
 MANAGERS = ('admin', 'supervisor')
 COLORS = {
     'overdue': '#dc3545',
-    'soon': '#f0a500',
+    'soon': '#9ec5fe',   # azul tranquilo: «se acerca» no es una alerta (sólo «vencida» usa rojo)
     'ok': '#198754',
     'projected': '#7fbf9a',
     'work_order': '#0d6efd',
@@ -142,6 +142,40 @@ def _visible():
 # ---------------------------------------------------------------------------
 # Eventos
 # ---------------------------------------------------------------------------
+@preventive_bp.route('/planner/lista')
+@login_required
+def planner_list():
+    """El calendario como lista: vencidos primero, luego próximos; por atraso, criticidad o responsable."""
+    today = datetime.utcnow().date()
+    horizon = max(7, min(120, request.args.get('dias', type=int) or 30))
+    order = request.args.get('orden', 'atraso')
+    rows = []
+    for s in _visible():
+        if not s.next_due_date or not s.group or not s.equipment:
+            continue
+        p = _schedule_payload(s, today)
+        if p['days_left'] > horizon:
+            continue
+        p['criticality'] = s.equipment.criticality or '—'
+        rows.append(p)
+    crit_rank = {'A': 0, 'B': 1, 'C': 2}
+    keys = {
+        'atraso': lambda r: (r['days_left'], crit_rank.get(r['criticality'], 3)),
+        'criticidad': lambda r: (crit_rank.get(r['criticality'], 3), r['days_left']),
+        'responsable': lambda r: ((r['responsible'] or 'zzz').lower(), r['days_left']),
+    }
+    rows.sort(key=keys.get(order, keys['atraso']))
+    overdue = [r for r in rows if r['status'] == 'overdue']
+    upcoming = [r for r in rows if r['status'] != 'overdue']
+    load = {}
+    for r in rows:
+        d = load.setdefault(r['responsible'] or 'Sin responsable', {'overdue': 0, 'soon': 0, 'ok': 0})
+        d[r['status'] if r['status'] in d else 'ok'] += 1
+    load = sorted(load.items(), key=lambda kv: (-kv[1]['overdue'], -(kv[1]['soon'] + kv[1]['ok'])))
+    return render_template('preventive/planner_list.html', overdue=overdue, upcoming=upcoming, load=load, order=order,
+                           horizon=horizon, today=today)
+
+
 @preventive_bp.route('/planner/feed')
 @login_required
 def calendar_feed():

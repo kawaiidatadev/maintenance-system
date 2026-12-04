@@ -25,12 +25,12 @@ from app import db
 # ---------------------------------------------------------------------------
 STATES = {
     'work_order': {
-        'open': ('Pendiente', 'secondary'), 'assigned': ('Asignada', 'info'), 'in_progress': ('En ejecución', 'primary'),
+        'open': ('Por asignar', 'secondary'), 'assigned': ('Asignada', 'info'), 'in_progress': ('En ejecución', 'primary'),
         'completed': ('Terminada · por validar', 'warning'), 'closed': ('Cerrada', 'success'), 'cancelled': ('Cancelada', 'dark'),
     },
     'incident': {
-        'new': ('Nueva', 'primary'), 'review': ('En revisión', 'info'), 'converted': ('Convertida a OT', 'success'),
-        'closed': ('Cerrada', 'secondary'), 'discarded': ('Descartada', 'dark'),
+        'new': ('Nuevo', 'secondary'), 'review': ('En revisión', 'primary'), 'converted': ('Convertido en OT', 'success'),
+        'closed': ('Cerrado', 'success'), 'discarded': ('Descartado', 'dark'),
     },
     'equipment': {
         'Operativo': ('Operativo', 'success'), 'Mantenimiento': ('En mantenimiento', 'warning'),
@@ -146,6 +146,9 @@ def install(app):
 
 
 def state_badge(entity, value):
+    from app.core import status_catalog
+    if entity in status_catalog.CATALOG:            # mismo texto, icono y color en todo el sistema
+        return status_catalog.status_chip(entity, value)
     label, color = state_label(entity, value)
     return Markup(f'<span class="badge text-bg-{escape(color)}">{escape(label)}</span>')
 

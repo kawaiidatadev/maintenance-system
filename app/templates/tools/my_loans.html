@@ -1,19 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Mis préstamos{% endblock %}
-{% block content %}
-<h2 class="mb-3"><i class="fas fa-hand-holding me-2"></i>Herramientas en mi poder</h2>
-<div class="card">
-    <ul class="list-group list-group-flush">
-    {% for u in loans %}
-        <li class="list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <span><a href="{{ url_for('tools.view', id=u.tool.id) }}"><strong>{{ u.tool.code }}</strong> {{ u.tool.name }}</a> · {{ u.quantity }} pza · desde {{ format_datetime(u.created_at) }}
-                {% if u.created_at < overdue_before %}<span class="badge bg-danger">vencido (máx. {{ max_days }} días)</span>{% endif %}</span>
-            <form method="POST" action="{{ url_for('tools.checkin', usage_id=u.id) }}" class="d-flex gap-1">
-                <select name="condition" class="form-select form-select-sm"><option>OK</option><option>Dañada</option></select>
-                <button class="btn btn-sm btn-success">Devolver</button>
-            </form>
-        </li>
-    {% else %}<li class="list-group-item text-muted">No tienes herramientas en préstamo.</li>{% endfor %}
-    </ul>
+{% block title %}Préstamos de herramientas{% endblock %}
+{% macro loan_table(items, mine, caption) -%}
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle mb-0">
+  <caption class="visually-hidden">{{ caption }}</caption>
+  <thead class="table-light"><tr><th scope="col">Herramienta</th><th scope="col">Responsable</th><th scope="col">Desde</th><th scope="col">Fecha límite</th><th scope="col">Devolución</th>{% if mine %}<th scope="col" class="text-end">Devolver</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for u in items %}{% set due = u.created_at + due_delta %}
+  <tr>
+    <td><a href="{{ url_for('tools.view', id=u.tool.id) }}"><strong>{{ u.tool.code }}</strong></a> {{ u.tool.name }}<div class="small text-muted">{{ u.quantity }} pza</div></td>
+    <td>{{ person(u.user) if u.user else '—' }}</td>
+    <td class="small">{{ format_datetime(u.created_at) }}</td>
+    <td class="small">{{ format_datetime(due) }}</td>
+    <td>{% if due < now %}{{ meaning_chip('vencido', 'Vencida hace ' ~ ((now - due).days or 1) ~ ' d') }}
+        {% else %}{{ meaning_chip('en_curso', 'En préstamo') }} <span class="small text-muted">quedan {{ (due - now).days }} d</span>{% endif %}</td>
+    {% if mine %}<td class="text-end">
+      <form method="POST" action="{{ url_for('tools.checkin', usage_id=u.id) }}" class="d-inline-flex gap-1">
+        <select name="condition" class="form-select form-select-sm" aria-label="Estado en que la devuelves"><option value="OK">Buen estado</option><option value="Dañada">Dañada</option></select>
+        <button class="btn btn-sm btn-success">Devolver</button>
+      </form></td>{% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
 </div>
+{%- endmacro %}
+{% block content %}
+<h2 class="mb-1"><i class="fas fa-hand-holding me-2" aria-hidden="true"></i>Préstamos de herramientas</h2>
+<p class="small text-muted mb-3">Cada préstamo dice quién la tiene, hasta cuándo y si ya se pasó del plazo ({{ max_days }} días como máximo).</p>
+<div class="card mb-3">
+  <div class="card-header fw-semibold">En mi poder · {{ loans|length }}</div>
+  {% if loans %}{{ loan_table(loans, True, 'Herramientas en mi poder') }}
+  {% else %}<div class="card-body text-muted"><i class="fas fa-circle-check text-success me-1" aria-hidden="true"></i>No tienes herramientas en préstamo. <a href="{{ url_for('tools.index') }}">Ver herramientas disponibles</a></div>{% endif %}
+</div>
+{% if others %}
+<div class="card">
+  <div class="card-header fw-semibold">Prestadas a otras personas · {{ others|length }}</div>
+  {{ loan_table(others, False, 'Herramientas prestadas a otras personas') }}
+</div>
+{% endif %}
 {% endblock %}

@@ -2,6 +2,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sistema de Mantenimiento</title>
     <style>
         body {
@@ -81,6 +82,12 @@
             color: #666;
             border-top: 1px solid #ddd;
         }
+        .sami-mail-card { border: 1px solid #d6dde6; border-radius: 10px; margin: 0 0 22px; width: 100%; border-collapse: separate; }
+        .sami-mail-card td { padding: 6px 14px; font-size: 14px; color: #222; vertical-align: top; }
+        .sami-mail-card .k { color: #555; width: 38%; font-size: 13px; }
+        .sami-mail-state { display: inline-block; padding: 2px 10px; border-radius: 12px; border: 1px solid #8a96a6; font-weight: 600; font-size: 13px; }
+        @media (max-width: 600px) { .content { padding: 18px; } .header { padding: 20px 14px; } .header h1 { font-size: 20px; }
+            .info-label { display: block; width: auto; } .sami-mail-card .k { width: 45%; } }
         hr {
             margin: 20px 0;
             border: none;
@@ -95,6 +102,17 @@
             <p>Notificación de mantenimiento</p>
         </div>
         <div class="content">
+            {% if card is defined and card %}
+            {# Misma tarjeta que en la pantalla: título, estado (texto), responsable actual, vencimiento y enlace directo #}
+            <table class="sami-mail-card" role="presentation" cellspacing="0" cellpadding="0">
+                <tr><td colspan="2" style="padding-top:12px"><strong style="font-size:16px">{{ card.title }}</strong>{% if card.subtitle %}<br><span style="color:#555;font-size:13px">{{ card.subtitle }}</span>{% endif %}</td></tr>
+                <tr><td class="k">Estado</td><td><span class="sami-mail-state">{{ card.icon or '' }} {{ card.status }}</span></td></tr>
+                <tr><td class="k">Responsable actual</td><td>{{ card.responsible or 'Sin responsable' }}</td></tr>
+                {% if card.next %}<tr><td class="k">Lo que sigue</td><td>{{ card.next }}</td></tr>{% endif %}
+                <tr><td class="k">Vencimiento</td><td>{{ card.due or 'Sin plazo' }}</td></tr>
+                {% if card.link %}<tr><td colspan="2" style="padding-bottom:14px"><a href="{{ card.link }}" class="button" style="margin-top:8px;color:#ffffff">{{ card.action or 'Abrir en SAMI' }}</a></td></tr>{% endif %}
+            </table>
+            {% endif %}
             {% block content %}{% endblock %}
         </div>
         <div class="footer">

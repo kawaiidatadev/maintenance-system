@@ -46,6 +46,7 @@
                 {% if pc.can_drag %}<strong>Arrastra un preventivo para reprogramarlo.</strong>{% endif %}</div>
         </div>
         <div class="d-flex gap-2 no-print">
+            <a class="btn btn-light btn-sm" href="{{ url_for('preventive.planner_list') }}"><i class="fas fa-list-ol me-1" aria-hidden="true"></i>Ver como lista</a>
             <button class="btn btn-light btn-sm" id="btnToday"><i class="fas fa-crosshairs me-1"></i>Hoy</button>
             <a class="btn btn-light btn-sm" href="{{ url_for('preventive.calendar_ics') }}" title="Importar en Outlook / Google Calendar"><i class="fas fa-calendar-plus me-1"></i>Exportar .ics</a>
             <button class="btn btn-light btn-sm" onclick="window.print()"><i class="fas fa-print me-1"></i>Imprimir</button>

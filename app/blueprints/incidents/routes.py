@@ -37,9 +37,14 @@ def index():
     incidents = query.order_by(Incident.created_at.desc()).limit(500).all()
     incidents.sort(key=lambda i: (not i.is_open, -i.priority_rank, -(i.created_at.timestamp() if i.created_at else 0)))
     counts = {key: Incident.query.filter_by(status=key).count() for key in STATUSES}
+    vista = 'tarjetas' if request.args.get('vista') == 'tarjetas' else 'tabla'
+    cards = []
+    if vista == 'tarjetas':
+        from app.services.cards import incident_cards
+        cards = incident_cards(incidents[:120])
     return render_template('incidents/list.html', incidents=incidents, statuses=STATUSES, priorities=PRIORITIES,
                            counts=counts, equipments=Equipment.query.order_by(Equipment.code).all(),
-                           current_status=status)
+                           current_status=status, vista=vista, cards=cards)
 
 
 @incidents_bp.route('/new', methods=['GET', 'POST'])

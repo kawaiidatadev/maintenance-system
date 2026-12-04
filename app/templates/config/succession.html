@@ -16,7 +16,7 @@
             <ul class="list-group list-group-flush">
             {% for r in admins %}<li class="list-group-item d-flex justify-content-between align-items-center gap-2">
                 <span><strong>{{ r.user.full_name or r.user.username }}</strong><span class="d-block small text-muted">{{ r.user.username }} · {{ r.reason }}</span></span>
-                <span class="badge text-bg-{{ 'success' if r.available else 'danger' }}">{{ 'Disponible' if r.available else 'Ausente' }}</span></li>
+                {{ meaning_chip('completado', 'Disponible') if r.available else meaning_chip('vencido', 'Ausente') }}</li>
             {% else %}<li class="list-group-item text-muted">Ninguna.</li>{% endfor %}
             </ul>
             <div class="card-body pt-2 small">Para agregar otra persona: <a href="{{ url_for('config.users') }}">Usuarios</a> › perfil <strong>Administrador</strong>. Es lo mejor: dos personas con el cargo.</div>
@@ -27,13 +27,14 @@
                 <p class="small">No tienen permisos especiales hoy. Sólo si <strong>ningún</strong> administrador está disponible{% if days %} (cuenta dada de baja en la red, o {{ days }} días sin entrar){% else %} (cuenta dada de baja en la red){% endif %}, al primero de la lista se le ofrece asumir el cargo al iniciar sesión; si tampoco está, al siguiente. <a href="{{ url_for('config.section', key='sucesion_plazo') }}">Cambiar el plazo</a></p>
                 {% for s in line %}
                 <div class="d-flex align-items-center gap-2 border-bottom py-2">
-                    <span class="badge text-bg-secondary">{{ loop.index }}</span>
+                    <span class="badge rounded-pill text-bg-primary fs-6" aria-label="Turno {{ loop.index }}">{{ loop.index }}</span>
                     <span class="flex-grow-1"><strong>{{ s.user.full_name or s.user.username }}</strong>{% if s.notes %}<span class="d-block small text-muted">{{ s.notes }}</span>{% endif %}
-                        {% if s.user.role == 'admin' %}<span class="badge text-bg-info">Ya es administrador</span>{% elif not s.user.is_active %}<span class="badge text-bg-danger">Cuenta desactivada</span>{% endif %}</span>
+                        <span class="d-block mt-1">{% if s.user.role == 'admin' %}{{ meaning_chip('completado', 'Ya es administrador') }}{% elif not s.user.is_active %}{{ meaning_chip('cancelado', 'Cuenta desactivada: se salta') }}{% else %}{{ meaning_chip('pendiente', 'Disponible') }}{% endif %}
+                        <span class="small text-muted ms-1">{% if loop.first %}Se le ofrece primero{% else %}Se le ofrece si el n.° {{ loop.index - 1 }} tampoco está{% endif %}</span></span></span>
                     <form method="POST" class="d-flex gap-1"><input type="hidden" name="row_id" value="{{ s.id }}">
-                        <button class="btn btn-sm btn-outline-secondary" name="action" value="up" title="Subir" {{ 'disabled' if loop.first }}><i class="fas fa-arrow-up"></i></button>
-                        <button class="btn btn-sm btn-outline-secondary" name="action" value="down" title="Bajar" {{ 'disabled' if loop.last }}><i class="fas fa-arrow-down"></i></button>
-                        <button class="btn btn-sm btn-outline-danger" name="action" value="remove" title="Quitar de la lista"><i class="fas fa-times"></i></button></form>
+                        <button class="btn btn-sm btn-outline-secondary" name="action" value="up" title="Subir" aria-label="Subir a {{ s.user.username }}" {{ 'disabled' if loop.first }}><i class="fas fa-arrow-up" aria-hidden="true"></i></button>
+                        <button class="btn btn-sm btn-outline-secondary" name="action" value="down" title="Bajar" aria-label="Bajar a {{ s.user.username }}" {{ 'disabled' if loop.last }}><i class="fas fa-arrow-down" aria-hidden="true"></i></button>
+                        <button class="btn btn-sm btn-outline-danger" name="action" value="remove" title="Quitar de la lista" aria-label="Quitar a {{ s.user.username }} de la lista"><i class="fas fa-times" aria-hidden="true"></i></button></form>
                 </div>
                 {% else %}<p class="text-muted">Aún no hay sucesores.</p>{% endfor %}
                 <form method="POST" class="mt-3">

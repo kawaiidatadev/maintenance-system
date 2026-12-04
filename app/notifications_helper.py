@@ -12,6 +12,27 @@ from flask import url_for
 from flask_login import current_user
 
 
+def _mail_card(event_type, related_id, link):
+    """Tarjeta común del correo (misma estructura que en pantalla). None si no aplica."""
+    try:
+        from app.core import status_catalog as sc
+        if event_type.startswith('work_order_') and related_id:
+            from app.models.work_order import WorkOrder
+            o = WorkOrder.query.get(related_id)
+            if not o:
+                return None
+            label, meaning, who, nxt = sc.info('work_order', o.status)
+            icon = {'vencido': '⚠️', 'completado': '✅', 'en_curso': '🛠️', 'en_espera': '⏳', 'cancelado': '⛔'}.get(meaning, '🕒')
+            due = o.priority_due_at.strftime('%d/%m/%Y %H:%M') if getattr(o, 'priority_due_at', None) else None
+            eq = f'{o.equipment.code} · {o.equipment.name}' if o.equipment else ''
+            return {'title': f'OT {o.number}', 'subtitle': eq, 'status': label, 'icon': icon,
+                    'responsible': sc.person(o.assigned_to) if o.assigned_to else None, 'next': nxt and f'{nxt} ({who})',
+                    'due': due, 'link': link, 'action': 'Abrir la orden'}
+    except Exception:   # noqa: BLE001
+        return None
+    return None
+
+
 def create_notification(user_id, title, message, event_type, related_id=None, link=None):
     """
     Crea una notificación usando el event_type (debe existir en notification_rules).
@@ -168,7 +189,7 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
                 link = f"/equipment/{related_id}"
         elif event_type.startswith('line_stop_'):
             try:
-                link = url_for('line_stops.detail_stop', id=related_id, _external=True)
+                link = url_for('line_stops.detail', id=related_id, _external=True)
             except:
                 link = f"/line-stops/{related_id}"
         elif event_type.startswith('preventive_'):
@@ -236,6 +257,7 @@ def create_notification(user_id, title, message, event_type, related_id=None, li
         'user_name': user_obj.username if user_obj else 'Usuario',
         'link': link
     }
+    template_data['card'] = _mail_card(event_type, related_id, link)
 
     if event_type == 'work_order_assigned' and related_id:
         order = WorkOrder.query.get(related_id)

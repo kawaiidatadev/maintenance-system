@@ -2,23 +2,49 @@
 {% block title %}Documentos · {{ equipment.code }}{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <h2 class="mb-0"><i class="fas fa-folder-open me-2"></i>Expediente de {{ equipment.code }} · {{ equipment.name }}</h2>
+    <h2 class="mb-0"><i class="fas fa-folder-open me-2" aria-hidden="true"></i>Expediente de {{ equipment.code }} · {{ equipment.name }}</h2>
     <div class="d-flex gap-2">
         {% if can_manage %}
-        <form method="POST" action="{{ url_for('documents.generate_plan', equipment_id=equipment.id) }}"><button class="btn btn-outline-success"><i class="fas fa-magic me-1"></i>Generar plan</button></form>
+        <form method="POST" action="{{ url_for('documents.generate_plan', equipment_id=equipment.id) }}"><button class="btn btn-outline-success"><i class="fas fa-magic me-1" aria-hidden="true"></i>Generar plan</button></form>
         {% endif %}
-        <a href="{{ url_for('documents.create', equipment_id=equipment.id) }}" class="btn btn-primary"><i class="fas fa-plus me-1"></i>Agregar documento</a>
+        <a href="{{ url_for('documents.create', equipment_id=equipment.id) }}" class="btn btn-primary"><i class="fas fa-plus me-1" aria-hidden="true"></i>Agregar documento</a>
         <a href="{{ url_for('equipment.view_equipment', id=equipment.id) }}" class="btn btn-outline-secondary">Equipo</a>
     </div>
 </div>
-<div class="list-group">
-{% for d in documents %}
-    <a href="{{ url_for('documents.view', id=d.id) }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
-        <span><i class="fas {{ d.section_icon }} me-2"></i>{{ d.title }} <span class="text-muted small">· {{ d.section_label }}</span></span>
-        <span class="badge bg-light text-dark border">v{{ d.current.version if d.current else '—' }}</span>
-    </a>
-{% else %}
-    <div class="list-group-item text-muted">Este equipo aún no tiene documentos archivados.</div>
-{% endfor %}
+
+{# Primero lo que falta o hay que revisar; después el detalle por tipo #}
+<div class="row g-3 mb-3">
+  <div class="col-md-6"><div class="card h-100 {{ 'border-warning-subtle' if missing }}"><div class="card-body">
+    <h3 class="h6"><i class="fas fa-clipboard-question me-1" aria-hidden="true"></i>Qué falta en el expediente</h3>
+    {% if missing %}<ul class="mb-0 ps-3">{% for k, label in missing %}<li>{{ meaning_chip('en_espera', 'Falta') }} {{ label }}</li>{% endfor %}</ul>
+    {% else %}<p class="mb-0 text-muted"><i class="fas fa-circle-check text-success me-1" aria-hidden="true"></i>Tiene lo básico: manual{{ ', plan' if 'plans' in grouped }}{{ ' y seguridad' if 'safety' in grouped }}.</p>{% endif %}
+  </div></div></div>
+  <div class="col-md-6"><div class="card h-100"><div class="card-body">
+    <h3 class="h6"><i class="fas fa-calendar-xmark me-1" aria-hidden="true"></i>Vigencia</h3>
+    {% if stale %}<p class="small mb-1">Sin actualizar en más de un año (revisar si sigue vigente):</p>
+      <ul class="mb-0 ps-3 small">{% for d in stale %}<li><a href="{{ url_for('documents.view', id=d.id) }}">{{ d.title }}</a> · v{{ d.current.version }} del {{ format_date(d.current.uploaded_at) if format_date is defined else d.current.uploaded_at.strftime('%d/%m/%Y') }}</li>{% endfor %}</ul>
+    {% else %}<p class="mb-0 text-muted">{{ documents|length }} documento(s); ninguno con más de un año sin actualizar.</p>{% endif %}
+  </div></div></div>
 </div>
+
+{% for sec in order %}
+<div class="card mb-3">
+  <div class="card-header fw-semibold"><i class="fas {{ sections[sec][1] }} me-1" aria-hidden="true"></i>{{ sections[sec][0] }} · {{ grouped[sec]|length }}</div>
+  <div class="list-group list-group-flush">
+  {% for d in grouped[sec] %}
+    <a href="{{ url_for('documents.view', id=d.id) }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2">
+        <span>{{ d.title }}{% if d.current and d.current.uploaded_at and d.current.uploaded_at < stale_before %} <span class="sami-flag"><i class="fas fa-clock" aria-hidden="true"></i>Revisar vigencia</span>{% endif %}</span>
+        <span class="small text-muted text-nowrap">v{{ d.current.version if d.current else '—' }}{% if d.current and d.current.uploaded_at %} · {{ d.current.uploaded_at.strftime('%d/%m/%Y') }}{% endif %}</span>
+    </a>
+  {% endfor %}
+  </div>
+</div>
+{% else %}
+<div class="card"><div class="card-body text-center py-5">
+  <i class="fas fa-folder-open fa-2x text-muted mb-2" aria-hidden="true"></i>
+  <p class="mb-1 fw-semibold">Este equipo aún no tiene documentos archivados.</p>
+  <p class="small text-muted">Empieza por el manual del fabricante; el plan de mantenimiento se genera solo.</p>
+  <a href="{{ url_for('documents.create', equipment_id=equipment.id) }}" class="btn btn-primary btn-sm">Agregar documento</a>
+</div></div>
+{% endfor %}
 {% endblock %}

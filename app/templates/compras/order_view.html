@@ -3,7 +3,7 @@
 {% block content %}
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('compras.orders') }}">Órdenes de compra</a></li><li class="breadcrumb-item active">{{ po.number }}</li></ol></nav>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-  <h2 class="mb-0 me-auto"><i class="fas fa-file-invoice me-2"></i>{{ po.number }} <span class="badge bg-{{ po.status_info[1] }} fs-6 align-middle">{{ po.status_info[0] }}</span></h2>
+  <h2 class="mb-0 me-auto"><i class="fas fa-file-invoice me-2"></i>{{ po.number }} {{ status_chip('purchase', po.status) }}</h2>
   <a class="btn btn-outline-success" href="{{ url_for('compras.order_export', po_id=po.id) }}" data-no-loader><i class="fas fa-file-excel me-1"></i>Excel</a>
   {% if has_perm('purchasing', 'aprobar') %}
     {% if po.status == 'borrador' %}<form method="POST" action="{{ url_for('compras.order_status', po_id=po.id) }}"><button class="btn btn-outline-primary" name="accion" value="solicitar">Solicitar</button></form>{% endif %}
@@ -68,11 +68,5 @@
     <tr><td>{{ format_datetime(m.created_at) if m.created_at }}</td><td>{{ m.spare_part.code if m.spare_part }}</td><td class="text-end">{{ '%g'|format(m.quantity|float) }}</td><td>{{ m.warehouse }}</td></tr>{% endfor %}</tbody></table>
 </div></div>
 {% endif %}
-<div class="card mb-3"><div class="card-body">
-  <h6><i class="fas fa-clock-rotate-left me-1"></i>Historial de la orden</h6>
-  {% set hist = po.history() %}
-  {% if hist %}<ul class="list-unstyled small mb-0">{% for when, what, who, note in hist %}
-    <li class="border-start border-2 ps-2 mb-1"><strong>{{ what }}</strong> · {{ format_datetime(when) if when }}{% if who %} · {{ who.full_name or who.username }}{% endif %}{% if note %}<br><span class="text-muted">{{ note }}</span>{% endif %}</li>{% endfor %}</ul>
-  {% else %}<p class="small text-muted mb-0">Sin cambios registrados.</p>{% endif %}
-</div></div>
+{% from '_swimlanes.html' import swimlanes with context %}{{ swimlanes('purchase', po) }}
 {% endblock %}

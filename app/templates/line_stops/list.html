@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% from '_record_card.html' import record_card with context %}
 <div class="card shadow-lg border-0">
     <div class="card-header bg-gradient-danger text-white d-flex justify-content-between align-items-center flex-wrap gap-2" style="background: linear-gradient(135deg, #dc3545 0%, #b02a37 100%);">
         <h4 class="mb-0 fw-semibold"><i class="fas fa-stop-circle me-2"></i> GESTIÓN DE PAROS DE LÍNEA</h4>
@@ -53,12 +54,24 @@
             </div>
         </div>
 
+        {% set args = request.args.to_dict() %}
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <span class="small text-muted me-auto">{{ stops|length }} paro(s) con estos filtros</span>
+            <div class="btn-group btn-group-sm" role="group" aria-label="Cómo ver la lista">
+                {% set _ = args.update({'vista': 'tabla'}) %}<a class="btn btn-outline-secondary {{ 'active' if vista == 'tabla' }}" href="{{ url_for('line_stops.list_stops', **args) }}"><i class="fas fa-table-list me-1" aria-hidden="true"></i>Tabla</a>
+                {% set _ = args.update({'vista': 'tarjetas'}) %}<a class="btn btn-outline-secondary {{ 'active' if vista == 'tarjetas' }}" href="{{ url_for('line_stops.list_stops', **args) }}"><i class="fas fa-grip me-1" aria-hidden="true"></i>Tarjetas</a>
+            </div>
+        </div>
+        {% if vista == 'tarjetas' %}
+        {% if cards %}<div class="sami-cards-grid">{% for c in cards %}{{ record_card(c) }}{% endfor %}</div>
+        {% else %}<div class="text-center text-muted py-5"><i class="fas fa-circle-check fa-2x text-success mb-2" aria-hidden="true"></i><p class="mb-0">No hay paros con estos filtros.</p></div>{% endif %}
+        {% else %}
         <!-- Tabla elegante -->
         <div class="table-responsive">
             <table class="table table-hover align-middle">
                 <thead class="table-light border-bottom-2">
                     <tr class="text-secondary text-uppercase fw-semibold small">
-                        <th class="border-0">ID</th>
+                        <th class="border-0" scope="col">ID</th>
                         <th class="border-0">Área</th>
                         <th class="border-0">Iniciado por</th>
                         <th class="border-0">Fecha inicio</th>
@@ -89,26 +102,8 @@
                             {% if minutes > 0 %}{{ minutes }}m {% endif %}
                             {{ seconds }}s
                         </td>
-                        <td>
-                            {% if status_lower == 'pending' %}
-                                <span class="badge bg-warning text-dark px-3 py-2 rounded-pill">
-                                    <i class="fas fa-hourglass-half me-1"></i> Pendiente
-                                </span>
-                            {% elif status_lower == 'confirmed' %}
-                                <span class="badge bg-info px-3 py-2 rounded-pill">
-                                    <i class="fas fa-check-circle me-1"></i> Confirmado
-                                </span>
-                            {% elif status_lower == 'resolved' %}
-                                <span class="badge bg-success px-3 py-2 rounded-pill">
-                                    <i class="fas fa-check-double me-1"></i> Resuelto
-                                </span>
-                            {% elif status_lower == 'discarded' %}
-                                <span class="badge bg-secondary px-3 py-2 rounded-pill">
-                                    <i class="fas fa-times-circle me-1"></i> Descartado
-                                </span>
-                            {% else %}
-                                <span class="badge bg-dark">{{ stop.status.value }}</span>
-                            {% endif %}
+                        <td>{{ status_chip('line_stop', stop.status) }}
+                            {% set inf = status_info('line_stop', stop.status) %}{% if inf[3] %}<small class="text-muted d-block">Sigue: {{ inf[3] }}</small>{% endif %}
                         </td>
                         <td>
                             <div class="d-flex flex-column gap-1">
@@ -177,27 +172,15 @@
                 </tbody>
             </table>
         </div>
+        {% endif %}
 
         <!-- Leyenda elegante -->
         <div class="card mt-4 border-0 bg-light">
             <div class="card-body py-3">
                 <div class="row text-center">
-                    <div class="col-md-3">
-                        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill"><i class="fas fa-hourglass-half me-1"></i> Pendiente</span>
-                        <small class="text-muted d-block mt-1">Esperando validación del supervisor</small>
-                    </div>
-                    <div class="col-md-3">
-                        <span class="badge bg-info px-3 py-2 rounded-pill"><i class="fas fa-check-circle me-1"></i> Confirmado</span>
-                        <small class="text-muted d-block mt-1">Validado por supervisor, esperando gerente</small>
-                    </div>
-                    <div class="col-md-3">
-                        <span class="badge bg-success px-3 py-2 rounded-pill"><i class="fas fa-check-double me-1"></i> Resuelto</span>
-                        <small class="text-muted d-block mt-1">Paro finalizado, línea operando</small>
-                    </div>
-                    <div class="col-md-3">
-                        <span class="badge bg-secondary px-3 py-2 rounded-pill"><i class="fas fa-times-circle me-1"></i> Descartado</span>
-                        <small class="text-muted d-block mt-1">No fue un paro real o cancelado</small>
-                    </div>
+                    {% for st, txt in [('PENDING', 'Esperando validación del supervisor'), ('CONFIRMED', 'Supervisor confirmó; mantenimiento lo atiende'), ('RESOLVED', 'Paro finalizado, línea operando'), ('DISCARDED', 'No fue un paro real (con motivo)')] %}
+                    <div class="col-md-3">{{ status_chip('line_stop', st) }}<small class="text-muted d-block mt-1">{{ txt }}</small></div>
+                    {% endfor %}
                 </div>
             </div>
         </div>

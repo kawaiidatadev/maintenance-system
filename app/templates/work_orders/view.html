@@ -6,14 +6,16 @@
     <div class="col-md-10 mx-auto">
         <div class="card">
             <div class="card-header">
-                <h4><i class="fas fa-clipboard-list"></i> OT: {{ order.number }}</h4>
-                {% if order.work_type == 'preventive' %}
-                <span class="badge bg-success float-end">Mantenimiento Preventivo</span>
-                {% else %}
-                <span class="badge bg-primary float-end">Mantenimiento Correctivo</span>
-                {% endif %}
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                <h4 class="mb-0 me-auto"><i class="fas fa-clipboard-list" aria-hidden="true"></i> OT: {{ order.number }}</h4>
+                {{ status_chip('work_order', order.status) }}
+                {% if order.work_type == 'corrective' %}{{ priority_chip(order.priority_level) }}{% endif %}
+                {{ sla_chip(order.priority_due_at, order.status in ('completed', 'closed', 'cancelled')) }}
+                <span class="small text-muted">{{ 'Preventivo' if order.work_type == 'preventive' else 'Correctivo' }}</span>
+                </div>
             </div>
             <div class="card-body">
+                {% from '_swimlanes.html' import swimlanes with context %}{{ swimlanes('work_order', order, open=False) }}
                 {% include 'work_orders/_roadmap_panel.html' %}
                 {% include 'work_orders/_external_services_panel.html' %}
                 <!-- ============================================ -->
@@ -48,21 +50,8 @@
                     </div>
                     <div class="col-md-6">
                         <strong>Estado:</strong>
-                        {% if order.status == 'open' %}
-                            <span class="badge bg-secondary">Abierta</span>
-                        {% elif order.status == 'assigned' %}
-                            <span class="badge bg-info">Asignada</span>
-                        {% elif order.status == 'in_progress' %}
-                            <span class="badge bg-warning">En Progreso</span>
-                        {% elif order.status == 'completed' %}
-                            <span class="badge bg-success">Completada</span>
-                        {% elif order.status == 'closed' %}
-                            <span class="badge bg-primary">Cerrada</span>
-                        {% elif order.status == 'cancelled' %}
-                            <span class="badge bg-danger">Cancelada</span>
-                        {% else %}
-                            <span class="badge bg-secondary">{{ order.status }}</span>
-                        {% endif %}
+                        {{ status_chip('work_order', order.status) }}
+                        {% set inf = status_info('work_order', order.status) %}{% if inf[3] %}<small class="text-muted d-block">Sigue: {{ inf[3] }} · le toca a {{ inf[2] }}</small>{% endif %}
 
                         <!-- ============================================ -->
                         <!-- BOTÓN PDF -->

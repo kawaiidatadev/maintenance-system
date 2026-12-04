@@ -151,12 +151,13 @@ def users():
         query = query.filter(User.is_active.is_(False))
     users_list = query.order_by(User.username).all()
     profile_filter = request.args.get('profile')
+    direct_ids = {uid for (uid,) in db.session.query(UserProfile.user_id).all()}
     rows = []
     for u in users_list:
         prof = profile_of(u)
         if profile_filter and (not prof or prof.key != profile_filter):
             continue
-        rows.append({'user': u, 'profile': prof, 'ldap': is_ldap_account(u)})
+        rows.append({'user': u, 'profile': prof, 'ldap': is_ldap_account(u), 'direct': u.id in direct_ids})
     failed = dict(db.session.query(LoginAttempt.username, func.count(LoginAttempt.id))
                   .filter(LoginAttempt.success.is_(False),
                           LoginAttempt.created_at >= datetime.utcnow() - timedelta(days=1))
@@ -367,8 +368,41 @@ def profile_edit(profile_id):
     grouped = {}
     for module in MODULES:
         grouped.setdefault(module.segment, []).append(module)
+    from app.core.effective import last_change
+    from app.core.status_catalog import ROLE_LABELS
+    users_count = UserProfile.query.filter_by(profile_id=profile.id).count()
+    if profile.is_system:
+        from app.models.user import User
+        users_count += User.query.filter(User.role == profile.key, User.deleted_at.is_(None),
+                                         ~User.id.in_(db.session.query(UserProfile.user_id))).count()
     return render_template('config/profile_edit.html', profile=profile, perms=profile.perm_set(), grouped=grouped,
-                           segments=MODULE_SEGMENTS, actions=ACTIONS)
+                           segments=MODULE_SEGMENTS, actions=ACTIONS, last=last_change(profile), users_count=users_count,
+                           role_labels=ROLE_LABELS, others=Profile.query.filter(Profile.id != profile.id).order_by(Profile.name).all())
+
+
+@config_bp.route('/profiles/compare')
+@login_required
+def profile_compare():
+    """Qué cambia entre dos perfiles (p. ej. al copiar un perfil base)."""
+    require()
+    from app.core.effective import diff
+    items = Profile.query.order_by(Profile.is_system.desc(), Profile.name).all()
+    a = Profile.query.get(request.args.get('a', type=int) or 0) or (items[0] if items else None)
+    b = Profile.query.get(request.args.get('b', type=int) or 0) or (items[1] if len(items) > 1 else a)
+    result = diff(a, b) if a and b else None
+    return render_template('config/profile_compare.html', profiles=items, a=a, b=b, result=result, actions=ACTIONS,
+                           show_all=bool(request.args.get('todo')))
+
+
+@config_bp.route('/users/<int:user_id>/permisos')
+@login_required
+def user_permissions(user_id):
+    """Permisos efectivos de una persona y de dónde viene cada uno."""
+    require()
+    from app.core.effective import effective
+    from app.models.user import User
+    user = User.query.get_or_404(user_id)
+    return render_template('config/user_permissions.html', u=user, eff=effective(user))
 
 
 @config_bp.route('/profiles/<int:profile_id>/delete', methods=['POST'])
