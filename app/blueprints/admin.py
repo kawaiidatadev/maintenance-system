@@ -202,7 +202,10 @@ def areas():
     members = set(member_ids())
     users = sorted(User.query.filter_by(is_active=True).all(),
                    key=lambda u: (u.id not in members, (u.username or '').lower()))
-    return render_template('admin/areas.html', areas=areas, users=users, member_ids=members)
+    from app.blueprints.line_stops.catalog import positions as ls_positions
+    area_positions = [p for p in ls_positions() if p.function in ('line_leader', 'supervisor', 'manager')]
+    return render_template('admin/areas.html', areas=areas, users=users, member_ids=members,
+                           area_positions=sorted(area_positions, key=lambda p: (p.level, p.id)))
 
 
 @admin_bp.route('/area/create', methods=['POST'])
@@ -327,14 +330,16 @@ def delete_area(id):
 @login_required
 @line_stops_admin_required
 def get_area_responsibles(id):
+    from app.blueprints.line_stops.catalog import LineStopPosition
     from app.models.areas import AreaResponsible
     responsables = AreaResponsible.query.filter_by(area_id=id, is_active=True).all()
     result = {'leaders': [], 'supervisors': [], 'managers': []}
     for r in responsables:
         if not r.user or not r.user.is_active:
             continue
+        pos = db.session.get(LineStopPosition, r.position_id) if r.position_id else None
         data = {'id': r.id, 'user_id': r.user_id, 'username': r.user.username, 'email': r.user.email,
-                'full_name': r.user.full_name or '', 'edit_url': url_for('admin.edit_user', id=r.user_id) if current_user.role == 'admin' else ''}
+                'full_name': r.user.full_name or '', 'position_name': pos.name if pos else '', 'edit_url': url_for('admin.edit_user', id=r.user_id) if current_user.role == 'admin' else ''}
         if r.position == 'line_leader':
             result['leaders'].append(data)
         elif r.position == 'supervisor':
@@ -355,6 +360,12 @@ def add_area_responsible():
     user = User.query.get(user_id)
     if not user or not user.is_active:
         return jsonify({'success': False, 'error': 'El usuario no existe o no está activo'})
+    from app.blueprints.line_stops.catalog import LineStopPosition
+    pos = db.session.get(LineStopPosition, int(data['position_id'])) if str(data.get('position_id') or '').isdigit() else None
+    if pos is not None:                      # puesto con el nombre de la empresa (v2.21); se guarda su función base
+        data['position'] = pos.function
+    if data.get('position') not in ('line_leader', 'supervisor', 'manager'):
+        return jsonify({'success': False, 'error': 'Ese puesto no se asigna por área (sólo funciones de líder, supervisor o gerente).'})
 
     existing = AreaResponsible.query.filter_by(
         area_id=data['area_id'],
@@ -367,13 +378,14 @@ def add_area_responsible():
     responsible = AreaResponsible(
         area_id=data['area_id'],
         user_id=user_id,
-        position=data['position']
+        position=data['position'],
+        position_id=pos.id if pos else None,
     )
     db.session.add(responsible)
     from app.blueprints.line_stops.membership import ls_role, set_member, LineStopMember
     added_member = False
     if not LineStopMember.query.filter_by(user_id=user.id, is_active=True).first():
-        set_member(user, data['position'], current_user.id, 'Alta al asignarlo responsable de área')
+        set_member(user, data['position'], current_user.id, 'Alta al asignarlo responsable de área', position=pos)
         added_member = True
     db.session.commit()
     return jsonify({'success': True, 'added_member': added_member})

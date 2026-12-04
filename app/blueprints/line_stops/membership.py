@@ -31,16 +31,21 @@ class LineStopMember(db.Model):
     module_role = db.Column(db.String(20), nullable=False, default='line_leader')
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     notes = db.Column(db.String(200))
+    position_id = db.Column(db.Integer, db.ForeignKey('line_stop_positions.id'), nullable=True)   # v2.21
     added_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     user = db.relationship('User', foreign_keys=[user_id])
     added_by = db.relationship('User', foreign_keys=[added_by_id])
+    position = db.relationship('LineStopPosition', foreign_keys=[position_id])
 
     @property
     def role_label(self):
-        return MODULE_ROLES.get(self.module_role, (self.module_role,))[0]
+        if self.position is not None:
+            return self.position.name
+        from app.blueprints.line_stops.catalog import function_names
+        return function_names().get(self.module_role) or MODULE_ROLES.get(self.module_role, (self.module_role,))[0]
 
 
 def _cache():
@@ -88,14 +93,22 @@ def users_with_roles(roles=None):
     return User.query.filter(User.id.in_(ids or [0])).all()
 
 
-def set_member(user, role, actor_id=None, notes=None):
+def set_member(user, role, actor_id=None, notes=None, position=None):
+    """Alta o cambio de un miembro. ``position`` (puesto de la empresa, v2.21) manda sobre ``role``: el rol que se
+    guarda es la función base del puesto, así las reglas del módulo no dependen de cómo se llame el puesto."""
+    if position is not None:
+        role = position.function
     if role not in MODULE_ROLES:
         raise ValueError('Rol de módulo inválido')
+    if position is None:
+        from app.blueprints.line_stops.catalog import default_position
+        position = default_position(role)
     member = LineStopMember.query.filter_by(user_id=user.id).first()
     if not member:
         member = LineStopMember(user_id=user.id)
         db.session.add(member)
     member.module_role = role
+    member.position_id = position.id if position is not None else None
     member.is_active = True
     member.added_by_id = actor_id
     if notes is not None:

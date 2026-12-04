@@ -277,6 +277,9 @@ def order_create():
                 flash(str(exc), 'danger')
                 return redirect(url_for('compras.order_create'))
             db.session.commit()
+            if po.status == 'solicitada':
+                from app.services.extra_alerts import purchase_requested
+                purchase_requested(po, current_user.id)
             flash(f'Orden de compra {po.number} guardada ({po.status_info[0].lower()}).', 'success')
             return redirect(url_for('compras.order_view', po_id=po.id))
     return render_template('compras/order_form.html', po=po, suppliers=Supplier.query.filter_by(is_active=True).order_by(Supplier.name).all(),
@@ -325,6 +328,9 @@ def order_status(po_id):
         po.notes = ((po.notes or '') + f'\nCancelada: {note}').strip()
     po.log(po.status, current_user.id, note)
     db.session.commit()
+    if po.status == 'solicitada':
+        from app.services.extra_alerts import purchase_requested
+        purchase_requested(po, current_user.id)
     from app.core.access import audit
     audit('purchasing', f'OC {po.status}', po.number)
     flash(f'Orden {po.number}: {po.status_info[0].lower()}.', 'success')
@@ -371,6 +377,8 @@ def order_receive(po_id):
         po.closed_at = datetime.utcnow()
     po.log(po.status, current_user.id, f'{received} partida(s) recibida(s) · {po.received_pct}% del total')
     db.session.commit()
+    from app.services.extra_alerts import purchase_received
+    purchase_received(po, current_user.id)
     flash(f'Recepción registrada: la orden queda {po.status_info[0].lower()}.', 'success')
     return redirect(url_for('compras.order_view', po_id=po.id))
 

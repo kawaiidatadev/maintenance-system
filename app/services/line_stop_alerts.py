@@ -232,11 +232,71 @@ def escalate_pending_stops():
         )
 
 
+def escalate_by_position(now=None):
+    """Escalamiento configurable (v2.21): cada puesto con «escalar a los N minutos» recibe aviso de los paros que
+    siguen abiertos ese tiempo. Los puestos con función de líder o supervisor sólo ven los paros de sus áreas; los
+    de gerencia o administración, todos. Cada persona recibe un aviso por paro (la regla limita la repetición)."""
+    from app.blueprints.line_stops.catalog import LineStopPosition, default_position
+    from app.blueprints.line_stops.membership import LineStopMember
+    from app.blueprints.line_stops.services import send_bulk_email
+    from app.models.areas import AreaResponsible
+    rule = NotificationRule.query.filter_by(event_type='line_stop_position_escalation', is_active=True).first()
+    if not rule:
+        return 0
+    now = now or datetime.utcnow()
+    open_stops = LineStop.query.filter(LineStop.status.in_((LineStopStatus.PENDING, LineStopStatus.CONFIRMED))).all()
+    sent = 0
+    members = LineStopMember.query.filter(LineStopMember.is_active.is_(True)).all()
+    for pos in LineStopPosition.query.filter(LineStopPosition.is_active.is_(True),
+                                             LineStopPosition.escalate_minutes.isnot(None)).all():
+        main = default_position(pos.function)
+        is_default = main is not None and main.id == pos.id
+        users = [m.user for m in members if m.user and m.user.is_active and
+                 (m.position_id == pos.id or (m.position_id is None and is_default and m.module_role == pos.function))]
+        if not users:
+            continue
+        for stop in open_stops:
+            minutes = (now - stop.started_at).total_seconds() / 60.0
+            if minutes < pos.escalate_minutes:
+                continue
+            targets = users
+            if pos.function in ('line_leader', 'supervisor') and stop.area_id:
+                # responsables del área del paro o de un área superior
+                area_ids, current = set(), stop.area_ref
+                while current is not None and current.id not in area_ids:
+                    area_ids.add(current.id)
+                    current = current.parent
+                responsible = {r.user_id for r in AreaResponsible.query.filter(
+                    AreaResponsible.area_id.in_(area_ids), AreaResponsible.is_active.is_(True)).all()}
+                targets = [u for u in users if u.id in responsible]
+            folio = stop.number or f'#{stop.id}'
+            link = url_for('line_stops.detail', id=stop.id, _external=True)
+            fresh = []
+            for user in targets:
+                notif = create_notification(
+                    user_id=user.id,
+                    title=f"⏱️ Paro {folio} lleva {int(minutes)} min abierto · {stop.area}",
+                    message=f"Escalado a {pos.name}: el paro {folio} en {stop.area} sigue "
+                            f"{'sin confirmar' if stop.status == LineStopStatus.PENDING else 'sin resolver'}.",
+                    event_type='line_stop_position_escalation', related_id=stop.id, link=link)
+                if notif is not None:
+                    fresh.append(user)
+            if fresh:
+                sent += len(fresh)
+                send_bulk_email(fresh, subject=f"⏱️ Paro {folio} escalado a {pos.name} · {stop.area}",
+                                template='email/line_stop_pending_escalation.html',
+                                context={'area': stop.area, 'stop_id': stop.id, 'link': link,
+                                         'threshold_minutes': pos.escalate_minutes},
+                                event_type='line_stop_position_escalation')
+    return sent
+
+
 def run_all_line_stop_alerts():
     """Función principal ejecutada por el scheduler"""
     try:
         check_pending_stops()
         check_confirmed_stops()
         escalate_pending_stops()
+        escalate_by_position()
     except Exception as e:
         print(f"[{datetime.now()}] ❌ Error en verificaciones de paros: {e}")

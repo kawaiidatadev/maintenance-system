@@ -150,3 +150,24 @@ pendientes y final), `templates/_doc_flow.html`, `app/services/linked_orders.py`
 Columnas nuevas (sólo se agregan): `work_orders.origin_work_order_id`, `line_stops.number/work_order_id`,
 `safety_lockouts.number`, `material_reservations.number`, `spare_part_movements.number/purchase_order_id`,
 `failure_analyses.number`. Pruebas: `tests/test_v220.py`.
+
+## 2.21.0 · Causa y detonante de los paros, jerarquía configurable, avisos y correos, instalador
+Pedidos: «los paros de línea deben ligarse a un detonante del sistema de mantenimiento (equipo, componente o
+material); la causa puede ser de mantenimiento o de producción; jerarquía configurable por empresa (puestos,
+nombres, varios supervisores); más variables al instalar y un desinstalador que borre todo» y «una actualización
+grande de la configuración de notificaciones: cada aviso nuevo debe poder elegirse en la campanita y en el correo».
+
+| Qué | Estado | Detalle |
+|---|---|---|
+| Causa del paro | Hecho | Catálogo configurable (Paros › Puestos y causas). De mantenimiento: falla de equipo, de componente, herramienta, refacción, servicios. De producción: falta de material, calidad, operación, externo, otro. Sólo las de mantenimiento cuentan como atribuibles a mantenimiento. |
+| Detonante | Hecho | Equipo, componente, herramienta, refacción, OT abierta o aviso, buscado en el sistema (sin costos). Se valida que el tipo corresponda a la causa. Estado de la máquina: detenida o funcionando con falla. |
+| Aviso automático | Hecho | Una causa de mantenimiento genera su aviso (prioridad crítica si la máquina está detenida) y queda ligado; al convertirlo en OT, la OT hereda el paro y sus horas. Si el detonante es una OT abierta, se liga a ella sin aviso nuevo. Configurable. |
+| Jerarquía configurable | Hecho | Puestos con nombre propio, función (líder, supervisor, gerencia, administración, consulta), nivel y escalamiento por minutos; varios supervisores por área; los nombres se usan en pantallas, flujos y avisos. Confirmación del supervisor opcional. |
+| Notificaciones por módulo | Hecho | Catálogo de ~40 avisos en 10 módulos. La empresa decide por aviso: activo, campanita, correo, correo por defecto, inmediato o resumen diario, obligatorio, umbral, repetición y copias. Cada persona ajusta lo suyo en «Mis notificaciones». Avisos nuevos: OT vencida por prioridad, compra solicitada y recibida, calibración, herramienta sin devolver, respaldo fallido, escalamiento de paro por puesto. Se corrigieron avisos que se generaban sin regla y copias repetidas. |
+| Instalador | Hecho | Página «Datos de la planta» (empresa, planta, correo, zona horaria, moneda, puertos, confirmación de paros) y «Respaldos»; también por parámetros en modo desatendido. Desinstalador con opción de borrar la configuración de esta PC o todo, con doble confirmación y aviso de carpeta de red. |
+
+Implementación: `app/blueprints/line_stops/catalog.py`, `causes.py`, `config_routes.py`;
+`app/core/notification_catalog.py`, `app/services/notify_prefs.py`, `app/services/extra_alerts.py`;
+`app/services/install_settings.py` y `SAMI.exe --init --ajustes`. Columnas nuevas (sólo se agregan) en `line_stops`,
+`line_stop_members`, `area_responsibles`, `notification_rules`, `user_notification_preferences` y `notifications`;
+tablas nuevas `line_stop_causes`, `line_stop_positions`, `notification_digest_items`. Pruebas: `tests/test_v221.py`.

@@ -362,6 +362,25 @@ def start_scheduler(app):
         replace_existing=True
     )
 
+    # 12. Avisos de módulos nuevos (OT vencida por prioridad, calibraciones, herramientas prestadas) y
+    #     resumen diario por correo (v2.21)
+    from app.services.extra_alerts import run_all as run_extra_alerts
+    from app.services.notify_prefs import send_digests
+    scheduler.add_job(
+        func=lambda: run_with_context(app, run_extra_alerts),
+        trigger="interval",
+        hours=1,
+        id='extra_alerts',
+        replace_existing=True
+    )
+    scheduler.add_job(
+        func=lambda: run_with_context(app, send_digests),
+        trigger="interval",
+        minutes=20,
+        id='notification_digest',
+        replace_existing=True
+    )
+
     # Iniciar el scheduler
     scheduler.start()
     print(f"[{datetime.now()}] ✅ Scheduler iniciado correctamente")

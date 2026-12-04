@@ -26,9 +26,9 @@
                                 <th>Nombre</th>
                                 <th>Área Padre</th>
                                 <th>Descripción</th>
-                                <th>Líderes</th>
-                                <th>Supervisores</th>
-                                <th>Gerentes</th>
+                                <th>{{ ls_role_labels.line_leader }}</th>
+                                <th>{{ ls_role_labels.supervisor }}</th>
+                                <th>{{ ls_role_labels.manager }}</th>
                                 <th>Estado</th>
                                 <th>Acciones</th>
                             </tr>
@@ -196,11 +196,11 @@
             </div>
             <div class="modal-body">
                 <input type="hidden" id="responsibles_area_id">
-                <h6>Líderes de Línea</h6>
+                <h6>{{ ls_role_labels.line_leader }}</h6>
                 <div id="leaders_list" class="mb-3"></div>
-                <h6>Supervisores</h6>
+                <h6>{{ ls_role_labels.supervisor }}</h6>
                 <div id="supervisors_list" class="mb-3"></div>
-                <h6>Gerentes</h6>
+                <h6>{{ ls_role_labels.manager }}</h6>
                 <div id="managers_list" class="mb-3"></div>
                 <hr>
                 <h6>Agregar Responsable</h6>
@@ -214,11 +214,12 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <select id="new_responsible_position" class="form-control">
-                            <option value="line_leader">Líder de Línea</option>
-                            <option value="supervisor">Supervisor</option>
-                            <option value="manager">Gerente</option>
+                        <label class="visually-hidden" for="new_responsible_position">Puesto</label>
+                        <select id="new_responsible_position" class="form-control" data-no-add>
+                            {% for p in area_positions %}<option value="{{ p.function }}|{{ p.id }}">{{ p.name }}</option>
+                            {% else %}<option value="line_leader|">Líder de línea</option><option value="supervisor|">Supervisor</option><option value="manager|">Gerente</option>{% endfor %}
                         </select>
+                        {% if has_perm('line_stops', 'configurar') %}<a class="small" href="{{ url_for('line_stops.config') }}">Nombres y orden de los puestos</a>{% endif %}
                     </div>
                     <div class="col-md-3">
                         <button class="btn btn-primary w-100" onclick="addResponsible()">Agregar</button>
@@ -270,7 +271,7 @@
         let html = '<div class="list-group">';
         responsibles.forEach(r => {
             html += `<div class="list-group-item d-flex justify-content-between align-items-center gap-2">
-                        <span>${esc(r.full_name || r.username)} <small class="text-muted">${esc(r.username)}${r.email ? ' · ' + esc(r.email) : ''}</small></span>
+                        <span>${esc(r.full_name || r.username)} <small class="text-muted">${esc(r.username)}${r.email ? ' · ' + esc(r.email) : ''}</small>${r.position_name ? ` <span class="badge text-bg-light">${esc(r.position_name)}</span>` : ''}</span>
                         <span class="text-nowrap">${r.edit_url ? `<a class="btn btn-sm btn-outline-secondary" href="${r.edit_url}" target="_blank" rel="noopener" title="Editar nombre y datos de la persona"><i class="fas fa-user-pen"></i></a>` : ''}
                         <button class="btn btn-sm btn-danger" onclick="removeResponsible(${r.id}, '${position}')" title="Quitar como responsable"><i class="fas fa-trash"></i></button></span>
                     </div>`;
@@ -298,7 +299,7 @@
     function addResponsible() {
         const areaId = document.getElementById('responsibles_area_id').value;
         const userId = document.getElementById('new_responsible_user').value;
-        const position = document.getElementById('new_responsible_position').value;
+        const [position, positionId] = document.getElementById('new_responsible_position').value.split('|');
 
         if (!userId) {
             alert('Seleccione un usuario');
@@ -308,7 +309,7 @@
         fetch('/admin/area/responsible/add', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ area_id: areaId, user_id: userId, position: position })
+            body: JSON.stringify({ area_id: areaId, user_id: userId, position: position, position_id: positionId })
         })
         .then(response => response.json())
         .then(data => {

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Paros de línea · Puestos y causas{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="mb-0"><i class="fas fa-sitemap me-2" aria-hidden="true"></i>Configuración del módulo de paros</h2>
+        <div class="text-muted small">Organiza los puestos como trabaja tu empresa y decide qué causas de paro le tocan a mantenimiento.</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('line_stops.members') }}" class="btn btn-outline-secondary"><i class="fas fa-user-tag me-1" aria-hidden="true"></i>Miembros</a>
+        <a href="{{ url_for('admin.areas') }}" class="btn btn-outline-secondary"><i class="fas fa-industry me-1" aria-hidden="true"></i>Áreas y responsables</a>
+    </div>
+</div>
+
+<form method="POST" action="{{ url_for('line_stops.config_options') }}" class="card card-body mb-3">
+    <h3 class="h6 fw-semibold mb-2"><i class="fas fa-sliders me-1" aria-hidden="true"></i>Flujo del paro</h3>
+    <div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" role="switch" id="opt-confirm" name="line_stops.require_confirmation" value="1" {{ 'checked' if require_confirmation }}>
+        <label class="form-check-label" for="opt-confirm">El puesto con función de supervisión confirma cada paro antes de que sea oficial</label>
+    </div>
+    <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="opt-incident" name="line_stops.auto_incident" value="1" {{ 'checked' if auto_incident }}>
+        <label class="form-check-label" for="opt-incident">Un paro por causa de mantenimiento levanta solo el aviso a mantenimiento, ligado al paro</label>
+    </div>
+    <div><button class="btn btn-sm btn-primary">Guardar opciones</button></div>
+</form>
+
+<div class="card mb-3">
+    <div class="card-header bg-light"><h3 class="h6 fw-semibold mb-0"><i class="fas fa-people-group me-1" aria-hidden="true"></i>Puestos (jerarquía)</h3></div>
+    <div class="card-body pb-0">
+        <p class="small text-muted mb-2">El <strong>nivel</strong> ordena la jerarquía (más alto = más arriba). La <strong>función</strong> dice lo que el puesto puede hacer en el módulo; el nombre es libre («Jefe de turno», «Supervisor A», «Gerente de planta»…). <strong>Escalar a los N min</strong> avisa a las personas de ese puesto si un paro sigue abierto ese tiempo (vacío = no escala por tiempo).</p>
+    </div>
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+        <caption class="visually-hidden">Puestos del módulo de paros</caption>
+        <thead class="table-light"><tr><th scope="col" style="min-width:15rem">Nombre</th><th scope="col">Función (lo que puede hacer)</th><th scope="col" style="width:6rem">Nivel</th><th scope="col" style="width:8rem">Escalar a los N min</th><th scope="col">Personas</th><th scope="col"></th></tr></thead>
+        <tbody>
+        {% for p in positions %}
+        <tr class="{{ 'text-muted' if not p.is_active }}">
+            <td><form method="POST" action="{{ url_for('line_stops.config_position') }}" id="fp-{{ p.id }}"><input type="hidden" name="action" value="save"><input type="hidden" name="id" value="{{ p.id }}"></form>
+                <label class="visually-hidden" for="pn-{{ p.id }}">Nombre</label>
+                <input form="fp-{{ p.id }}" id="pn-{{ p.id }}" name="name" class="form-control form-control-sm" value="{{ p.name }}" maxlength="80" required>
+                <label class="visually-hidden" for="pd-{{ p.id }}">Descripción</label>
+                <input form="fp-{{ p.id }}" id="pd-{{ p.id }}" name="description" class="form-control form-control-sm mt-1" value="{{ p.description or '' }}" maxlength="200" placeholder="Descripción (opcional)">
+                {% if not p.is_active %}<span class="badge bg-secondary">inactivo</span>{% endif %}</td>
+            <td><label class="visually-hidden" for="pf-{{ p.id }}">Función</label>
+                <select form="fp-{{ p.id }}" id="pf-{{ p.id }}" name="function" class="form-select form-select-sm" data-no-add>
+                {% for key, text in functions.items() %}<option value="{{ key }}" {{ 'selected' if p.function == key }}>{{ text }}</option>{% endfor %}
+                </select></td>
+            <td><label class="visually-hidden" for="pl-{{ p.id }}">Nivel</label><input form="fp-{{ p.id }}" id="pl-{{ p.id }}" type="number" name="level" min="0" max="999" class="form-control form-control-sm" value="{{ p.level }}"></td>
+            <td><label class="visually-hidden" for="pe-{{ p.id }}">Escalar a los N minutos</label><input form="fp-{{ p.id }}" id="pe-{{ p.id }}" type="number" name="escalate_minutes" min="1" max="10080" class="form-control form-control-sm" value="{{ p.escalate_minutes or '' }}" placeholder="—"></td>
+            <td class="small">{{ members.get(p.id, 0) }} miembro(s){% if areas.get(p.id) %}<br>{{ areas.get(p.id) }} en áreas{% endif %}</td>
+            <td class="text-end text-nowrap">
+                <button form="fp-{{ p.id }}" class="btn btn-sm btn-primary" title="Guardar"><i class="fas fa-save" aria-hidden="true"></i><span class="visually-hidden">Guardar {{ p.name }}</span></button>
+                <form method="POST" action="{{ url_for('line_stops.config_position') }}" class="d-inline">
+                    <input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="{{ p.id }}">
+                    <button class="btn btn-sm btn-outline-{{ 'danger' if p.is_active else 'success' }}" title="{{ 'Desactivar' if p.is_active else 'Activar' }}"><i class="fas {{ 'fa-ban' if p.is_active else 'fa-check' }}" aria-hidden="true"></i><span class="visually-hidden">{{ 'Desactivar' if p.is_active else 'Activar' }} {{ p.name }}</span></button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <form method="POST" action="{{ url_for('line_stops.config_position') }}" class="card-body border-top row g-2 align-items-end">
+        <input type="hidden" name="action" value="add">
+        <div class="col-md-3"><label class="form-label small" for="np-name">Nuevo puesto</label><input id="np-name" name="name" class="form-control form-control-sm" maxlength="80" placeholder="Ej. Jefe de turno" required></div>
+        <div class="col-md-3"><label class="form-label small" for="np-function">Función</label>
+            <select id="np-function" name="function" class="form-select form-select-sm" data-no-add>{% for key, text in functions.items() %}<option value="{{ key }}" {{ 'selected' if key == 'supervisor' }}>{{ text }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="form-label small" for="np-level">Nivel</label><input id="np-level" type="number" name="level" min="0" max="999" value="25" class="form-control form-control-sm"></div>
+        <div class="col-md-2"><label class="form-label small" for="np-esc">Escalar a los N min</label><input id="np-esc" type="number" name="escalate_minutes" min="1" max="10080" class="form-control form-control-sm" placeholder="—"></div>
+        <div class="col-md-2"><button class="btn btn-sm btn-success w-100"><i class="fas fa-plus me-1" aria-hidden="true"></i>Agregar</button></div>
+    </form>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header bg-light"><h3 class="h6 fw-semibold mb-0"><i class="fas fa-list-ul me-1" aria-hidden="true"></i>Causas del paro</h3></div>
+    <div class="card-body pb-0">
+        <p class="small text-muted mb-2">Las causas <strong>de mantenimiento</strong> piden el detonante (qué falló) y levantan el aviso a mantenimiento. Las demás sólo quedan registradas para el análisis de paros. Una causa desactivada deja de ofrecerse, pero los paros anteriores la conservan.</p>
+    </div>
+    <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+        <caption class="visually-hidden">Causas de paro</caption>
+        <thead class="table-light"><tr><th scope="col" style="width:5rem">Orden</th><th scope="col" style="min-width:17rem">Causa</th><th scope="col" style="width:11rem">¿Mantenimiento?</th><th scope="col">Detonantes que se pueden elegir</th><th scope="col"></th></tr></thead>
+        <tbody>
+        {% for c in causes %}
+        <tr class="{{ 'text-muted' if not c.is_active }}">
+            <td><form method="POST" action="{{ url_for('line_stops.config_cause') }}" id="fc-{{ c.id }}"><input type="hidden" name="action" value="save"><input type="hidden" name="id" value="{{ c.id }}"></form>
+                <label class="visually-hidden" for="co-{{ c.id }}">Orden</label><input form="fc-{{ c.id }}" id="co-{{ c.id }}" type="number" name="sort_order" class="form-control form-control-sm" value="{{ c.sort_order }}"></td>
+            <td><label class="visually-hidden" for="cn-{{ c.id }}">Nombre</label><input form="fc-{{ c.id }}" id="cn-{{ c.id }}" name="name" class="form-control form-control-sm" value="{{ c.name }}" maxlength="80" required>
+                <label class="visually-hidden" for="cd-{{ c.id }}">Descripción</label><input form="fc-{{ c.id }}" id="cd-{{ c.id }}" name="description" class="form-control form-control-sm mt-1" value="{{ c.description or '' }}" maxlength="200" placeholder="Descripción (opcional)">
+                {% if not c.is_active %}<span class="badge bg-secondary">inactiva</span>{% endif %}</td>
+            <td><div class="form-check"><input form="fc-{{ c.id }}" class="form-check-input" type="checkbox" name="is_maintenance" value="1" id="cm-{{ c.id }}" {{ 'checked' if c.is_maintenance }}><label class="form-check-label small" for="cm-{{ c.id }}">Le toca a mantenimiento</label></div>
+                <div class="form-check"><input form="fc-{{ c.id }}" class="form-check-input" type="checkbox" name="needs_trigger" value="1" id="cr-{{ c.id }}" {{ 'checked' if c.needs_trigger }}><label class="form-check-label small" for="cr-{{ c.id }}">Detonante obligatorio</label></div></td>
+            <td class="small">{% for key, (label, icon) in trigger_kinds.items() %}
+                <div class="form-check form-check-inline"><input form="fc-{{ c.id }}" class="form-check-input" type="checkbox" name="kinds" value="{{ key }}" id="ck-{{ c.id }}-{{ key }}" {{ 'checked' if key in c.kinds }}><label class="form-check-label" for="ck-{{ c.id }}-{{ key }}">{{ label }}</label></div>
+                {% endfor %}</td>
+            <td class="text-end text-nowrap">
+                <button form="fc-{{ c.id }}" class="btn btn-sm btn-primary" title="Guardar"><i class="fas fa-save" aria-hidden="true"></i><span class="visually-hidden">Guardar {{ c.name }}</span></button>
+                <form method="POST" action="{{ url_for('line_stops.config_cause') }}" class="d-inline">
+                    <input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="{{ c.id }}">
+                    <button class="btn btn-sm btn-outline-{{ 'danger' if c.is_active else 'success' }}" title="{{ 'Desactivar' if c.is_active else 'Activar' }}"><i class="fas {{ 'fa-ban' if c.is_active else 'fa-check' }}" aria-hidden="true"></i><span class="visually-hidden">{{ 'Desactivar' if c.is_active else 'Activar' }} {{ c.name }}</span></button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <form method="POST" action="{{ url_for('line_stops.config_cause') }}" class="card-body border-top row g-2 align-items-end">
+        <input type="hidden" name="action" value="add">
+        <div class="col-md-4"><label class="form-label small" for="nc-name">Nueva causa</label><input id="nc-name" name="name" class="form-control form-control-sm" maxlength="80" placeholder="Ej. Falla del sistema hidráulico" required></div>
+        <div class="col-md-5 small">
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="is_maintenance" value="1" id="nc-maint"><label class="form-check-label" for="nc-maint">Le toca a mantenimiento</label></div>
+            {% for key, (label, icon) in trigger_kinds.items() %}<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="kinds" value="{{ key }}" id="nc-k-{{ key }}"><label class="form-check-label" for="nc-k-{{ key }}">{{ label }}</label></div>{% endfor %}
+        </div>
+        <div class="col-md-3"><button class="btn btn-sm btn-success w-100"><i class="fas fa-plus me-1" aria-hidden="true"></i>Agregar causa</button></div>
+    </form>
+</div>
+{% endblock %}

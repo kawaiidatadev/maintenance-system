@@ -1,325 +1,96 @@
-<!-- PESTAÑA NOTIFICACIONES CON ACCORDION -->
-<!-- ============================================ -->
+{# Notificaciones y avisos de la empresa (v2.21): un renglón por aviso, agrupados por módulo. #}
 <div id="notifications">
-    <form method="POST" action="{{ url_for('settings.update') }}">
-        <div class="alert alert-info">
-            <i class="fas fa-info-circle"></i> Selecciona qué notificaciones quieres recibir y cómo. Haz clic en cada sección para expandirla.
+  <form method="POST" action="{{ url_for('settings.update') }}">
+    <div class="alert alert-info small mb-3">
+      <i class="fas fa-info-circle me-1" aria-hidden="true"></i>
+      Aquí decides, para toda la empresa, qué avisos genera SAMI y por qué canal pueden llegar. Cada persona ajusta
+      después lo suyo en <a href="{{ url_for('notifications.preferences') }}">Mis notificaciones</a>, dentro de lo que
+      permitas aquí. <strong>Correo por defecto</strong> es lo que recibe quien no ha elegido; <strong>Resumen diario</strong>
+      junta los avisos en un solo correo al día; <strong>Obligatorio</strong> no se puede apagar en la campanita.
+      {% if not mail_ready %}<br><i class="fas fa-triangle-exclamation me-1 text-warning" aria-hidden="true"></i>El envío de correos está apagado o sin configurar: por ahora sólo llegan a la campanita.{% endif %}
+    </div>
+
+    <div class="d-flex flex-wrap gap-3 align-items-end mb-3">
+      <div>
+        <label class="form-label small fw-semibold mb-1" for="digest_hour">Hora del resumen diario</label>
+        <select class="form-select form-select-sm" id="digest_hour" name="digest_hour" data-no-add style="width: 9rem">
+          {% for h in range(24) %}<option value="{{ h }}" {{ 'selected' if h == digest_hour }}>{{ '%02d' % h }}:00</option>{% endfor %}
+        </select>
+      </div>
+      <div class="ms-auto"><button class="btn btn-primary"><i class="fas fa-save me-1" aria-hidden="true"></i>Guardar avisos</button></div>
+    </div>
+
+    <div class="accordion" id="notificationsAccordion">
+    {% for key, name, icon, items in groups %}
+      <div class="accordion-item">
+        <h3 class="accordion-header" id="h-{{ key }}">
+          <button class="accordion-button {{ 'collapsed' if not loop.first }}" type="button" data-bs-toggle="collapse" data-bs-target="#c-{{ key }}" aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="c-{{ key }}">
+            <i class="fas {{ icon }} me-2" aria-hidden="true"></i>{{ name }}
+            <span class="badge bg-primary ms-2">{{ items|length }}</span>
+            <span class="small text-muted ms-2">{{ items|selectattr('1.is_active')|list|length }} activo(s)</span>
+          </button>
+        </h3>
+        <div id="c-{{ key }}" class="accordion-collapse collapse {{ 'show' if loop.first }}" aria-labelledby="h-{{ key }}">
+          <div class="accordion-body p-0">
+            <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 sami-notif-table">
+              <caption class="visually-hidden">Avisos de {{ name }}</caption>
+              <thead class="table-light">
+                <tr>
+                  <th scope="col">Aviso</th>
+                  <th scope="col" class="text-center">Activo</th>
+                  <th scope="col" class="text-center">Campanita</th>
+                  <th scope="col" class="text-center">Correo</th>
+                  <th scope="col" class="text-center">Correo por defecto</th>
+                  <th scope="col">Envío del correo</th>
+                  <th scope="col" class="text-center">Obligatorio</th>
+                  <th scope="col">Umbral</th>
+                  <th scope="col">No repetir antes de</th>
+                  <th scope="col"></th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for ev, rule in items %}
+                {% set k = 'rule_' ~ rule.id ~ '_' %}
+                <tr id="rule-{{ rule.id }}" class="{{ 'text-muted' if not rule.is_active }}">
+                  <td style="min-width: 16rem"><input type="hidden" name="rule_ids" value="{{ rule.id }}">
+                    <strong>{{ ev.name }}</strong>
+                    <div class="small text-muted">{{ ev.description }}</div>
+                    <div class="small"><i class="fas fa-user-group me-1" aria-hidden="true"></i>{{ ev.who }}</div></td>
+                  <td class="text-center"><input class="form-check-input" type="checkbox" name="rule_{{ rule.id }}_active" value="1" {{ 'checked' if rule.is_active }} aria-label="Activo: {{ ev.name }}"></td>
+                  <td class="text-center"><input class="form-check-input" type="checkbox" name="rule_{{ rule.id }}_bell" value="1" {{ 'checked' if rule.allow_in_app is not false }} aria-label="Campanita: {{ ev.name }}"></td>
+                  <td class="text-center"><input class="form-check-input" type="checkbox" name="rule_{{ rule.id }}_email" value="1" {{ 'checked' if rule.allow_email is not false }} aria-label="Correo permitido: {{ ev.name }}"></td>
+                  <td class="text-center"><input class="form-check-input" type="checkbox" name="rule_{{ rule.id }}_email_default" value="1" {{ 'checked' if rule.email_default is not false }} aria-label="Correo por defecto: {{ ev.name }}"></td>
+                  <td><label class="visually-hidden" for="{{ k }}mode">Envío del correo: {{ ev.name }}</label>
+                    <select class="form-select form-select-sm" id="{{ k }}mode" name="rule_{{ rule.id }}_email_mode" data-no-add style="min-width: 9rem">
+                      {% for mk, ml in email_modes.items() %}<option value="{{ mk }}" {{ 'selected' if (rule.email_mode or 'immediate') == mk }}>{{ ml }}</option>{% endfor %}
+                    </select></td>
+                  <td class="text-center"><input class="form-check-input" type="checkbox" name="rule_{{ rule.id }}_mandatory" value="1" {{ 'checked' if rule.mandatory }} aria-label="Obligatorio: {{ ev.name }}"></td>
+                  <td style="min-width: 9rem">{% if ev.threshold %}
+                    <label class="small text-muted d-block" for="{{ k }}thr">{{ ev.threshold[0] }}</label>
+                    <div class="input-group input-group-sm"><input type="number" step="any" min="0" class="form-control" id="{{ k }}thr" name="rule_{{ rule.id }}_threshold" value="{{ '%g' % (rule.threshold_value if rule.threshold_value is not none else ev.threshold[2]) }}"><span class="input-group-text">{{ ev.threshold[1] }}</span></div>
+                    {% else %}<span class="text-muted small">—</span>{% endif %}</td>
+                  <td style="min-width: 8rem"><label class="visually-hidden" for="{{ k }}rep">No repetir antes de (horas): {{ ev.name }}</label>
+                    <div class="input-group input-group-sm"><input type="number" min="0" max="720" class="form-control" id="{{ k }}rep" name="rule_{{ rule.id }}_repeat" value="{{ rule.throttling_hours or 0 }}"><span class="input-group-text">h</span></div></td>
+                  <td class="text-end"><div class="d-flex flex-column gap-1 align-items-end">
+                    {% if not rule.event_type.startswith('line_stop_') %}
+                    <button type="button" class="btn btn-sm btn-outline-secondary configure-recipients" data-rule-id="{{ rule.id }}" data-rule-name="{{ ev.name }}" title="Copias por correo a otras personas o buzones"><i class="fas fa-users" aria-hidden="true"></i><span class="visually-hidden">Copias de {{ ev.name }}</span>{% if rule.recipient_config and rule.recipient_config.get('type') not in (none, 'none') %}<span class="badge text-bg-info ms-1">copia</span>{% endif %}</button>
+                    {% endif %}
+                    <button type="submit" form="test-{{ rule.id }}" class="btn btn-sm btn-outline-primary" title="Mandarme una prueba"><i class="fas fa-paper-plane" aria-hidden="true"></i><span class="visually-hidden">Probar {{ ev.name }}</span></button>
+                  </div></td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+            </div>
+          </div>
         </div>
-
-        <div class="accordion" id="notificationsAccordion">
-
-            <!-- ============================================ -->
-            <!-- SECCIÓN 1: MANTENIMIENTO CORRECTIVO -->
-            <!-- ============================================ -->
-            <div class="accordion-item">
-                <h2 class="accordion-header" id="headingCorrective">
-                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapseCorrective" aria-expanded="true" aria-controls="collapseCorrective">
-                        <i class="fas fa-wrench me-2"></i> Mantenimiento Correctivo
-                        <span class="badge bg-primary ms-2">{{ corrective_rules|length }}</span>
-                    </button>
-                </h2>
-                <div id="collapseCorrective" class="accordion-collapse collapse show" data-bs-parent="#notificationsAccordion">
-                    <div class="accordion-body p-0">
-                        <div class="table-responsive">
-                            <table class="table table-bordered table-striped align-middle mb-0">
-                                <thead class="table-dark">
-                                    <tr>
-                                        <th style="width: 20%">Tipo de notificación</th>
-                                        <th style="width: 35%">Descripción</th>
-                                        <th style="width: 10%" class="text-center">Activar</th>
-                                        <th style="width: 20%" class="text-center">Umbral</th>
-                                        <th style="width: 10%" class="text-center">Correo</th>
-                                        <th style="width: 15%" class="text-center">Destinatarios</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for rule in corrective_rules %}
-                                    {% set pref = user_prefs[rule.id] %}
-                                    <tr data-rule-id="{{ rule.id }}" data-event-type="{{ rule.event_type }}" data-threshold-unit="{{ rule.threshold_unit }}">
-                                        <td>
-                                            <strong>
-                                                {% if rule.event_type == 'work_order_overdue' %}
-                                                    OT vencida (<span id="name_threshold_{{ rule.id }}" class="name-threshold-value">{{ rule.threshold_value|default(7)|round(0)|int }}</span> días sin iniciar)
-                                                {% elif rule.event_type == 'equipment_life_critical' %}
-                                                    Equipo crítico con vida útil restante baja
-                                                {% else %}
-                                                    {{ rule.name }}
-                                                {% endif %}
-                                            </strong>
-                                        </td>
-                                        <td id="desc_{{ rule.id }}">
-                                            {% if rule.event_type == 'work_order_overdue' %}
-                                                Una orden lleva más de <span class="threshold-value">{{ rule.threshold_value|default(7)|round(0)|int }}</span> días en estado "asignada" sin iniciarse
-                                            {% elif rule.event_type == 'equipment_life_critical' %}
-                                                Vida restante &lt; <span class="threshold-value">{{ rule.threshold_value|default(10)|round(0)|int }}</span>% de la estimada
-                                            {% else %}
-                                                {{ rule.description }}
-                                            {% endif %}
-                                        </td>
-                                        <td class="text-center">
-                                            <input type="checkbox" name="rule_{{ rule.id }}_enabled" {% if pref.is_enabled %}checked{% endif %} class="form-check-input">
-                                        </td>
-                                        <td class="text-center">
-                                            {% if rule.is_customizable and rule.threshold_value is not none %}
-                                            <div class="d-flex justify-content-center align-items-center">
-                                                <input type="number" step="1" name="rule_{{ rule.id }}_threshold" value="{{ rule.threshold_value|round(0)|int }}" class="form-control form-control-sm threshold-input" style="width: 80px;" data-rule-id="{{ rule.id }}" data-event-type="{{ rule.event_type }}" data-unit="{{ rule.threshold_unit }}">
-                                                <span class="text-muted ms-1">{{ rule.threshold_unit }}</span>
-                                            </div>
-                                            {% else %}
-                                            <span class="text-muted">—</span>
-                                            {% endif %}
-                                        </td>
-                                        <td class="text-center">
-                                            <input type="checkbox" name="rule_{{ rule.id }}_email" {% if pref.channel_email %}checked{% endif %} class="form-check-input">
-                                        </td>
-                                        <td class="text-center">
-                                            <button type="button" class="btn btn-sm btn-outline-info configure-recipients"
-                                                    data-rule-id="{{ rule.id }}" data-rule-name="{{ rule.name }}">
-                                                <i class="fas fa-users"></i> Configurar
-                                            </button>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ============================================ -->
-            <!-- SECCIÓN 2: MANTENIMIENTO PREVENTIVO -->
-            <!-- ============================================ -->
-            <div class="accordion-item">
-                <h2 class="accordion-header" id="headingPreventive">
-                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapsePreventive" aria-expanded="false" aria-controls="collapsePreventive">
-                        <i class="fas fa-calendar-check me-2"></i> Mantenimiento Preventivo
-                        <span class="badge bg-primary ms-2">{{ preventive_rules|length }}</span>
-                    </button>
-                </h2>
-                <div id="collapsePreventive" class="accordion-collapse collapse" data-bs-parent="#notificationsAccordion">
-                    <div class="accordion-body p-0">
-                        <div class="table-responsive">
-                            <table class="table table-bordered table-striped align-middle mb-0">
-                                <thead class="table-dark">
-                                    <tr>
-                                        <th style="width: 20%">Tipo de notificación</th>
-                                        <th style="width: 35%">Descripción</th>
-                                        <th style="width: 10%" class="text-center">Activar</th>
-                                        <th style="width: 20%" class="text-center">Umbral</th>
-                                        <th style="width: 10%" class="text-center">Correo</th>
-                                        <th style="width: 15%" class="text-center">Destinatarios</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for rule in preventive_rules %}
-                                    {% set pref = user_prefs[rule.id] %}
-                                    <tr data-rule-id="{{ rule.id }}" data-event-type="{{ rule.event_type }}" data-threshold-unit="{{ rule.threshold_unit }}">
-                                        <td>
-                                            <strong>
-                                                {% if rule.event_type == 'preventive_due_soon' %}
-                                                    Mantenimiento preventivo próximo (<span id="name_threshold_{{ rule.id }}" class="name-threshold-value">{{ rule.threshold_value|default(5)|round(0)|int }}</span> días)
-                                                {% elif rule.event_type == 'preventive_overdue' %}
-                                                    Mantenimiento preventivo vencido
-                                                {% elif rule.event_type == 'activity_responsible_assigned' %}
-                                                    <i class="fas fa-user-tie text-success me-1"></i>
-                                                    Asignación de responsable a actividad
-                                                    <br>
-                                                    <small class="text-muted">Actividad preventiva</small>
-                                                {% else %}
-                                                    {{ rule.name }}
-                                                {% endif %}
-                                            </strong>
-                                        </td>
-                                        <td id="desc_{{ rule.id }}">
-                                            {% if rule.event_type == 'preventive_due_soon' %}
-                                                Faltan <span class="threshold-value">{{ rule.threshold_value|default(5)|round(0)|int }}</span> {{ rule.threshold_unit or 'días' }} para el mantenimiento preventivo programado
-                                            {% elif rule.event_type == 'preventive_overdue' %}
-                                                El mantenimiento preventivo ya ha superado su fecha programada
-                                            {% elif rule.event_type == 'activity_responsible_assigned' %}
-                                                <span class="badge bg-success me-1">NUEVO</span>
-                                                {{ rule.description }}
-                                                <br>
-                                                <small class="text-muted fst-italic">⚠️ Esta notificación se envía automáticamente al usuario asignado. No se puede desactivar.</small>
-                                            {% else %}
-                                                {{ rule.description }}
-                                            {% endif %}
-                                        </td>
-                                        <td class="text-center">
-                                            {% if rule.event_type == 'activity_responsible_assigned' %}
-                                                <span class="badge bg-success">Siempre activa</span>
-                                            {% else %}
-                                                <input type="checkbox" name="rule_{{ rule.id }}_enabled" {% if pref.is_enabled %}checked{% endif %} class="form-check-input">
-                                            {% endif %}
-                                        </td>
-                                        <td class="text-center">
-                                            {% if rule.is_customizable and rule.threshold_value is not none and rule.event_type != 'activity_responsible_assigned' %}
-                                            <div class="d-flex justify-content-center align-items-center">
-                                                <input type="number" step="1" name="rule_{{ rule.id }}_threshold" value="{{ rule.threshold_value|round(0)|int }}" class="form-control form-control-sm threshold-input" style="width: 80px;" data-rule-id="{{ rule.id }}" data-event-type="{{ rule.event_type }}" data-unit="{{ rule.threshold_unit }}">
-                                                <span class="text-muted ms-1">{{ rule.threshold_unit }}</span>
-                                            </div>
-                                            {% else %}
-                                            <span class="text-muted">—</span>
-                                            {% endif %}
-                                        </td>
-                                        <td class="text-center">
-                                            {% if rule.event_type == 'activity_responsible_assigned' %}
-                                                <span class="badge bg-success">Automático</span>
-                                            {% else %}
-                                                <input type="checkbox" name="rule_{{ rule.id }}_email" {% if pref.channel_email %}checked{% endif %} class="form-check-input">
-                                            {% endif %}
-                                        </td>
-                                        <td class="text-center">
-                                            {% if rule.event_type == 'activity_responsible_assigned' %}
-                                                <span class="badge bg-info" title="Se notifica directamente al usuario asignado como responsable.">
-                                                    <i class="fas fa-user-check me-1"></i> Asignado directo
-                                                </span>
-                                            {% else %}
-                                                <button type="button" class="btn btn-sm btn-outline-info configure-recipients"
-                                                        data-rule-id="{{ rule.id }}" data-rule-name="{{ rule.name }}">
-                                                    <i class="fas fa-users"></i> Configurar
-                                                </button>
-                                            {% endif %}
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ============================================ -->
-            <!-- SECCIÓN 3: INVENTARIO -->
-            <!-- ============================================ -->
-            <div class="accordion-item">
-                <h2 class="accordion-header" id="headingInventory">
-                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseInventory" aria-expanded="false" aria-controls="collapseInventory">
-                        <i class="fas fa-boxes me-2"></i> Inventario
-                        <span class="badge bg-primary ms-2">{{ inventory_rules|length }}</span>
-                    </button>
-                </h2>
-                <div id="collapseInventory" class="accordion-collapse collapse" data-bs-parent="#notificationsAccordion">
-                    <div class="accordion-body p-0">
-                        <div class="table-responsive">
-                            <table class="table table-bordered table-striped align-middle mb-0">
-                                <thead class="table-dark">
-                                    <tr>
-                                        <th style="width: 20%">Tipo de notificación</th>
-                                        <th style="width: 35%">Descripción</th>
-                                        <th style="width: 10%" class="text-center">Activar</th>
-                                        <th style="width: 20%" class="text-center">Umbral</th>
-                                        <th style="width: 10%" class="text-center">Correo</th>
-                                        <th style="width: 15%" class="text-center">Destinatarios</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for rule in inventory_rules %}
-                                    {% set pref = user_prefs[rule.id] %}
-                                    <tr>
-                                        <td><strong>{{ rule.name }}</strong></td>
-                                        <td>{{ rule.description }}</td>
-                                        <td class="text-center">
-                                            <input type="checkbox" name="rule_{{ rule.id }}_enabled" {% if pref.is_enabled %}checked{% endif %} class="form-check-input">
-                                        </td>
-                                        <td class="text-center">—</td>
-                                        <td class="text-center">
-                                            <input type="checkbox" name="rule_{{ rule.id }}_email" {% if pref.channel_email %}checked{% endif %} class="form-check-input">
-                                        </td>
-                                        <td class="text-center">
-                                            <button type="button" class="btn btn-sm btn-outline-info configure-recipients"
-                                                    data-rule-id="{{ rule.id }}" data-rule-name="{{ rule.name }}">
-                                                <i class="fas fa-users"></i> Configurar
-                                            </button>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ============================================ -->
-            <!-- SECCIÓN 4: PAROS DE LÍNEA (SOLO 3 REGLAS CON UMBRAL) -->
-            <!-- ============================================ -->
-            <div class="accordion-item">
-                <h2 class="accordion-header" id="headingLineStop">
-                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseLineStop" aria-expanded="false" aria-controls="collapseLineStop">
-                        <i class="fas fa-stop-circle me-2"></i> Paros de Línea
-                        <span class="badge bg-primary ms-2">3</span>
-                    </button>
-                </h2>
-                <div id="collapseLineStop" class="accordion-collapse collapse" data-bs-parent="#notificationsAccordion">
-                    <div class="accordion-body p-0">
-                        <div class="table-responsive">
-                            <table class="table table-bordered table-striped align-middle mb-0">
-                                <thead class="table-dark">
-                                    <tr>
-                                        <th style="width: 20%">Tipo de notificación</th>
-                                        <th style="width: 35%">Descripción</th>
-                                        <th style="width: 10%" class="text-center">Activar</th>
-                                        <th style="width: 20%" class="text-center">Umbral</th>
-                                        <th style="width: 10%" class="text-center">Correo</th>
-                                        <th style="width: 15%" class="text-center">Destinatarios</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% set line_stop_timeout_rules = [] %}
-                                    {% for rule in line_stop_rules %}
-                                        {% if rule.event_type in ['line_stop_pending_timeout', 'line_stop_confirmed_timeout', 'line_stop_pending_escalation'] %}
-                                            {% set _ = line_stop_timeout_rules.append(rule) %}
-                                        {% endif %}
-                                    {% endfor %}
-                                    {% for rule in line_stop_timeout_rules %}
-                                    {% set pref = user_prefs[rule.id] %}
-                                    <tr data-rule-id="{{ rule.id }}" data-event-type="{{ rule.event_type }}" data-threshold-unit="{{ rule.threshold_unit }}">
-                                        <td><strong>{{ rule.name }}</strong></td>
-                                        <td>{{ rule.description }}</td>
-                                        <td class="text-center">
-                                            <input type="checkbox" name="rule_{{ rule.id }}_enabled" {% if pref.is_enabled %}checked{% endif %} class="form-check-input">
-                                        </td>
-                                        <td class="text-center">
-                                            {% if rule.is_customizable and rule.threshold_value is not none %}
-                                            <div class="d-flex justify-content-center align-items-center">
-                                                <input type="number" step="1" name="rule_{{ rule.id }}_threshold" value="{{ rule.threshold_value|round(0)|int }}" class="form-control form-control-sm threshold-input" style="width: 80px;" data-rule-id="{{ rule.id }}" data-event-type="{{ rule.event_type }}" data-unit="{{ rule.threshold_unit }}">
-                                                <span class="text-muted ms-1">{{ rule.threshold_unit }}</span>
-                                            </div>
-                                            {% else %}
-                                            <span class="text-muted">—</span>
-                                            {% endif %}
-                                        </td>
-                                        <td class="text-center">
-                                            <input type="checkbox" name="rule_{{ rule.id }}_email" {% if pref.channel_email %}checked{% endif %} class="form-check-input">
-                                        </td>
-                                        <td class="text-center">
-                                            <span class="badge bg-secondary" title="Los destinatarios se determinan automáticamente según el área del paro y los roles asignados.">
-                                                <i class="fas fa-robot me-1"></i> Automático por área
-                                            </span>
-                                        </td>
-                                    </tr>
-                                    {% endfor %}
-                                    {% if not line_stop_timeout_rules %}
-                                    <tr>
-                                        <td colspan="6" class="text-center text-muted py-3">
-                                            <i class="fas fa-info-circle me-1"></i> No hay reglas de paros de línea configuradas.
-                                        </td>
-                                    </tr>
-                                    {% endif %}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="mt-3 text-end">
-            <button type="submit" class="btn btn-primary">
-                <i class="fas fa-save"></i> Guardar preferencias
-            </button>
-        </div>
-    </form>
+      </div>
+    {% endfor %}
+    </div>
+    <div class="text-end mt-3"><button class="btn btn-primary"><i class="fas fa-save me-1" aria-hidden="true"></i>Guardar avisos</button></div>
+  </form>
+  {% for key, name, icon, items in groups %}{% for ev, rule in items %}
+  <form method="POST" action="{{ url_for('settings.notifications_test', rule_id=rule.id) }}" id="test-{{ rule.id }}" class="d-none"></form>
+  {% endfor %}{% endfor %}
 </div>

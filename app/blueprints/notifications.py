@@ -13,7 +13,7 @@ notifications_bp = Blueprint('notifications', __name__, url_prefix='/notificatio
 @login_required
 def index():
     page = request.args.get('page', 1, type=int)
-    notifications = Notification.query.filter_by(user_id=current_user.id) \
+    notifications = Notification.query.filter_by(user_id=current_user.id).filter(Notification.in_app.isnot(False)) \
         .order_by(Notification.created_at.desc()) \
         .paginate(page=page, per_page=20, error_out=False)
     return render_template('notifications/index.html', notifications=notifications)
@@ -34,8 +34,9 @@ def mark_read(id):
 @login_required
 def api_recent_notifications():
     """Retorna las últimas 5 notificaciones y el conteo de no leídas en JSON."""
-    unread_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
-    recent = Notification.query.filter_by(user_id=current_user.id).order_by(
+    unread_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).filter(
+        Notification.in_app.isnot(False)).count()
+    recent = Notification.query.filter_by(user_id=current_user.id).filter(Notification.in_app.isnot(False)).order_by(
         Notification.created_at.desc()).limit(5).all()
     data = {
         'unread_count': unread_count,
@@ -57,54 +58,43 @@ def api_recent_notifications():
 @notifications_bp.route('/preferences', methods=['GET', 'POST'])
 @login_required
 def preferences():
+    """Mis notificaciones (v2.21): cada persona elige campanita, correo y resumen diario dentro de lo que permite
+    la empresa. Sin elegir, recibe lo que la empresa marcó por defecto."""
+    from app.core.notification_catalog import EMAIL_MODES, grouped_rules
+    from app.services.notify_prefs import effective
+    groups = grouped_rules(active_only=True)
     if request.method == 'POST':
-        rules = NotificationRule.query.filter_by(is_active=True).all()
-        for rule in rules:
-            pref = UserNotificationPreference.query.filter_by(user_id=current_user.id, rule_id=rule.id).first()
-            if not pref:
-                pref = UserNotificationPreference(user_id=current_user.id, rule_id=rule.id)
-                db.session.add(pref)
-            pref.is_enabled = f'rule_{rule.id}_enabled' in request.form
-            pref.channel_email = f'rule_{rule.id}_email' in request.form
-            custom_priority = request.form.get(f'rule_{rule.id}_priority')
-            pref.custom_priority = custom_priority if custom_priority else None
+        for _key, _name, _icon, items in groups:
+            for ev, rule in items:
+                k = f'rule_{rule.id}_'
+                if (k + 'seen') not in request.form:
+                    continue
+                pref = UserNotificationPreference.query.filter_by(user_id=current_user.id, rule_id=rule.id).first()
+                if not pref:
+                    pref = UserNotificationPreference(user_id=current_user.id, rule_id=rule.id)
+                    db.session.add(pref)
+                bell = bool(request.form.get(k + 'bell')) or bool(rule.mandatory)
+                email = bool(request.form.get(k + 'email'))
+                pref.channel_in_app = bell
+                pref.channel_email = email
+                pref.is_enabled = bell or email
+                mode = request.form.get(k + 'mode')
+                pref.email_mode = mode if mode in EMAIL_MODES else None
         db.session.commit()
-        flash('Preferencias guardadas', 'success')
+        flash('Tus preferencias de avisos quedaron guardadas.', 'success')
         return redirect(url_for('notifications.preferences'))
 
-    # Obtener todas las reglas activas
-    all_rules = NotificationRule.query.filter_by(is_active=True).all()
-
-    # Clasificar por tipo de evento
-    corrective_rules = []
-    preventive_rules = []
-    line_stop_rules = []
-
-    for rule in all_rules:
-        if rule.event_type.startswith('work_order_') or rule.event_type == 'equipment_life_critical':
-            corrective_rules.append(rule)
-        elif rule.event_type.startswith('preventive_'):
-            preventive_rules.append(rule)
-        elif rule.event_type.startswith('line_stop_'):
-            line_stop_rules.append(rule)
-        # Otros eventos (si los hay) se ignoran o podrían ir a una cuarta categoría
-
-    # Obtener preferencias del usuario
-    user_prefs = {}
-    for rule in all_rules:
-        pref = UserNotificationPreference.query.filter_by(user_id=current_user.id, rule_id=rule.id).first()
-        if not pref:
-            pref = UserNotificationPreference(user_id=current_user.id, rule_id=rule.id, is_enabled=True,
-                                              channel_in_app=True)
-            db.session.add(pref)
-            db.session.commit()
-        user_prefs[rule.id] = pref
-
-    return render_template('notifications/preferences.html',
-                           corrective_rules=corrective_rules,
-                           preventive_rules=preventive_rules,
-                           line_stop_rules=line_stop_rules,
-                           user_prefs=user_prefs)
+    prefs = {p.rule_id: p for p in UserNotificationPreference.query.filter_by(user_id=current_user.id).all()}
+    rows = []
+    for key, name, icon, items in groups:
+        out = []
+        for ev, rule in items:
+            pref = prefs.get(rule.id)
+            eff = effective(current_user, rule, pref=pref, has_pref=pref is not None)
+            out.append((ev, rule, eff, pref))
+        rows.append((key, name, icon, out))
+    return render_template('notifications/preferences.html', groups=rows, email_modes=EMAIL_MODES,
+                           has_email=bool(current_user.email))
 
 
 @notifications_bp.route('/mark_all_read')

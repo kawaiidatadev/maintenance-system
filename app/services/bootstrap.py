@@ -11,6 +11,9 @@ from app import db
 # Reglas de notificación de los módulos nuevos del roadmap
 # (name, description, event_type, is_active, freq_h, esc_level, esc_role, threshold, unit, email, roles, extra)
 NEW_RULES = [
+    ('Paro escalado por tiempo (por puesto)', 'Avisa a las personas de un puesto cuando un paro sigue abierto el '
+     'tiempo configurado para ese puesto (Paros de línea › Puestos y causas)', 'line_stop_position_escalation',
+     1, 24, None, None, None, None, 1, None, None),
     ('Incidencia reportada', 'Cuando cualquier usuario reporta una incidencia', 'incident_created',
      1, 1, None, None, None, None, 1, 'supervisor,admin', None),
     ('Incidencia convertida a OT', 'Cuando una incidencia se convierte en orden de trabajo', 'incident_converted',

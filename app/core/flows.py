@@ -136,7 +136,18 @@ def build(entity, record):
     cols = max(n[2] for n in flow['nodes'])
     titles = {n[0]: n[3] for n in flow['nodes']}
     lanes = []
+    lane_names = {}
+    if entity == 'line_stop':   # nombres de puesto de la empresa (v2.21)
+        try:
+            from app.blueprints.line_stops.catalog import function_names
+            fn = function_names()
+            lane_names = {'reporta': (None, fn['line_leader']), 'supervisor': (fn['supervisor'], None),
+                          'gerencia': (fn['manager'], None)}
+        except Exception:   # noqa: BLE001
+            lane_names = {}
     for key, name, hint in flow['lanes']:
+        new_name, new_hint = lane_names.get(key, (None, None))
+        name, hint = new_name or name, new_hint or hint
         nodes = []
         for nid, lane, col, text, kind, outs in flow['nodes']:
             if lane != key:

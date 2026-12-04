@@ -1,0 +1,17 @@
+{% extends "email/base_email.html" %}
+
+{% block content %}
+<h2 style="color: #1f4e79;">Resumen de avisos</h2>
+<p>Hola {{ user_name }},</p>
+<p>Estos son los avisos de SAMI que llegaron desde el último resumen ({{ count }}):</p>
+<div class="info-box">
+    {% for item in items %}
+    <div class="info-item" style="margin-bottom: 8px;">
+        <strong>{{ item.title }}</strong>{% if item.message %}<br><span style="color:#555">{{ item.message }}</span>{% endif %}
+        {% if item.link %}<br><a href="{{ item.link }}">Abrir</a>{% endif %}
+    </div>
+    {% endfor %}
+</div>
+<hr>
+<p style="font-size: 12px; color: #666;">Recibes este resumen porque elegiste «Resumen diario» para estos avisos. Puedes cambiarlo en SAMI › Mis notificaciones.</p>
+{% endblock %}

@@ -24,7 +24,8 @@ class AreaResponsible(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     area_id = db.Column(db.Integer, db.ForeignKey('areas.id', ondelete='CASCADE'), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
-    position = db.Column(db.Enum('line_leader', 'supervisor', 'manager'), nullable=False)
+    position = db.Column(db.Enum('line_leader', 'supervisor', 'manager'), nullable=False)   # función base
+    position_id = db.Column(db.Integer, nullable=True)     # puesto con el nombre de la empresa (v2.21)
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 

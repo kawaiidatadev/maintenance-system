@@ -61,6 +61,37 @@ Nadie pierde el cargo automáticamente; todo queda en la bitácora.
 | `\\servidor\Mantenimiento\SAMI\respaldos\` | Respaldos automáticos y manuales |
 | `\\servidor\Mantenimiento\SAMI\locks\` | Coordinación entre PCs (no borrar con SAMI abierto) |
 
+## 5. Preguntas del instalador y desinstalación (2.21)
+
+En una instalación nueva (carpeta de datos vacía) el asistente pregunta, además de la carpeta y el dominio:
+
+- **Datos de la planta:** nombre de la empresa, planta, correo del área de mantenimiento, zona horaria, moneda en
+  que se suman los costos, puertos (5000 en la PC y 5443 para otros equipos; si están ocupados SAMI toma otros) y si
+  los paros de línea que reporta un líder los confirma un supervisor.
+- **Respaldos:** carpeta (vacío = dentro de la carpeta de datos), hora del respaldo diario y días que se conservan.
+
+Todo se puede cambiar después en **Configuración**. Si la carpeta ya tiene datos de SAMI, estas preguntas no
+aparecen: se respeta lo que ya está configurado.
+
+Instalación desatendida (por ejemplo, para TI):
+
+```
+SAMI_Setup_2.21.0.exe /VERYSILENT /TYPE=server /EMPRESA="Mi empresa" /PLANTA="Planta Norte" /CORREO=mtto@empresa.com
+    /ZONA=America/Monterrey /MONEDA=MXN /PUERTO=5000 /PUERTOHTTPS=5443 /RESPALDOS="D:\Respaldos SAMI"
+    /HORARESPALDO=2 /DIASRESPALDO=30 /CONFIRMARPAROS=si
+```
+
+**Desinstalar.** El desinstalador pregunta qué más borrar:
+
+| Opción | Qué se borra |
+|---|---|
+| Nada marcado (lo normal) | Sólo el programa. La configuración y los datos se conservan para volver a instalar. |
+| Borrar la configuración de esta PC | Además `sami.env`, bitácoras, certificado, arranque automático, permiso del firewall, lo que quede en la carpeta del programa y las claves `Software\SAMI` del registro de Windows. Los datos se conservan. |
+| Borrar TODO | Además la carpeta de datos (base, fotos, documentos, respaldos) y las de Pruebas y Capacitación. Pide una segunda confirmación y avisa si la carpeta está en la red, porque otras PCs podrían estar usándola. No se puede deshacer. |
+
+Desatendido: `unins000.exe /VERYSILENT` conserva todo; `/PURGE=config` borra la configuración de esta PC y
+`/PURGE=all` borra también los datos.
+
 ## 6. Respaldos y restablecer a cero
 
 - **Automático** diario (02:00 por defecto) en `respaldos\`, lo hace la PC líder. Retención configurable.

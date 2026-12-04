@@ -3,18 +3,21 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
     <div>
-        <h2 class="mb-0"><i class="fas fa-user-tag me-2"></i>Miembros y roles del módulo de Paros de línea</h2>
-        <div class="text-muted small">Independiente de los perfiles del sistema de mantenimiento: sólo estas personas participan en paros, con el rol indicado aquí.</div>
+        <h2 class="mb-0"><i class="fas fa-user-tag me-2"></i>Miembros y puestos del módulo de Paros de línea</h2>
+        <div class="text-muted small">Independiente de los perfiles del sistema de mantenimiento: sólo estas personas participan en paros, con el puesto indicado aquí.</div>
     </div>
-    <a href="{{ url_for('admin.areas') }}" class="btn btn-outline-secondary"><i class="fas fa-sitemap me-1"></i>Áreas y responsables</a>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('line_stops.config') }}" class="btn btn-outline-primary"><i class="fas fa-sitemap me-1"></i>Puestos y causas</a>
+        <a href="{{ url_for('admin.areas') }}" class="btn btn-outline-secondary"><i class="fas fa-industry me-1"></i>Áreas y responsables</a>
+    </div>
 </div>
 
 <div class="row g-2 mb-3">
-{% for key, (label, desc) in roles.items() %}
+{% for p in positions %}
     <div class="col-6 col-md">
         <div class="card h-100"><div class="card-body py-2">
-            <div class="fw-semibold small">{{ label }} <span class="badge bg-primary">{{ counts.get(key, 0) }}</span></div>
-            <div class="small text-muted">{{ desc }}</div>
+            <div class="fw-semibold small">{{ p.name }} <span class="badge bg-primary">{{ pos_counts.get(p.id, 0) }}</span></div>
+            <div class="small text-muted">{{ p.description or p.function_text }}</div>
         </div></div>
     </div>
 {% endfor %}
@@ -24,7 +27,7 @@
     <div class="col-lg-8">
         <div class="card"><div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
-            <thead class="table-light"><tr><th>Usuario</th><th>Rol en el módulo</th><th>Áreas asignadas</th><th>Perfil en el sistema</th><th></th></tr></thead>
+            <thead class="table-light"><tr><th>Usuario</th><th>Puesto en el módulo</th><th>Áreas asignadas</th><th>Perfil en el sistema</th><th></th></tr></thead>
             <tbody>
             {% for m in rows %}
             <tr class="{{ 'text-muted' if not m.is_active }}">
@@ -33,8 +36,10 @@
                 <td>
                     <form method="POST" action="{{ url_for('line_stops.members_update', member_id=m.id) }}">
                         <input type="hidden" name="action" value="role">
-                        <select name="module_role" class="form-select form-select-sm" onchange="this.form.submit()" {{ 'disabled' if not m.is_active }}>
-                            {% for key, (label, desc) in roles.items() %}<option value="{{ key }}" {{ 'selected' if m.module_role == key }}>{{ label }}</option>{% endfor %}
+                        <label class="visually-hidden" for="pos-{{ m.id }}">Puesto de {{ m.user.username }}</label>
+                        <select name="position_id" id="pos-{{ m.id }}" class="form-select form-select-sm" onchange="this.form.submit()" data-no-add {{ 'disabled' if not m.is_active }}>
+                            {% set ns = namespace(done=false) %}
+                            {% for p in positions %}<option value="{{ p.id }}" {% if (m.position_id == p.id) or (not m.position_id and p.function == m.module_role and not ns.done) %}selected{% set ns.done = true %}{% endif %}>{{ p.name }}</option>{% endfor %}
                         </select>
                     </form>
                 </td>
@@ -61,9 +66,10 @@
                 {% for u in candidates %}<option value="{{ u.id }}">{{ u.username }}{% if u.full_name %} — {{ u.full_name }}{% endif %}</option>{% endfor %}
             </select>
             <div class="form-text mb-2">¿No aparece? La persona debe haber entrado al sistema al menos una vez (o darse de alta en Configuración › Usuarios).</div>
-            <label class="form-label small">Rol en el módulo</label>
-            <select name="module_role" class="form-select mb-2" required>
-                {% for key, (label, desc) in roles.items() %}<option value="{{ key }}" {{ 'selected' if key == 'line_leader' }}>{{ label }}</option>{% endfor %}
+            <label class="form-label small" for="new-position">Puesto en el módulo</label>
+            <select name="position_id" id="new-position" class="form-select mb-2" required data-no-add>
+                {% set ns2 = namespace(done=false) %}
+                {% for p in positions %}<option value="{{ p.id }}" {% if p.function == 'line_leader' and not ns2.done %}selected{% set ns2.done = true %}{% endif %}>{{ p.name }}</option>{% endfor %}
             </select>
             <input name="notes" class="form-control form-control-sm mb-2" placeholder="Nota (turno, línea…)">
             <button class="btn btn-primary"><i class="fas fa-user-plus me-1"></i>Agregar</button>

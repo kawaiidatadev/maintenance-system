@@ -138,6 +138,13 @@ SEGMENTS = [
         ]),
         Section('paros', 'Paros de línea: áreas y responsables', 'fa-stop-circle',
                 'Estructura de áreas y responsables usada por el escalamiento de paros', link='admin.areas'),
+        Section('paros_flujo', 'Paros de línea: causas, puestos y confirmación', 'fa-sitemap',
+                'Causas del paro, nombres y orden de los puestos, escalamiento por tiempo', [
+            Field('line_stops.require_confirmation', 'El supervisor confirma cada paro', 'bool', True,
+                  help='Si se desactiva, todo paro queda confirmado al iniciarse (empresas sin paso de validación).'),
+            Field('line_stops.auto_incident', 'Paro por causa de mantenimiento genera el aviso a mantenimiento', 'bool', True,
+                  help='El aviso queda ligado al paro; al convertirlo en OT, la OT recibe las horas de paro.'),
+        ], link='line_stops.config'),
     ]),
     ('mantenimiento', 'Mantenimiento', 'fa-tools', [
         Section('preventivos', 'Preventivos', 'fa-calendar-check', 'Programación y reprogramación', [
@@ -213,8 +220,10 @@ SEGMENTS = [
             Field('smtp.verify_cert', 'Verificar certificado del servidor', 'bool', True,
                   help='Desactívalo sólo si el servidor interno usa un certificado propio.'),
         ], link='config.email_test'),
-        Section('notificaciones', 'Notificaciones y avisos', 'fa-bell', 'Qué avisos se generan, sus umbrales y a quién llegan por correo',
-                link='settings.index'),
+        Section('notificaciones', 'Notificaciones y avisos', 'fa-bell', 'Qué avisos se generan, sus umbrales y a quién llegan por correo', [
+            Field('notifications.digest_hour', 'Hora del resumen diario por correo', 'int', 7, min=0, max=23,
+                  help='A esta hora se manda, una vez al día, el correo con los avisos marcados como «Resumen diario».'),
+        ], link='settings.index'),
         Section('flujos', 'Flujos de trabajo y aprobaciones', 'fa-check-double',
                 'Reglas que piden autorización según documento, monto y prioridad', link='workflows.definitions'),
     ]),

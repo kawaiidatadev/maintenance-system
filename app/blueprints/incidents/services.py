@@ -33,12 +33,12 @@ def add_attachments(incident, files, user_id):
     return added
 
 
-def create_incident(data, files, user, op_id=None):
+def create_incident(data, files, user, op_id=None, skip_photo=False):
     from app.core.settings_schema import cfg
     title = (data.get('title') or '').strip()
     if not title:
         raise IncidentError('El título es obligatorio.')
-    if cfg('incidents.require_photo') and not any(f and f.filename for f in (files or [])):
+    if not skip_photo and cfg('incidents.require_photo') and not any(f and f.filename for f in (files or [])):
         raise IncidentError('Adjunta al menos una foto o evidencia.')
     equipment_id = data.get('equipment_id')
     incident = Incident(
@@ -157,6 +157,8 @@ def convert_to_work_order(incident, user, assigned_to_id=None, notes=None, prior
     old = incident.status
     incident.status = 'converted'
     incident.work_order_id = order.id
+    from app.blueprints.line_stops.causes import on_incident_converted
+    on_incident_converted(incident, order)     # paros ligados a este aviso -> quedan ligados a la OT (v2.21)
     log(incident, user.id, 'converted', notes=notes, from_status=old, to_status='converted',
         work_order_id=order.id)
     db.session.commit()

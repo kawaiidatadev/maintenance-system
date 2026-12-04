@@ -176,6 +176,12 @@ def send_bulk_email(users, subject, template, context, event_type, force_send_al
         return False
 
     rule = get_notification_rule(event_type) if event_type else None
+    if event_type and rule is None:
+        from app.models.notification_rule import NotificationRule as _NR
+        if _NR.query.filter_by(event_type=event_type, is_active=False).first():
+            return False      # la empresa apagó este aviso
+    if rule is not None and rule.allow_email is False:
+        return False
     email_recipients = []  # Estos irán en CC
     central_email = Setting.get('central_notification_email', '')
 
@@ -196,8 +202,11 @@ def send_bulk_email(users, subject, template, context, event_type, force_send_al
                 print(f"   + {user.username} ({email}) - forzado (CC)")
         else:
             if rule:
-                pref = UserNotificationPreference.query.filter_by(user_id=user.id, rule_id=rule.id).first()
-                if pref and pref.channel_email:
+                from app.services.notify_prefs import add_digest, effective
+                eff = effective(user, rule)       # lo que permite la empresa y eligió la persona (v2.21)
+                if eff['email'] and eff['mode'] == 'digest':
+                    add_digest(user.id, rule, subject, f"Área: {context.get('area', '')}", context.get('link'))
+                elif eff['email']:
                     email = get_user_email(user)
                     if email and email not in email_recipients and email != central_email:
                         email_recipients.append(email)
@@ -322,12 +331,18 @@ def notify_specific_user(user_id, title, message, event_type, related_id, link):
 # Funciones principales
 # ------------------------------
 
-def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
+def create_line_stop(leader_id, area, area_id=None, initial_comment=None, cause_key=None, trigger_type=None,
+                     trigger_id=None, machine_state=None):
     """
     Crea un nuevo evento de paro de línea.
-    - Si el creador es supervisor: el paro se confirma automáticamente y se notifica a gerentes y líderes.
+    - Causa y detonante (v2.21): si la causa es de mantenimiento y no hay ya una OT o aviso que lo atienda,
+      se genera el aviso a mantenimiento ligado al paro.
+    - Si el creador es supervisor (o la empresa no usa confirmación): el paro se confirma automáticamente y se
+      notifica a gerentes y líderes.
     - Si el creador es líder/otro: se notifica a supervisores y líderes.
     """
+    from app.blueprints.line_stops.causes import apply_cause, create_incident_for_stop
+    from app.core.settings_schema import cfg
     user = User.query.get(leader_id)
     user_role = ls_role(user) if user else 'desconocido'
     user_name = user.username if user else 'Desconocido'
@@ -346,8 +361,21 @@ def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
         initial_comment=initial_comment,
         status=LineStopStatus.PENDING
     )
+    cause = apply_cause(line_stop, cause_key, trigger_type, trigger_id, machine_state, user)  # valida antes de guardar
     db.session.add(line_stop)
     db.session.commit()
+    incident = None
+    try:
+        incident = create_incident_for_stop(line_stop, user)
+    except Exception as exc:  # noqa: BLE001 - el paro ya quedó registrado; el aviso se puede levantar a mano
+        db.session.rollback()
+        print(f"⚠️ No se pudo generar el aviso a mantenimiento del paro {line_stop.id}: {exc}")
+    if cause is not None:
+        initial_comment = f"[{cause.name}] {initial_comment or ''}".strip()
+        if line_stop.trigger_label:
+            initial_comment += f" · {line_stop.trigger_label}"
+        if incident is not None:
+            initial_comment += f" · Aviso a mantenimiento {incident.number}"
 
     add_history_entry(
         line_stop_id=line_stop.id,
@@ -369,12 +397,14 @@ def create_line_stop(leader_id, area, area_id=None, initial_comment=None):
     # ============================================
     # CASO 1: El creador es SUPERVISOR
     # ============================================
-    if user_role == 'supervisor':
+    auto_confirm = user_role == 'supervisor' or not cfg('line_stops.require_confirmation')
+    if auto_confirm:
         print(f"\n📢 El creador es SUPERVISOR - Confirmando automáticamente el paro")
 
         line_stop.status = LineStopStatus.CONFIRMED
         line_stop.supervisor_decision = True
-        line_stop.supervisor_comment = "Confirmado automáticamente (creado por supervisor)"
+        line_stop.supervisor_comment = ("Confirmado automáticamente (creado por supervisor)" if user_role == 'supervisor'
+                                        else "Confirmado automáticamente (la empresa no usa confirmación de paros)")
         line_stop.supervisor_decided_at = datetime.utcnow()
         line_stop.supervisor_id = leader_id
         db.session.commit()
@@ -700,6 +730,9 @@ def resolve_line_stop(line_stop_id, user_id, comment):
     line_stop.resolved_at = datetime.utcnow()
     line_stop.resolved_by_id = user_id
     line_stop.resolution_comment = comment
+    line_stop.downtime_hours = round(elapsed / 3600.0, 2)
+    from app.blueprints.line_stops.causes import on_stop_resolved
+    on_stop_resolved(line_stop)        # la OT ligada recibe las horas de paro si no tiene
 
     db.session.commit()
     add_history_entry(

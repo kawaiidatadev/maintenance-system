@@ -9,10 +9,16 @@
 ;   - production  se instala en CADA PC y todas usan la misma carpeta de red.
 ;   - client      sólo crea el acceso directo a una PC que ya lo comparte.
 ;  No se crean usuarios: la primera persona que entra con su cuenta de red es administradora.
+;
+;  Instalación desatendida (/VERYSILENT), además de /TYPE= y /URL=:
+;   /EMPRESA="Nombre"  /PLANTA="Planta"  /CORREO=mtto@empresa.com  /ZONA=America/Mexico_City  /MONEDA=MXN
+;   /PUERTO=5000  /PUERTOHTTPS=5443  /RESPALDOS="carpeta"  /HORARESPALDO=2  /DIASRESPALDO=30  /CONFIRMARPAROS=si|no
+;  Desinstalación desatendida: conserva todo salvo /PURGE=config (configuración de esta PC) o /PURGE=all (también
+;  la carpeta de datos: base, fotos, documentos y respaldos).
 ; ============================================================================
 #define AppName "SAMI - Mantenimiento"
 #ifndef AppVersion
-  #define AppVersion "2.20.0"
+  #define AppVersion "2.21.0"
 #endif
 #define TaskName "SAMI Servidor"
 
@@ -122,6 +128,15 @@ var
   ServicePage: TInputQueryWizardPage;
   LdapPage: TInputQueryWizardPage;
   ClientPage: TInputQueryWizardPage;
+  PlantPage: TWizardPage;
+  PlantCompany, PlantName, PlantEmail, PlantPort, PlantHttps: TNewEdit;
+  PlantZone, PlantCurrency: TNewComboBox;
+  PlantConfirm: TNewCheckBox;
+  BackupPage: TInputQueryWizardPage;
+  PurgeConfig: Boolean;      // desinstalar: borrar la configuración de esta PC
+  PurgeAll: Boolean;         // desinstalar: borrar también la carpeta de datos
+  UninstallDataDir: String;
+  PurgeConfigBox: TNewCheckBox;
   ExistingConfig: Boolean;   // actualización de esta PC
   JoinExisting: Boolean;     // la carpeta de datos ya tiene una base de SAMI
 
@@ -197,8 +212,19 @@ end;
 function HttpsPort(): String;
 begin
   Result := ReadEnvValue('HTTPS_PORT');
+  if (Result = '') and (PlantHttps <> nil) then
+    Result := Trim(PlantHttps.Text);
   if Result = '' then
     Result := '5443';
+end;
+
+function WebPort(): String;
+begin
+  Result := ReadEnvValue('PORT');
+  if (Result = '') and (PlantPort <> nil) then
+    Result := Trim(PlantPort.Text);
+  if Result = '' then
+    Result := '5000';
 end;
 
 function ShareUrl(): String;
@@ -208,10 +234,7 @@ end;
 
 function LocalUrl(): String;
 begin
-  Result := ReadEnvValue('PORT');
-  if Result = '' then
-    Result := '5000';
-  Result := 'http://localhost:' + Result;
+  Result := 'http://localhost:' + WebPort();
 end;
 
 function SharesNow(): Boolean;
@@ -302,6 +325,157 @@ begin
   LdapPage.Values[3] := Netbios;
 end;
 
+function PlantLabel(X, Y, W: Integer; const Caption: String): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(PlantPage);
+  Result.Parent := PlantPage.Surface;
+  Result.Left := ScaleX(X);
+  Result.Top := ScaleY(Y);
+  Result.Width := ScaleX(W);
+  Result.Caption := Caption;
+end;
+
+function PlantEdit(X, Y, W: Integer; const Value: String): TNewEdit;
+begin
+  Result := TNewEdit.Create(PlantPage);
+  Result.Parent := PlantPage.Surface;
+  Result.Left := ScaleX(X);
+  Result.Top := ScaleY(Y);
+  Result.Width := ScaleX(W);
+  Result.Text := Value;
+end;
+
+function PlantCombo(X, Y, W: Integer): TNewComboBox;
+begin
+  Result := TNewComboBox.Create(PlantPage);
+  Result.Parent := PlantPage.Surface;
+  Result.Left := ScaleX(X);
+  Result.Top := ScaleY(Y);
+  Result.Width := ScaleX(W);
+  Result.Style := csDropDownList;
+end;
+
+procedure SelectByPrefix(Combo: TNewComboBox; const Value: String; Separator: String);
+{ Elige el renglón cuyo código (antes del separador o entre paréntesis) coincide con Value. }
+var
+  I: Integer;
+begin
+  for I := 0 to Combo.Items.Count - 1 do
+    if (Pos('(' + Value + ')', Combo.Items[I]) > 0) or (Pos(Value + Separator, Combo.Items[I]) = 1) then
+    begin
+      Combo.ItemIndex := I;
+      Exit;
+    end;
+end;
+
+function ZoneCode(): String;
+var
+  T: String;
+begin
+  T := PlantZone.Text;
+  Result := Copy(T, Pos('(', T) + 1, Length(T) - Pos('(', T) - 1);
+end;
+
+function CurrencyCode(): String;
+begin
+  Result := Copy(PlantCurrency.Text, 1, 3);
+end;
+
+procedure CreatePlantPages(AfterID: Integer);
+var
+  W, H: Integer;
+begin
+  PlantPage := CreateCustomPage(AfterID, 'Datos de la planta',
+    'Se pueden cambiar después en SAMI › Configuración. Lo que dejes vacío toma el valor de siempre.');
+  W := 200; H := 210;
+  PlantLabel(0, 0, 420, 'Nombre de la empresa (aparece en reportes y correos):');
+  PlantCompany := PlantEdit(0, 16, 416, ExpandConstant('{param:EMPRESA|}'));
+  PlantLabel(0, 46, W, 'Planta o sitio:');
+  PlantName := PlantEdit(0, 62, W, ExpandConstant('{param:PLANTA|}'));
+  PlantLabel(H, 46, W, 'Correo del área de mantenimiento (opcional):');
+  PlantEmail := PlantEdit(H, 62, 206, ExpandConstant('{param:CORREO|}'));
+  PlantLabel(0, 92, W, 'Zona horaria:');
+  PlantZone := PlantCombo(0, 108, W);
+  PlantZone.Items.Add('Ciudad de México (America/Mexico_City)');
+  PlantZone.Items.Add('Monterrey (America/Monterrey)');
+  PlantZone.Items.Add('Tijuana (America/Tijuana)');
+  PlantZone.Items.Add('Cancún (America/Cancun)');
+  PlantZone.Items.Add('Bogotá (America/Bogota)');
+  PlantZone.Items.Add('Lima (America/Lima)');
+  PlantZone.Items.Add('Santiago (America/Santiago)');
+  PlantZone.Items.Add('Nueva York (America/New_York)');
+  PlantZone.Items.Add('Madrid (Europe/Madrid)');
+  PlantZone.Items.Add('UTC (UTC)');
+  PlantZone.ItemIndex := 0;
+  SelectByPrefix(PlantZone, ExpandConstant('{param:ZONA|America/Mexico_City}'), ' ');
+  PlantLabel(H, 92, W, 'Moneda en que se suman los costos:');
+  PlantCurrency := PlantCombo(H, 108, 206);
+  PlantCurrency.Items.Add('MXN - Peso mexicano');
+  PlantCurrency.Items.Add('USD - Dólar estadounidense');
+  PlantCurrency.Items.Add('EUR - Euro');
+  PlantCurrency.Items.Add('CAD - Dólar canadiense');
+  PlantCurrency.Items.Add('GBP - Libra esterlina');
+  PlantCurrency.Items.Add('JPY - Yen japonés');
+  PlantCurrency.ItemIndex := 0;
+  SelectByPrefix(PlantCurrency, Uppercase(ExpandConstant('{param:MONEDA|MXN}')), ' - ');
+  PlantLabel(0, 138, W, 'Puerto en esta PC:');
+  PlantPort := PlantEdit(0, 154, 90, ExpandConstant('{param:PUERTO|5000}'));
+  PlantLabel(H, 138, W, 'Puerto para otros equipos (https):');
+  PlantHttps := PlantEdit(H, 154, 90, ExpandConstant('{param:PUERTOHTTPS|5443}'));
+  PlantConfirm := TNewCheckBox.Create(PlantPage);
+  PlantConfirm.Parent := PlantPage.Surface;
+  PlantConfirm.Left := 0;
+  PlantConfirm.Top := ScaleY(186);
+  PlantConfirm.Width := ScaleX(416);
+  PlantConfirm.Height := ScaleY(20);
+  PlantConfirm.Caption := 'Los paros de línea que reporta un líder los confirma un supervisor';
+  PlantConfirm.Checked := Lowercase(ExpandConstant('{param:CONFIRMARPAROS|si}')) <> 'no';
+
+  BackupPage := CreateInputQueryPage(PlantPage.ID, 'Respaldos', 'Copia diaria de la base de datos y los archivos',
+    'SAMI guarda un respaldo cada día. Si la carpeta de datos está en esta PC, conviene que los respaldos ' +
+    'vayan a otra unidad o a una carpeta de red. Vacío = dentro de la carpeta de datos.');
+  BackupPage.Add('Carpeta de respaldos (opcional):', False);
+  BackupPage.Add('Hora del respaldo (0 a 23):', False);
+  BackupPage.Add('Conservar respaldos (días):', False);
+  BackupPage.Values[0] := ExpandConstant('{param:RESPALDOS|}');
+  BackupPage.Values[1] := ExpandConstant('{param:HORARESPALDO|2}');
+  BackupPage.Values[2] := ExpandConstant('{param:DIASRESPALDO|30}');
+end;
+
+function IntIn(const Text: String; Low, High: Integer): Boolean;
+var
+  V: Integer;
+begin
+  V := StrToIntDef(Trim(Text), -1);
+  Result := (V >= Low) and (V <= High);
+end;
+
+function SettingsFile(): String;
+begin
+  Result := LocalDir() + '\ajustes_instalacion.txt';
+end;
+
+procedure WriteSettingsFile();
+{ Datos de la planta para «SAMI.exe --init --ajustes»: los aplica y borra el archivo. }
+var
+  Lines: TArrayOfString;
+  Confirm: String;
+begin
+  if PlantConfirm.Checked then Confirm := 'true' else Confirm := 'false';
+  SetArrayLength(Lines, 10);
+  Lines[0] := '# Datos de la planta capturados por el instalador (SAMI los aplica y borra este archivo)';
+  Lines[1] := 'company_name=' + Trim(PlantCompany.Text);
+  Lines[2] := 'company.plant=' + Trim(PlantName.Text);
+  Lines[3] := 'company.maintenance_email=' + Trim(PlantEmail.Text);
+  Lines[4] := 'timezone=' + ZoneCode();
+  Lines[5] := 'currency=' + CurrencyCode();
+  Lines[6] := 'backup.folder=' + Trim(BackupPage.Values[0]);
+  Lines[7] := 'backup.hour=' + Trim(BackupPage.Values[1]);
+  Lines[8] := 'backup.retention_days=' + Trim(BackupPage.Values[2]);
+  Lines[9] := 'line_stops.require_confirmation=' + Confirm;
+  SaveStringsToUTF8File(SettingsFile(), Lines, False);
+end;
+
 procedure InitializeWizard;
 var
   Kind, Shared: String;
@@ -343,7 +517,9 @@ begin
   LdapPage.Add('Grupo de red cuyos miembros serán administradores (opcional):', False);
   FillLdapFromWindows();
 
-  ServicePage := CreateInputQueryPage(LdapPage.ID,
+  CreatePlantPages(LdapPage.ID);
+
+  ServicePage := CreateInputQueryPage(BackupPage.ID,
     'Cuenta de arranque (opcional)', 'SAMI arrancará al encender la PC, aunque nadie inicie sesión',
     'Si los datos están en una carpeta de red, escribe una cuenta de la empresa que pueda guardar ahí. ' +
     'Si están en esta PC, déjalo vacío. La contraseña la guarda Windows, no SAMI.');
@@ -372,6 +548,8 @@ begin
   else if PageID = DataPage.ID then
     Result := (not RunsSami()) or ExistingConfig
   else if PageID = LdapPage.ID then
+    Result := (not RunsSami()) or ExistingConfig or JoinExisting
+  else if (PageID = PlantPage.ID) or (PageID = BackupPage.ID) then
     Result := (not RunsSami()) or ExistingConfig or JoinExisting
   else if PageID = ServicePage.ID then
     Result := (not IsServer()) or (not IsAdminInstallMode) or ExistingConfig;
@@ -433,6 +611,44 @@ begin
     SuppressibleMsgBox('El servidor, la base y el sufijo son indispensables: sin ellos nadie podría entrar.', mbError, MB_OK, IDOK);
     Result := False; Exit;
   end;
+  if CurPageID = PlantPage.ID then
+  begin
+    Url := Trim(PlantEmail.Text);
+    if (Url <> '') and ((Pos('@', Url) < 2) or (Pos('.', Copy(Url, Pos('@', Url), MaxInt)) = 0) or (Pos(' ', Url) > 0)) then
+    begin
+      SuppressibleMsgBox('El correo de mantenimiento no parece válido. Corrígelo o déjalo vacío.', mbError, MB_OK, IDOK);
+      Result := False; Exit;
+    end;
+    if (not IntIn(PlantPort.Text, 1024, 65000)) or (not IntIn(PlantHttps.Text, 1024, 65000)) or
+       (Trim(PlantPort.Text) = Trim(PlantHttps.Text)) then
+    begin
+      SuppressibleMsgBox('Los puertos deben ser números entre 1024 y 65000, distintos entre sí. ' +
+             'Si no sabes cuáles usar, deja 5000 y 5443: si están ocupados SAMI elegirá otros libres.', mbError, MB_OK, IDOK);
+      Result := False; Exit;
+    end;
+  end;
+  if CurPageID = BackupPage.ID then
+  begin
+    if not IntIn(BackupPage.Values[1], 0, 23) then
+    begin
+      SuppressibleMsgBox('La hora del respaldo va de 0 a 23 (por ejemplo 2 = 2:00 de la mañana).', mbError, MB_OK, IDOK);
+      Result := False; Exit;
+    end;
+    if not IntIn(BackupPage.Values[2], 1, 3650) then
+    begin
+      SuppressibleMsgBox('Los días para conservar respaldos van de 1 a 3650.', mbError, MB_OK, IDOK);
+      Result := False; Exit;
+    end;
+    Dir := RemoveBackslashUnlessRoot(Trim(BackupPage.Values[0]));
+    BackupPage.Values[0] := Dir;
+    if (Dir <> '') and ((not ForceDirectories(Dir)) or (not SaveStringToFile(Dir + '\.sami_write_test', 'ok', False))) then
+    begin
+      SuppressibleMsgBox('No se pudo guardar en ' + Dir + '. Elige otra carpeta o déjalo vacío.', mbError, MB_OK, IDOK);
+      Result := False; Exit;
+    end;
+    if Dir <> '' then
+      DeleteFile(Dir + '\.sami_write_test');
+  end;
   if CurPageID = ClientPage.ID then
   begin
     Url := Lowercase(Trim(ClientPage.Values[0]));
@@ -472,7 +688,18 @@ begin
   if JoinExisting then
     Result := Result + Space + '(ya tiene datos: se usarán tal como están)' + NewLine
   else if not ExistingConfig then
+  begin
     Result := Result + Space + '(empieza vacío, sin usuarios)' + NewLine + NewLine + 'Usuarios: cuentas de Windows de ' + Trim(LdapPage.Values[3]) + NewLine;
+    Result := Result + NewLine + 'Planta:' + NewLine;
+    if Trim(PlantCompany.Text) <> '' then
+      Result := Result + Space + Trim(PlantCompany.Text) + ' ' + Trim(PlantName.Text) + NewLine;
+    Result := Result + Space + 'Zona horaria ' + ZoneCode() + ' · moneda ' + CurrencyCode() + NewLine +
+      Space + 'Respaldo diario a las ' + Trim(BackupPage.Values[1]) + ':00, se conservan ' + Trim(BackupPage.Values[2]) + ' días' + NewLine;
+    if PlantConfirm.Checked then
+      Result := Result + Space + 'Paros de línea: los confirma un supervisor' + NewLine
+    else
+      Result := Result + Space + 'Paros de línea: quedan confirmados al reportarlos' + NewLine;
+  end;
   if MemoTasksInfo <> '' then
     Result := Result + NewLine + MemoTasksInfo;
 end;
@@ -481,12 +708,12 @@ procedure WriteLocalEnv();
 var
   Lines: TArrayOfString;
 begin
-  SetArrayLength(Lines, 10);
+  SetArrayLength(Lines, 11);
   Lines[0] := '# Configuración local de SAMI en esta PC (generada por el instalador)';
   Lines[1] := 'FLASK_ENV=production';
   Lines[2] := 'DB_ENGINE=sqlite';
   Lines[3] := 'SAMI_DATA_DIR=' + Trim(DataPage.Values[0]);
-  Lines[4] := 'PORT=5000';
+  Lines[4] := 'PORT=' + WebPort();
   Lines[5] := 'HOST=127.0.0.1';
   if IsServer() then
   begin
@@ -496,10 +723,11 @@ begin
   else
   begin
     Lines[6] := 'NET_SHARE=no';
-    Lines[7] := 'BASE_URL=http://localhost:5000';
+    Lines[7] := 'BASE_URL=http://localhost:' + WebPort();
   end;
   Lines[8] := 'SCHEDULER_ENABLED=1';
-  Lines[9] := '# La configuración común (LDAP) está en <carpeta de datos>\sami_shared.env';
+  Lines[9] := 'HTTPS_PORT=' + HttpsPort();
+  Lines[10] := '# La configuración común (LDAP) está en <carpeta de datos>\sami_shared.env';
   SaveStringsToUTF8File(EnvFile(), Lines, False);
 end;
 
@@ -596,6 +824,8 @@ begin
     if not (ExistingConfig or JoinExisting) then
     begin
       Params := '--init';
+      WriteSettingsFile();
+      Params := Params + ' --ajustes "' + SettingsFile() + '"';
       if WizardIsTaskSelected('seeddata') then
         Params := Params + ' --seed "' + ExpandConstant('{app}\seed') + '"';
       if (not Exec(Exe, Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code)) or (Code <> 0) then
@@ -627,9 +857,207 @@ begin
   end;
 end;
 
+function UninstallParam(const Name: String): String;
+{ /NOMBRE=valor en la línea de comandos del desinstalador. }
+var
+  I: Integer;
+  P: String;
+begin
+  Result := '';
+  for I := 1 to ParamCount do
+  begin
+    P := ParamStr(I);
+    if CompareText(Copy(P, 1, Length(Name) + 2), '/' + Name + '=') = 0 then
+      Result := Copy(P, Length(Name) + 3, MaxInt);
+  end;
+end;
+
+function IsSafeDataDir(const Dir: String): Boolean;
+{ Sólo se borra una carpeta que de verdad es de SAMI, nunca la raíz de una unidad ni una carpeta del sistema. }
+begin
+  Result := (Length(Dir) > 3) and (Dir <> RemoveBackslash(ExpandConstant('{sd}'))) and
+    (CompareText(Dir, GetEnv('USERPROFILE')) <> 0) and
+    (FileExists(Dir + '\sami.db') or FileExists(Dir + '\sami_shared.env') or (CompareText(Dir, LocalDir()) = 0));
+end;
+
+function OutsideThisPC(const Dir: String): Boolean;
+begin
+  Result := (Copy(Dir, 1, 2) = '\\') or (CompareText(Copy(Dir, 1, 2), Copy(ExpandConstant('{sd}'), 1, 2)) <> 0);
+end;
+
+procedure PurgeAllClick(Sender: TObject);
+begin
+  if TNewCheckBox(Sender).Checked then
+    PurgeConfigBox.Checked := True;
+end;
+
+function InitializeUninstall(): Boolean;
+var
+  Form: TSetupForm;
+  Intro, Info, Warn: TNewStaticText;
+  ConfigBox, AllBox: TNewCheckBox;
+  OkButton, CancelButton: TNewButton;
+  Mode: String;
+begin
+  Result := True;
+  PurgeConfig := False;
+  PurgeAll := False;
+  UninstallDataDir := '';
+  if FileExists(EnvFile()) then
+  begin
+    UninstallDataDir := RemoveBackslashUnlessRoot(ReadEnvValue('SAMI_DATA_DIR'));
+    if UninstallDataDir = '' then
+      UninstallDataDir := LocalDir();
+  end;
+  Mode := Lowercase(UninstallParam('PURGE'));
+  if UninstallSilent() then
+  begin
+    PurgeAll := Mode = 'all';
+    PurgeConfig := PurgeAll or (Mode = 'config');
+    Exit;
+  end;
+
+  Form := CreateCustomForm(ScaleX(470), ScaleY(268), False, True);
+  try
+    Form.Caption := 'Desinstalar SAMI';
+    Intro := TNewStaticText.Create(Form);
+    Intro.Parent := Form;
+    Intro.Left := ScaleX(16); Intro.Top := ScaleY(14); Intro.Width := Form.ClientWidth - ScaleX(32);
+    Intro.AutoSize := False; Intro.WordWrap := True; Intro.Height := ScaleY(32);
+    Intro.Caption := 'Se quitará el programa de esta PC. Si no marcas nada, la configuración y los datos se conservan ' +
+      'para volver a instalarlo después.';
+
+    ConfigBox := TNewCheckBox.Create(Form);
+    ConfigBox.Parent := Form;
+    ConfigBox.Left := ScaleX(16); ConfigBox.Top := ScaleY(54); ConfigBox.Width := Form.ClientWidth - ScaleX(32);
+    ConfigBox.Height := ScaleY(20);
+    ConfigBox.Caption := 'Borrar también la configuración de esta PC';
+    ConfigBox.Checked := (Mode = 'config') or (Mode = 'all');
+    Info := TNewStaticText.Create(Form);
+    Info.Parent := Form;
+    Info.Left := ScaleX(34); Info.Top := ScaleY(74); Info.Width := Form.ClientWidth - ScaleX(50);
+    Info.AutoSize := False; Info.WordWrap := True; Info.Height := ScaleY(30);
+    Info.Caption := 'Ajustes (sami.env), registros, certificado, arranque automático, permiso del firewall y lo que quede ' +
+      'en la carpeta del programa y en el registro de Windows.';
+
+    AllBox := TNewCheckBox.Create(Form);
+    AllBox.Parent := Form;
+    AllBox.Left := ScaleX(16); AllBox.Top := ScaleY(112); AllBox.Width := Form.ClientWidth - ScaleX(32);
+    AllBox.Height := ScaleY(20);
+    AllBox.Caption := 'Borrar TODO, también los datos (base, fotos, documentos y respaldos)';
+    AllBox.Font.Style := [fsBold];
+    AllBox.Checked := Mode = 'all';
+    PurgeConfigBox := ConfigBox;
+    AllBox.OnClick := @PurgeAllClick;
+    AllBox.Enabled := UninstallDataDir <> '';
+
+    Warn := TNewStaticText.Create(Form);
+    Warn.Parent := Form;
+    Warn.Left := ScaleX(34); Warn.Top := ScaleY(132); Warn.Width := Form.ClientWidth - ScaleX(50);
+    Warn.AutoSize := False; Warn.WordWrap := True; Warn.Height := ScaleY(80);
+    if UninstallDataDir = '' then
+      Warn.Caption := 'Esta PC no guarda datos de SAMI (sólo tenía el acceso directo).'
+    else
+    begin
+      Warn.Caption := 'Carpeta de datos: ' + UninstallDataDir + #13#10 +
+        'No se puede deshacer. Antes copia un respaldo si podrías necesitar la información.';
+      if OutsideThisPC(UninstallDataDir) then
+      begin
+        Warn.Caption := Warn.Caption + #13#10 + 'ATENCIÓN: esta carpeta está en la red o en otra unidad. Si otras PCs usan ' +
+          'SAMI con estos datos, también los perderán.';
+        Warn.Font.Color := clRed;
+      end;
+    end;
+
+    OkButton := TNewButton.Create(Form);
+    OkButton.Parent := Form;
+    OkButton.Width := ScaleX(90); OkButton.Height := ScaleY(24);
+    OkButton.Left := Form.ClientWidth - ScaleX(16 + 90 + 8 + 90);
+    OkButton.Top := Form.ClientHeight - ScaleY(36);
+    OkButton.Caption := 'Desinstalar';
+    OkButton.ModalResult := mrOk;
+    OkButton.Default := True;
+    CancelButton := TNewButton.Create(Form);
+    CancelButton.Parent := Form;
+    CancelButton.Width := ScaleX(90); CancelButton.Height := ScaleY(24);
+    CancelButton.Left := Form.ClientWidth - ScaleX(16 + 90);
+    CancelButton.Top := OkButton.Top;
+    CancelButton.Caption := 'Cancelar';
+    CancelButton.ModalResult := mrCancel;
+    CancelButton.Cancel := True;
+    Form.ActiveControl := CancelButton;
+
+    if Form.ShowModal() <> mrOk then
+    begin
+      Result := False;
+      Exit;
+    end;
+    PurgeConfig := ConfigBox.Checked or AllBox.Checked;
+    PurgeAll := AllBox.Checked and (UninstallDataDir <> '');
+    if PurgeAll then
+      if MsgBox('Se borrará PARA SIEMPRE la carpeta de datos de SAMI:' + #13#10 + UninstallDataDir + #13#10 + #13#10 +
+                'Base de datos, fotos, documentos, respaldos y los entornos de pruebas y capacitación. ' +
+                'No se puede deshacer.' + #13#10 + #13#10 + '¿Borrar todo?', mbCriticalError, MB_YESNO or MB_DEFBUTTON2) <> IDYES then
+        PurgeAll := False;
+  finally
+    Form.Free();
+  end;
+end;
+
+procedure DeleteLocalConfig();
+var
+  Dir, App: String;
+begin
+  Dir := LocalDir();
+  DeleteFile(Dir + '\sami.env');
+  DeleteFile(Dir + '\sami.env.tmp');
+  DeleteFile(Dir + '\ajustes_instalacion.txt');
+  DeleteFile(Dir + '\ruta_de_datos.json');
+  DelTree(Dir + '\logs', True, True, True);
+  DelTree(Dir + '\tls', True, True, True);
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\SAMI');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\PAGI\SAMI');
+  if IsAdminInstallMode then
+  begin
+    RegDeleteKeyIncludingSubkeys(HKLM, 'Software\SAMI');
+    RegDeleteKeyIncludingSubkeys(HKLM, 'Software\PAGI\SAMI');
+  end;
+  App := RemoveBackslash(ExpandConstant('{app}'));
+  if (Length(App) > 3) and (Pos('SAMI', Uppercase(ExtractFileName(App))) > 0) then
+    DelTree(App, True, True, True);
+  RemoveDir(Dir);   // sólo si quedó vacía
+end;
+
+procedure DeleteAllData();
+var
+  Dir: String;
+begin
+  Dir := UninstallDataDir;
+  if IsSafeDataDir(Dir) then
+  begin
+    DelTree(Dir + '_Pruebas', True, True, True);
+    DelTree(Dir + '_Capacitacion', True, True, True);
+    DelTree(Dir, True, True, True);
+  end;
+  DelTree(LocalDir() + '\espejo', True, True, True);
+  DelTree(LocalDir() + '\pendientes', True, True, True);
+  DelTree(LocalDir(), True, True, True);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  if CurUninstallStep = usPostUninstall then
-    SuppressibleMsgBox('SAMI se desinstaló de esta PC. La base de datos, archivos y respaldos NO se borraron: ' +
-           'siguen en la carpeta de datos que elegiste al instalar.', mbInformation, MB_OK, IDOK);
+  if CurUninstallStep <> usPostUninstall then
+    Exit;
+  if PurgeConfig then
+    DeleteLocalConfig();
+  if PurgeAll then
+    DeleteAllData();
+  if PurgeAll then
+    SuppressibleMsgBox('SAMI se desinstaló y se borraron su configuración y sus datos.', mbInformation, MB_OK, IDOK)
+  else if PurgeConfig then
+    SuppressibleMsgBox('SAMI se desinstaló y se borró la configuración de esta PC. La base de datos, archivos y respaldos ' +
+           'NO se borraron: siguen en ' + UninstallDataDir + '.', mbInformation, MB_OK, IDOK)
+  else
+    SuppressibleMsgBox('SAMI se desinstaló de esta PC. La configuración, la base de datos, los archivos y los respaldos NO ' +
+           'se borraron: si lo vuelves a instalar, todo sigue igual.', mbInformation, MB_OK, IDOK);
 end;

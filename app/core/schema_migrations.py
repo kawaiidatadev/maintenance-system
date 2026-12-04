@@ -109,6 +109,25 @@ NEW_COLUMNS = [
     ('spare_part_movements', 'number', 'VARCHAR(20)'),
     ('spare_part_movements', 'purchase_order_id', 'INTEGER'),
     ('failure_analyses', 'number', 'VARCHAR(20)'),
+    # Paros de línea (v2.21): causa, detonante y aviso a mantenimiento; puestos configurables
+    ('line_stops', 'cause_key', 'VARCHAR(40)'),
+    ('line_stops', 'is_maintenance', 'BOOLEAN'),
+    ('line_stops', 'trigger_type', 'VARCHAR(20)'),
+    ('line_stops', 'trigger_id', 'INTEGER'),
+    ('line_stops', 'trigger_label', 'VARCHAR(200)'),
+    ('line_stops', 'machine_state', 'VARCHAR(20)'),
+    ('line_stops', 'incident_id', 'INTEGER'),
+    ('line_stop_members', 'position_id', 'INTEGER'),
+    ('area_responsibles', 'position_id', 'INTEGER'),
+    # Notificaciones (v2.21): catálogo, canales que permite la empresa, resumen diario
+    ('notification_rules', 'module', 'VARCHAR(30)'),
+    ('notification_rules', 'allow_in_app', 'BOOLEAN'),
+    ('notification_rules', 'allow_email', 'BOOLEAN'),
+    ('notification_rules', 'email_default', 'BOOLEAN'),
+    ('notification_rules', 'email_mode', 'VARCHAR(10)'),
+    ('notification_rules', 'mandatory', 'BOOLEAN'),
+    ('user_notification_preferences', 'email_mode', 'VARCHAR(10)'),
+    ('notifications', 'in_app', 'BOOLEAN'),
 ]
 
 

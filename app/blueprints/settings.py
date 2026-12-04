@@ -34,182 +34,80 @@ def admin_required(func):
 @login_required
 @admin_required
 def index():
-    # Configuración general
-    timezone = Setting.get('timezone', 'America/Mexico_City')
-    date_format = Setting.get('date_format', '%d/%m/%Y')
-    datetime_format = Setting.get('datetime_format', '%d/%m/%Y %H:%M')
-    company_name = Setting.get('company_name', 'Mi Empresa')
-    company_logo = Setting.get('company_logo', '')
-
-    # Obtener todas las reglas activas
-    all_rules = NotificationRule.query.filter_by(is_active=True).all()
-
-    # ============================================
-    # SEPARAR REGLAS POR TIPO (CORREGIDO)
-    # ============================================
-    corrective_rules = []
-    preventive_rules = []
-    inventory_rules = []
-    line_stop_rules = []
-
-    for rule in all_rules:
-        if rule.event_type.startswith('work_order_') or rule.event_type == 'equipment_life_critical':
-            corrective_rules.append(rule)
-        elif rule.event_type.startswith('preventive_') or rule.event_type == 'activity_responsible_assigned':
-            preventive_rules.append(rule)
-        elif rule.event_type.startswith('inventory_'):
-            inventory_rules.append(rule)
-        elif rule.event_type.startswith('line_stop_'):
-            line_stop_rules.append(rule)
-
-    print(
-        f"📊 Reglas cargadas: Correctivas={len(corrective_rules)}, Preventivas={len(preventive_rules)}, Inventario={len(inventory_rules)}, Paros={len(line_stop_rules)}")
-
-    # Preferencias de notificaciones del usuario actual
-    user_prefs = {}
-    for rule in all_rules:
-        pref = UserNotificationPreference.query.filter_by(user_id=current_user.id, rule_id=rule.id).first()
-        if not pref:
-            pref = UserNotificationPreference(
-                user_id=current_user.id,
-                rule_id=rule.id,
-                is_enabled=True,
-                channel_in_app=True
-            )
-            db.session.add(pref)
-            db.session.commit()
-        user_prefs[rule.id] = pref
-
-    # Lista de zonas horarias comunes
-    timezones = [
-        'America/Mexico_City', 'America/Monterrey', 'America/Chihuahua',
-        'America/Tijuana', 'America/Cancun', 'America/Matamoros',
-        'UTC', 'America/New_York', 'America/Los_Angeles'
-    ]
-
-    # Ejemplo de fecha actual para mostrar preview
-    from app.utils import localize_datetime, format_datetime
-    now_utc = datetime.utcnow()
-    now_local = localize_datetime(now_utc)
-
-    users = User.query.all()
-
-    # Información de licencia para mostrar en el dashboard
-    is_unlimited = LicenseService.is_unlimited()
-    remaining_work_orders = LicenseService.get_remaining('work_orders')
-    remaining_equipment = LicenseService.get_remaining('equipment')
-    remaining_spare_parts = LicenseService.get_remaining('spare_parts')
-    work_orders_percent = LicenseService.get_usage_percent('work_orders')
-
-    # ============================================
-    # CONFIGURACIÓN DE MONEDAS (NUEVO)
-    # ============================================
-    from app.models.currency import Currency
-    currencies = Currency.query.order_by(Currency.code).all()
-    base_currency_id = Setting.get('base_currency_id')
-    force_currency = Setting.get('force_currency') == 'true'
-
-    # Estado de forex-python y última actualización
-    from app.utils.currency_utils import FOREX_AVAILABLE
-    last_rate_update = Setting.get('last_rate_update')
-    if last_rate_update:
-        try:
-            last_rate_update = datetime.fromisoformat(last_rate_update)
-        except:
-            last_rate_update = None
-
-    # Monedas en uso (verificar en equipos, refacciones y servicios externos)
-    from app.blueprints.spare_parts.models import SparePart
-    from app.models.equipment import Equipment
-    from app.blueprints.external_services.models import ExternalService
-
-    currencies_in_use = set()
-    # Refacciones
-    used_currencies = db.session.query(SparePart.currency_code).filter(
-        SparePart.currency_code.isnot(None)).distinct().all()
-    for c in used_currencies:
-        if c[0]:
-            curr = Currency.query.filter_by(code=c[0]).first()
-            if curr:
-                currencies_in_use.add(curr.id)
-    # Equipos
-    used_currencies = db.session.query(Equipment.currency_code).filter(
-        Equipment.currency_code.isnot(None)).distinct().all()
-    for c in used_currencies:
-        if c[0]:
-            curr = Currency.query.filter_by(code=c[0]).first()
-            if curr:
-                currencies_in_use.add(curr.id)
-    # Servicios externos
-    used_currencies = db.session.query(ExternalService.currency_code).filter(
-        ExternalService.currency_code.isnot(None)).distinct().all()
-    for c in used_currencies:
-        if c[0]:
-            curr = Currency.query.filter_by(code=c[0]).first()
-            if curr:
-                currencies_in_use.add(curr.id)
-
-    return render_template('settings/index.html',
-                           timezone=timezone,
-                           date_format=date_format,
-                           datetime_format=datetime_format,
-                           timezones=timezones,
-                           corrective_rules=corrective_rules,
-                           preventive_rules=preventive_rules,
-                           inventory_rules=inventory_rules,
-                           line_stop_rules=line_stop_rules,
-                           user_prefs=user_prefs,
-                           preview_date=now_local,
-                           preview_datetime=now_local,
-                           users=users,
-                           company_name=company_name,
-                           company_logo=company_logo,
-                           is_unlimited=is_unlimited,
-                           remaining_work_orders=remaining_work_orders,
-                           remaining_equipment=remaining_equipment,
-                           remaining_spare_parts=remaining_spare_parts,
-                           work_orders_percent=work_orders_percent,
-                           # Nuevas variables para monedas
-                           currencies=currencies,
-                           base_currency_id=int(base_currency_id) if base_currency_id else None,
-                           force_currency=force_currency,
-                           forex_available=FOREX_AVAILABLE,
-                           last_rate_update=last_rate_update,
-                           currencies_in_use=list(currencies_in_use))
+    """Notificaciones y avisos (v2.21): qué avisos genera SAMI, por qué canal y con qué umbral, por módulo."""
+    from app.core.notification_catalog import EMAIL_MODES, grouped_rules, sync_rules
+    from app.core.settings_schema import cfg
+    from app.services import mailer
+    sync_rules()
+    return render_template('settings/index.html', groups=grouped_rules(), email_modes=EMAIL_MODES,
+                           users=User.query.filter_by(is_active=True).order_by(User.username).all(),
+                           digest_hour=cfg('notifications.digest_hour'), mail_ready=mailer.mail_enabled())
 
 
 @settings_bp.route('/update', methods=['POST'])
 @login_required
 @admin_required
 def update():
-    # Zona horaria y formatos sólo si vienen en el formulario (la pantalla de notificaciones no los trae y antes
-    # los dejaba vacíos al guardar). Hoy se configuran en Configuración › Regional.
+    """Guarda la configuración de avisos de la empresa. Sólo toca las reglas que vienen en el formulario."""
+    # Zona horaria y formatos sólo si vienen en el formulario (hoy se configuran en Configuración › Regional).
     for key in ('timezone', 'date_format', 'datetime_format'):
         if request.form.get(key):
             Setting.set(key, request.form.get(key))
-
-    # Preferencias de notificaciones y umbrales
-    rules = NotificationRule.query.filter_by(is_active=True).all()
-    for rule in rules:
-        pref = UserNotificationPreference.query.filter_by(user_id=current_user.id, rule_id=rule.id).first()
-        if not pref:
-            pref = UserNotificationPreference(user_id=current_user.id, rule_id=rule.id)
-            db.session.add(pref)
-
-        pref.is_enabled = f'rule_{rule.id}_enabled' in request.form
-        pref.channel_email = f'rule_{rule.id}_email' in request.form
-
-        # Guardar umbral personalizado
-        threshold_key = f'rule_{rule.id}_threshold'
-        if threshold_key in request.form and request.form.get(threshold_key):
-            new_threshold = request.form.get(threshold_key)
-            if new_threshold and new_threshold != '':
-                rule.threshold_value = float(new_threshold)
-                db.session.add(rule)
-
+    ids = [int(x) for x in request.form.getlist('rule_ids') if x.isdigit()]
+    for rule in NotificationRule.query.filter(NotificationRule.id.in_(ids or [0])).all():
+        k = f'rule_{rule.id}_'
+        rule.is_active = bool(request.form.get(k + 'active'))
+        rule.allow_in_app = bool(request.form.get(k + 'bell'))
+        rule.allow_email = bool(request.form.get(k + 'email'))
+        rule.email_default = bool(request.form.get(k + 'email_default'))
+        rule.email_mode = request.form.get(k + 'email_mode') if request.form.get(k + 'email_mode') in ('immediate', 'digest') else 'immediate'
+        rule.mandatory = bool(request.form.get(k + 'mandatory'))
+        if not rule.allow_in_app and not rule.allow_email:
+            rule.allow_in_app = True          # un aviso activo necesita al menos un canal
+        threshold = (request.form.get(k + 'threshold') or '').strip()
+        if threshold:
+            try:
+                rule.threshold_value = max(0.0, float(threshold))
+            except ValueError:
+                pass
+        repeat = (request.form.get(k + 'repeat') or '').strip()
+        if repeat.isdigit():
+            rule.throttling_hours = min(int(repeat), 24 * 30)
+    hour = request.form.get('digest_hour', type=int)
+    if hour is not None and 0 <= hour <= 23:
+        Setting.set('notifications.digest_hour', str(hour))
     db.session.commit()
-    flash('Configuración actualizada', 'success')
+    if ids:
+        try:
+            from app.core.access import audit
+            audit('settings', 'Notificaciones y avisos', f'{len(ids)} aviso(s) revisado(s)')
+        except Exception:   # noqa: BLE001
+            db.session.rollback()
+    flash('Configuración de avisos guardada.', 'success')
     return redirect(url_for('settings.index'))
+
+
+@settings_bp.route('/notifications/test/<int:rule_id>', methods=['POST'])
+@login_required
+@admin_required
+def notifications_test(rule_id):
+    """Manda a quien configura un aviso de prueba con la entrega que tendría (campanita y/o correo)."""
+    rule = NotificationRule.query.get_or_404(rule_id)
+    from app.models.notification import Notification
+    db.session.add(Notification(user_id=current_user.id, rule_id=rule.id, title=f'Prueba: {rule.name}',
+                                message='Así se ve este aviso en la campanita.', in_app=True,
+                                link=url_for('settings.index')))
+    db.session.commit()
+    sent = False
+    if rule.allow_email is not False and current_user.email:
+        try:
+            from app.email_dispatcher import send_email
+            sent = send_email(current_user.email, f'Prueba: {rule.name}', rule.description or rule.name,
+                              user_id=current_user.id)
+        except Exception:   # noqa: BLE001
+            sent = False
+    flash(f'Prueba enviada a tu campanita{" y a tu correo" if sent else ""}.', 'success')
+    return redirect(url_for('settings.index') + f'#rule-{rule.id}')
 
 
 @settings_bp.route('/preview', methods=['POST'])

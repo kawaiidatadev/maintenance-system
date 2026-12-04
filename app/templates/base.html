@@ -380,6 +380,7 @@
                             <div class="dropdown-divider"></div>
                             <div class="d-flex justify-content-between align-items-center px-3 py-2">
                                 <a class="small fw-semibold" href="{{ url_for('notifications.index') }}">Ver todas</a>
+                                <a class="small" href="{{ url_for('notifications.preferences') }}"><i class="fas fa-sliders-h me-1" aria-hidden="true"></i>Mis notificaciones</a>
                                 <a class="small text-danger" href="{{ url_for('notifications.clear_dropdown') }}"
                                    onclick="return confirm('¿Eliminar todas las notificaciones leídas?')">
                                     Limpiar leídas

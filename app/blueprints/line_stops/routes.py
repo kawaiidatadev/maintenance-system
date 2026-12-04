@@ -34,6 +34,8 @@ import io
 import openpyxl
 from openpyxl.styles import Font, Alignment, PatternFill
 from app.blueprints.line_stops.membership import ls_role, member_ids  # roles propios del módulo
+from app.blueprints.line_stops.causes import CauseError
+from app.core.settings_schema import cfg
 
 
 def role_required(*roles):
@@ -187,6 +189,14 @@ def list_stops():
         if area_obj:
             query = query.filter_by(area_id=area_obj.id)
 
+    origin_filter = request.args.get('origen', '')          # v2.21: atribuible o no a mantenimiento
+    if origin_filter == 'mantenimiento':
+        query = query.filter(LineStop.is_maintenance.is_(True))
+    elif origin_filter == 'otros':
+        query = query.filter(LineStop.cause_key.isnot(None), LineStop.is_maintenance.isnot(True))
+    elif origin_filter == 'sin_causa':
+        query = query.filter(LineStop.cause_key.is_(None))
+
     stops = query.order_by(LineStop.started_at.desc()).all()
     areas = get_available_areas()
 
@@ -199,7 +209,30 @@ def list_stops():
                            stops=stops,
                            areas=areas,
                            status_filter=status_filter,
-                           area_filter=area_filter, vista=vista, cards=cards)
+                           area_filter=area_filter, vista=vista, cards=cards, origin_filter=origin_filter)
+
+
+def _render_create(form):
+    from app.blueprints.line_stops.catalog import MACHINE_STATES, TRIGGER_KINDS, causes
+    rows = causes()
+    cause_data = {c.key: {'maint': bool(c.is_maintenance), 'kinds': c.kinds, 'needs': bool(c.needs_trigger),
+                          'desc': c.description or ''} for c in rows}
+    return render_template('line_stops/create.html', form=form, causes=rows, cause_data=cause_data,
+                           trigger_kinds=TRIGGER_KINDS, machine_states=MACHINE_STATES, sel=request.form,
+                           require_confirmation=cfg('line_stops.require_confirmation'))
+
+
+@line_stops_bp.route('/api/triggers')
+@login_required
+def api_triggers():
+    """Buscador del detonante del paro (código, nombre y ubicación; sin datos de costo)."""
+    from app.blueprints.line_stops.causes import search_triggers
+    if ls_role(current_user) is None:
+        return jsonify([]), 403
+    area = Area.query.get(request.args.get('area_id', type=int) or 0) if request.args.get('area_id') else None
+    if area is None and request.args.get('area'):
+        area = Area.query.filter_by(name=request.args.get('area')).first()
+    return jsonify(search_triggers(request.args.get('type', ''), request.args.get('q', ''), area))
 
 
 @line_stops_bp.route('/create', methods=['GET', 'POST'])
@@ -242,7 +275,7 @@ def create_stop():
         if not selected_area:
             flash('Por favor, seleccione un área', 'danger')
             print("❌ Error: No se seleccionó ningún área")
-            return render_template('line_stops/create.html', form=form)
+            return _render_create(form)
 
         # Verificar que el área existe en la BD
         print(f"🔎 Buscando área en BD: '{selected_area}'")
@@ -251,7 +284,7 @@ def create_stop():
         if not area_obj:
             print(f"❌ ERROR: No se encontró el área '{selected_area}' en la tabla areas")
             flash(f'Error: El área "{selected_area}" no es válida', 'danger')
-            return render_template('line_stops/create.html', form=form)
+            return _render_create(form)
 
         print(f"✅ Área encontrada: ID={area_obj.id}, Nombre='{area_obj.name}', Parent_ID={area_obj.parent_id}")
 
@@ -266,7 +299,11 @@ def create_stop():
                 leader_id=current_user.id,
                 area=selected_area,
                 area_id=area_obj.id,
-                initial_comment=initial_comment
+                initial_comment=initial_comment,
+                cause_key=request.form.get('cause_key') or None,
+                trigger_type=request.form.get('trigger_type') or None,
+                trigger_id=request.form.get('trigger_id') or None,
+                machine_state=request.form.get('machine_state') or None,
             )
 
             print(f"✅ Paro creado exitosamente:")
@@ -292,6 +329,10 @@ def create_stop():
 
             return redirect(url_for('line_stops.detail', id=stop.id))
 
+        except CauseError as e:
+            db.session.rollback()
+            flash(str(e), 'danger')
+            return _render_create(form)
         except Exception as e:
             db.session.rollback()
             print(f"\n❌ ERROR en create_line_stop:")
@@ -304,7 +345,7 @@ def create_stop():
             print("=" * 60)
             print("🔍 CREATE_STOP - FIN CON ERROR")
             print("=" * 60 + "\n")
-            return render_template('line_stops/create.html', form=form)
+            return _render_create(form)
 
     # GET - mostrar formulario vacío
     print("\n" + "-" * 40)
@@ -314,7 +355,7 @@ def create_stop():
     print("🔍 CREATE_STOP - ESPERANDO POST")
     print("=" * 60 + "\n")
 
-    return render_template('line_stops/create.html', form=form)
+    return _render_create(form)
 
 
 @line_stops_bp.route('/<int:id>')

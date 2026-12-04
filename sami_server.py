@@ -4,6 +4,7 @@ Uso:
     SAMI.exe                    inicia el servidor (waitress) — lo usa la tarea programada
     SAMI.exe --open             abre el navegador; si el servidor no corre, lo inicia en segundo plano
     SAMI.exe --init             prepara la base de datos (sin usuarios: el primero que entra es administrador)
+    SAMI.exe --init --ajustes F además aplica los datos de la planta del instalador (archivo clave=valor)
     SAMI.exe --check            valida configuración y conexión a la BD (diagnóstico)
     SAMI.exe --tasas            actualiza las tasas de cambio si ya toca (lo usa el instalador, oculto)
     SAMI.exe --heredar usuario  último recurso: hace administrador a una cuenta de red, sólo si ya no queda
@@ -125,7 +126,7 @@ def _require_data():
     return False
 
 
-def cmd_init(seed_dir=None):
+def cmd_init(seed_dir=None, settings_file=None):
     if not _require_data():
         return 3
     if seed_dir:
@@ -138,6 +139,16 @@ def cmd_init(seed_dir=None):
         from app.services.bootstrap import initialize
         initialize(examples=False)
         print('Base de datos inicializada. La primera persona que entre quedará como administradora.')
+        if settings_file:
+            from app.services.install_settings import apply
+            applied, skipped = apply(settings_file)
+            print('Datos de la planta aplicados:', ', '.join(applied) or 'ninguno')
+            if skipped:
+                print('Se conservaron (ya elegidos o no válidos):', ', '.join(skipped))
+            try:
+                os.remove(settings_file)   # temporal del instalador
+            except OSError:
+                pass
     return 0
 
 
@@ -326,6 +337,7 @@ def main(argv=None):
     parser.add_argument('--mcp', action='store_true', help='servidor MCP de sólo lectura (Claude Desktop)')
     parser.add_argument('--env', metavar='ENTORNO', help='produccion | pruebas | capacitacion')
     parser.add_argument('--seed', metavar='CARPETA', help='datos iniciales (sólo instalación nueva)')
+    parser.add_argument('--ajustes', metavar='ARCHIVO', help='datos de la planta (clave=valor) que dejó el instalador')
     args = parser.parse_args(argv)
     if args.env:
         os.environ['SAMI_ENV'] = args.env  # antes de importar config
@@ -338,7 +350,7 @@ def main(argv=None):
         print('Puertos:', *choose_ports())
         return 0
     if args.init is not None:
-        return cmd_init(args.seed)
+        return cmd_init(args.seed, args.ajustes)
     if args.heredar:
         return cmd_inherit(args.heredar)
     if args.restaurar_acceso:

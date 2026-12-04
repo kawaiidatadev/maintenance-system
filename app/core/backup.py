@@ -20,7 +20,7 @@ from flask import current_app
 
 from app import db
 
-APP_VERSION = '2.20.0'
+APP_VERSION = '2.21.0'
 
 # --- Clasificación de tablas para el restablecimiento -----------------------
 # Siempre se conservan (salvo restablecimiento de fábrica): seguridad y configuración
@@ -207,7 +207,16 @@ def scheduled_backup_check():
     if any(b['filename'].startswith(f'SAMI_respaldo_{today}') and b['filename'].endswith('_auto.zip')
            for b in list_backups()):
         return None
-    path = create_backup('auto')
+    try:
+        path = create_backup('auto')
+    except Exception as exc:   # noqa: BLE001 - se avisa a los administradores (v2.21)
+        db.session.rollback()
+        try:
+            from app.services.extra_alerts import backup_failed
+            backup_failed(exc)
+        except Exception:   # noqa: BLE001
+            db.session.rollback()
+        return None
     cleanup()
     try:
         from app.core.access import audit

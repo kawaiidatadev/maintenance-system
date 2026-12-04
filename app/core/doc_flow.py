@@ -312,10 +312,19 @@ def _fill_from_order(flow, by, wo):
         d = doc_work_order(wo.origin_work_order)
         d.note = 'Aquí se encontró la falla'
         org.docs.append(d)
-    for inc in wo.incidents.all() if hasattr(wo.incidents, 'all') else []:
-        org.docs.append(doc_incident(inc))
+    incidents = list(wo.incidents.all()) if hasattr(wo.incidents, 'all') else []
+    shown = set()
     for stop in LineStop.query.filter_by(work_order_id=wo.id).order_by(LineStop.id):
         org.docs.append(doc_line_stop(stop))
+        inc = next((i for i in incidents if i.id == stop.incident_id), None)
+        if inc is not None:          # paro -> aviso a mantenimiento -> OT (v2.21)
+            d = doc_incident(inc, level=1)
+            d.note = 'Aviso generado por el paro'
+            org.docs.append(d)
+            shown.add(inc.id)
+    for inc in incidents:
+        if inc.id not in shown:
+            org.docs.append(doc_incident(inc))
     if wo.work_type == 'preventive':
         plan = doc_plan(wo)
         if plan:
@@ -474,7 +483,14 @@ def _fill_without_order(flow, by, entity, record):
     for key in ('recursos', 'ejecucion', 'cierre', 'costo'):
         by[key].state = 'pending'
     if entity == 'incident':
-        org.docs.append(doc_incident(record))
+        from app.blueprints.line_stops.models import LineStop
+        stops = LineStop.query.filter_by(incident_id=record.id).order_by(LineStop.id).all()
+        for stop in stops:
+            org.docs.append(doc_line_stop(stop))
+        d = doc_incident(record, level=1 if stops else 0)
+        if stops:
+            d.note = 'Aviso generado por el paro'
+        org.docs.append(d)
         org.state = 'done'
         if record.status in ('new', 'review'):
             ot.state, flow.where = 'current', 'ot'
@@ -488,17 +504,37 @@ def _fill_without_order(flow, by, entity, record):
             flow.ending = 'Terminó sin orden de trabajo: ' + sc.info('incident', record.status)[0].lower() + '.'
     elif entity == 'line_stop':
         org.docs.append(doc_line_stop(record))
+        inc = getattr(record, 'incident', None)
+        if inc is not None:
+            d = doc_incident(inc, level=1)
+            d.note = 'Aviso generado por el paro'
+            org.docs.append(d)
         st = getattr(record.status, 'value', record.status)
         org.state = 'done'
-        if st == 'DISCARDED':
+        if getattr(record, 'cause_key', None) and not getattr(record, 'is_maintenance', None) and st != 'DISCARDED':
+            # causa ajena a mantenimiento: sólo se registra; no requiere OT
+            ot.state, ot.note = 'skip', 'Causa ajena a mantenimiento: no requiere OT.'
+            for key in ('recursos', 'ejecucion', 'cierre', 'costo'):
+                by[key].state = 'skip'
+            flow.where = 'origen'
+            flow.finished = st == 'RESOLVED'
+            flow.pending = ([('Confirmar o descartar el paro', 'Supervisor')] if st == 'PENDING' else
+                            [('Resolver el paro', 'Líder de línea')] if st == 'CONFIRMED' else [])
+            flow.ending = ('Terminó: el paro se resolvió; su tiempo queda en el análisis de paros por causa.' if st == 'RESOLVED'
+                           else 'Termina cuando el paro se resuelve; su tiempo queda en el análisis de paros por causa.')
+        elif st == 'DISCARDED':
             _close_without_order(flow, by, 'El paro se descartó.')
             flow.where = 'origen'
             flow.ending = 'Terminó descartado: no se confirmó el paro.'
         else:
             ot.state, flow.where = 'current', ('ot' if st != 'PENDING' else 'origen')
             ot.note = 'Aún no hay OT ligada a este paro.'
-            flow.pending = ([('Confirmar o descartar el paro', 'Supervisor')] if st == 'PENDING' else
-                            [('Generar (o ligar) la OT correctiva que atiende el paro', 'Supervisor')])
+            flow.pending = [('Confirmar o descartar el paro', 'Supervisor')] if st == 'PENDING' else []
+            if inc is not None and inc.status in ('new', 'review'):
+                ot.note = f'El aviso {inc.number} espera que mantenimiento lo convierta en OT.'
+                flow.pending.append((f'Convertir el aviso {inc.number} en OT correctiva', 'Mantenimiento'))
+            elif st != 'PENDING':
+                flow.pending.append(('Generar (o ligar) la OT correctiva que atiende el paro', 'Supervisor'))
             if st == 'CONFIRMED':
                 flow.pending.append(('Resolver el paro', 'Mantenimiento'))
             flow.ending = ('Termina cuando el paro se resuelve y la OT ligada se cierra: las horas de paro pasan al '

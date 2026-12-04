@@ -45,6 +45,24 @@ def order_from_line_stop(stop, user):
         raise LinkError(f'Este paro ya está ligado a la OT {stop.work_order.number}.')
     if stop.status not in (LineStopStatus.CONFIRMED, LineStopStatus.RESOLVED):
         raise LinkError('Primero el supervisor debe confirmar el paro.')
+    incident = stop.incident
+    if incident is not None and incident.status in ('new', 'review'):
+        # el paro ya generó su aviso a mantenimiento: se convierte ese aviso (no se duplica la solicitud)
+        from app.blueprints.incidents.services import IncidentError, convert_to_work_order
+        try:
+            order = convert_to_work_order(incident, user, priority_level='P1')
+        except IncidentError as exc:
+            raise LinkError(str(exc)) from exc
+        db.session.expire(stop)
+        if not stop.work_order_id:
+            stop.work_order_id = order.id
+        if stop.downtime_hours and not order.downtime_hours:
+            order.downtime_hours = stop.downtime_hours
+        _history(stop, user, f'Aviso {incident.number} convertido en la OT {order.number} para atender el paro')
+        db.session.commit()
+        return order
+    if incident is not None and incident.work_order_id:
+        return link_line_stop(stop, incident.work_order.number, user)
     folio = stop.number or f'Paro #{stop.id}'
     text = f'[{folio}] Paro de línea en {stop.area}\n\n{stop.initial_comment or ""}'.strip()
     if stop.resolution_comment:

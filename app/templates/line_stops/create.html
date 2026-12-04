@@ -30,6 +30,51 @@
                         <small class="text-muted">Seleccione el área o línea de producción afectada.</small>
                     </div>
 
+                    <!-- Causa del paro (v2.21) -->
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="cause_key">¿Por qué se paró la línea?</label>
+                        <select name="cause_key" id="cause_key" class="form-select" data-no-add>
+                            <option value="">— Elige la causa —</option>
+                            {% set ns = namespace(group=None) %}
+                            <optgroup label="Le toca a mantenimiento">
+                            {% for c in causes if c.is_maintenance %}<option value="{{ c.key }}" {{ 'selected' if sel.get('cause_key') == c.key }}>{{ c.name }}</option>{% endfor %}
+                            </optgroup>
+                            <optgroup label="No es de mantenimiento">
+                            {% for c in causes if not c.is_maintenance %}<option value="{{ c.key }}" {{ 'selected' if sel.get('cause_key') == c.key }}>{{ c.name }}</option>{% endfor %}
+                            </optgroup>
+                        </select>
+                        <small class="text-muted" id="cause_desc">Si la causa le toca a mantenimiento, el sistema avisa a mantenimiento y liga el paro con la orden que lo atienda.</small>
+                    </div>
+
+                    <div id="maint_box" class="border rounded p-3 mb-3 bg-light" hidden>
+                        <div class="mb-3">
+                            <span class="form-label fw-bold d-block">¿Cómo está la máquina?</span>
+                            {% for key, text in machine_states.items() %}
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="machine_state" id="ms_{{ key }}" value="{{ key }}" {{ 'checked' if (sel.get('machine_state') or 'detenida') == key }}>
+                                <label class="form-check-label" for="ms_{{ key }}">{{ text }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold" for="trigger_type">¿Qué falló?</label>
+                                <select name="trigger_type" id="trigger_type" class="form-select" data-no-add>
+                                    <option value="">— No sé / no está en la lista —</option>
+                                    {% for key, (label, icon) in trigger_kinds.items() %}<option value="{{ key }}" {{ 'selected' if sel.get('trigger_type') == key }}>{{ label }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-7">
+                                <label class="form-label fw-bold" for="trigger_q">Buscar por código o nombre</label>
+                                <input type="search" id="trigger_q" class="form-control" autocomplete="off" placeholder="Ej. PR-01, prensa, sensor…" list="trigger_list" disabled>
+                                <datalist id="trigger_list"></datalist>
+                                <input type="hidden" name="trigger_id" id="trigger_id" value="{{ sel.get('trigger_id', '') }}">
+                                <small class="text-muted" id="trigger_chosen" aria-live="polite"></small>
+                            </div>
+                        </div>
+                        <p class="small text-muted mb-0 mt-2"><i class="fas fa-bell me-1" aria-hidden="true"></i>Al iniciar el paro se levanta el aviso a mantenimiento (prioridad crítica si la máquina está detenida). Si ya hay una OT o un aviso abierto, elígelo en «¿Qué falló?» para no duplicarlo.</p>
+                    </div>
+
                     <!-- Comentario inicial -->
                     <div class="mb-3">
                         {{ form.initial_comment.label(class="form-label fw-bold") }}
@@ -43,6 +88,51 @@
                         {% endif %}
                         <small class="text-muted">Describa brevemente el motivo del paro (opcional pero recomendado).</small>
                     </div>
+                    <script>
+                    (function () {
+                        var data = {{ cause_data|tojson }};
+                        var cause = document.getElementById('cause_key'), box = document.getElementById('maint_box');
+                        var kind = document.getElementById('trigger_type'), q = document.getElementById('trigger_q');
+                        var list = document.getElementById('trigger_list'), hid = document.getElementById('trigger_id');
+                        var chosen = document.getElementById('trigger_chosen'), desc = document.getElementById('cause_desc');
+                        var area = document.getElementById('{{ form.area.id }}'), found = {}, timer = null;
+                        var defaultDesc = desc.textContent;
+                        function refresh() {
+                            var c = data[cause.value];
+                            box.hidden = !(c && c.maint);
+                            desc.textContent = c ? c.desc : defaultDesc;
+                            Array.prototype.forEach.call(kind.options, function (o) {
+                                if (o.value) { o.hidden = !(c && c.kinds.indexOf(o.value) >= 0); }
+                            });
+                            if (kind.selectedOptions[0] && kind.selectedOptions[0].hidden) { kind.value = ''; }
+                            q.disabled = !kind.value;
+                        }
+                        function search() {
+                            if (!kind.value) { return; }
+                            var url = '{{ url_for('line_stops.api_triggers') }}?type=' + encodeURIComponent(kind.value) +
+                                '&q=' + encodeURIComponent(q.value) + '&area=' + encodeURIComponent(area ? area.value : '');
+                            fetch(url, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (rows) {
+                                list.innerHTML = ''; found = {};
+                                rows.forEach(function (r) {
+                                    var o = document.createElement('option'); o.value = r.label;
+                                    if (r.detail) { o.label = r.detail; }
+                                    list.appendChild(o); found[r.label] = r;
+                                });
+                                pick();
+                            });
+                        }
+                        function pick() {
+                            var r = found[q.value];
+                            hid.value = r ? r.id : '';
+                            chosen.textContent = r ? ('Elegido: ' + r.label) : (q.value ? 'Elige una opción de la lista.' : '');
+                        }
+                        cause.addEventListener('change', refresh);
+                        kind.addEventListener('change', function () { q.value = ''; hid.value = ''; chosen.textContent = ''; refresh(); search(); });
+                        q.addEventListener('input', function () { pick(); clearTimeout(timer); timer = setTimeout(search, 250); });
+                        refresh();
+                        if (kind.value) { search(); }
+                    })();
+                    </script>
 
                     <hr>
 
@@ -64,11 +154,16 @@
                 <i class="fas fa-info-circle"></i> ¿Cómo funciona?
             </div>
             <div class="card-body">
+                {% set L = ls_role_labels %}
                 <ol class="mb-0">
-                    <li><strong>Líder de línea</strong> inicia el paro → se notifica a <strong>Supervisores</strong> del área.</li>
-                    <li><strong>Supervisor</strong> valida si es un paro real o no → si es real, se notifica a <strong>Gerentes</strong>.</li>
-                    <li><strong>Gerente</strong> confirma oficialmente el paro → queda en estado "Confirmado".</li>
-                    <li>Cualquier rol autorizado (<strong>Líder, Supervisor, Gerente o Admin</strong>) puede finalizar el paro cuando la línea vuelva a operar.</li>
+                    <li><strong>{{ L.line_leader }}</strong> inicia el paro y elige la causa → se notifica a <strong>{{ L.supervisor }}</strong> del área.</li>
+                    <li>Si la causa es de mantenimiento, se levanta el <strong>aviso a mantenimiento</strong>; mantenimiento lo convierte en OT y la OT queda ligada al paro.</li>
+                    {% if require_confirmation %}
+                    <li><strong>{{ L.supervisor }}</strong> valida si es un paro real o no → si es real, se notifica a <strong>{{ L.manager }}</strong>.</li>
+                    {% else %}
+                    <li>La empresa no usa confirmación: el paro queda confirmado al iniciarse y se notifica a <strong>{{ L.manager }}</strong>.</li>
+                    {% endif %}
+                    <li>Cualquier puesto autorizado (<strong>{{ L.line_leader }}, {{ L.supervisor }}, {{ L.manager }}</strong>) puede finalizar el paro cuando la línea vuelva a operar; las horas de paro pasan a la OT ligada.</li>
                 </ol>
                 <hr>
                 <div class="text-muted small">

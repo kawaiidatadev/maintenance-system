@@ -407,6 +407,8 @@ def create_app(config_class=None):
                     from app.core.doc_numbers import backfill
                     backfill()          # folio a documentos anteriores a 2.20 (con respaldo previo)
                 seed_new_rules()
+                from app.core.notification_catalog import sync_rules
+                sync_rules()                # catálogo de avisos: crea los que falten (v2.21)
                 from app.services.units import seed_units
                 seed_units()                # unidades de medida estandarizadas
                 from app.services.masters import seed_failure_modes
@@ -419,6 +421,8 @@ def create_app(config_class=None):
                 seed_profiles()
                 from app.services.bootstrap import ensure_base_catalogs
                 ensure_base_catalogs()      # base nueva de Pruebas/Capacitación: monedas, ajustes y reglas
+                from app.blueprints.line_stops.catalog import seed_catalogs
+                seed_catalogs()             # causas de paro y puestos por defecto (v2.21)
                 from app.blueprints.line_stops.membership import seed_members
                 seed_members()
                 from app.services.schedule_service import sync_all_groups
@@ -460,9 +464,10 @@ def create_app(config_class=None):
     def inject_notifications():
         from app.models.notification import Notification
         if current_user and current_user.is_authenticated:
-            unread_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
-            recent = Notification.query.filter_by(user_id=current_user.id).order_by(
-                Notification.created_at.desc()).limit(5).all()
+            unread_count = Notification.query.filter_by(user_id=current_user.id, is_read=False).filter(
+                Notification.in_app.isnot(False)).count()
+            recent = Notification.query.filter_by(user_id=current_user.id).filter(
+                Notification.in_app.isnot(False)).order_by(Notification.created_at.desc()).limit(5).all()
             return dict(unread_count=unread_count, recent_notifications=recent)
         return dict(unread_count=0, recent_notifications=[])
 

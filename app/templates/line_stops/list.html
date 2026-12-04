@@ -45,7 +45,16 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="col-md-4 d-flex align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold text-secondary" for="f-origen"><i class="fas fa-tools me-1"></i> Causa</label>
+                        <select name="origen" id="f-origen" class="form-select form-select-sm bg-white border-0 shadow-sm" data-no-add>
+                            <option value="">Todas</option>
+                            <option value="mantenimiento" {{ 'selected' if origin_filter == 'mantenimiento' }}>Atribuibles a mantenimiento</option>
+                            <option value="otros" {{ 'selected' if origin_filter == 'otros' }}>Ajenas a mantenimiento</option>
+                            <option value="sin_causa" {{ 'selected' if origin_filter == 'sin_causa' }}>Sin causa registrada</option>
+                        </select>
+                    </div>
+                    <div class="col-md-1 d-flex align-items-end">
                         <button type="submit" class="btn btn-primary btn-sm w-100 shadow-sm">
                             <i class="fas fa-filter me-1"></i> Filtrar
                         </button>
@@ -85,8 +94,10 @@
                     {% for stop in stops %}
                     {% set status_lower = stop.status.value|lower %}
                     <tr class="align-middle border-bottom">
-                        <td class="fw-bold text-dark">#{{ stop.id }}</td>
-                        <td><span class="badge bg-light text-dark px-3 py-2 rounded-pill">{{ stop.area }}</span></td>
+                        <td class="fw-bold text-dark">{{ stop.number or ('#' ~ stop.id) }}</td>
+                        <td><span class="badge bg-light text-dark px-3 py-2 rounded-pill">{{ stop.area }}</span>
+                            {% if stop.is_maintenance %}<div><span class="badge text-bg-warning mt-1" title="{{ stop.cause.name if stop.cause else '' }}"><i class="fas fa-tools me-1" aria-hidden="true"></i>Mantenimiento</span></div>
+                            {% elif stop.cause_key %}<div class="small text-muted mt-1">{{ stop.cause.name if stop.cause else stop.cause_key }}</div>{% endif %}</td>
                         <td><i class="fas fa-user-circle text-muted me-1"></i> {{ stop.started_by.username if stop.started_by else '-' }}</td>
                         <td><i class="far fa-calendar-alt text-muted me-1"></i> {{ format_datetime(stop.started_at) }}</td>
                         <td class="font-monospace">

@@ -4,6 +4,7 @@ from app import db
 from datetime import datetime, timedelta
 from enum import Enum
 from app.blueprints.line_stops.membership import ls_role, member_ids  # roles propios del módulo
+from app.blueprints.line_stops.catalog import LineStopCause, LineStopPosition  # noqa: F401 (crea las tablas)
 
 
 class LineStopStatus(Enum):
@@ -47,6 +48,26 @@ class LineStop(db.Model):
     number = db.Column(db.String(20), index=True)
     work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=True)
     work_order = db.relationship('WorkOrder', foreign_keys=[work_order_id])
+
+    # Causa y detonante (v2.21): por qué se paró la línea y qué registro de mantenimiento lo provocó
+    cause_key = db.Column(db.String(40), index=True)
+    is_maintenance = db.Column(db.Boolean)              # la causa compete a mantenimiento
+    trigger_type = db.Column(db.String(20))             # equipment | component | tool | spare_part | work_order | incident
+    trigger_id = db.Column(db.Integer)
+    trigger_label = db.Column(db.String(200))           # código y nombre al momento del paro (por si cambian)
+    machine_state = db.Column(db.String(20))            # detenida | con_falla
+    incident_id = db.Column(db.Integer, db.ForeignKey('incidents.id'), nullable=True)
+    incident = db.relationship('Incident', foreign_keys=[incident_id])
+
+    @property
+    def cause(self):
+        from app.blueprints.line_stops.catalog import cause_by_key
+        return cause_by_key(self.cause_key)
+
+    @property
+    def trigger_url(self):
+        from app.blueprints.line_stops.causes import trigger_url
+        return trigger_url(self.trigger_type, self.trigger_id)
 
     # Relaciones
     started_by = db.relationship('User', foreign_keys=[started_by_id])

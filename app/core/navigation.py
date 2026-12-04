@@ -87,7 +87,8 @@ MENU = [
         I('Paros de línea', 'fa-stop-circle', module='line_stops', children=[
             I('Paros', 'fa-list', 'line_stops.list_stops', 'line_stops'),
             I('Alertas', 'fa-bell', 'line_stops.list_alerts', 'line_stops', 'configurar'),
-            I('Miembros y roles', 'fa-user-tag', 'line_stops.members', 'line_stops', 'configurar'),
+            I('Miembros y puestos', 'fa-user-tag', 'line_stops.members', 'line_stops', 'configurar'),
+            I('Puestos y causas', 'fa-sitemap', 'line_stops.config', 'line_stops', 'configurar'),
         ]),
         I('Servicios externos', 'fa-truck', 'external_services.list_services', 'external_services'),
         I('Minutas', 'fa-comments', module='minutes', children=[

@@ -11,6 +11,7 @@ class UserNotificationPreference(db.Model):
     is_enabled = db.Column(db.Boolean, default=True)
     channel_in_app = db.Column(db.Boolean, default=True)
     channel_email = db.Column(db.Boolean, default=False)
+    email_mode = db.Column(db.String(10))     # v2.21: None = como lo defina la empresa; immediate | digest
     # No hay custom_priority
 
     def __repr__(self):
