@@ -221,6 +221,8 @@ class SparePartMovement(db.Model):
     reversal_of_id = db.Column(db.Integer, db.ForeignKey('spare_part_movements.id'), nullable=True)   # movimiento que revierte
     preventive_execution_log_id = db.Column(db.Integer, db.ForeignKey('preventive_execution_log.id'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    number = db.Column(db.String(20), index=True)      # folio MOV-año-##### (v2.20)
+    purchase_order_id = db.Column(db.Integer, db.ForeignKey('purchase_orders.id'), nullable=True)   # entrada por OC
 
     performed_by = db.relationship('User', foreign_keys=[performed_by_id])
     work_order = db.relationship('WorkOrder', foreign_keys=[work_order_id])

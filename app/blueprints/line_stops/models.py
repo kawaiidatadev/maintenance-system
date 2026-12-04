@@ -43,6 +43,11 @@ class LineStop(db.Model):
     # Nuevos campos para almacenar horas de paro (downtime)
     downtime_hours = db.Column(db.Float, default=0)  # 🔥 NUEVO: horas de paro calculadas
 
+    # Folio y OT que atendió el paro (v2.20)
+    number = db.Column(db.String(20), index=True)
+    work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=True)
+    work_order = db.relationship('WorkOrder', foreign_keys=[work_order_id])
+
     # Relaciones
     started_by = db.relationship('User', foreign_keys=[started_by_id])
     supervisor = db.relationship('User', foreign_keys=[supervisor_id])

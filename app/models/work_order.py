@@ -84,6 +84,10 @@ class WorkOrder(db.Model):
     )
 
     measurements = db.Column(db.JSON, nullable=True)
+    # Documento de origen (v2.20): OT preventiva (u otra) en la que se encontró la falla que dio pie a esta OT
+    origin_work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=True)
+    origin_work_order = db.relationship('WorkOrder', remote_side='WorkOrder.id', foreign_keys=[origin_work_order_id],
+                                        backref=db.backref('derived_orders', lazy='dynamic'))
     # Evidencias vigentes (las quitadas se conservan, pero no se muestran)
     attachments = db.relationship('Attachment', viewonly=True, lazy=True, order_by='Attachment.uploaded_at',
                                   primaryjoin='and_(WorkOrder.id == Attachment.work_order_id, '

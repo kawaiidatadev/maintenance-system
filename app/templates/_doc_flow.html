@@ -1,0 +1,77 @@
+{# Flujo de documentos + mapa del proceso (v2.20). Uso: {% from '_doc_flow.html' import doc_flow with context %}{{ doc_flow('work_order', order) }} #}
+{% macro doc_flow(entity, record, open=True) -%}
+{% set f = doc_flow_build(entity, record) %}
+{% if f %}
+{% set where = f.stage(f.where) if f.where else none %}
+<details class="sami-docflow mb-3" id="docflow-{{ entity }}-{{ record.id }}" {{ 'open' if open }}>
+  <summary class="sami-docflow-head">
+    <span class="fw-semibold"><i class="fas fa-sitemap me-1" aria-hidden="true"></i>Flujo de documentos</span>
+    <span class="small text-muted">· {{ f.doc_count }} documento(s) ligado(s)</span>
+    <span class="ms-auto small">
+      {% if f.finished %}<span class="sami-status s-completado"><i class="fas fa-flag-checkered" aria-hidden="true"></i>Proceso terminado</span>
+      {% elif where %}<span class="sami-status s-en_curso"><i class="fas fa-location-dot" aria-hidden="true"></i>Va en: {{ where.title }}</span>{% endif %}
+    </span>
+  </summary>
+
+  {# --- Mapa del proceso: de dónde viene, dónde está y qué sigue --- #}
+  <ol class="sami-pmap" aria-label="Mapa del proceso">
+    {% for s in f.stages %}
+    <li class="pm-{{ s.state }}{{ ' pm-here' if s.key == f.where and not f.finished }}" {% if s.key == f.where and not f.finished %}aria-current="step"{% endif %}>
+      <i class="fas {{ s.icon }}" aria-hidden="true"></i>
+      <strong>{{ s.title }}</strong>
+      <span class="pm-state">{% if s.key == f.where and not f.finished %}<i class="fas fa-location-dot me-1" aria-hidden="true"></i>Aquí va{% else %}{{ s.state_text }}{% endif %}{% if s.docs %} · {{ s.docs|length }}{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ol>
+
+  <div class="row g-3 px-2 pb-2">
+    <div class="col-lg-8">
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0 sami-doctree">
+        <caption class="visually-hidden">Documentos ligados por etapa</caption>
+        <thead><tr><th scope="col">Documento</th><th scope="col">Código</th><th scope="col" class="d-none d-md-table-cell">Estado</th><th scope="col" class="text-nowrap d-none d-md-table-cell">Fecha</th></tr></thead>
+        <tbody>
+        {% for s in f.stages if s.key != 'costo' %}
+          <tr class="dt-stage dt-{{ s.state }}"><th colspan="4" scope="rowgroup"><i class="fas {{ s.icon }} me-1" aria-hidden="true"></i>{{ s.title }}
+            <span class="fw-normal text-muted small">· {{ s.state_text }}</span></th></tr>
+          {% for d in s.docs %}
+          <tr class="{{ 'dt-focus' if d.focus }}">
+            <td style="padding-left: {{ 0.6 + d.level * 1.4 }}rem">{% if d.level %}<span class="text-muted" aria-hidden="true">└ </span>{% endif %}{{ d.type_label }}
+              {% if d.title %}<div class="small text-muted">{{ d.title }}</div>{% endif %}
+              {% if d.note %}<div class="small text-primary"><i class="fas fa-link me-1" aria-hidden="true"></i>{{ d.note }}</div>{% endif %}</td>
+            <td class="text-nowrap">{% if d.url and not d.focus %}<a href="{{ d.url }}" class="fw-semibold">{{ d.code }}</a>{% else %}<span class="fw-semibold">{{ d.code }}</span>{% endif %}
+              {% if d.focus %}<span class="badge text-bg-primary ms-1">Este documento</span>{% endif %}
+              <div class="d-md-none mt-1">{{ meaning_chip(d.meaning, d.status) }}</div></td>
+            <td class="d-none d-md-table-cell">{{ meaning_chip(d.meaning, d.status) }}</td>
+            <td class="small text-nowrap d-none d-md-table-cell">{{ format_datetime(d.when) if d.when else '—' }}</td>
+          </tr>
+          {% else %}
+          <tr class="dt-missing"><td colspan="4" class="small">{% if s.state in ('pending', 'current') %}<i class="far fa-square me-1" aria-hidden="true"></i>{% endif %}{{ s.note or ('Por hacer' if s.state in ('pending', 'current') else 'Sin documentos') }}</td></tr>
+          {% endfor %}
+          {% if s.docs and s.note %}<tr class="dt-missing"><td colspan="4" class="small">{{ s.note }}</td></tr>{% endif %}
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+    <div class="col-lg-4">
+      <div class="sami-docside">
+        <h3 class="h6"><i class="fas fa-list-check me-1" aria-hidden="true"></i>Qué falta</h3>
+        {% if f.pending %}<ul class="small ps-3 mb-2">{% for text, who in f.pending %}<li>{{ text }}{% if who %} · <span class="text-muted">{{ who }}</span>{% endif %}</li>{% endfor %}</ul>
+        {% else %}<p class="small text-muted mb-2">Nada pendiente.</p>{% endif %}
+        <h3 class="h6"><i class="fas fa-flag-checkered me-1" aria-hidden="true"></i>{{ 'Cómo terminó' if f.finished else 'Cómo terminaría' }}</h3>
+        <p class="small mb-2">{{ f.ending }}</p>
+        {% if f.cost %}
+        <h3 class="h6"><i class="fas fa-coins me-1" aria-hidden="true"></i>Costo {{ 'final' if f.finished else 'acumulado' }}</h3>
+        <table class="table table-sm small mb-1"><tbody>
+          {% for label, amount, text in f.cost.rows if amount %}<tr><td>{{ label }}</td><td class="text-end">{{ text }}</td></tr>{% endfor %}
+          <tr class="fw-semibold"><td>Total</td><td class="text-end">{{ f.cost.total_text }}</td></tr>
+        </tbody></table>
+        {% if f.work_type != 'preventive' and f.cost.downtime %}<p class="small text-muted mb-1">Incluye el costo del paro (horas sin producir × costo por hora del equipo): es lo que hace más caro un correctivo.</p>{% endif %}
+        {% if f.cost.missing %}<p class="small text-warning mb-1">{{ f.cost.missing }} monto(s) sin tasa de cambio no se sumaron.</p>{% endif %}
+        {% endif %}
+        <a class="small" href="{{ url_for('processes.documents', entity=entity, id=record.id) }}"><i class="fas fa-up-right-from-square me-1" aria-hidden="true"></i>Abrir el flujo en pantalla completa</a>
+      </div>
+    </div>
+  </div>
+</details>
+{% endif %}
+{%- endmacro %}

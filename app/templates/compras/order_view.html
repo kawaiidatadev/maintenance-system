@@ -69,4 +69,5 @@
 </div></div>
 {% endif %}
 {% from '_swimlanes.html' import swimlanes with context %}{{ swimlanes('purchase', po) }}
+{% from '_doc_flow.html' import doc_flow with context %}{{ doc_flow('purchase', po) }}
 {% endblock %}

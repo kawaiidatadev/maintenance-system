@@ -1,0 +1,30 @@
+{# Hallazgo: falla encontrada durante esta OT -> OT correctiva ligada (v2.20) #}
+{% if order.status != 'cancelled' and has_perm('work_orders', 'crear') %}
+<details class="card border-warning-subtle mb-3" id="hallazgo" {{ 'open' if order.work_type == 'preventive' and order.status == 'in_progress' }}>
+    <summary class="card-header py-2 small fw-semibold"><i class="fas fa-magnifying-glass-plus me-1 text-warning" aria-hidden="true"></i>¿Encontraste una falla? Abre la OT correctiva ligada a esta
+        {% set kids = order.derived_orders.count() %}{% if kids %}<span class="badge text-bg-warning ms-1">{{ kids }} ya abierta(s)</span>{% endif %}</summary>
+    <div class="card-body py-2">
+        <p class="small text-muted mb-2">
+            {% if order.work_type == 'preventive' %}Un ajuste menor (apretar, limpiar, lubricar) se hace y se anota en esta OT. Si la falla requiere reparación,
+            refacciones o paro, ábrela aparte: así el preventivo conserva su tiempo y costo planeados y el correctivo registra su propio costo, su causa y el paro.
+            {% else %}Si al trabajar encuentras otra falla distinta, ábrela aparte para que tenga su propio costo y su propia causa.{% endif %}
+        </p>
+        <form method="POST" action="{{ url_for('work_orders.create_finding_order', id=order.id) }}" class="row g-2 align-items-end">
+            <div class="col-md-7">
+                <label for="finding_description" class="form-label small mb-1">Qué encontraste y dónde</label>
+                <textarea id="finding_description" name="finding_description" rows="2" class="form-control form-control-sm" required minlength="5"
+                          placeholder="Ej.: rodamiento del motor con ruido y temperatura alta (85 °C)"></textarea>
+            </div>
+            <div class="col-md-3">
+                <label for="finding_priority" class="form-label small mb-1">Prioridad</label>
+                <select id="finding_priority" name="finding_priority" class="form-select form-select-sm" data-no-add>
+                    <option value="">Que la asigne el supervisor</option>
+                    <option value="P0">P0 · Emergencia</option><option value="P1">P1 · Urgente</option>
+                    <option value="P2">P2 · Corto plazo</option><option value="P3">P3 · Medio plazo</option><option value="P4">P4 · Parada</option>
+                </select>
+            </div>
+            <div class="col-md-2"><button class="btn btn-sm btn-warning w-100"><i class="fas fa-plus me-1" aria-hidden="true"></i>Abrir OT correctiva</button></div>
+        </form>
+    </div>
+</details>
+{% endif %}

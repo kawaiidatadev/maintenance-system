@@ -1,4 +1,4 @@
-# 06 · Revisión de usuario (76 observaciones) y recomendaciones de diseño — estado en 2.19.0
+# 06 · Revisión de usuario (76 observaciones) y recomendaciones de diseño — estado en 2.20.0
 
 Estado al 03/12/2026. **Hecho** = implementado y con prueba; **Parcial** = mejora aplicada pero falta parte de lo pedido;
 **Pendiente** = no se tocó en esta versión. La revisión de diseño se hizo sobre la rama antigua `feature/roadmap-completo`
@@ -127,3 +127,26 @@ Pedido: «Todos los registros deben generar un código id único; el usuario pue
 
 Implementación: `app/core/record_codes.py` (catálogo de series, generación, revisión y rutas `/codigos/...`),
 `templates/_code_field.html` y `static/js/codefield.js`. Pruebas: `tests/test_v219.py`.
+
+## 2.20.0 · Documentos ligados, flujo de documentos y preventivo vs correctivo
+Pedido: «el sistema debe tener relaciones entre todos los documentos… mapas de proceso como los de SAP para ver origen,
+estado, en dónde está, qué falta y cómo terminaría. Todos los documentos deben tener código y una adecuada relación
+mediante los mismos. ¿Es correcto generar OT de preventivo? ¿Cuesta lo mismo que una correctiva?».
+
+| Qué | Estado | Detalle |
+|---|---|---|
+| Folio en los documentos que no tenían | Hecho | Paros de línea (PL-año-####), bloqueos de seguridad (BLQ-), reservas de material (RES-), movimientos de almacén (MOV-) y análisis de falla (ACF-). Se asignan solos al guardar desde cualquier pantalla; los registros anteriores reciben folio por el año de su fecha al arrancar 2.20 (con respaldo previo; nunca se cambia uno ya asignado). |
+| Paro de línea → OT | Hecho | En el paro confirmado o resuelto: «Generar OT correctiva» (hereda las horas de paro y queda ligada) o ligar una OT existente por su folio. |
+| Hallazgo en un preventivo → OT correctiva ligada | Hecho | Botón «¿Encontraste una falla?» en la OT: abre la correctiva con el mismo equipo y la OT de origen. El preventivo conserva su tiempo y costo planeados. |
+| Entradas de almacén ligadas a su OC | Hecho | La entrada que cita el folio de una orden de compra queda ligada a ella (también las anteriores). |
+| Flujo de documentos (estilo ERP) | Hecho | En la OT, aviso, paro, compra, servicio externo y bloqueo: mapa del proceso Origen → OT → Preparación → Ejecución → Cierre y análisis → Costo, con la etapa en la que va, el árbol de documentos con código, estado y fecha, «Qué falta» (con quién actúa) y «Cómo terminaría». |
+| Buscar por código | Hecho | Guía y método → Flujo de documentos: cualquier código (OT, INC, PL, OC, SX, BLQ, RES, MOV, ACF) abre su cadena completa; incluye la tabla de prefijos. |
+| Preventivo vs correctivo | Hecho | Pantalla con los datos de la planta: OT, costo total, promedio por OT, parte del costo que fue paro y horas; también en el reporte de costos en Excel. |
+| Guía de buenas prácticas | Hecho | En «Cómo funciona el preventivo» y en Gestión integral: sí se generan OT preventivas (agrupadas por gama), qué es mala práctica y por qué una correctiva cuesta más (paro, urgencia, daño colateral); modelo de mantenimiento por equipo. |
+
+Implementación: `app/core/doc_numbers.py` (folios y respaldo previo), `app/core/doc_flow.py` (cadena por etapas,
+pendientes y final), `templates/_doc_flow.html`, `app/services/linked_orders.py` (OT desde paro y por hallazgo),
+`app/services/costs.py::type_comparison`, rutas en `processes` (`/processes/documentos`, `/processes/preventivo-vs-correctivo`).
+Columnas nuevas (sólo se agregan): `work_orders.origin_work_order_id`, `line_stops.number/work_order_id`,
+`safety_lockouts.number`, `material_reservations.number`, `spare_part_movements.number/purchase_order_id`,
+`failure_analyses.number`. Pruebas: `tests/test_v220.py`.

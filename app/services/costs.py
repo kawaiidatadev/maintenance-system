@@ -279,6 +279,35 @@ def period_costs(date_from=None, date_to=None, equipment_id=None, target=None):
     return summary
 
 
+def type_comparison(summary):
+    """Preventivo vs correctivo con las OTs del periodo: cuántas, cuánto costaron, promedio por OT y qué parte fue
+    costo de paro. El correctivo suele costar más por OT porque suma el paro (producción perdida), la urgencia y el
+    daño colateral; el preventivo es trabajo planeado, normalmente sin paro o en una ventana acordada."""
+    rows = OrderedDict()
+    for oc in summary.orders:
+        kind = oc.order.work_type or 'corrective'
+        r = rows.setdefault(kind, {'type': kind, 'label': TYPE_LABELS.get(kind, kind), 'orders': 0, 'total': 0.0,
+                                   'downtime': 0.0, 'parts': 0.0, 'labor': 0.0, 'external': 0.0, 'hours': 0.0,
+                                   'downtime_hours': 0.0})
+        r['orders'] += 1
+        r['total'] += float(oc.total.amount)
+        for key in ('downtime', 'parts', 'labor', 'external'):
+            r[key] += float(oc.totals[key].amount)
+        r['hours'] += float(oc.order.labor_hours or 0)
+        r['downtime_hours'] += float(oc.order.downtime_hours or 0)
+    out = []
+    for kind in ('preventive', 'corrective'):
+        if kind in rows:
+            out.append(rows.pop(kind))
+    out.extend(rows.values())
+    for r in out:
+        n = r['orders'] or 1
+        r['avg'] = r['total'] / n
+        r['avg_hours'] = r['hours'] / n
+        r['downtime_share'] = (r['downtime'] / r['total']) if r['total'] else 0.0
+    return out
+
+
 def equipment_costs(equipment_id, date_from=None, date_to=None, target=None):
     return period_costs(date_from, date_to, equipment_id=equipment_id, target=target)
 

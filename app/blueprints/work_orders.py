@@ -1143,6 +1143,27 @@ def downtime_mark(id):
     return redirect(url_for('work_orders.view_order', id=id) + '#costo-ot')
 
 
+@work_orders_bp.route('/<int:id>/finding', methods=['POST'])
+@login_required
+def create_finding_order(id):
+    """Falla encontrada durante esta OT (típicamente un preventivo): abre una OT correctiva ligada a ella."""
+    from app.core.access import can
+    from app.services.linked_orders import LinkError, order_from_finding
+    origin = WorkOrder.query.get_or_404(id)
+    if not can(current_user, 'work_orders', 'crear'):
+        flash('Tu perfil no puede crear órdenes de trabajo.', 'danger')
+        return redirect(url_for('work_orders.view_order', id=id))
+    try:
+        order = order_from_finding(origin, current_user, request.form.get('finding_description'),
+                                   request.form.get('finding_priority') or None)
+    except LinkError as exc:
+        db.session.rollback()
+        flash(str(exc), 'warning')
+        return redirect(url_for('work_orders.view_order', id=id) + '#hallazgo')
+    flash(f'Se abrió la OT correctiva {order.number}, ligada a {origin.number}.', 'success')
+    return redirect(url_for('work_orders.view_order', id=order.id))
+
+
 @work_orders_bp.app_context_processor
 def _cost_helpers():
     def order_cost_panel(order):

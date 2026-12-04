@@ -50,6 +50,23 @@
     }
 </style>
 {% from '_swimlanes.html' import swimlanes with context %}{{ swimlanes('line_stop', stop) }}
+{% from '_doc_flow.html' import doc_flow with context %}{{ doc_flow('line_stop', stop) }}
+{% if not stop.work_order_id and stop.status.value in ('CONFIRMED', 'RESOLVED') and can_link_wo %}
+<div class="card border-primary-subtle mb-3">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-end">
+        <div class="me-auto small"><strong><i class="fas fa-link me-1" aria-hidden="true"></i>Este paro aún no tiene OT.</strong><br>
+            Genera la OT correctiva que lo atiende (queda ligada con su código y hereda las horas de paro) o liga una que ya exista.</div>
+        <form method="POST" action="{{ url_for('line_stops.create_work_order', id=stop.id) }}">
+            <button class="btn btn-sm btn-primary"><i class="fas fa-plus me-1" aria-hidden="true"></i>Generar OT correctiva</button>
+        </form>
+        <form method="POST" action="{{ url_for('line_stops.create_work_order', id=stop.id) }}" class="input-group input-group-sm" style="max-width: 300px">
+            <label class="visually-hidden" for="ls-wo-number">Folio de la OT existente</label>
+            <input type="text" id="ls-wo-number" name="work_order_number" class="form-control" placeholder="Folio de OT existente" required>
+            <button class="btn btn-outline-primary">Ligar</button>
+        </form>
+    </div>
+</div>
+{% endif %}
 <div class="row">
     <div class="col-md-12">
         <div class="card">
@@ -60,7 +77,7 @@
                 {% else %}bg-secondary{% endif %}
                 text-white d-flex justify-content-between align-items-center">
                 <h4 class="mb-0">
-                    <i class="fas fa-stop-circle"></i> Paro de Línea #{{ stop.id }}
+                    <i class="fas fa-stop-circle"></i> Paro de Línea {{ stop.number or ('#' ~ stop.id) }}
                     <span class="ms-2 badge bg-light text-dark">
                         {{ stop.area }}
                     </span>

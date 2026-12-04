@@ -44,6 +44,8 @@ MENU = [
             I('Mapa del ciclo', 'fa-map-signs', 'metodo.index', 'metodo'),
             I('Diagramas de decisión', 'fa-project-diagram', 'metodo.trees', 'metodo'),
             I('Flujos paso a paso', 'fa-shoe-prints', 'processes.index', 'processes'),
+            I('Flujo de documentos (buscar por código)', 'fa-sitemap', 'processes.documents_search', 'processes'),
+            I('Preventivo vs correctivo', 'fa-chart-column', 'processes.type_costs', 'processes'),
         ]),
         I('Mi perfil', 'fa-user-circle', 'admin.profile'),
         I('Otros equipos y celular', 'fa-mobile-screen', 'auth.devices'),

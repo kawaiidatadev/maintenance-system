@@ -16,6 +16,8 @@
             </div>
             <div class="card-body">
                 {% from '_swimlanes.html' import swimlanes with context %}{{ swimlanes('work_order', order, open=False) }}
+                {% from '_doc_flow.html' import doc_flow with context %}{{ doc_flow('work_order', order) }}
+                {% include 'work_orders/_finding_panel.html' %}
                 {% include 'work_orders/_roadmap_panel.html' %}
                 {% include 'work_orders/_external_services_panel.html' %}
                 <!-- ============================================ -->

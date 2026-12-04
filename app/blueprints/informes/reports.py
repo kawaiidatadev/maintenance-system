@@ -148,6 +148,12 @@ def report_costs(f, t, equipment_id=None, area_id=None):
     sh.table('Por rubro', ['Rubro', f'Monto ({rep.base})', '% del total', 'Documentos'],
              [(label, _f(costs.by_rubro[k].amount), float(costs.by_rubro[k].amount / total) if costs.total.amount else 0,
                costs.by_rubro[k].count) for k, label in RUBROS.items()], money=(1,), pct=(2,), ints=(3,))
+    from app.services.costs import type_comparison
+    sh.table('Preventivo vs correctivo', ['Tipo', 'OTs', f'Costo ({rep.base})', 'Promedio por OT', 'Costo de paro',
+                                          '% del costo que fue paro', 'Horas hombre prom.', 'Horas de paro'],
+             [(r['label'], r['orders'], r['total'], r['avg'], r['downtime'], r['downtime_share'], r['avg_hours'],
+               r['downtime_hours']) for r in type_comparison(costs)],
+             ints=(1,), money=(2, 3, 4), pct=(5,), hours=(6, 7))
     sh.table('Por tipo de trabajo', ['Tipo', f'Monto ({rep.base})'],
              [(TYPE_LABELS.get(k, k), _f(v.amount)) for k, v in costs.by_type.items()], money=(1,))
     sh.table('Por mes', ['Mes', f'Monto ({rep.base})'],
@@ -391,7 +397,7 @@ REPORTS = OrderedDict([
     ('resumen', ('Resumen general de mantenimiento', 'fa-tachometer-alt',
                  'KPIs del periodo, top 10 equipos por costo, órdenes por estado y por mes.', report_summary, False)),
     ('costos', ('Costos de mantenimiento', 'fa-coins',
-                'Por rubro, equipo, tipo y mes en moneda base; tasas de cambio usadas y montos sin tasa.', report_costs, False)),
+                'Por rubro, equipo, preventivo vs correctivo y mes en moneda base; tasas de cambio usadas y montos sin tasa.', report_costs, False)),
     ('ordenes', ('Órdenes de trabajo', 'fa-clipboard-list',
                  'Conteos por estado, tipo y técnico; tiempos de respuesta y cierre; listado.', report_work_orders, False)),
     ('preventivos', ('Mantenimiento preventivo', 'fa-calendar-check',

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Bloqueo #{{ lockout.id }}{% endblock %}
+{% block title %}Bloqueo {{ lockout.number or ('#' ~ lockout.id) }}{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>
-        <h2 class="mb-1">Bloqueo #{{ lockout.id }} {% if lockout.status == 'applied' %}<span class="badge bg-danger">ACTIVO</span>{% else %}<span class="badge bg-success">Liberado</span>{% endif %}</h2>
+        <h2 class="mb-1">Bloqueo {{ lockout.number or ('#' ~ lockout.id) }} {% if lockout.status == 'applied' %}<span class="badge bg-danger">ACTIVO</span>{% else %}<span class="badge bg-success">Liberado</span>{% endif %}</h2>
         <div class="text-muted">{{ lockout.equipment.code ~ ' - ' ~ lockout.equipment.name if lockout.equipment else '' }} · {{ lockout.user.username if lockout.user else '' }}</div>
     </div>
     <div class="d-flex gap-2">
@@ -12,6 +12,7 @@
         {% if lockout.status == 'applied' %}<a href="{{ url_for('safety.lockout_release', id=lockout.id) }}" class="btn btn-success"><i class="fas fa-lock-open me-1"></i>Liberar</a>{% endif %}
     </div>
 </div>
+{% from '_doc_flow.html' import doc_flow with context %}{{ doc_flow('lockout', lockout) }}
 <div class="row g-3">
     <div class="col-lg-5">
         <div class="card mb-3"><div class="card-body small">

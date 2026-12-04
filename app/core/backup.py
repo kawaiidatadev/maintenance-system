@@ -20,7 +20,7 @@ from flask import current_app
 
 from app import db
 
-APP_VERSION = '2.19.0'
+APP_VERSION = '2.20.0'
 
 # --- Clasificación de tablas para el restablecimiento -----------------------
 # Siempre se conservan (salvo restablecimiento de fábrica): seguridad y configuración

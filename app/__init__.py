@@ -284,6 +284,9 @@ def create_app(config_class=None):
     status_catalog.install(app)        # catálogo único de estados, prioridades y puestos
     from app.core import record_codes
     record_codes.install(app)          # código único automático (o escrito a mano) en cada registro
+    from app.core import doc_numbers  # noqa: F401  folio automático de paros, bloqueos, reservas, movimientos
+    from app.core import doc_flow
+    doc_flow.install(app)              # flujo de documentos y mapa del proceso (origen -> OT -> cierre -> costo)
     from app.core import flows as _flows
     _flows.install(app)                # recorridos con carriles por puesto
     from app.core import windows
@@ -400,6 +403,9 @@ def create_app(config_class=None):
                 ensure_schema()
                 from app.core.schema_migrations import ensure_columns
                 ensure_columns()
+                if not app.config.get('TESTING'):
+                    from app.core.doc_numbers import backfill
+                    backfill()          # folio a documentos anteriores a 2.20 (con respaldo previo)
                 seed_new_rules()
                 from app.services.units import seed_units
                 seed_units()                # unidades de medida estandarizadas

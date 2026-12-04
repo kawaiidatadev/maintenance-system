@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Flujo de documentos{% endblock %}
+{% block content %}
+{% from '_doc_flow.html' import doc_flow with context %}
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-sitemap me-2" aria-hidden="true"></i>Flujo de documentos</h2>
+    <form method="get" action="{{ url_for('processes.documents_search') }}" class="d-flex gap-1" role="search">
+        <label for="codigo" class="visually-hidden">Buscar otro documento por código</label>
+        <input type="search" id="codigo" name="codigo" class="form-control form-control-sm" placeholder="Buscar otro código" style="width: 210px">
+        <button class="btn btn-sm btn-outline-primary">Ver</button>
+    </form>
+</div>
+{{ doc_flow(entity, record) }}
+{% endblock %}

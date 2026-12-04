@@ -100,6 +100,7 @@ class SafetyLockout(db.Model):
     released_at = db.Column(db.DateTime)
     release_notes = db.Column(db.Text)
     work_order_id = db.Column(db.Integer, db.ForeignKey('work_orders.id'), nullable=True)
+    number = db.Column(db.String(20), index=True)      # folio BLQ-año-#### (v2.20)
 
     user = db.relationship('User')
     equipment = db.relationship('Equipment')

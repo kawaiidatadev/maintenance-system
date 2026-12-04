@@ -118,7 +118,22 @@ SPECS = {s.kind: s for s in (
          field='number', maxlen=30, prefix=_year('OC'), name_attr=''),
     Spec('external_service', 'el servicio externo', 'app.blueprints.external_services.models:ExternalService',
          'external_services', maxlen=20, prefix=_year('SX'), name_attr='title'),
+    # Documentos que SAMI numera solo al crearlos (v2.20, app.core.doc_numbers): no tienen campo en pantalla
+    Spec('line_stop', 'el paro de línea', 'app.blueprints.line_stops.models:LineStop', 'line_stops', field='number',
+         maxlen=20, prefix=_year('PL'), name_attr='area'),
+    Spec('lockout', 'el bloqueo de seguridad', 'app.blueprints.safety.models:SafetyLockout', 'safety',
+         field='number', maxlen=20, prefix=_year('BLQ'), name_attr='lock_numbers'),
+    Spec('reservation', 'la reserva de material', 'app.blueprints.spare_parts.reservations:MaterialReservation',
+         'spare_parts', field='number', maxlen=20, prefix=_year('RES'), name_attr='note'),
+    Spec('movement', 'el movimiento de almacén', 'app.blueprints.spare_parts.models:SparePartMovement',
+         'spare_parts', field='number', maxlen=20, prefix=_year('MOV'), width=5, name_attr='description'),
+    Spec('failure_analysis', 'el análisis de falla', 'app.blueprints.metodo.models:FailureAnalysis', 'metodo',
+         field='number', maxlen=20, prefix=_year('ACF'), name_attr='trigger_reason'),
 )}
+
+# Documentos con folio que asigna SAMI al guardarlos (sin «Escribir mi código»): tipo -> campo de fecha
+AUTO_NUMBERED = {'line_stop': 'started_at', 'lockout': 'applied_at', 'reservation': 'created_at',
+                 'movement': 'created_at', 'failure_analysis': 'created_at'}
 
 
 # ---------------------------------------------------------------------------------------------------------

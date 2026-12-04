@@ -4,6 +4,12 @@
 <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
     <h2 class="mb-0"><i class="fas fa-project-diagram me-2"></i>Flujos de proceso</h2>
 </div>
+<div class="alert alert-light border d-flex flex-wrap gap-2 align-items-center">
+    <i class="fas fa-sitemap text-primary" aria-hidden="true"></i>
+    <span class="me-auto">¿Tienes un código (OT, aviso, paro, compra…)? Ve de dónde viene, en qué etapa va, qué falta y cómo terminará.</span>
+    <a class="btn btn-sm btn-primary" href="{{ url_for('processes.documents_search') }}">Flujo de documentos</a>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('processes.type_costs') }}">Preventivo vs correctivo</a>
+</div>
 <p class="text-muted mb-4">Guías interactivas paso a paso. Elige un flujo; en los que trabajan sobre un registro (una incidencia, una OT, un equipo…) verás en qué paso va y qué falta.</p>
 
 <div class="row g-3">

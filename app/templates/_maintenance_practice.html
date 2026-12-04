@@ -1,0 +1,44 @@
+{# Buenas prácticas: OT preventivas y costo preventivo vs correctivo (v2.20). Se incluye en «Cómo funciona el preventivo» y en Gestión integral. #}
+<div class="card mb-3 border-info-subtle" id="buenas-practicas">
+  <div class="card-header bg-info bg-opacity-10 fw-semibold"><i class="fas fa-scale-balanced me-1" aria-hidden="true"></i>OT preventivas y costos: cómo se manejan</div>
+  <div class="card-body small">
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <h6 class="fw-semibold">¿Es correcto generar OT de mantenimiento preventivo?</h6>
+        <p class="mb-2"><strong>Sí, es la práctica correcta.</strong> La OT es el registro del trabajo: quién lo hizo, cuántas horas, qué materiales,
+          qué mediciones y qué se encontró. Sin OT no hay historial del equipo, no se puede saber si el plan se cumplió y el costo del preventivo
+          queda invisible (y entonces parece «gratis» o «caro» sin datos).</p>
+        <h6 class="fw-semibold">Lo que sí es mala práctica</h6>
+        <ul class="mb-2 ps-3">
+          <li><strong>Una OT por cada tarea de cada equipo.</strong> Inunda de papel. Agrupa por gama (paquete de tareas, misma frecuencia y especialidad): una OT por equipo y fecha, o una por ruta.</li>
+          <li><strong>Cerrar la OT sin datos.</strong> Sin horas, mediciones ni hallazgos la OT no sirve para mejorar el plan.</li>
+          <li><strong>Reparar un correctivo «dentro» del preventivo.</strong> Un ajuste menor se anota en la misma OT; una falla que requiere reparación, refacciones o paro se abre como <strong>OT correctiva ligada</strong> (botón «¿Encontraste una falla?» en la OT).</li>
+          <li><strong>Hacer preventivo a todo por igual.</strong> No a todos los equipos les conviene: donde fallar cuesta menos que prevenir, dejar trabajar hasta la falla es válido si se decide y se documenta.</li>
+        </ul>
+      </div>
+      <div class="col-lg-6">
+        <h6 class="fw-semibold">¿Cuesta lo mismo una OT preventiva que una correctiva?</h6>
+        <p class="mb-2"><strong>No.</strong> La hora de técnico puede costar lo mismo, pero el correctivo arrastra costos que el preventivo evita:</p>
+        <div class="table-responsive"><table class="table table-sm table-bordered mb-2">
+          <thead class="table-light"><tr><th scope="col">Rubro</th><th scope="col">Preventiva</th><th scope="col">Correctiva</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Paro</th><td>Ninguno o en una ventana acordada</td><td>No planeado: producción perdida (horas de paro × costo por hora del equipo)</td></tr>
+            <tr><th scope="row">Mano de obra</th><td>Horario normal, tiempo estimado</td><td>Urgencia, horas extra, esperas por diagnóstico</td></tr>
+            <tr><th scope="row">Refacciones</th><td>Programadas, compra normal</td><td>Compra urgente, fletes, daño a otras piezas</td></tr>
+            <tr><th scope="row">Riesgo</th><td>Controlado (bloqueo planeado)</td><td>Mayor riesgo de seguridad, calidad y entregas</td></tr>
+          </tbody>
+        </table></div>
+        <p class="mb-2">Por eso en SAMI el costo de cada OT suma <strong>refacciones + mano de obra + servicios externos + costo del paro</strong>.
+          El paro casi siempre aparece en los correctivos y es lo que los hace más caros.</p>
+        <h6 class="fw-semibold">Un modelo de mantenimiento por equipo, no un solo tipo</h6>
+        <p class="mb-2">Cada equipo lleva una mezcla de preventivo, predictivo (mediciones), correctivo e inspección según cuánto cuesta que se detenga.
+          Los críticos llevan más preventivo y respuesta rápida; los que casi no afectan producción pueden ir a correctivo. Esa decisión se toma en
+          Gestión integral (criticidad y modelo de mantenimiento) y se revisa con los análisis de falla.</p>
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-1">
+      {% if request.endpoint != 'processes.type_costs' %}<a class="btn btn-sm btn-outline-primary" href="{{ url_for('processes.type_costs') }}"><i class="fas fa-chart-column me-1" aria-hidden="true"></i>Ver preventivo vs correctivo con tus datos</a>{% endif %}
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('processes.documents_search') }}"><i class="fas fa-sitemap me-1" aria-hidden="true"></i>Flujo de documentos</a>
+    </div>
+  </div>
+</div>

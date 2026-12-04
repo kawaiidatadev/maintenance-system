@@ -557,6 +557,7 @@ FIELDS = {
         'is_real': 'Márcalo si el paro realmente ocurrió. Si no, se descarta y no cuenta.',
         'comment': 'Explica tu decisión; queda en el historial del paro.',
         'resolution_comment': 'Cómo se resolvió.',
+        'work_order_number': 'Folio de una OT que ya existe (p. ej. OT-2026-0012) para ligarla a este paro. Déjalo vacío y usa «Generar OT correctiva» para crear una nueva.',
         'status': 'Muestra paros pendientes, confirmados, descartados o resueltos.',
         'module_role': 'Papel dentro de paros: líder, supervisor, gerente, administrador del módulo o consulta. No cambia sus permisos en el resto del sistema.',
         'user_ids': 'Personas que participarán en el módulo de paros.',
@@ -721,7 +722,10 @@ FIELDS = {
         'create_work_order': 'Crea una orden correctiva con la anomalía descrita.',
         'search': 'Busca por tarea o equipo.',
     },
-    'processes': {'id': 'Registro cuyo avance quieres ver. Sin elegir, ves los pasos en general.'},
+    'processes': {'id': 'Registro cuyo avance quieres ver. Sin elegir, ves los pasos en general.',
+                  'desde': 'Primer día del periodo a comparar (por fecha de cierre de la OT).',
+                  'hasta': 'Último día del periodo a comparar.',
+                  'codigo': 'Código de cualquier documento: OT, aviso (INC-), paro (PL-), compra (OC-), servicio (SX-), bloqueo (BLQ-), reserva (RES-), movimiento (MOV-) o análisis (ACF-). No importan mayúsculas.'},
     'qr': {
         'required': 'Obliga a escanear el código del equipo antes de ejecutar su preventivo. Comprueba que se estuvo ahí.',
         'minutes': 'Cuánto tiempo vale el escaneo.',
@@ -880,6 +884,8 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Órdenes
     'work_orders': {
+        'finding_description': 'Falla que encontraste al hacer esta OT: qué viste, dónde y qué tan grave. Se abre una OT correctiva ligada a esta para que tenga su propio costo y causa.',
+        'finding_priority': 'Qué tan pronto debe atenderse la falla encontrada. Si no estás seguro, deja que la asigne el supervisor.',
         'number': 'Folio de la orden (OT-año-consecutivo). SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio. Después de guardar ya no cambia.',
         'ppe_ok_*': 'Confirma que cuentas con este equipo de protección antes de terminar la orden.',
         'estimated_hours': 'Horas hombre que se espera tome la orden; alimentan la capacidad del personal.',

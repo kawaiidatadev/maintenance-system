@@ -29,6 +29,7 @@ class MaterialReservation(db.Model):
     created_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     closed_at = db.Column(db.DateTime)
+    number = db.Column(db.String(20), index=True)      # folio RES-año-#### (v2.20)
 
     spare_part = db.relationship('SparePart')
     work_order = db.relationship('WorkOrder')

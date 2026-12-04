@@ -100,6 +100,15 @@ NEW_COLUMNS = [
     ('tools', 'calibration_interval_months', 'INTEGER'),
     ('tools', 'wear_pct', 'FLOAT'),
     ('tools', 'replace_at_wear_pct', 'FLOAT'),
+    # Folios y relaciones entre documentos (v2.20): todo documento con código y ligado a su origen
+    ('work_orders', 'origin_work_order_id', 'INTEGER'),
+    ('line_stops', 'number', 'VARCHAR(20)'),
+    ('line_stops', 'work_order_id', 'INTEGER'),
+    ('safety_lockouts', 'number', 'VARCHAR(20)'),
+    ('material_reservations', 'number', 'VARCHAR(20)'),
+    ('spare_part_movements', 'number', 'VARCHAR(20)'),
+    ('spare_part_movements', 'purchase_order_id', 'INTEGER'),
+    ('failure_analyses', 'number', 'VARCHAR(20)'),
 ]
 
 

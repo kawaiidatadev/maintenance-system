@@ -373,7 +373,8 @@ def detail(id):
                            stop_data=stop_data,
                            supervisor_form=supervisor_form,
                            manager_form=manager_form,
-                           resolve_form=resolve_form)
+                           resolve_form=resolve_form,
+                           can_link_wo=ls_role(current_user) in ('supervisor', 'manager', 'admin'))
 
 
 # ================================
@@ -400,6 +401,28 @@ def cancel_stop(id):
     add_history_entry(stop.id, current_user.id, ls_role(current_user), 'cancel', comment='Cancelado por el líder')
     flash('Paro cancelado correctamente', 'info')
     return redirect(url_for('line_stops.detail', id=stop.id))
+
+
+@line_stops_bp.route('/<int:id>/work-order', methods=['POST'])
+@login_required
+@role_required('supervisor', 'manager', 'admin')
+def create_work_order(id):
+    """Genera la OT correctiva que atiende el paro (o liga una existente por su folio)."""
+    from app.core.access import can
+    from app.services.linked_orders import LinkError, link_line_stop, order_from_line_stop
+    stop = LineStop.query.get_or_404(id)
+    number = (request.form.get('work_order_number') or '').strip()
+    if not number and not can(current_user, 'work_orders', 'crear'):
+        flash('Tu perfil no puede crear órdenes de trabajo.', 'danger')
+        return redirect(url_for('line_stops.detail', id=id))
+    try:
+        order = link_line_stop(stop, number, current_user) if number else order_from_line_stop(stop, current_user)
+    except LinkError as exc:
+        db.session.rollback()
+        flash(str(exc), 'warning')
+        return redirect(url_for('line_stops.detail', id=id))
+    flash(f'Paro ligado a la OT {order.number}.', 'success')
+    return redirect(url_for('line_stops.detail', id=id))
 
 
 @line_stops_bp.route('/<int:id>/supervisor-decision', methods=['POST'])

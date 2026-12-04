@@ -61,6 +61,7 @@ class FailureAnalysis(db.Model):
     closed_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
     closed_by = db.relationship('User', foreign_keys=[closed_by_id])
     closed_at = db.Column(db.DateTime)
+    number = db.Column(db.String(20), index=True)      # folio ACF-año-#### (v2.20)
 
     @property
     def open_measures(self):

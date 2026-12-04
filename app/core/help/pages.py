@@ -239,6 +239,9 @@ PAGES = {
     'informes.index': ('Reportes en Excel.', 'Elige reporte y periodo, y descarga.', 'No modifica datos.'),
     'reports.index': ('PDF de órdenes.', 'Busca y descarga.', 'No modifica datos.'),
     'processes.index': ('Guías paso a paso de los procesos.', 'Elige un proceso.', 'No modifica datos.'),
+    'processes.type_costs': ('Compara el costo de las OT preventivas y correctivas con tus datos.', 'Elige el periodo y revisa el promedio por OT y cuánto fue paro.', 'No modifica datos.'),
+    'processes.documents_search': ('Busca cualquier documento por su código.', 'Escribe el código (OT-, INC-, PL-, OC-…) y pulsa «Ver flujo».', 'No modifica datos; abre la cadena completa del documento.'),
+    'processes.documents': ('Cadena completa de un documento: origen, OT, preparación, ejecución, cierre y costo.', 'Revisa en qué etapa va, qué falta y cómo terminará; abre cualquier documento con su código.', 'No modifica datos.'),
     'processes.flow': ('Avance de un proceso.', 'Elige un registro y ve qué falta.', 'No modifica datos; te lleva a la pantalla de cada paso.'),
     'roadmap.*': ('Mejoras planeadas del sistema.', 'Consulta o actualiza su avance.', 'Sólo afecta a este listado.'),
     # Administrar

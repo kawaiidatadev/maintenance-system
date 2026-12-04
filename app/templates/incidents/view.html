@@ -18,6 +18,7 @@
     </div>
 </div>
 {% from '_swimlanes.html' import swimlanes with context %}{{ swimlanes('incident', incident, open=False) }}
+{% from '_doc_flow.html' import doc_flow with context %}{{ doc_flow('incident', incident) }}
 
 <div class="row g-3">
 <div class="col-lg-8">

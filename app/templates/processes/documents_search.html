@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Flujo de documentos{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h2 class="mb-0"><i class="fas fa-sitemap me-2" aria-hidden="true"></i>Flujo de documentos</h2>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('processes.index') }}"><i class="fas fa-project-diagram me-1" aria-hidden="true"></i>Flujos de proceso</a>
+</div>
+<p class="text-muted">Todo documento de mantenimiento tiene un código y está ligado a la orden de trabajo que lo origina o que lo usa.
+Escribe cualquier código para ver de dónde viene, en qué etapa va, qué falta y cómo terminará.</p>
+
+<form method="get" class="row g-2 align-items-end mb-4" role="search">
+    <div class="col-sm-8 col-md-6">
+        <label for="codigo" class="form-label">Código del documento</label>
+        <input type="search" id="codigo" name="codigo" value="{{ code }}" class="form-control" placeholder="OT-2026-0012, INC-2026-0003, OC-2026-0005…" autofocus required>
+    </div>
+    <div class="col-auto"><button class="btn btn-primary"><i class="fas fa-magnifying-glass me-1" aria-hidden="true"></i>Ver flujo</button></div>
+</form>
+
+<h3 class="h5">Mapa del proceso de mantenimiento</h3>
+<ol class="sami-pmap mb-3" aria-label="Etapas del proceso">
+    {% for key, title, hint, icon in stages %}
+    <li class="pm-done"><i class="fas {{ icon }}" aria-hidden="true"></i><strong>{{ title }}</strong><span class="pm-state">{{ hint }}</span></li>
+    {% endfor %}
+</ol>
+
+<h3 class="h5">Qué significa cada código</h3>
+<div class="table-responsive"><table class="table table-sm align-middle" style="max-width: 760px">
+    <thead><tr><th scope="col">Empieza con</th><th scope="col">Documento</th><th scope="col">Etapa</th></tr></thead>
+    <tbody>{% for prefix, label, stage in legend %}<tr><td class="fw-semibold text-nowrap">{{ prefix }}</td><td>{{ label }}</td><td>{{ stage }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="small text-muted">El número lleva el año en que se creó el documento (p. ej. <strong>PL-2026-0007</strong> es el séptimo paro de línea de 2026).
+Los folios de paros, bloqueos, reservas, movimientos y análisis los pone SAMI al guardar; nadie tiene que capturarlos.</p>
+{% endblock %}
