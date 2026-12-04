@@ -47,6 +47,17 @@
                     {{ form.is_emergency(class="form-check-input", id="is_emergency") }}
                     <label class="form-check-label" for="is_emergency"><i class="fas fa-exclamation-triangle text-warning me-1"></i>Refacción de emergencia (usada o reparada, sólo para emergencias)</label>
                 </div></div>
+            <div class="col-12 mb-3 emergency-field">
+              <div class="border border-warning rounded p-2 bg-warning-subtle">
+                <div class="row g-2">
+                  <div class="col-md-4"><label class="form-label small" for="emergency_condition">Condición de la pieza</label>
+                    <select class="form-select form-select-sm" name="emergency_condition" id="emergency_condition">
+                      {% for key, (label, hint) in EMERGENCY_CONDITIONS.items() %}<option value="{{ key }}" title="{{ hint }}" {{ 'selected' if part and part.emergency_condition == key }}>{{ label }}</option>{% endfor %}</select></div>
+                  <div class="col-md-8"><label class="form-label small" for="emergency_notes">Límites de uso y revisión</label>
+                    <input class="form-control form-control-sm" name="emergency_notes" id="emergency_notes" maxlength="255" value="{{ part.emergency_notes if part and part.emergency_notes else '' }}" placeholder="Ej.: rebobinado en 2025, probado en vacío; sólo hasta conseguir la nueva"></div>
+                </div>
+                <div class="small text-muted mt-1">No cuenta para mínimos ni alertas. Cada uso pide confirmar que se revisó, queda marcado en el movimiento y en la OT, y avisa que falta el reemplazo definitivo.</div>
+              </div></div>
             <div class="col-12 mb-3">{{ form.description.label(class="form-label") }}{{ form.description(class="form-control", rows=2) }}</div>
         </div>
     </fieldset>
@@ -210,6 +221,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function toggleStockFields() {
         const isEmergency = emergencyCheckbox.checked;
         stockFields.forEach(el => { el.style.display = isEmergency ? 'none' : ''; });
+        document.querySelectorAll('.emergency-field').forEach(el => { el.style.display = isEmergency ? '' : 'none'; });
     }
 
     if (emergencyCheckbox) {

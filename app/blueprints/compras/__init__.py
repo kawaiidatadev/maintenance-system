@@ -175,13 +175,17 @@ def _next_po_number():
 @compras_bp.route('/ordenes')
 @login_required
 def orders():
-    from app.models.purchasing import PO_STATUSES, PurchaseOrder
+    from app.models.purchasing import PO_FLOW, PO_STATUSES, PurchaseOrder
     status = request.args.get('estado') or ''
     q = PurchaseOrder.query
     if status:
         q = q.filter_by(status=status)
-    return render_template('compras/orders.html', rows=q.order_by(PurchaseOrder.created_at.desc()).limit(300).all(), status=status,
-                           statuses=PO_STATUSES, mode=erp_mode())
+    view = request.args.get('vista') or 'tarjetas'
+    rows = q.order_by(PurchaseOrder.created_at.desc()).limit(300).all()
+    lanes = [(key, label, who, [o for o in rows if o.status == key]) for key, label, who, _a in PO_FLOW]
+    cancelled = [o for o in rows if o.status == 'cancelada']
+    return render_template('compras/orders.html', rows=rows, status=status, statuses=PO_STATUSES, mode=erp_mode(),
+                           view=view, lanes=lanes, cancelled=cancelled, flow=PO_FLOW)
 
 
 def _lines_from_form(po):
@@ -265,6 +269,9 @@ def order_create():
             from app.services.folios import insert_with_folio
             po.requested_by_id = current_user.id
             po.status = 'solicitada' if request.form.get('accion') == 'solicitar' else 'borrador'
+            po.log('borrador', current_user.id, 'Creada')
+            if po.status == 'solicitada':
+                po.log('solicitada', current_user.id)
             insert_with_folio(po, 'number', _next_po_number)
             db.session.commit()
             flash(f'Orden de compra {po.number} guardada ({po.status_info[0].lower()}).', 'success')
@@ -281,7 +288,8 @@ def order_view(po_id):
     from app.models.purchasing import PurchaseOrder
     po = PurchaseOrder.query.get_or_404(po_id)
     receipts = SparePartMovement.query.filter(SparePartMovement.reference_number == po.number).order_by(SparePartMovement.created_at).all()
-    return render_template('compras/order_view.html', po=po, receipts=receipts, mode=erp_mode())
+    from app.models.purchasing import PO_FLOW
+    return render_template('compras/order_view.html', po=po, receipts=receipts, mode=erp_mode(), po_flow=PO_FLOW)
 
 
 @compras_bp.route('/ordenes/<int:po_id>/estado', methods=['POST'])
@@ -302,12 +310,17 @@ def order_status(po_id):
         flash('Con SAP Business One como sistema oficial, la compra se hace allá: escribe el folio de la orden de compra del ERP.', 'warning')
         return redirect(url_for('compras.order_view', po_id=po.id))
     po.status = {'solicitar': 'solicitada', 'ordenar': 'ordenada', 'cancelar': 'cancelada'}[action]
+    note = None
     if action == 'ordenar':
         po.ordered_at = datetime.utcnow()
+        po.ordered_by_id = current_user.id
         po.external_doc = (request.form.get('external_doc') or '').strip()[:60] or po.external_doc
+        note = f'Documento ERP {po.external_doc}' if po.external_doc else None
     if action == 'cancelar':
         po.closed_at = datetime.utcnow()
-        po.notes = ((po.notes or '') + f'\nCancelada: {(request.form.get("reason") or "sin motivo").strip()[:200]}').strip()
+        note = (request.form.get("reason") or "sin motivo").strip()[:200]
+        po.notes = ((po.notes or '') + f'\nCancelada: {note}').strip()
+    po.log(po.status, current_user.id, note)
     db.session.commit()
     from app.core.access import audit
     audit('purchasing', f'OC {po.status}', po.number)
@@ -353,6 +366,7 @@ def order_receive(po_id):
     po.status = 'recibida' if all(l.pending <= 0 for l in po.lines) else 'parcial'
     if po.status == 'recibida':
         po.closed_at = datetime.utcnow()
+    po.log(po.status, current_user.id, f'{received} partida(s) recibida(s) · {po.received_pct}% del total')
     db.session.commit()
     flash(f'Recepción registrada: la orden queda {po.status_info[0].lower()}.', 'success')
     return redirect(url_for('compras.order_view', po_id=po.id))

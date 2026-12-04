@@ -148,3 +148,39 @@ def kit_reserve(order_id):
     flash(f'Kit {kit.code} reservado para {order.number}.' + (f' No alcanza: {", ".join(short)}.' if short else ''),
           'warning' if short else 'success')
     return redirect(url_for('work_orders.view_order', id=order.id))
+
+
+@spare_parts_bp.app_context_processor
+def _movement_ref_helper():
+    def movement_ref(movement):
+        """Enlace de la referencia de un movimiento: la OT, la orden de compra, el conteo o el reverso de origen."""
+        from flask import url_for
+        ref = (getattr(movement, 'reference_number', None) or '').strip()
+        try:
+            if getattr(movement, 'work_order_id', None):
+                wo = movement.work_order
+                return {'url': url_for('work_orders.view_order', id=movement.work_order_id), 'label': ref or (wo.number if wo else 'OT'),
+                        'title': 'Orden de trabajo' + (f' · {wo.equipment.code}' if wo and wo.equipment else '')}
+            if ref:
+                from app.models.purchasing import PurchaseOrder
+                po = PurchaseOrder.query.filter_by(number=ref).first()
+                if po:
+                    return {'url': url_for('compras.order_view', po_id=po.id), 'label': ref,
+                            'title': 'Orden de compra' + (f' · {po.supplier.name}' if po.supplier else '')}
+                from app.models.work_order import WorkOrder
+                wo = WorkOrder.query.filter_by(number=ref.replace('Correctivo OT ', '').strip()).first()
+                if wo:
+                    return {'url': url_for('work_orders.view_order', id=wo.id), 'label': ref, 'title': 'Orden de trabajo'}
+                if ref.startswith('Conteo'):
+                    return {'url': url_for('spare_parts.inventory_count', almacen=movement.warehouse), 'label': ref, 'title': 'Conteo físico'}
+        except Exception:   # noqa: BLE001
+            pass
+        return {'url': None, 'label': ref or '-', 'title': ''}
+    return {'movement_ref': movement_ref}
+
+
+@spare_parts_bp.app_context_processor
+def _emergency_ctx():
+    from app.blueprints.spare_parts.models import EMERGENCY_CONDITIONS
+    from app.blueprints.spare_parts.services import emergency_used_in_order
+    return {'emergency_used_in_order': emergency_used_in_order, 'EMERGENCY_CONDITIONS': EMERGENCY_CONDITIONS}

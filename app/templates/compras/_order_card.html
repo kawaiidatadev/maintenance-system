@@ -1,0 +1,17 @@
+{# Tarjeta de orden de compra: etiquetas, responsable, fechas, acción pendiente y avance de recepción #}
+<a class="card text-decoration-none text-body shadow-sm po-card {{ 'border-danger' if o.is_late }}" href="{{ url_for('compras.order_view', po_id=o.id) }}">
+  <div class="card-body p-2">
+    <div class="d-flex justify-content-between align-items-start gap-1">
+      <strong>{{ o.number }}</strong><span class="small fw-semibold">{{ fmt_money(o.total, o.currency_code) }}</span></div>
+    <div class="small text-truncate">{{ o.supplier.name if o.supplier else 'Proveedor por definir' }}</div>
+    <div class="d-flex flex-wrap gap-1 my-1">{% for text, color, icon in o.tags() %}<span class="badge text-bg-{{ color }}"><i class="fas {{ icon }} me-1"></i>{{ text }}</span>{% endfor %}</div>
+    <div class="small text-muted">
+      <i class="fas fa-user me-1"></i>{{ (o.responsible.full_name or o.responsible.username) if o.responsible else 'Sin responsable' }}<br>
+      <i class="fas fa-calendar me-1"></i>Creada {{ format_date(o.created_at) if o.created_at }}{% if o.ordered_at %} · ordenada {{ format_date(o.ordered_at) }}{% endif %}
+      {% if o.expected_date %}<br><i class="fas fa-truck me-1"></i>Entrega {{ o.expected_date.strftime('%d/%m/%Y') }}{% endif %}
+      {% if o.work_order %}<br><i class="fas fa-screwdriver-wrench me-1"></i>{{ o.work_order.number }}{% endif %}
+    </div>
+    {% if o.status in ('ordenada', 'parcial', 'recibida') %}<div class="progress mt-1" style="height:5px" title="{{ o.received_pct }}% recibido" role="progressbar" aria-valuenow="{{ o.received_pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Recibido"><div class="progress-bar bg-success" style="width:{{ o.received_pct }}%"></div></div>{% endif %}
+    {% if o.pending_action %}<div class="small mt-1 text-primary"><i class="fas fa-arrow-right me-1"></i>{{ o.pending_action }}</div>{% endif %}
+  </div>
+</a>

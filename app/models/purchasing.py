@@ -16,6 +16,15 @@ PO_STATUSES = {
     'borrador': ('Borrador', 'secondary'), 'solicitada': ('Solicitada', 'info'), 'ordenada': ('Ordenada al proveedor', 'primary'),
     'parcial': ('Recibida parcial', 'warning'), 'recibida': ('Recibida', 'success'), 'cancelada': ('Cancelada', 'dark'),
 }
+# Flujo de la orden de compra: etapa, quién la mueve y qué acción queda pendiente en cada estado
+PO_FLOW = (
+    ('borrador', 'Borrador', 'Quien la captura', 'Completar partidas y enviar la solicitud'),
+    ('solicitada', 'Solicitada', 'Quien aprueba compras', 'Autorizar y ordenar al proveedor'),
+    ('ordenada', 'Ordenada al proveedor', 'Compras / almacén', 'Recibir el material'),
+    ('parcial', 'Recibida parcial', 'Almacén', 'Recibir lo pendiente o cerrarlo con el proveedor'),
+    ('recibida', 'Recibida', '—', ''),
+)
+PO_FLOW_KEYS = [k for k, *_ in PO_FLOW]
 BUDGET_RUBROS = (('total', 'Todo el mantenimiento'), ('parts', 'Refacciones y consumibles'), ('external', 'Servicios externos'),
                  ('labor', 'Mano de obra'), ('downtime', 'Costo de paro'))
 BUDGET_SCOPES = (('total', 'Toda la planta'), ('cost_center', 'Centro de costo'), ('location', 'Ubicación técnica'), ('equipment', 'Equipo'))
@@ -61,6 +70,7 @@ class PurchaseOrder(db.Model):
     external_doc = db.Column(db.String(60))          # folio del documento en el ERP, si existe
     notes = db.Column(db.Text)
     requested_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    ordered_by_id = db.Column(db.Integer, db.ForeignKey('users.id'))       # quien la ordenó al proveedor
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     ordered_at = db.Column(db.DateTime)
     closed_at = db.Column(db.DateTime)
@@ -68,7 +78,10 @@ class PurchaseOrder(db.Model):
     supplier = db.relationship('Supplier')
     work_order = db.relationship('WorkOrder')
     requested_by = db.relationship('User', foreign_keys=[requested_by_id])
+    ordered_by = db.relationship('User', foreign_keys=[ordered_by_id])
     lines = db.relationship('PurchaseOrderLine', backref='order', cascade='all, delete-orphan', lazy=True, order_by='PurchaseOrderLine.id')
+    events = db.relationship('PurchaseOrderEvent', backref='order', cascade='all, delete-orphan', lazy=True,
+                             order_by='PurchaseOrderEvent.created_at')
 
     @property
     def status_info(self):
@@ -81,6 +94,80 @@ class PurchaseOrder(db.Model):
     @property
     def editable(self):
         return self.status in ('borrador', 'solicitada')
+
+    # ---- flujo y tarjetas
+    @property
+    def stage_index(self):
+        return PO_FLOW_KEYS.index(self.status) if self.status in PO_FLOW_KEYS else -1
+
+    @property
+    def pending_action(self):
+        if self.status == 'ordenada' and self.is_late:
+            return 'Material atrasado: confirmar fecha con el proveedor y recibir'
+        for key, _label, _who, action in PO_FLOW:
+            if key == self.status:
+                return action
+        return ''
+
+    @property
+    def responsible(self):
+        """Quién tiene la orden en sus manos en este momento."""
+        if self.status in ('ordenada', 'parcial') and self.ordered_by:
+            return self.ordered_by
+        return self.requested_by
+
+    @property
+    def is_late(self):
+        from datetime import date
+        return bool(self.expected_date and self.status in ('ordenada', 'parcial') and self.expected_date < date.today())
+
+    @property
+    def received_pct(self):
+        total = sum(float(l.quantity or 0) for l in self.lines)
+        return round(100 * sum(min(float(l.received_qty or 0), float(l.quantity or 0)) for l in self.lines) / total) if total else 0
+
+    def tags(self):
+        """Etiquetas dinámicas de la tarjeta: (texto, color, ícono)."""
+        out = [(self.status_info[0], self.status_info[1], 'fa-circle-dot')]
+        if self.is_late:
+            out.append(('Atrasada', 'danger', 'fa-clock'))
+        if self.work_order_id:
+            out.append(('Para OT', 'info', 'fa-screwdriver-wrench'))
+        if self.external_doc:
+            out.append(('En ERP', 'secondary', 'fa-link'))
+        if not self.supplier_id and self.status not in ('cancelada', 'recibida'):
+            out.append(('Sin proveedor', 'warning', 'fa-truck'))
+        return out
+
+    def history(self):
+        """Historial de cambios: eventos registrados y, para órdenes anteriores, los que se deducen de sus fechas."""
+        if self.events:
+            return [(e.created_at, PO_STATUSES.get(e.status, (e.status,))[0], e.user, e.note) for e in self.events]
+        out = []
+        if self.created_at:
+            out.append((self.created_at, 'Creada', self.requested_by, None))
+        if self.ordered_at:
+            out.append((self.ordered_at, 'Ordenada al proveedor', self.ordered_by, self.external_doc))
+        if self.closed_at:
+            out.append((self.closed_at, self.status_info[0], None, None))
+        return out
+
+    def log(self, status, user_id=None, note=None):
+        self.events.append(PurchaseOrderEvent(status=status, user_id=user_id, note=(note or '')[:250] or None))
+
+
+class PurchaseOrderEvent(db.Model):
+    """Historial de la orden de compra: cada cambio de etapa con quién y cuándo."""
+    __tablename__ = 'purchase_order_events'
+
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('purchase_orders.id'), nullable=False, index=True)
+    status = db.Column(db.String(20), nullable=False)
+    note = db.Column(db.String(250))
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user = db.relationship('User')
 
 
 class PurchaseOrderLine(db.Model):

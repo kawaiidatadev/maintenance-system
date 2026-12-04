@@ -1,13 +1,19 @@
 {# Materiales reservados para una OT #}
 {% set res = order_reservations(order) %}
+{% set emer = emergency_used_in_order(order) %}
+{% if emer %}<div class="alert alert-warning py-2 small"><i class="fas fa-triangle-exclamation me-1"></i><strong>Se usaron refacciones de emergencia:</strong>
+  {% for p, q in emer %}<a href="{{ url_for('spare_parts.view', id=p.id) }}">{{ p.code }}</a> ({{ p.emergency_label }}, {{ '%g'|format(q) }}){{ ', ' if not loop.last }}{% endfor %}.
+  Son de uso temporal: programa su reemplazo con piezas en buen estado.</div>{% endif %}
 <div class="card mb-3"><div class="card-header fw-semibold d-flex justify-content-between"><span><i class="fas fa-boxes-stacked me-1"></i>Materiales reservados</span>
     <a class="small" href="{{ url_for('spare_parts.shortages') }}">Faltantes</a></div>
 <div class="card-body">
     {% if res.rows %}<table class="table table-sm align-middle" data-list="off"><thead><tr><th>Refacción</th><th class="text-end">Cantidad</th><th>Estado</th><th></th></tr></thead><tbody>
-    {% for r in res.rows %}<tr><td>{{ r.spare_part.code }} · {{ r.spare_part.name }}{% if r.id in res.short %} <span class="badge text-bg-warning">No alcanza</span>{% endif %}</td>
+    {% for r in res.rows %}<tr><td>{{ r.spare_part.code }} · {{ r.spare_part.name }}{% if r.id in res.short %} <span class="badge text-bg-warning">No alcanza</span>{% endif %}{% if r.spare_part.is_emergency %} <span class="badge text-bg-warning" title="Uso temporal; requiere reemplazo definitivo"><i class="fas fa-triangle-exclamation me-1"></i>Emergencia · {{ r.spare_part.emergency_label }}</span>{% endif %}</td>
         <td class="text-end">{{ '%g'|format(r.quantity|float) }}</td><td><span class="badge text-bg-{{ res.statuses[r.status][1] }}">{{ res.statuses[r.status][0] }}</span></td>
         <td class="text-end">{% if r.status == 'reservada' and res.can_edit %}<div class="btn-group btn-group-sm">
-            <form method="POST" action="{{ url_for('spare_parts.reservation_close', reservation_id=r.id, action='consumir') }}"><button class="btn btn-outline-success">Consumir</button></form>
+            <form method="POST" action="{{ url_for('spare_parts.reservation_close', reservation_id=r.id, action='consumir') }}"
+                  {% if r.spare_part.is_emergency %}onsubmit="return confirm('{{ r.spare_part.code }} es una refacción de emergencia ({{ r.spare_part.emergency_label }}). ¿Revisaste su condición y es apta para un uso temporal? Quedará pendiente su reemplazo definitivo.')"{% endif %}>
+                {% if r.spare_part.is_emergency %}<input type="hidden" name="confirm_emergency" value="1">{% endif %}<button class="btn btn-outline-success">Consumir</button></form>
             <form method="POST" action="{{ url_for('spare_parts.reservation_close', reservation_id=r.id, action='liberar') }}"><button class="btn btn-outline-secondary">Liberar</button></form></div>{% endif %}</td></tr>{% endfor %}
     </tbody></table>{% else %}<p class="small text-muted">Sin materiales reservados.</p>{% endif %}
     {% if res.can_edit and order.status not in ('closed', 'cancelled') %}

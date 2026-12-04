@@ -35,6 +35,9 @@ class User(UserMixin, db.Model):
 
     # Último acceso
     last_login = db.Column(db.DateTime, nullable=True, comment='Última fecha y hora de inicio de sesión')
+    last_seen_at = db.Column(db.DateTime, nullable=True)     # última pantalla pedida (monitoreo de conexiones)
+    last_seen_ip = db.Column(db.String(45))
+    last_seen_device = db.Column(db.String(20))
 
     # Área (relación con áreas)
     area = db.Column(db.String(100), nullable=True, comment='Área o línea de producción (texto libre)')

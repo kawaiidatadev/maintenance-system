@@ -27,7 +27,27 @@ def step_update(key):
     track = ImplStep.query.filter_by(step_key=key).first() or ImplStep(step_key=key)
     status = request.form.get('status') or None
     notes = (request.form.get('notes') or '').strip()
-    back = redirect(url_for('implantacion.index', fase=request.form.get('fase')) + f'#paso-{key}')
+    nxt = request.form.get('next') or ''
+    back = redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else
+                    url_for('implantacion.index', fase=request.form.get('fase')) + f'#paso-{key}')
+    quick = request.form.get('quick')
+    if quick in ('done', 'na', 'reopen'):
+        # Botones rápidos: «Marcar como completada», «Omitir» y «Reabrir». Quedan registrados con quién y cuándo.
+        who = current_user.full_name or current_user.username
+        track.status = None if quick == 'reopen' else quick
+        if quick == 'done':
+            track.notes = notes or track.notes or f'Completada por {who}'
+        elif quick == 'na':
+            track.notes = notes or f'Omitida por el usuario {who}'
+        track.updated_by_id = current_user.id
+        track.updated_at = datetime.utcnow()
+        db.session.add(track)
+        db.session.commit()
+        from app.core.access import audit
+        audit('implantacion', f'Paso: {step.title}', {'done': 'completada', 'na': 'omitida', 'reopen': 'reabierta'}[quick])
+        flash({'done': f'«{step.title}» marcada como completada.', 'na': f'«{step.title}» omitida por {who}.',
+               'reopen': f'«{step.title}» vuelve a quedar pendiente.'}[quick], 'success')
+        return back
     if status in ('done', 'na') and len(notes) < 5:
         flash('Escribe la evidencia o el motivo antes de cerrar el paso.', 'warning')
         return back

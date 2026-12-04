@@ -96,7 +96,9 @@ def test_zero_point_requires_controls_then_empties_and_keeps_identity(app, admin
     admin_client.post('/config/punto-cero', data={'code': '000000', 'phrase': 'PUNTO CERO', 'ack': '1', 'password': 'Admin123!'})
     assert Equipment.query.count() == 2
     page = admin_client.get('/config/punto-cero').get_data(as_text=True)
-    resp = admin_client.post('/config/punto-cero', data={'code': _code(page), 'phrase': 'PUNTO CERO', 'ack': '1', 'password': 'Admin123!'})
+    everything = [k for k, _l, _t in backup.ZERO_SELECT]     # 2.17: el formulario manda los grupos marcados
+    resp = admin_client.post('/config/punto-cero', data={'code': _code(page), 'phrase': 'PUNTO CERO', 'ack': '1', 'password': 'Admin123!',
+                                                         'borrar': everything})
     assert resp.status_code == 302 and resp.location.endswith('/implantacion/'), resp.location
     from flask import g
     g.pop('_login_user', None)

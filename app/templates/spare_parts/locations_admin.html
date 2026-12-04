@@ -37,7 +37,7 @@
                 </div>
                 <div class="col-md-4 text-end">
                     <button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#mergeSection">
-                        <i class="fas fa-merge me-1"></i> Fusionar ubicaciones (avanzado)
+                        <i class="fas fa-object-group me-1"></i> Unir dos ubicaciones…
                     </button>
                 </div>
             </div>
@@ -121,10 +121,14 @@
                 <div class="card border-warning">
                     <div class="card-header bg-warning text-dark">
                         <i class="fas fa-exclamation-triangle me-2"></i>
-                        <strong>Fusión de ubicaciones - Acción avanzada</strong>
-                        <small class="text-muted ms-2">Esta acción no se puede deshacer</small>
+                        <strong>Unir dos ubicaciones en una</strong>
                     </div>
                     <div class="card-body">
+                        <p class="small mb-2">Úsalo cuando la misma ubicación quedó escrita de dos formas (por ejemplo «Estante A1» y «estante a-1») o cuando
+                        vacías un anaquel. <strong>Qué pasa:</strong> todas las refacciones del <em>origen</em> pasan al <em>destino</em>; si una refacción ya
+                        estaba en el destino se suman sus existencias y se conserva el mayor mínimo, máximo y punto de pedido. Las existencias totales del
+                        almacén no cambian y el origen queda vacío (después puedes eliminarlo). Antes de aplicar verás el detalle de cada refacción;
+                        el cambio queda en la bitácora y, si algo no cuadra, no se aplica.</p>
                         <div class="row g-3">
                             <!-- Datos de autocompletado inyectados -->
                             <div id="autocomplete-data" style="display:none;">{{ autocomplete_json|safe }}</div>
@@ -139,13 +143,13 @@
                                 </select>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label fw-bold">Ubicación origen</label>
+                                <label class="form-label fw-bold">Ubicación origen <small class="text-muted fw-normal">(queda vacía)</small></label>
                                 <select id="mergeSource" class="form-select">
                                     <option value="">-- Seleccionar --</option>
                                 </select>
                             </div>
                             <div class="col-md-4">
-                                <label class="form-label fw-bold">Ubicación destino</label>
+                                <label class="form-label fw-bold">Ubicación destino <small class="text-muted fw-normal">(recibe todo)</small></label>
                                 <select id="mergeTarget" class="form-select">
                                     <option value="">-- Seleccionar --</option>
                                 </select>
@@ -155,7 +159,7 @@
                         <div class="row mt-3">
                             <div class="col-md-12">
                                 <button type="button" class="btn btn-primary" id="previewMergeBtn">
-                                    <i class="fas fa-eye me-1"></i> Previsualizar fusión
+                                    <i class="fas fa-eye me-1"></i> Ver qué pasará
                                 </button>
                             </div>
                         </div>
@@ -391,147 +395,53 @@
         });
 
         // ============================================================
-        // 6. PREVISUALIZACIÓN DE FUSIÓN (COMPLETA)
+        // 6. VISTA PREVIA DE LA UNIÓN (refacción por refacción, desde el servidor)
         // ============================================================
-        document.getElementById('previewMergeBtn').addEventListener('click', function() {
-            const warehouse = mergeWarehouse.value;
-            const source = mergeSource.value;
-            const target = mergeTarget.value;
-
-            if (!warehouse || !source || !target) {
-                alert('⚠️ Selecciona un almacén, origen y destino.');
-                return;
-            }
-
-            if (source === target) {
-                alert('⚠️ El origen y el destino no pueden ser iguales.');
-                return;
-            }
-
-            // Mostrar loading
-            const previewBtn = this;
-            const originalText = previewBtn.innerHTML;
-            previewBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Cargando...';
-            previewBtn.disabled = true;
-
-            // Obtener datos de stock desde el servidor
-            fetch('/spare-parts/api/locations-data')
-                .then(res => res.json())
-                .then(data => {
-                    const sourceKey = warehouse + '|' + source;
-                    const targetKey = warehouse + '|' + target;
-                    const sourceData = data[sourceKey];
-                    const targetData = data[targetKey];
-
-                    if (!sourceData) {
-                        alert('❌ No se encontró la ubicación "' + warehouse + ' > ' + source + '"');
-                        return;
-                    }
-
-                    if (sourceData.total_stock === 0) {
-                        alert('⚠️ La ubicación "' + warehouse + ' > ' + source + '" está vacía. No hay nada que fusionar.');
-                        return;
-                    }
-
-                    let html = `
-                        <div class="card border-primary">
-                            <div class="card-header bg-primary text-white">
-                                <i class="fas fa-merge me-2"></i> Previsualización de fusión
-                            </div>
-                            <div class="card-body">
-                                <div class="row">
-                                    <div class="col-md-6">
-                                        <div class="card border-danger">
-                                            <div class="card-header bg-danger text-white">
-                                                <i class="fas fa-arrow-right me-2"></i> Origen
-                                            </div>
-                                            <div class="card-body">
-                                                <h5><strong>${warehouse}</strong> > ${source}</h5>
-                                                <p class="mb-1"><strong>Refacciones:</strong> ${sourceData.count || 0}</p>
-                                                <p class="mb-0"><strong>Stock:</strong> <span class="badge bg-danger">${sourceData.total_stock || 0}</span></p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="card border-success">
-                                            <div class="card-header bg-success text-white">
-                                                <i class="fas fa-arrow-left me-2"></i> Destino
-                                            </div>
-                                            <div class="card-body">
-                                                <h5><strong>${warehouse}</strong> > ${target}</h5>
-                                                <p class="mb-1"><strong>Refacciones:</strong> ${targetData ? targetData.count || 0 : 0}</p>
-                                                <p class="mb-0"><strong>Stock:</strong> <span class="badge bg-primary">${targetData ? targetData.total_stock || 0 : 0}</span></p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="mt-3 alert alert-info">
-                                    <i class="fas fa-info-circle me-2"></i>
-                                    <strong>Resultado de la fusión:</strong><br>
-                                    ${sourceData.count || 0} refacción(es) con <strong>${sourceData.total_stock || 0}</strong> unidades se moverán a "${warehouse} > ${target}".
-                                    ${targetData ? `El destino pasará a tener <strong>${(targetData.total_stock || 0) + (sourceData.total_stock || 0)}</strong> unidades.` : 'El destino se creará automáticamente.'}
-                                    <br><small class="text-muted">La ubicación origen quedará vacía y podrá eliminarse.</small>
-                                </div>
-                                <div class="mt-3">
-                                    <button type="button" class="btn btn-danger" id="confirmMergeBtn">
-                                        <i class="fas fa-check me-2"></i> Confirmar fusión
-                                    </button>
-                                    <button type="button" class="btn btn-secondary" id="cancelMergeBtn">
-                                        <i class="fas fa-times me-2"></i> Cancelar
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-
-                    document.getElementById('mergePreview').innerHTML = html;
-                    document.getElementById('mergePreview').style.display = 'block';
-                    document.getElementById('mergePreview').scrollIntoView({ behavior: 'smooth' });
-
-                    // Confirmar fusión
-                    document.getElementById('confirmMergeBtn').addEventListener('click', function() {
-                        if (!confirm('⚠️ ¿Estás seguro de que deseas fusionar estas ubicaciones? Esta acción NO se puede deshacer.')) {
-                            return;
-                        }
-
-                        // Crear formulario oculto para ejecutar la fusión
+        function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
+        function num(v) { return Number(v || 0).toLocaleString('es-MX', {maximumFractionDigits: 3}); }
+        const MERGE_PREVIEW_URL = "{{ url_for('spare_parts.preview_merge_locations') }}";
+        const MERGE_URL = "{{ url_for('spare_parts.merge_locations') }}";
+        document.getElementById('previewMergeBtn').addEventListener('click', function () {
+            const warehouse = mergeWarehouse.value, source = mergeSource.value, target = mergeTarget.value;
+            const box = document.getElementById('mergePreview');
+            if (!warehouse || !source || !target) { alert('Elige el almacén, la ubicación origen y la destino.'); return; }
+            if (source === target) { alert('El origen y el destino son la misma ubicación.'); return; }
+            const btn = this, label = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Calculando…'; btn.disabled = true;
+            const body = new URLSearchParams({source_warehouse: warehouse, source_shelf: source, target_warehouse: warehouse, target_shelf: target});
+            fetch(MERGE_PREVIEW_URL, {method: 'POST', body: body, credentials: 'same-origin'})
+                .then(r => r.json().then(d => ({ok: r.ok, d: d})))
+                .then(({ok, d}) => {
+                    if (!ok) { box.innerHTML = `<div class="alert alert-warning">${esc(d.error || 'No se pudo calcular.')}</div>`; box.style.display = 'block'; return; }
+                    const rows = d.items.map(i => `<tr><td>${esc(i.code)}</td><td>${esc(i.name)}</td><td class="text-end">${num(i.quantity)} ${esc(i.unit)}</td>
+                        <td class="text-end">${i.target_exists ? num(i.target_current_stock) : '<span class="text-muted">—</span>'}</td>
+                        <td class="text-end fw-semibold">${num(i.new_stock)}</td>
+                        <td>${i.target_exists ? '<span class="badge text-bg-info">Se suma</span>' : '<span class="badge text-bg-secondary">Cambia de lugar</span>'}</td></tr>`).join('');
+                    box.innerHTML = `<div class="card border-primary"><div class="card-body">
+                        <h6 class="mb-2"><i class="fas fa-object-group me-1"></i>«${esc(warehouse)} &gt; ${esc(source)}» → «${esc(warehouse)} &gt; ${esc(target)}»</h6>
+                        <p class="small mb-2">${d.source.total_items} refacción(es), ${num(d.source.total_stock)} unidades. ${d.target.combined} ya estaban en el destino y se suman;
+                        ${d.source.total_items - d.target.combined} sólo cambian de lugar. ${d.target.exists ? '' : 'La ubicación destino se crea con esta unión. '}
+                        Las existencias totales del almacén no cambian.</p>
+                        <div class="table-responsive"><table class="table table-sm align-middle" data-list="off"><thead><tr><th>Código</th><th>Refacción</th>
+                        <th class="text-end">En el origen</th><th class="text-end">Ya en el destino</th><th class="text-end">Quedará en el destino</th><th></th></tr></thead>
+                        <tbody>${rows}</tbody></table></div>
+                        <button type="button" class="btn btn-warning" id="confirmMergeBtn"><i class="fas fa-object-group me-1"></i>Unir ubicaciones</button>
+                        <button type="button" class="btn btn-outline-secondary" id="cancelMergeBtn">Cancelar</button></div></div>`;
+                    box.style.display = 'block';
+                    box.scrollIntoView({behavior: 'smooth'});
+                    document.getElementById('confirmMergeBtn').addEventListener('click', function () {
+                        if (!confirm(`¿Unir «${source}» en «${target}»? El origen quedará vacío. Para regresarlo tendrías que mover las refacciones a mano.`)) return;
                         const form = document.createElement('form');
-                        form.method = 'POST';
-                        form.action = '/spare-parts/locations-admin/merge';
-
-                        const fields = {
-                            'source_warehouse': warehouse,
-                            'source_shelf': source,
-                            'target_warehouse': warehouse,
-                            'target_shelf': target
-                        };
-
-                        for (const [name, value] of Object.entries(fields)) {
-                            const input = document.createElement('input');
-                            input.type = 'hidden';
-                            input.name = name;
-                            input.value = value;
-                            form.appendChild(input);
+                        form.method = 'POST'; form.action = MERGE_URL;
+                        for (const [name, value] of body.entries()) {
+                            const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; form.appendChild(input);
                         }
-
-                        document.body.appendChild(form);
-                        form.submit();
+                        document.body.appendChild(form); form.submit();
                     });
-
-                    // Cancelar fusión
-                    document.getElementById('cancelMergeBtn').addEventListener('click', function() {
-                        document.getElementById('mergePreview').style.display = 'none';
-                        document.getElementById('mergePreview').innerHTML = '';
-                    });
+                    document.getElementById('cancelMergeBtn').addEventListener('click', function () { box.style.display = 'none'; box.innerHTML = ''; });
                 })
-                .catch(err => {
-                    console.error('Error:', err);
-                    alert('❌ Error al obtener datos de ubicaciones. Revisa la consola.');
-                })
-                .finally(() => {
-                    previewBtn.innerHTML = originalText;
-                    previewBtn.disabled = false;
-                });
+                .catch(() => { box.innerHTML = '<div class="alert alert-danger">No se pudo comunicar con el servidor.</div>'; box.style.display = 'block'; })
+                .finally(() => { btn.innerHTML = label; btn.disabled = false; });
         });
 
         // ============================================================

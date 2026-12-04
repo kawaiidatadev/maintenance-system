@@ -180,3 +180,14 @@ def capacity():
     data = cap.capacity(day)
     return render_template('tableros/capacidad.html', d=data, prev=(data['start'] - timedelta(days=7)).isoformat(),
                            next=(data['start'] + timedelta(days=7)).isoformat(), counter=cap.counter_due())
+
+
+@tableros_bp.route('/sin-responsable')
+@login_required
+def unassigned_list():
+    """Todo lo que espera responsable, con enlace a donde se asigna."""
+    from app.services import unassigned
+    from app.core.settings_schema import cfg
+    rows = unassigned.visible_for(current_user)
+    every = cfg('alerts.unassigned_every') or '0'
+    return render_template('tableros/sin_responsable.html', rows=rows, every=every)

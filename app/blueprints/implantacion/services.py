@@ -44,7 +44,10 @@ def overview(fresh=False):
                     'done': is_done, 'na': status == 'na', 'text': text,
                     'pct': 100 if is_done else (int(100 * done_n / goal) if goal else 0),
                     'responsible': track.responsible if track else None, 'due': track.due_date if track else None,
-                    'notes': track.notes if track else None, 'phase': phase.title, 'phase_key': phase.key}
+                    'notes': track.notes if track else None, 'phase': phase.title, 'phase_key': phase.key,
+                    'status': status, 'manual': bool(status),
+                    'by': ((track.updated_by.full_name or track.updated_by.username) if track and track.updated_by else None),
+                    'at': track.updated_at if track else None}
             if is_done:
                 done_phase += 1
             elif current is None:

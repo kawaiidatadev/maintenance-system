@@ -342,6 +342,26 @@ def start_scheduler(app):
         replace_existing=True
     )
 
+    # 11. Recordatorio de registros sin responsable (revisa cada hora si ya toca según la frecuencia elegida)
+    from app.services.unassigned import remind as remind_unassigned
+    scheduler.add_job(
+        func=lambda: run_with_context(app, remind_unassigned),
+        trigger="interval",
+        hours=1,
+        id='unassigned_reminder',
+        replace_existing=True
+    )
+
+    # 11. Recordatorio de registros sin responsable (revisa cada hora si ya toca según la frecuencia elegida)
+    from app.services.unassigned import remind as remind_unassigned
+    scheduler.add_job(
+        func=lambda: run_with_context(app, remind_unassigned),
+        trigger="interval",
+        hours=1,
+        id='unassigned_reminder',
+        replace_existing=True
+    )
+
     # Iniciar el scheduler
     scheduler.start()
     print(f"[{datetime.now()}] ✅ Scheduler iniciado correctamente")

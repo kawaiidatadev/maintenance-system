@@ -73,8 +73,9 @@
                                     <!-- 🔥 NUEVA FILA: Emergencia -->
                                     <tr><th>Emergencia</th><td>
                                         {% if part.is_emergency %}
-                                            <span class="badge bg-warning text-dark">Sí</span>
-                                            <small class="text-muted d-block">No genera alertas de stock</small>
+                                            <span class="badge bg-warning text-dark">Sí · {{ part.emergency_label }}</span>
+                                            {% if part.emergency_notes %}<small class="d-block">{{ part.emergency_notes }}</small>{% endif %}
+                                            <small class="text-muted d-block">Uso temporal: no genera alertas de stock; cada uso pide revisar su condición y deja pendiente el reemplazo definitivo{% if part.emergency_since %} · desde {{ format_date(part.emergency_since) }}{% endif %}.</small>
                                         {% else %}
                                             <span class="badge bg-success">No</span>
                                         {% endif %}
@@ -300,7 +301,7 @@
                                             {% endif %}
                                          </td>
                                         <td class="fw-bold">{{ m.quantity }} {{ part.unit }}</td>
-                                        <td>{{ m.reference_number or '-' }}</td>
+                                        <td>{% set _r = movement_ref(m) %}{% if _r.url %}<a href="{{ _r.url }}" title="{{ _r.title }}">{{ _r.label }}</a>{% else %}{{ _r.label }}{% endif %}{% if m.performed_by %}<div class="small text-muted">{{ m.performed_by.full_name or m.performed_by.username }}</div>{% endif %}</td>
                                         <td>{{ m.description or '-' }}</td>
                                         <td>{{ m.performed_by.username if m.performed_by else 'Sistema' }}</td>
                                      </tr>
@@ -533,8 +534,10 @@
                     {% if current_user.role == 'admin' %}
                         {% if not part.is_emergency %}
                             <!-- Botón convertir a emergencia -->
-                            <form method="POST" action="{{ url_for('spare_parts.convert_to_emergency', id=part.id) }}" style="display:inline;">
-                                <button class="btn btn-warning" onclick="return confirm('¿Convertir esta refacción a emergencia? Se mantendrán las relaciones con equipos y actividades, pero ya no afectará los indicadores de stock.')">
+                            <form method="POST" action="{{ url_for('spare_parts.convert_to_emergency', id=part.id) }}" style="display:inline-flex;gap:.25rem;align-items:center;">
+                                <select class="form-select form-select-sm w-auto" name="emergency_condition" aria-label="Condición de la pieza" title="Condición de la pieza">
+                                    {% for key, (label, hint) in EMERGENCY_CONDITIONS.items() %}<option value="{{ key }}" title="{{ hint }}">{{ label }}</option>{% endfor %}</select>
+                                <button class="btn btn-warning" onclick="return confirm('¿Marcar esta refacción como de emergencia? Se mantendrán las relaciones con equipos y actividades, pero ya no afectará los indicadores de stock y cada uso pedirá revisar su condición.')">
                                     <i class="fas fa-exclamation-triangle"></i> Convertir a emergencia
                                 </button>
                             </form>

@@ -16,6 +16,15 @@
       <input type="hidden" name="reason"><button class="btn btn-outline-danger" name="accion" value="cancelar">Cancelar orden</button></form>{% endif %}
   {% endif %}
 </div>
+{# Etapas de la orden #}
+<div class="d-flex flex-wrap gap-1 mb-2 small" aria-label="Etapa de la orden">
+  {% for key, label, who, action in po_flow %}{% set done = po.stage_index >= loop.index0 and po.status != 'cancelada' %}{% set here = po.status == key %}
+  <div class="flex-fill border rounded px-2 py-1 {{ 'bg-primary-subtle border-primary' if here else 'bg-success-subtle' if done else '' }}">
+    <i class="fas {{ 'fa-circle-dot text-primary' if here else 'fa-circle-check text-success' if done else 'fa-circle text-muted' }} me-1"></i>{{ label }}</div>{% endfor %}
+  {% if po.status == 'cancelada' %}<div class="border rounded px-2 py-1 bg-dark-subtle"><i class="fas fa-ban me-1"></i>Cancelada</div>{% endif %}
+</div>
+{% if po.pending_action %}<div class="alert alert-{{ 'danger' if po.is_late else 'info' }} py-2 small"><i class="fas fa-arrow-right me-1"></i><strong>Pendiente:</strong> {{ po.pending_action }}
+  {% if po.responsible %}· responsable: {{ po.responsible.full_name or po.responsible.username }}{% endif %}</div>{% endif %}
 <div class="row g-3 mb-3">
   <div class="col-md-6 col-lg-4"><div class="card h-100"><div class="card-body small">
     <dl class="row mb-0">
@@ -59,4 +68,11 @@
     <tr><td>{{ format_datetime(m.created_at) if m.created_at }}</td><td>{{ m.spare_part.code if m.spare_part }}</td><td class="text-end">{{ '%g'|format(m.quantity|float) }}</td><td>{{ m.warehouse }}</td></tr>{% endfor %}</tbody></table>
 </div></div>
 {% endif %}
+<div class="card mb-3"><div class="card-body">
+  <h6><i class="fas fa-clock-rotate-left me-1"></i>Historial de la orden</h6>
+  {% set hist = po.history() %}
+  {% if hist %}<ul class="list-unstyled small mb-0">{% for when, what, who, note in hist %}
+    <li class="border-start border-2 ps-2 mb-1"><strong>{{ what }}</strong> · {{ format_datetime(when) if when }}{% if who %} · {{ who.full_name or who.username }}{% endif %}{% if note %}<br><span class="text-muted">{{ note }}</span>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="small text-muted mb-0">Sin cambios registrados.</p>{% endif %}
+</div></div>
 {% endblock %}

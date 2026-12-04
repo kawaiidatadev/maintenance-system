@@ -19,6 +19,19 @@
                         <!-- 🔥 CAMPO OCULTO PARA EQUIPMENT_ID -->
                         <input type="hidden" id="equipment_id" name="equipment_id" value="{% if selected_equipment_id %}{{ selected_equipment_id }}{% endif %}">
 
+                        <div class="row g-2 mb-3 p-2 border rounded bg-body-tertiary align-items-end" id="segmenters">
+                            <div class="col-12 small text-muted"><i class="fas fa-filter me-1"></i>Filtros: cada uno reduce las opciones de los demás. Puedes empezar por cualquiera.</div>
+                            <div class="col-md-3"><label class="form-label small mb-0" for="specialtyFilter">Especialidad</label>
+                                <select id="specialtyFilter" class="form-select form-select-sm"><option value="">Todas</option></select></div>
+                            <div class="col-md-3"><label class="form-label small mb-0" for="spareCategory">Categoría de refacción</label>
+                                <select id="spareCategory" class="form-select form-select-sm"><option value="">Todas</option></select></div>
+                            <div class="col-md-3"><label class="form-label small mb-0" for="spareBrand">Marca</label>
+                                <select id="spareBrand" class="form-select form-select-sm"><option value="">Todas</option></select></div>
+                            <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" id="spareInStock">
+                                <label class="form-check-label small" for="spareInStock">Sólo con existencia</label></div></div>
+                            <div class="col-md-1 text-end"><button type="button" class="btn btn-sm btn-outline-secondary" id="clearSegmenters" title="Quitar filtros"><i class="fas fa-eraser"></i></button></div>
+                            <div class="col-12 small" id="segmentCounts"></div>
+                        </div>
                         <div class="row g-4">
                             <!-- 1. Equipo -->
                             <div class="col-md-3">
@@ -26,12 +39,12 @@
                                     <i class="fas fa-microchip text-primary me-1"></i> Equipo / Máquina
                                 </label>
                                 <select id="equipmentSelect" class="form-select shadow-sm">
-                                    <option value="">-- Seleccione equipo --</option>
+                                    <option value="">Todos los equipos</option>
                                     {% for eq in equipments %}
                                     <option value="{{ eq.id }}" {% if selected_equipment_id == eq.id %}selected{% endif %}>{{ eq.name }} ({{ eq.code }})</option>
                                     {% endfor %}
                                 </select>
-                                <small class="text-muted">Filtra actividades por equipo</small>
+                                <small class="text-muted">Opcional: limita grupos y actividades</small>
                             </div>
 
                             <!-- 2. Grupo (depende del equipo) -->
@@ -39,10 +52,10 @@
                                 <label class="form-label fw-semibold">
                                     <i class="fas fa-layer-group text-info me-1"></i> Grupo de actividades
                                 </label>
-                                <select id="groupSelect" class="form-select shadow-sm" {% if not selected_equipment_id %}disabled{% endif %}>
-                                    <option value="">-- Primero seleccione equipo --</option>
+                                <select id="groupSelect" class="form-select shadow-sm">
+                                    <option value="">Todos los grupos</option>
                                 </select>
-                                <small class="text-muted">Seleccione el grupo de mantenimiento</small>
+                                <small class="text-muted">Al elegirlo se limitan los equipos a los de ese grupo</small>
                             </div>
 
                             <!-- 3. Actividad (buscable MEJORADO) -->
@@ -95,7 +108,7 @@
                                     <i class="fas fa-calculator text-danger me-1"></i> Cantidad requerida
                                 </label>
                                 <input type="number" name="quantity_required" class="form-control shadow-sm"
-                                       value="1" min="1" step="1" id="quantityRequired">
+                                       value="1" min="0" step="any" id="quantityRequired">
                                 <small class="text-muted" id="stockWarning"></small>
                             </div>
 
@@ -258,6 +271,8 @@
         groupsMap.set({{ act.group.id }}, {
             id: {{ act.group.id }},
             name: "{{ act.group.name|e }}",
+            specialty: "{{ (act.group.specialty or '')|e }}",
+            specialtyLabel: "{{ specialty_label(act.group.specialty)|e if act.group.specialty else '' }}",
             equipmentIds: [{% for eq in act.group.equipments %}{{ eq.id }}{% if not loop.last %}, {% endif %}{% endfor %}]
         });
     }
@@ -305,70 +320,115 @@
     // ============================================
     // FUNCIONES DE CASCADA
     // ============================================
-    function updateGroups() {
-        const equipId = parseInt(equipmentSelect.value);
-        groupSelect.innerHTML = '<option value="">-- Seleccione grupo --</option>';
-        groupSelect.disabled = true;
-        activityInput.value = '';
-        activityList.innerHTML = '';
-        selectedActivityId.value = '';
-        selectedActivityInfo.innerHTML = '';
-
-        if (equipmentIdHidden) {
-            equipmentIdHidden.value = equipId || '';
-        }
-
-        if (!equipId) return;
-
-        const filtered = Array.from(groupsMap.values()).filter(g => g.equipmentIds.includes(equipId));
-        filtered.forEach(g => {
-            const opt = document.createElement('option');
-            opt.value = g.id;
-            opt.textContent = g.name;
-            groupSelect.appendChild(opt);
-        });
-
-        if (filtered.length) {
-            groupSelect.disabled = false;
-            groupSelect.classList.add('border-success');
-        } else {
-            groupSelect.classList.remove('border-success');
-        }
+    function groupsMatching() {
+        const equipId = parseInt(equipmentSelect.value) || 0;
+        const spec = document.getElementById('specialtyFilter').value;
+        return Array.from(groupsMap.values()).filter(g =>
+            (!equipId || g.equipmentIds.includes(equipId)) && (!spec || g.specialty === spec));
     }
 
-    function updateActivities() {
-        const groupId = parseInt(groupSelect.value);
+    function updateEquipments() {
+        // Equipos posibles según grupo y especialidad (el elegido se conserva si sigue siendo válido)
+        const gid = parseInt(groupSelect.value) || 0;
+        const spec = document.getElementById('specialtyFilter').value;
+        const allowed = new Set();
+        groupsMap.forEach(g => {
+            if ((!gid || g.id === gid) && (!spec || g.specialty === spec)) g.equipmentIds.forEach(id => allowed.add(id));
+        });
+        const filtering = gid || spec;
+        Array.from(equipmentSelect.options).forEach(opt => {
+            if (!opt.value) return;
+            const ok = !filtering || allowed.has(parseInt(opt.value));
+            opt.hidden = !ok; opt.disabled = !ok;
+        });
+        if (equipmentSelect.selectedOptions[0] && equipmentSelect.selectedOptions[0].disabled) equipmentSelect.value = '';
+        if (equipmentIdHidden) equipmentIdHidden.value = equipmentSelect.value || '';
+    }
+
+    function updateGroups() {
+        const keep = groupSelect.value;
+        const filtered = groupsMatching();
+        groupSelect.innerHTML = '<option value="">Todos los grupos</option>';
+        filtered.sort((a, b) => a.name.localeCompare(b.name)).forEach(g => {
+            const opt = document.createElement('option');
+            opt.value = g.id;
+            opt.textContent = g.name + (g.specialtyLabel ? ` · ${g.specialtyLabel}` : '');
+            groupSelect.appendChild(opt);
+        });
+        groupSelect.disabled = false;
+        if (keep && filtered.some(g => String(g.id) === keep)) groupSelect.value = keep;
+        if (equipmentIdHidden) equipmentIdHidden.value = equipmentSelect.value || '';
+        updateActivities(true);
+    }
+
+    function updateActivities(keepSelection) {
+        const gid = parseInt(groupSelect.value) || 0;
+        const allowedGroups = new Set(gid ? [gid] : groupsMatching().map(g => g.id));
+        const filtering = gid || equipmentSelect.value || document.getElementById('specialtyFilter').value;
+        const acts = Array.from(activitiesMap.values()).filter(a => !filtering || allowedGroups.has(a.groupId));
         activityList.innerHTML = '';
-        activityInput.value = '';
-        selectedActivityId.value = '';
-        selectedActivityInfo.innerHTML = '';
-
-        if (!groupId) return;
-
-        const acts = Array.from(activitiesMap.values()).filter(a => a.groupId === groupId);
         acts.forEach(a => {
             const opt = document.createElement('option');
             opt.value = a.name;
+            opt.label = a.groupName;
             opt.setAttribute('data-id', a.id);
             activityList.appendChild(opt);
         });
-
-        if (acts.length) {
-            activityInput.classList.add('border-success');
-        } else {
-            activityInput.classList.remove('border-success');
+        const current = parseInt(selectedActivityId.value) || 0;
+        if (keepSelection !== true || (current && !acts.some(a => a.id === current))) {
+            activityInput.value = '';
+            selectedActivityId.value = '';
+            selectedActivityInfo.innerHTML = '';
         }
+        activityInput.classList.toggle('border-success', acts.length > 0);
+        activityInput.placeholder = acts.length ? `Escriba para buscar entre ${acts.length} actividad(es)…` : 'Sin actividades con estos filtros';
+        updateCounts();
+    }
+
+    function updateCounts() {
+        const box = document.getElementById('segmentCounts');
+        if (!box) return;
+        const nAct = activityList.options.length;
+        const nSp = searchSpareParts(spareInput.value && !selectedSpareId.value ? spareInput.value : '').length;
+        box.innerHTML = `<span class="badge text-bg-light border">${groupSelect.options.length - 1} grupo(s)</span>
+            <span class="badge text-bg-light border">${nAct} actividad(es)</span>
+            <span class="badge text-bg-light border">${nSp} refacción(es)</span>`;
     }
 
     // ============================================
     // 🔥 BÚSQUEDA MEJORADA DE REFACCIONES
     // ============================================
+    function spareFilters(except) {
+        const cat = except === 'cat' ? '' : document.getElementById('spareCategory').value;
+        const brand = except === 'brand' ? '' : document.getElementById('spareBrand').value;
+        const stockOnly = document.getElementById('spareInStock').checked;
+        return sparePartsData.filter(sp => (!cat || sp.category === cat) && (!brand || sp.brand === brand) && (!stockOnly || sp.stock > 0));
+    }
+
     function searchSpareParts(searchTerm) {
+        const base = spareFilters();
         if (!searchTerm || searchTerm.trim() === '') {
-            return sparePartsData;
+            return base;
         }
         const term = searchTerm.toLowerCase().trim();
-        return sparePartsData.filter(sp => sp.searchText.includes(term));
+        return base.filter(sp => sp.searchText.includes(term));
+    }
+
+    function fillSelect(sel, values) {
+        const keep = sel.value;
+        sel.innerHTML = '<option value="">Todas</option>';
+        Array.from(new Set(values.filter(Boolean))).sort((a, b) => a.localeCompare(b)).forEach(v => {
+            const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o);
+        });
+        if (keep && Array.from(sel.options).some(o => o.value === keep)) sel.value = keep;
+    }
+
+    function updateSpareSegmenters() {
+        // Cada segmentador muestra sólo los valores posibles con los otros filtros
+        fillSelect(document.getElementById('spareCategory'), spareFilters('cat').map(sp => sp.category));
+        fillSelect(document.getElementById('spareBrand'), spareFilters('brand').map(sp => sp.brand));
+        updateSpareList(selectedSpareId.value ? '' : spareInput.value);
+        updateCounts();
     }
 
     function updateSpareList(searchTerm) {
@@ -571,7 +631,24 @@
         }
         updateGroups();
     });
-    groupSelect.addEventListener('change', updateActivities);
+    groupSelect.addEventListener('change', function () { updateEquipments(); updateActivities(); });
+    (function initSegmenters() {
+        const specSel = document.getElementById('specialtyFilter');
+        const specs = new Map();
+        groupsMap.forEach(g => { if (g.specialty) specs.set(g.specialty, g.specialtyLabel || g.specialty); });
+        Array.from(specs.entries()).sort((a, b) => a[1].localeCompare(b[1])).forEach(([k, v]) => {
+            const o = document.createElement('option'); o.value = k; o.textContent = v; specSel.appendChild(o);
+        });
+        specSel.addEventListener('change', function () { updateEquipments(); updateGroups(); });
+        ['spareCategory', 'spareBrand', 'spareInStock'].forEach(id => document.getElementById(id).addEventListener('change', updateSpareSegmenters));
+        document.getElementById('clearSegmenters').addEventListener('click', function () {
+            specSel.value = ''; document.getElementById('spareCategory').value = ''; document.getElementById('spareBrand').value = '';
+            document.getElementById('spareInStock').checked = false; groupSelect.value = ''; equipmentSelect.value = '';
+            updateEquipments(); updateGroups(); updateSpareSegmenters();
+        });
+        updateSpareSegmenters();
+        if (!equipmentSelect.value) updateGroups();
+    })();
 
     // ============================================
     // TABLA DE ASIGNACIONES

@@ -36,6 +36,17 @@ def safe_int(value, default=0):
 # MODELOS
 # ============================================================
 
+# Refacciones de emergencia: piezas que no están en condición de nueva y sólo se usan para salir de una urgencia.
+# Criterio: se identifican por su condición, se revisan antes de usarse, su uso queda marcado en el movimiento y
+# en la OT, y cada uso deja pendiente el reemplazo definitivo con una pieza en buen estado.
+EMERGENCY_CONDITIONS = {
+    'usada': ('Usada funcional', 'Retirada de un equipo funcionando; desgaste normal.'),
+    'reparada': ('Reparada', 'Tuvo una falla y se reparó (rebobinado, soldadura, cambio de componentes).'),
+    'reacondicionada': ('Reacondicionada', 'Se le cambiaron partes de desgaste y se probó.'),
+    'recuperada': ('Recuperada de otro equipo', 'Tomada de un equipo dado de baja o en desuso.'),
+}
+
+
 class SparePart(db.Model, CurrencyMixin):
     __tablename__ = 'spare_parts'
 
@@ -73,6 +84,16 @@ class SparePart(db.Model, CurrencyMixin):
     part_role = db.Column(db.String(20))
     supply_type = db.Column(db.String(20))
     is_emergency = db.Column(db.Boolean, default=False, comment='Refacción de emergencia (usada/dañada, solo para emergencias)')
+    emergency_condition = db.Column(db.String(20))     # usada | reparada | reacondicionada | recuperada (EMERGENCY_CONDITIONS)
+    emergency_notes = db.Column(db.String(255))        # por qué se conserva, límites de uso, quién la revisó
+    emergency_since = db.Column(db.DateTime)
+    emergency_condition = db.Column(db.String(20))     # usada | reparada | reacondicionada | recuperada (EMERGENCY_CONDITIONS)
+    emergency_notes = db.Column(db.String(255))        # por qué se conserva, límites de uso, quién la revisó
+    emergency_since = db.Column(db.DateTime)
+
+    @property
+    def emergency_label(self):
+        return EMERGENCY_CONDITIONS.get(self.emergency_condition or 'usada', ('Usada funcional',))[0]
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, onupdate=datetime.utcnow)

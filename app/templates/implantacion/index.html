@@ -27,8 +27,22 @@
                 {% if s.output %}<span><i class="fas fa-file-lines me-1"></i>{{ s.output }}</span>{% endif %}
                 {% if s.due %}<span><i class="far fa-calendar me-1"></i>{{ s.due.strftime('%d/%m/%Y') }}</span>{% endif %}
                 {% if s.auto %}<span class="st-auto"><span class="progress" style="width:90px;height:7px"><span class="progress-bar" style="width:{{ s.pct }}%"></span></span>{{ s.text }}</span>{% endif %}
-                {% if s.na %}<span class="badge text-bg-secondary">No aplica</span>{% endif %}
+                {% if s.na %}<span class="badge text-bg-secondary"><i class="fas fa-forward me-1"></i>Omitida</span>{% elif s.status == 'done' %}<span class="badge text-bg-success"><i class="fas fa-check me-1"></i>Completada</span>{% endif %}
             </div>
+            {% if s.manual and s.by %}<div class="small mt-1 {{ 'text-secondary' if s.na else 'text-success' }}">{{ 'Omitida por el usuario' if s.na else 'Completada por' }} <strong>{{ s.by }}</strong>{% if s.at %} · {{ format_datetime(s.at) }}{% endif %}</div>{% endif %}
+            {% if has_perm('implantacion', 'editar') %}
+            <div class="d-flex flex-wrap gap-1 mt-2">
+              {% if not s.done %}
+              <form method="post" action="{{ url_for('implantacion.step_update', key=s.key) }}"><input type="hidden" name="fase" value="{{ phase.key }}">
+                <button class="btn btn-sm btn-outline-success" name="quick" value="done"><i class="fas fa-check me-1"></i>Marcar como completada</button></form>
+              <form method="post" action="{{ url_for('implantacion.step_update', key=s.key) }}" onsubmit="return confirm('¿Omitir este paso? Quedará registrado que lo omitiste tú.')"><input type="hidden" name="fase" value="{{ phase.key }}">
+                <button class="btn btn-sm btn-outline-secondary" name="quick" value="na"><i class="fas fa-forward me-1"></i>Omitir</button></form>
+              {% elif s.manual %}
+              <form method="post" action="{{ url_for('implantacion.step_update', key=s.key) }}"><input type="hidden" name="fase" value="{{ phase.key }}">
+                <button class="btn btn-sm btn-outline-secondary" name="quick" value="reopen"><i class="fas fa-rotate-left me-1"></i>Reabrir</button></form>
+              {% endif %}
+            </div>
+            {% endif %}
             {% if s.notes %}<div class="small mt-2"><strong>Nota:</strong> {{ s.notes }}</div>{% endif %}
             {% if has_perm('implantacion', 'editar') %}
             <details class="mt-2"><summary class="small">{{ 'Editar seguimiento' if s.auto or s.done else 'Registrar avance o marcar como hecho' }}</summary>
@@ -36,7 +50,7 @@
                     <input type="hidden" name="fase" value="{{ phase.key }}">
                     <div class="col-md-4"><label class="form-label small mb-0">Responsable</label><input name="responsible" class="form-control form-control-sm" value="{{ s.responsible or '' }}"></div>
                     <div class="col-md-3"><label class="form-label small mb-0">Fecha compromiso</label><input type="date" name="due_date" class="form-control form-control-sm" value="{{ s.due.isoformat() if s.due else '' }}"></div>
-                    <div class="col-md-5"><label class="form-label small mb-0">Estado</label><select name="status" class="form-select form-select-sm"><option value="">{{ 'Automático (según los datos)' if s.auto else 'Pendiente' }}</option>{% if not s.auto %}<option value="done" {{ 'selected' if s.done and not s.na }}>Hecho</option>{% endif %}<option value="na" {{ 'selected' if s.na }}>No aplica en esta planta</option></select></div>
+                    <div class="col-md-5"><label class="form-label small mb-0">Estado</label><select name="status" class="form-select form-select-sm"><option value="">{{ 'Automático (según los datos)' if s.auto else 'Pendiente' }}</option>{% if not s.auto %}<option value="done" {{ 'selected' if s.done and not s.na }}>Hecho</option>{% endif %}<option value="na" {{ 'selected' if s.na }}>Omitida (no se hará en esta planta)</option></select></div>
                     <div class="col-12"><label class="form-label small mb-0">Evidencia o motivo</label><textarea name="notes" class="form-control form-control-sm" rows="2">{{ s.notes or '' }}</textarea></div>
                     <div class="col-12"><button class="btn btn-sm btn-primary">Guardar</button></div></form></details>
             {% endif %}

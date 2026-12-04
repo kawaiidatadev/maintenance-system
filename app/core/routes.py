@@ -4,7 +4,7 @@ import secrets
 import shutil
 from datetime import datetime, timedelta
 
-from flask import (Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, session,
+from flask import (Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, send_file, session,
                    url_for)
 from flask_login import current_user, login_required
 from sqlalchemy import func, or_
@@ -657,8 +657,14 @@ def zero_point():
                 flash(err, 'danger')
             audit('reset', 'Punto cero rechazado', '; '.join(errors)[:1000])
             return redirect(url_for('config.zero_point'))
+        keys = set(request.form.getlist('borrar')) & {k for k, _l, _t in backup_service.ZERO_SELECT}
+        extras = tuple(set(request.form.getlist('extra')) & {k for k, _l in backup_service.ZERO_EXTRAS})
+        if not keys and not extras:
+            flash('No elegiste nada que borrar.', 'warning')
+            return redirect(url_for('config.zero_point'))
+        tables, _groups = backup_service.zero_plan(keys)
         try:
-            path, _ = backup_service.reset_data('zero', current_user)
+            path, _ = backup_service.reset_data('zero', current_user, tables=tables, extras=extras)
         except Exception as exc:
             db.session.rollback()
             current_app.logger.exception('Error en punto cero')
@@ -667,12 +673,14 @@ def zero_point():
         flash(f'Sistema en punto cero. Respaldo previo: {os.path.basename(path)}. Empieza por el primer paso de la guía.', 'success')
         return redirect(url_for('implantacion.index'))
     counts = backup_service._table_counts()
-    doomed = backup_service.tables_for_scope('zero')
-    groups = [(label, sum(counts.get(t, 0) for t in tables)) for label, tables in ZERO_GROUPS]
-    total = sum(counts.get(t, 0) for t in doomed)
-    groups.append(('Historial y relaciones', total - sum(n for _, n in groups)))
+    all_keys = {k for k, _l, _t in backup_service.ZERO_SELECT}
+    _all_tables, by_group = backup_service.zero_plan(all_keys)
+    groups = [(key, label, sum(counts.get(t, 0) for t in by_group.get(key, []))) for key, label, _t in backup_service.ZERO_SELECT]
+    total = sum(counts.get(t, 0) for t in _all_tables)
+    history = sum(counts.get(t, 0) for t in by_group.get('historial', []))
     from config import SAMI_ENV
     return render_template('config/zero_point.html', groups=groups, total=total, phrase=ZERO_PHRASE, code=_one_time_code('zero'),
+                           extras=backup_service.ZERO_EXTRAS, history=history,
                            env=SAMI_ENV, data_dir=current_app.config.get('DATA_DIR'), users=counts.get('users', 0))
 
 
@@ -751,3 +759,27 @@ def help_center():
     areas = [{'label': label, 'icon': icon, 'help': help_texts.AREAS[key], 'rows': rows(items)} for key, label, icon, items in MENU]
     return render_template('config/help.html', areas=[a for a in areas if a['rows']],
                            glossary=sorted(help_texts.GLOSSARY.items(), key=lambda x: x[0].lower()))
+
+
+# ---------------------------------------------------------------------------
+# Conexiones e infraestructura
+# ---------------------------------------------------------------------------
+@config_bp.route('/conexiones')
+@login_required
+def connections():
+    """Monitoreo: servidor, base de datos, carpeta de datos, sincronización, servicios, personas y dispositivos."""
+    require('ver')
+    from app.services import infra
+    worst, parts = infra.overall(quick=False)
+    return render_template('config/connections.html', worst=worst, parts=[infra.server()] + parts,
+                           online=infra.sessions(), devices=infra.recent_devices(), minutes=infra.ONLINE_MINUTES,
+                           now=datetime.utcnow())
+
+
+@config_bp.route('/conexiones/estado')
+@login_required
+def connections_status():
+    """Estado rápido para el indicador del encabezado (no sale a la red)."""
+    from app.services import infra
+    worst, parts = infra.overall(quick=True)
+    return jsonify(state=worst, online=len(infra.sessions()), parts=[{'name': p['name'], 'state': p['state'], 'detail': p['detail']} for p in parts])

@@ -98,6 +98,34 @@ def _apply_master_fields(part):
     part.replacement_part_id = repl.id if repl and repl.id != part.id else None
     if code and not part.replacement_part_id:
         flash(f'No se encontró la refacción {code} para marcarla como reemplazo.', 'warning')
+    if 'emergency_condition' in request.form:             # sección «emergencia» del formulario
+        _apply_emergency(part, request.form.get('is_emergency') in ('y', '1', 'on', 'True', 'true'),
+                         request.form.get('emergency_condition'), request.form.get('emergency_notes'))
+
+
+def _apply_emergency(part, flag, condition=None, notes=None):
+    from app.blueprints.spare_parts.models import EMERGENCY_CONDITIONS
+    if flag and not part.is_emergency:
+        part.emergency_since = datetime.utcnow()
+    part.is_emergency = bool(flag)
+    if flag:
+        part.emergency_condition = condition if condition in EMERGENCY_CONDITIONS else (part.emergency_condition or 'usada')
+        if notes is not None:
+            part.emergency_notes = (notes or '').strip()[:255] or None
+    if 'emergency_condition' in request.form:             # sección «emergencia» del formulario
+        _apply_emergency(part, request.form.get('is_emergency') in ('y', '1', 'on', 'True', 'true'),
+                         request.form.get('emergency_condition'), request.form.get('emergency_notes'))
+
+
+def _apply_emergency(part, flag, condition=None, notes=None):
+    from app.blueprints.spare_parts.models import EMERGENCY_CONDITIONS
+    if flag and not part.is_emergency:
+        part.emergency_since = datetime.utcnow()
+    part.is_emergency = bool(flag)
+    if flag:
+        part.emergency_condition = condition if condition in EMERGENCY_CONDITIONS else (part.emergency_condition or 'usada')
+        if notes is not None:
+            part.emergency_notes = (notes or '').strip()[:255] or None
 
 
 @spare_parts_bp.route('/<int:id>')
@@ -532,8 +560,12 @@ def assign_activity():
     activities = PreventiveActivity.query.filter_by(is_active=True).all()
     spare_parts = SparePart.query.filter_by(is_active=True).all()
     # ✅ CORREGIDO: Equipment usa status='Operativo', no is_active
-    equipments = Equipment.query.filter_by(status='Operativo').order_by(Equipment.name).all()
-    return render_template('spare_parts/assign_activity.html',
+    q = Equipment.query
+    if hasattr(Equipment, 'deleted_at'):
+        q = q.filter(Equipment.deleted_at.is_(None))
+    equipments = q.order_by(Equipment.name).all()     # todos: el filtro por grupo/especialidad los acota
+    from app.services.specialties import label as _spec_label
+    return render_template('spare_parts/assign_activity.html', specialty_label=_spec_label,
                            activities=activities,
                            spare_parts=spare_parts,
                            equipments=equipments)
@@ -1156,9 +1188,10 @@ def convert_to_emergency(id):
         flash('Ya es una refacción de emergencia.', 'warning')
         return redirect(url_for('spare_parts.view', id=id))
 
-    part.is_emergency = True
+    _apply_emergency(part, True, request.form.get('emergency_condition'), request.form.get('emergency_notes'))
     db.session.commit()
-    flash(f'Refacción {part.code} convertida a emergencia. Ya no afectará los indicadores de stock.', 'success')
+    flash(f'Refacción {part.code} marcada como de emergencia ({part.emergency_label}). Ya no afectará los indicadores de stock; '
+          'cada uso pedirá confirmar su condición y dejará pendiente el reemplazo definitivo.', 'success')
     return redirect(url_for('spare_parts.view', id=id))
 
 
@@ -1354,47 +1387,88 @@ def delete_location():
     return redirect(url_for('spare_parts.locations_admin'))
 
 
+def _merge_plan(src_wh, src_shelf, dst_wh, dst_shelf):
+    """Qué pasará con cada refacción al unir la ubicación origen en la destino.
+
+    Cada refacción del origen: si ya tiene renglón en el destino se suman las existencias (y se conserva el mayor
+    mínimo/máximo/punto de pedido); si no, su renglón se cambia de ubicación. Las cantidades se calculan en Decimal
+    para no perder fracciones."""
+    from decimal import Decimal
+    rows = InventoryStock.query.filter_by(warehouse=src_wh, location_shelf=src_shelf).all()
+    plan = []
+    for st in rows:
+        part = SparePart.query.get(st.spare_part_id)
+        # Una refacción tiene un solo renglón por almacén: si ya está en el almacén destino (en otro renglón) se suma ahí
+        target = InventoryStock.query.filter(InventoryStock.spare_part_id == st.spare_part_id, InventoryStock.warehouse == dst_wh,
+                                             InventoryStock.id != st.id).first()
+        qty = Decimal(str(st.current_stock or 0))
+        before = Decimal(str(target.current_stock or 0)) if target else Decimal('0')
+        plan.append({'stock': st, 'target': target, 'part': part, 'qty': qty, 'before': before, 'after': before + qty})
+    return plan
+
+
+def _merge_check(src_wh, src_shelf, dst_wh, dst_shelf):
+    if not all([src_wh, src_shelf, dst_wh, dst_shelf]):
+        return 'Elige el almacén, la ubicación origen y la destino.'
+    if src_wh == dst_wh and src_shelf.strip().lower() == dst_shelf.strip().lower():
+        return 'El origen y el destino son la misma ubicación.'
+    return None
+
+
 @spare_parts_bp.route('/locations-admin/merge', methods=['POST'])
 @login_required
 @admin_required
 def merge_locations():
-    """Fusionar dos ubicaciones (sumar stock en destino)"""
-    source_warehouse = request.form.get('source_warehouse', '').strip()
-    source_shelf = request.form.get('source_shelf', '').strip()
-    target_warehouse = request.form.get('target_warehouse', '').strip()
-    target_shelf = request.form.get('target_shelf', '').strip()
-
-    if not all([source_warehouse, source_shelf, target_warehouse, target_shelf]):
-        flash('Todos los campos son obligatorios.', 'danger')
+    """Une la ubicación origen en la destino: el origen queda vacío y las existencias totales no cambian."""
+    from decimal import Decimal
+    from app.core.access import audit
+    src_wh = request.form.get('source_warehouse', '').strip()
+    src_shelf = request.form.get('source_shelf', '').strip()
+    dst_wh = request.form.get('target_warehouse', '').strip() or src_wh
+    dst_shelf = request.form.get('target_shelf', '').strip()
+    error = _merge_check(src_wh, src_shelf, dst_wh, dst_shelf)
+    if error:
+        flash(error, 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
+    plan = _merge_plan(src_wh, src_shelf, dst_wh, dst_shelf)
+    if not plan:
+        flash('La ubicación origen no tiene refacciones.', 'warning')
         return redirect(url_for('spare_parts.locations_admin'))
 
-    if source_warehouse == target_warehouse and source_shelf == target_shelf:
-        flash('Origen y destino no pueden ser iguales.', 'danger')
-        return redirect(url_for('spare_parts.locations_admin'))
-
-    # Obtener stocks de origen
-    source_stocks = InventoryStock.query.filter_by(warehouse=source_warehouse, location_shelf=source_shelf).all()
-    if not source_stocks:
-        flash('La ubicación origen no existe.', 'danger')
-        return redirect(url_for('spare_parts.locations_admin'))
-
-    # Fusionar: mover stock de origen a destino
-    for source in source_stocks:
-        target = InventoryStock.query.filter_by(
-            spare_part_id=source.spare_part_id,
-            warehouse=target_warehouse,
-            location_shelf=target_shelf
-        ).first()
-
-        if target:
-            target.current_stock += source.current_stock
-            db.session.delete(source)
+    def total(wh):
+        return sum((Decimal(str(x.current_stock or 0)) for x in InventoryStock.query.filter_by(warehouse=wh)), Decimal('0'))
+    whs = {src_wh, dst_wh}
+    before = {wh: total(wh) for wh in whs}
+    moved = combined = 0
+    for item in plan:
+        st, target = item['stock'], item['target']
+        if target is not None and target.id != st.id:
+            target.current_stock = item['after']
+            for f in ('minimum_stock', 'maximum_stock', 'reorder_point'):
+                if hasattr(target, f):
+                    setattr(target, f, max(Decimal(str(getattr(target, f) or 0)), Decimal(str(getattr(st, f) or 0))))
+            if not target.location_shelf:
+                target.location_shelf = dst_shelf
+            db.session.delete(st)
+            combined += 1
         else:
-            source.warehouse = target_warehouse
-            source.location_shelf = target_shelf
-
+            st.warehouse, st.location_shelf = dst_wh, dst_shelf
+            moved += 1
+    db.session.flush()
+    # Verificación: las existencias del conjunto de almacenes no cambian y el origen queda vacío
+    after = {wh: total(wh) for wh in whs}
+    left = InventoryStock.query.filter_by(warehouse=src_wh, location_shelf=src_shelf).count()
+    if sum(before.values()) != sum(after.values()) or left:
+        db.session.rollback()
+        flash('La unión no cuadró (las existencias cambiarían o el origen no quedó vacío). No se hizo ningún cambio.', 'danger')
+        return redirect(url_for('spare_parts.locations_admin'))
     db.session.commit()
-    flash(f'Ubicaciones fusionadas: "{source_warehouse} > {source_shelf}" → "{target_warehouse} > {target_shelf}".', 'success')
+    units = sum(i['qty'] for i in plan)
+    audit('spare_parts', 'Ubicaciones unidas', f'{src_wh} > {src_shelf} → {dst_wh} > {dst_shelf}: {moved} cambiadas de lugar, '
+                                                f'{combined} sumadas a un renglón existente, {units:g} unidades')
+    flash(f'Ubicaciones unidas: «{src_wh} > {src_shelf}» → «{dst_wh} > {dst_shelf}». {moved} refacción(es) cambiaron de lugar y '
+          f'{combined} se sumaron a las que ya estaban en el destino ({units:g} unidades). Las existencias totales no cambiaron; '
+          'el origen quedó vacío.', 'success')
     return redirect(url_for('spare_parts.locations_admin'))
 
 
@@ -1601,65 +1675,30 @@ def api_spare_part_stock(id):
 @login_required
 @admin_required
 def preview_merge_locations():
-    """Previsualiza la fusión de ubicaciones antes de ejecutarla"""
-    source_warehouse = request.form.get('source_warehouse', '').strip()
-    source_shelf = request.form.get('source_shelf', '').strip()
-    target_warehouse = request.form.get('target_warehouse', '').strip()
-    target_shelf = request.form.get('target_shelf', '').strip()
-
-    if not all([source_warehouse, source_shelf, target_warehouse, target_shelf]):
-        return jsonify({'error': 'Todos los campos son obligatorios.'}), 400
-
-    if source_warehouse == target_warehouse and source_shelf == target_shelf:
-        return jsonify({'error': 'Origen y destino no pueden ser iguales.'}), 400
-
-    # Obtener stocks de origen
-    source_stocks = InventoryStock.query.filter_by(
-        warehouse=source_warehouse,
-        location_shelf=source_shelf
-    ).all()
-
-    if not source_stocks:
-        return jsonify({'error': 'La ubicación origen no existe o está vacía.'}), 400
-
-    # Preparar datos para la previsualización
-    preview_data = {
-        'source': {
-            'warehouse': source_warehouse,
-            'shelf': source_shelf,
-            'total_items': len(source_stocks),
-            'total_stock': sum(float(s.current_stock or 0) for s in source_stocks)
-        },
-        'target': {
-            'warehouse': target_warehouse,
-            'shelf': target_shelf,
-        },
-        'items': []
-    }
-
-    # Detalle de cada refacción
-    for stock in source_stocks:
-        part = SparePart.query.get(stock.spare_part_id)
-        if part:
-            # Verificar si ya existe en destino
-            target_exists = InventoryStock.query.filter_by(
-                spare_part_id=stock.spare_part_id,
-                warehouse=target_warehouse,
-                location_shelf=target_shelf
-            ).first()
-
-            preview_data['items'].append({
-                'code': part.code,
-                'name': part.name,
-                'quantity': float(stock.current_stock or 0),
-                'unit': part.unit or 'pieza',
-                'target_exists': target_exists is not None,
-                'target_current_stock': float(target_exists.current_stock or 0) if target_exists else 0,
-                'new_stock': float(target_exists.current_stock or 0) + float(
-                    stock.current_stock or 0) if target_exists else float(stock.current_stock or 0)
-            })
-
-    return jsonify(preview_data)
+    """Muestra, refacción por refacción, qué pasará al unir las ubicaciones (no cambia nada)."""
+    src_wh = request.form.get('source_warehouse', '').strip()
+    src_shelf = request.form.get('source_shelf', '').strip()
+    dst_wh = request.form.get('target_warehouse', '').strip() or src_wh
+    dst_shelf = request.form.get('target_shelf', '').strip()
+    error = _merge_check(src_wh, src_shelf, dst_wh, dst_shelf)
+    if error:
+        return jsonify({'error': error}), 400
+    plan = _merge_plan(src_wh, src_shelf, dst_wh, dst_shelf)
+    if not plan:
+        return jsonify({'error': 'La ubicación origen no tiene refacciones.'}), 400
+    dest_rows = InventoryStock.query.filter_by(warehouse=dst_wh, location_shelf=dst_shelf).count()
+    items = [{'code': i['part'].code if i['part'] else f'#{i["stock"].spare_part_id}',
+              'name': i['part'].name if i['part'] else '',
+              'unit': (i['part'].unit if i['part'] else None) or 'pieza',
+              'quantity': float(i['qty']), 'target_exists': i['target'] is not None,
+              'target_current_stock': float(i['before']), 'new_stock': float(i['after']),
+              'target_shelf': (i['target'].location_shelf or dst_shelf) if i['target'] else dst_shelf} for i in plan]
+    return jsonify({
+        'source': {'warehouse': src_wh, 'shelf': src_shelf, 'total_items': len(plan), 'total_stock': float(sum(i['qty'] for i in plan))},
+        'target': {'warehouse': dst_wh, 'shelf': dst_shelf, 'exists': dest_rows > 0, 'rows': dest_rows,
+                   'combined': sum(1 for i in items if i['target_exists'])},
+        'items': items,
+    })
 
 
 @spare_parts_bp.route('/movimiento/<int:movement_id>/reversar', methods=['POST'])

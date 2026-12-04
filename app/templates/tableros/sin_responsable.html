@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Sin responsable{% endblock %}
+{% block content %}
+<h2 class="mb-1"><i class="fas fa-user-clock me-2"></i>Registros sin responsable</h2>
+<p class="text-muted small">Lo que nadie tiene asignado no se atiende. Asígnalo desde cada enlace.
+  {% if every == '0' %}El recordatorio periódico está apagado.{% else %}Se envía un recordatorio {{ {'1': 'todos los días', '2': 'cada 2 días', '3': 'cada 3 días', '7': 'cada semana'}.get(every, 'periódico') }}.{% endif %}
+  {% if has_perm('settings', 'configurar') %}<a href="{{ url_for('config.section', key='sin_responsable') }}">Cambiar la frecuencia</a>{% endif %}</p>
+{% if rows %}
+<div class="list-group">{% for key, label, n, endpoint, args, perm in rows %}
+  <a class="list-group-item list-group-item-action d-flex align-items-center gap-2 border-start border-4 border-warning" href="{{ url_for(endpoint, **args) }}">
+    <i class="fas fa-triangle-exclamation text-warning"></i><span class="me-auto">{{ label }}</span><span class="badge text-bg-warning fs-6">{{ n }}</span></a>{% endfor %}</div>
+{% else %}
+<div class="alert alert-success"><i class="fas fa-circle-check me-1"></i>Todo tiene responsable.</div>
+{% endif %}
+{% endblock %}

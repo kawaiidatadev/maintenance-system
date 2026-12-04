@@ -212,6 +212,7 @@ MENU = [
         I('Monedas y tasas de cambio', 'fa-coins', 'config.exchange_rates', 'settings'),
         I('Datos y seguridad', 'fa-shield-halved', module='settings', action='configurar', children=[
             I('Respaldos', 'fa-history', 'config.backups', 'settings', 'configurar'),
+            I('Conexiones e infraestructura', 'fa-network-wired', 'config.connections', 'settings'),
             I('Punto cero', 'fa-power-off', 'config.zero_point', 'settings', 'configurar', roles=('admin',)),
             I('Conexión y pendientes', 'fa-plug', 'config.sync', 'settings', 'configurar'),
             I('Estados y etiquetas', 'fa-tags', 'config.tags', 'settings'),

@@ -20,7 +20,7 @@ from flask import current_app
 
 from app import db
 
-APP_VERSION = '2.16.0'
+APP_VERSION = '2.17.0'
 
 # --- Clasificación de tablas para el restablecimiento -----------------------
 # Siempre se conservan (salvo restablecimiento de fábrica): seguridad y configuración
@@ -317,14 +317,79 @@ def tables_for_scope(scope):
     raise ValueError('Alcance inválido')
 
 
-def reset_data(scope, user, zero_stock=False):
-    """Borra datos según el alcance. Siempre crea antes un respaldo completo (si falla, no borra nada)."""
+# Punto cero selectivo: grupos que el administrador puede conservar o borrar
+ZERO_SELECT = (
+    ('equipos', 'Equipos, ubicaciones y plan de mantenimiento',
+     ('equipment', 'systems', 'asset_locations', 'frequency_groups', 'preventive_activities', 'preventive_schedules', 'standard_activities')),
+    ('trabajo', 'Avisos, órdenes, paros, servicios, minutas y bloqueos',
+     ('incidents', 'work_orders', 'line_stops', 'external_services', 'minutes', 'safety_lockouts')),
+    ('almacen', 'Almacén, herramientas, compras y EPP',
+     ('spare_parts', 'spare_part_movements', 'tools', 'consumption_records', 'suppliers', 'purchase_orders', 'ppe_items')),
+    ('mediciones', 'Mediciones, variables y tiempo operativo',
+     ('sampling_plans', 'process_variables', 'equipment_operating_months', 'equipment_reading')),
+    ('personal', 'Nómina, capacitación y horas por técnico', ('payroll_rates', 'courses', 'work_order_labor')),
+    ('metodo', 'Análisis, diagnóstico, ventanas y guía de implantación',
+     ('failure_analyses', 'diagnostic_entries', 'method_decisions', 'maintenance_windows', 'implementation_steps', 'maintenance_audits')),
+    ('organizacion', 'Zonas, responsables, documentos y notificaciones',
+     ('areas', 'area_responsibles', 'line_stop_members', 'documents', 'notifications')),
+)
+# Opcionales que normalmente se conservan
+ZERO_EXTRAS = (
+    ('usuarios', 'Usuarios (excepto tú): se dan de baja, no se borran, para conservar quién hizo qué en la bitácora'),
+    ('personalizacion', 'Personalización: nombre, logo, colores y textos de la empresa'),
+    ('listas', 'Listas de valores (fabricantes, marcas, proveedores escritos, modos de falla…)'),
+)
+BRANDING_PREFIXES = ('company', 'ui.', 'login.')
+
+
+def zero_plan(delete_keys):
+    """Tablas que se borran al elegir esos grupos. Todo lo que depende (por llave foránea) de algo que se borra
+    también se borra, para no dejar registros huérfanos; las tablas sin grupo propio siguen a la primera tabla
+    agrupada que referencian. Devuelve (tablas a borrar, {grupo: tablas})."""
+    allowed = tables_for_scope('zero')
+    by_table = {t.name: t for t in db.metadata.sorted_tables}
+    owner = {}
+    for key, _label, tables in ZERO_SELECT:
+        for t in tables:
+            owner[t] = key
+    # Asignar cada tabla sin grupo al grupo de la primera tabla que referencia (varias pasadas por cadenas)
+    for _ in range(4):
+        for name, table in by_table.items():
+            if name in owner or name not in allowed:
+                continue
+            for fk in table.foreign_keys:
+                target = fk.column.table.name
+                if target in owner:
+                    owner[name] = owner[target]
+                    break
+    delete = {t for t, k in owner.items() if k in delete_keys and t in allowed}
+    delete |= {t for t in allowed if t not in owner and len(delete_keys) == len(ZERO_SELECT)}   # historial suelto: sólo si se borra todo
+    changed = True
+    while changed:                      # cierre: lo que apunta a algo que se borra, también se borra
+        changed = False
+        for name, table in by_table.items():
+            if name in delete or name not in allowed:
+                continue
+            if any(fk.column.table.name in delete for fk in table.foreign_keys):
+                delete.add(name)
+                changed = True
+    groups = {}
+    for t in delete:
+        groups.setdefault(owner.get(t, 'historial'), []).append(t)
+    return delete, groups
+
+
+def reset_data(scope, user, zero_stock=False, tables=None, extras=()):
+    """Borra datos según el alcance. Siempre crea antes un respaldo completo (si falla, no borra nada).
+
+    ``tables``: en el punto cero selectivo, las tablas elegidas (``zero_plan``); ``extras``: 'usuarios',
+    'personalizacion', 'listas'."""
     backup_path = create_backup('punto-cero' if scope == 'zero' else 'pre-reset', user, include_files=True,
                                 notes=f'Antes de restablecer: {scope}')
     with zipfile.ZipFile(backup_path) as zf:     # sin respaldo legible no se borra nada
         if zf.testzip() is not None:
             raise RuntimeError('El respaldo previo no es válido; no se borró nada.')
-    to_delete = tables_for_scope(scope)
+    to_delete = set(tables) if tables is not None else tables_for_scope(scope)
     admin_id, admin_username = user.id, user.username
     admin_row = None
     if scope == 'factory':
@@ -339,6 +404,19 @@ def reset_data(scope, user, zero_stock=False):
     if scope == 'zero':
         from app.models.setting import Setting
         db.session.execute(db.delete(Setting).where(Setting.setting_key.in_(ZERO_SETTINGS)))
+        if 'personalizacion' in extras:
+            from sqlalchemy import or_
+            db.session.execute(db.delete(Setting).where(or_(*[Setting.setting_key.like(p + '%') for p in BRANDING_PREFIXES]),
+                                                       Setting.setting_key != 'company_logo_keep'))
+            db.session.execute(db.delete(Setting).where(Setting.setting_key.in_(('company_name', 'company_logo', 'ui.favicon'))))
+        if 'listas' in extras:
+            from app.core.catalogs import CatalogValue
+            db.session.execute(db.delete(CatalogValue))
+        if 'usuarios' in extras:
+            from datetime import datetime as _dt
+            from app.models.user import User
+            db.session.execute(db.update(User).where(User.id != admin_id, User.deleted_at.is_(None))
+                               .values(is_active=False, deleted_at=_dt.utcnow()))
     if scope == 'transactions':
         from app.blueprints.metodo.models import DiagnosticEntry
         db.session.execute(db.update(DiagnosticEntry).values(source_work_order_id=None))
@@ -354,7 +432,10 @@ def reset_data(scope, user, zero_stock=False):
     db.session.commit()
 
     root = current_app.config['UPLOAD_FOLDER']
-    if scope == 'transactions':
+    partial = tables is not None and set(tables) != tables_for_scope(scope)
+    if partial:
+        pass            # punto cero selectivo: se conservan los archivos (fotos, documentos) de lo que se conserva
+    elif scope == 'transactions':
         _clear_folder(root, keep=CATALOG_UPLOADS | CONFIG_UPLOADS)
     elif scope in ('all_data', 'zero'):
         _clear_folder(root, keep=CONFIG_UPLOADS)

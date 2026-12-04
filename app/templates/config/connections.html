@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Conexiones{% endblock %}
+{% block content %}
+{% set crumbs = ['Datos y seguridad', 'Conexiones'] %}{% include 'config/_crumbs.html' %}
+{% set STATE = {'ok': ('Funciona', 'success', 'fa-circle-check'), 'aviso': ('Revisar', 'warning', 'fa-triangle-exclamation'), 'falla': ('Falla', 'danger', 'fa-circle-xmark'), 'apagado': ('Apagado', 'secondary', 'fa-circle-minus')} %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+  <h2 class="mb-0 me-auto"><i class="fas fa-network-wired me-2"></i>Conexiones e infraestructura</h2>
+  <span class="badge text-bg-{{ STATE[worst][1] }} fs-6"><i class="fas {{ STATE[worst][2] }} me-1"></i>{{ STATE[worst][0] }}</span>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('config.connections') }}"><i class="fas fa-rotate me-1"></i>Actualizar</a>
+</div>
+<p class="text-muted small mb-3">Estado de los componentes de SAMI, de los servicios con los que se comunica y de las personas y dispositivos conectados. Revisado {{ format_datetime(now) }}.</p>
+<div class="row g-3 mb-3">{% for p in parts %}{% set st = STATE.get(p.state, STATE['aviso']) %}
+  <div class="col-md-6 col-xl-4"><div class="card h-100 border-{{ st[1] }}"><div class="card-body py-2">
+    <div class="d-flex align-items-center gap-2"><i class="fas {{ st[2] }} text-{{ st[1] }}"></i><strong class="me-auto">{{ p.name }}</strong><span class="badge text-bg-{{ st[1] }}">{{ st[0] }}</span></div>
+    <div class="small text-muted mt-1">{{ p.detail }}</div>
+    {% if p.link %}<a class="small" href="{{ url_for(p.link, key='ldap') if p.link == 'config.section' else url_for(p.link) }}">Configurar</a>{% endif %}
+  </div></div></div>{% endfor %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+    <h6><i class="fas fa-users me-1"></i>Conectados ahora <span class="badge text-bg-success">{{ online|length }}</span> <small class="text-muted fw-normal">(actividad en los últimos {{ minutes }} min)</small></h6>
+    {% if online %}<table class="table table-sm mb-0"><thead><tr><th>Persona</th><th>Dispositivo</th><th>Dirección</th><th>Última actividad</th></tr></thead><tbody>
+    {% for u in online %}<tr><td>{{ u.full_name or u.username }}</td><td><i class="fas fa-{{ 'mobile-screen' if u.last_seen_device == 'Celular' else 'tablet-screen-button' if u.last_seen_device == 'Tableta' else 'desktop' }} me-1"></i>{{ u.last_seen_device or '—' }}</td>
+      <td class="font-monospace small">{{ u.last_seen_ip or '—' }}</td><td>{{ format_datetime(u.last_seen_at) }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="small text-muted mb-0">Nadie más con actividad reciente.</p>{% endif %}
+  </div></div></div>
+  <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+    <h6><i class="fas fa-laptop-mobile me-1"></i>Computadoras y celulares de los últimos 30 días</h6>
+    {% if devices %}<table class="table table-sm mb-0"><thead><tr><th>Persona</th><th>Dispositivo</th><th>Dirección</th><th>Visto</th></tr></thead><tbody>
+    {% for u in devices %}<tr><td>{{ u.full_name or u.username }}</td><td>{{ u.last_seen_device or '—' }}</td><td class="font-monospace small">{{ u.last_seen_ip or '—' }}</td><td>{{ format_datetime(u.last_seen_at) }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="small text-muted mb-0">Sin registros.</p>{% endif %}
+    <p class="small text-muted mt-2 mb-0">Para abrir SAMI desde otro equipo o celular usa <a href="{{ url_for('auth.devices') }}">Otros equipos y celular</a>.</p>
+  </div></div></div>
+</div>
+{% endblock %}

@@ -83,7 +83,7 @@
                             {% if m.work_order_id %}
                                 <a href="{{ url_for('work_orders.view_order', id=m.work_order_id) }}">OT #{{ m.work_order_id }}</a>
                             {% else %}
-                                {{ m.reference_number or '-' }}
+                                {% set _r = movement_ref(m) %}{% if _r.url %}<a href="{{ _r.url }}" title="{{ _r.title }}">{{ _r.label }}</a>{% else %}{{ _r.label }}{% endif %}
                             {% endif %}
                          </td>
                         <td>{{ m.description or '-' }}</td>

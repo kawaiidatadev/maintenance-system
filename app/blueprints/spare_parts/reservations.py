@@ -128,6 +128,10 @@ def reservation_close(reservation_id, action):
         abort(400)
     if not current_user.can('spare_parts', 'editar') and not current_user.can('work_orders', 'editar'):
         abort(403)
+    if action == 'consumir' and r.spare_part.is_emergency and request.form.get('confirm_emergency') != '1':
+        flash(f'{r.spare_part.code} es una refacción de emergencia ({r.spare_part.emergency_label}): confirma que revisaste '
+              'su condición antes de consumirla.', 'warning')
+        return redirect(request.referrer or url_for('spare_parts.shortages'))
     if action == 'consumir':
         ok = register_movement(spare_part_id=r.spare_part_id, quantity=float(r.quantity), movement_type='out', warehouse=r.warehouse or 'General',
                                reference=r.work_order.number if r.work_order else f'RES-{r.id}',

@@ -285,6 +285,9 @@
                     <li class="nav-item"><button type="button" class="btn nav-link" id="samiHelpToggle" aria-pressed="true"><i class="fas fa-circle-question"></i><span class="d-lg-none ms-2">Explicaciones</span></button></li>
                     {% include '_env_selector.html' %}
                     {% include '_theme_toggle.html' %}
+                    {% set _ua = unassigned_summary() if current_user.is_authenticated else (0, []) %}
+                    {% if _ua[0] %}<li class="nav-item"><a class="nav-link" href="{{ url_for('tableros.unassigned_list') }}" title="{{ _ua[1]|map(attribute=1)|join(', ') }}" aria-label="Registros sin responsable: {{ _ua[0] }}"><span class="badge text-bg-warning"><i class="fas fa-user-clock me-1"></i>{{ _ua[0] }}</span><span class="d-lg-none ms-2">Sin responsable</span></a></li>{% endif %}
+                    <li class="nav-item"><a class="nav-link" href="{{ url_for('config.connections') if has_perm('settings', 'ver') else '#' }}" id="samiConn" title="Estado de las conexiones" aria-label="Estado de las conexiones"><i class="fas fa-circle text-success" style="font-size:.6rem"></i><span class="d-lg-none ms-2">Conexiones</span></a></li>
                     <!-- ==================== 7. NOTIFICACIONES ==================== -->
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle position-relative" href="#" id="notificationsDropdown" role="button"
@@ -497,7 +500,12 @@
     {% if guide_step and not sami_window %}
     <div class="guide-strip"><span class="badge text-bg-primary">Paso {{ guide_step.code }}</span>
         <div><strong>{{ guide_step.title }}.</strong> {{ guide_step.how|join(' ') }}{% if guide_step.text %} <span class="text-muted">({{ guide_step.text }})</span>{% endif %}</div>
-        <a class="btn btn-sm btn-outline-primary ms-auto" href="{{ url_for('implantacion.index', fase=guide_step.phase_key) }}">Volver a la guía</a></div>
+        <div class="ms-auto d-flex flex-wrap gap-1">
+          <form method="post" action="{{ url_for('implantacion.step_update', key=guide_step.key) }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+            <button class="btn btn-sm btn-outline-success" name="quick" value="done" title="Marcar este paso como completado"><i class="fas fa-check me-1"></i>Completada</button></form>
+          <form method="post" action="{{ url_for('implantacion.step_update', key=guide_step.key) }}" onsubmit="return confirm('¿Omitir este paso de la guía? Quedará registrado que lo omitiste tú.')"><input type="hidden" name="next" value="{{ request.full_path }}">
+            <button class="btn btn-sm btn-outline-secondary" name="quick" value="na" title="No se hará: queda como omitido por ti"><i class="fas fa-forward me-1"></i>Omitir</button></form>
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('implantacion.index', fase=guide_step.phase_key) }}">Volver a la guía</a></div></div>
     {% endif %}
     <!-- Bloque principal de cada página -->
     {% block content %}{% endblock %}
@@ -517,6 +525,22 @@
     </div>
 </div>
 <script src="{{ url_for('static', filename='js/loader.js', v=app_version) }}"></script>
+{% if current_user.is_authenticated %}<script>
+(function samiConnPoll() {
+    var a = document.getElementById('samiConn'); if (!a) return;
+    var COLORS = {ok: 'text-success', aviso: 'text-warning', falla: 'text-danger'};
+    function check() {
+        fetch('{{ url_for('config.connections_status') }}', {credentials: 'same-origin', headers: {'X-Requested-With': 'fetch'}})
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var i = a.querySelector('i'); i.className = 'fas fa-circle ' + (COLORS[d.state] || 'text-warning');
+                a.title = 'Conexiones: ' + d.parts.map(function (p) { return p.name + ' — ' + p.detail; }).join(' · ') + ' · ' + d.online + ' persona(s) conectada(s)';
+            })
+            .catch(function () { var i = a.querySelector('i'); i.className = 'fas fa-circle text-danger'; a.title = 'Sin comunicación con el servidor'; });
+    }
+    setTimeout(check, 1500); setInterval(check, 120000);
+})();
+</script>{% endif %}
 
 <!-- ============================================ -->
 <!-- BOOTSTRAP JS + POPPER -->

@@ -65,6 +65,23 @@ def assign_profile(user, profile, actor_id=None):
     user.role = profile.base_role
 
 
+def _touch_last_seen():
+    """Última actividad de la persona (para «Conexiones»): se guarda como mucho una vez por minuto."""
+    from datetime import datetime, timedelta
+    try:
+        now = datetime.utcnow()
+        last = getattr(current_user, 'last_seen_at', None)
+        if last and now - last < timedelta(minutes=1):
+            return
+        from app.services.infra import device_kind
+        current_user.last_seen_at = now
+        current_user.last_seen_ip = (request.headers.get('X-Forwarded-For') or request.remote_addr or '')[:45]
+        current_user.last_seen_device = device_kind(request.headers.get('User-Agent'))
+        db.session.commit()
+    except Exception:   # noqa: BLE001 - nunca impide usar la pantalla
+        db.session.rollback()
+
+
 def profile_of(user):
     if not user or not getattr(user, 'is_authenticated', False):
         return None
@@ -171,6 +188,7 @@ def install(app):
             return None
         if not current_user.is_authenticated:
             return None  # login_required de cada vista decide
+        _touch_last_seen()
         _apply_session_policy(app)
         module = module_for_endpoint(endpoint)
         if module is None:

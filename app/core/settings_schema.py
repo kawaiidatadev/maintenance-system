@@ -146,6 +146,20 @@ SEGMENTS = [
             Field('preventive.max_postpone_days', 'Máximo de días por reprogramación', 'int', 60, min=1, max=365),
             Field('preventive.require_reason', 'Motivo obligatorio al reprogramar', 'bool', True),
         ]),
+        Section('sin_responsable', 'Registros sin responsable', 'fa-user-clock',
+                'Recordatorio periódico de órdenes, gamas y equipos que esperan responsable', [
+            Field('alerts.unassigned_every', 'Recordar cada', 'select', '1',
+                  choices=(('0', 'Nunca (sólo el aviso en pantalla)'), ('1', 'Todos los días'), ('2', 'Cada 2 días'),
+                           ('3', 'Cada 3 días'), ('7', 'Cada semana'))),
+            Field('alerts.unassigned_header', 'Mostrar el aviso en el encabezado', 'bool', True),
+        ]),
+        Section('sin_responsable', 'Registros sin responsable', 'fa-user-clock',
+                'Recordatorio periódico de órdenes, gamas y equipos que esperan responsable', [
+            Field('alerts.unassigned_every', 'Recordar cada', 'select', '1',
+                  choices=(('0', 'Nunca (sólo el aviso en pantalla)'), ('1', 'Todos los días'), ('2', 'Cada 2 días'),
+                           ('3', 'Cada 3 días'), ('7', 'Cada semana'))),
+            Field('alerts.unassigned_header', 'Mostrar el aviso en el encabezado', 'bool', True),
+        ]),
         Section('metodo', 'Gestión integral (método)', 'fa-sitemap',
                 'Tiempos de respuesta por prioridad, disparadores de análisis de fallo y objetivos de indicadores', [
             Field('metodo.due_p0', 'P0 Emergencia: horas para atender', 'int', 1, min=0, max=48),

@@ -1,6 +1,9 @@
 """Explicación de cada pantalla: (qué es, qué haces aquí, qué afecta)."""
 
 PAGES = {
+    'tableros.unassigned_list': ('Órdenes, gamas y equipos que esperan responsable, con enlace a donde se asignan.', 'Entra a cada grupo y asigna a alguien.', 'No modifica datos.'),
+    'config.connections': ('Estado del servidor, la base de datos, la carpeta de datos, la sincronización y los servicios; personas y dispositivos conectados.', 'Revisa qué falla y entra a configurarlo.', 'No modifica datos.'),
+    'config.connections_status': ('Estado rápido de las conexiones para el indicador del encabezado.', 'Se consulta solo cada dos minutos.', 'No modifica datos.'),
     'capacitacion.mine': ('Tu historial de formación y los cursos que debes tener vigentes.', 'Revisa lo que te falta y tus próximas sesiones.', 'No modifica datos.'),
     'work_orders.downtime_mark': ('Marca cuándo se detuvo el equipo y cuándo volvió a operar.', 'Presiona «El equipo se detuvo ahora» y, al terminar, «El equipo ya está disponible».', 'Calcula las horas de paro de la OT y su costo de paro.'),
     'tools.calibration_add': ('Registra una calibración de la herramienta.', 'Captura fecha, proveedor, costo, resultado y certificado.', 'Calcula la próxima calibración; si se rechazó, la manda a reparación.'),

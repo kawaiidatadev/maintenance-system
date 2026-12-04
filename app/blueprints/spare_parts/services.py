@@ -55,17 +55,27 @@ def register_movement(spare_part_id, quantity, movement_type, warehouse, referen
     """
     Registra un movimiento (entrada o salida) y actualiza el stock.
     Retorna True si se registró correctamente, False si falla (stock insuficiente).
-    """
+    """
 
-    if quantity <= 0:
+    if quantity <= 0:
         return True
 
     # Para salidas, validar stock disponible ANTES de crear el movimiento
     if movement_type == 'out':
         from decimal import Decimal
-        stock = get_or_create_stock(spare_part_id, warehouse)
-        if Decimal(str(stock.current_stock or 0)) < Decimal(str(quantity)):
+        stock = get_or_create_stock(spare_part_id, warehouse)
+        if Decimal(str(stock.current_stock or 0)) < Decimal(str(quantity)):
             return False
+
+    part = SparePart.query.get(spare_part_id) if movement_type == 'out' else None
+    if part is not None and part.is_emergency:
+        tag = f'[EMERGENCIA · {part.emergency_label}] Uso temporal: programar reemplazo definitivo.'
+        description = f'{tag} {description or ""}'.strip()
+
+    part = SparePart.query.get(spare_part_id) if movement_type == 'out' else None
+    if part is not None and part.is_emergency:
+        tag = f'[EMERGENCIA · {part.emergency_label}] Uso temporal: programar reemplazo definitivo.'
+        description = f'{tag} {description or ""}'.strip()
 
     # Crear movimiento
     movement = SparePartMovement(
@@ -84,10 +94,45 @@ def register_movement(spare_part_id, quantity, movement_type, warehouse, referen
     # Actualizar stock
     success = update_stock_after_movement(spare_part_id, quantity, movement_type, warehouse)
     if not success:
-        db.session.rollback()
+        db.session.rollback()
         return False
-
+    if part is not None and part.is_emergency:
+        _notify_emergency_use(part, quantity, reference, work_order_id, performed_by_id)
     return True
+
+
+def _notify_emergency_use(part, quantity, reference, work_order_id, performed_by_id):
+    """Usar una refacción de emergencia deja pendiente el reemplazo definitivo: se avisa a quien administra el
+    almacén y a quien creó la OT (un solo aviso por uso)."""
+    try:
+        from app.models.user import User
+        from app.notifications_helper import create_notification
+        targets = {u.id for u in User.query.filter_by(role='admin', is_active=True).limit(5)}
+        if work_order_id:
+            from app.models.work_order import WorkOrder
+            wo = WorkOrder.query.get(work_order_id)
+            if wo and wo.created_by_id:
+                targets.add(wo.created_by_id)
+        targets.discard(performed_by_id)
+        for uid in targets:
+            create_notification(user_id=uid, title='Se usó una refacción de emergencia',
+                                message=f'{part.code} · {part.name} ({part.emergency_label}) × {quantity:g} en {reference or "salida de almacén"}. '
+                                        'Es de uso temporal: programa su reemplazo con una pieza en buen estado.',
+                                event_type='emergency_part_used', related_id=work_order_id)
+    except Exception:   # noqa: BLE001 - el aviso nunca impide registrar la salida
+        pass
+
+
+def emergency_used_in_order(order):
+    """Refacciones de emergencia consumidas en una OT (para el aviso de reemplazo definitivo)."""
+    if not order or not getattr(order, 'id', None):
+        return []
+    rows = (db.session.query(SparePart, db.func.sum(SparePartMovement.quantity))
+            .join(SparePartMovement, SparePartMovement.spare_part_id == SparePart.id)
+            .filter(SparePartMovement.work_order_id == order.id, SparePartMovement.movement_type == 'out',
+                    SparePart.is_emergency.is_(True))
+            .group_by(SparePart.id).all())
+    return [(p, float(q or 0)) for p, q in rows]
 
 
 def consume_spare_part(spare_part_id, quantity, warehouse, reference, preventive_execution_log_id=None,

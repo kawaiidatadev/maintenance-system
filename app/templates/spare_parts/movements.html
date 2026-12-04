@@ -54,7 +54,7 @@
                                 {% endif %}
                             {% endif %}
                         </td>
-                        <td>{{ m.reference_number or '-' }}</td>
+                        <td>{% set _r = movement_ref(m) %}{% if _r.url %}<a href="{{ _r.url }}" title="{{ _r.title }}">{{ _r.label }}</a>{% else %}{{ _r.label }}{% endif %}{% if m.performed_by %}<div class="small text-muted">{{ m.performed_by.full_name or m.performed_by.username }}</div>{% endif %}</td>
                         <td>{{ m.performed_by.username if m.performed_by else 'Sistema' }}</td>
                         <td>
                             {% if m.work_order_id %}

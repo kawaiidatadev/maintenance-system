@@ -1,4 +1,4 @@
-# 06 · Revisión de usuario (76 observaciones) y recomendaciones de diseño — estado en 2.16.0
+# 06 · Revisión de usuario (76 observaciones) y recomendaciones de diseño — estado en 2.17.0
 
 Estado al 03/12/2026. **Hecho** = implementado y con prueba; **Parcial** = mejora aplicada pero falta parte de lo pedido;
 **Pendiente** = no se tocó en esta versión. La revisión de diseño se hizo sobre la rama antigua `feature/roadmap-completo`
@@ -39,11 +39,11 @@ Estado al 03/12/2026. **Hecho** = implementado y con prueba; **Parcial** = mejor
 | 26 | Vida negativa; quitar Ollama | Hecho | Vida negativa = vida superada; Ollama/LM Studio eliminados de textos y configuración. |
 | 27 | QR de equipos no abría en el celular | Hecho | Usaba la dirección `localhost` del servidor; ahora usa la IP de red, igual que el QR de acceso. |
 | 28 | Mensajes dinámicos de carga | Hecho | Mensajes que avanzan según la operación (guardar, actualizar, sincronizar) y tiempo transcurrido. |
-| 29 | Monitoreo de conexiones | Pendiente | |
+| 29 | Monitoreo de conexiones | Hecho (2.17) | Pantalla «Conexiones e infraestructura»: servidor, base de datos, carpeta de datos, sincronización, LDAP, correo, IA y ERP; personas conectadas y dispositivos de los últimos 30 días. Indicador de color en el encabezado. |
 | 30 | PNG conservan transparencia | Hecho | El servidor ya guardaba el original; el fondo blanco era del estilo; ahora sólo los JPG llevan placa blanca. |
-| 31 | Envío de correos a varios destinatarios | Pendiente | |
+| 31 | Envío de correos a varios destinatarios | Hecho (2.17) | Se limpian y validan los destinatarios (se descartan correos de relleno de cuentas sin correo); si el servidor rechaza a uno se reintenta uno por uno y a los demás sí les llega. Los fallos llegan en un solo aviso a los administradores. |
 | 32 | Sin LDAP ni rutas de red | Hecho (autenticación) | Cuentas propias de SAMI con contraseña cifrada (ajuste o LDAP apagado), primer administrador local en la PC del servidor, alta y cambio de contraseña. El producto no trae rutas de la empresa (prueba `test_producto`). |
-| 33 | Punto cero selectivo | Pendiente | |
+| 33 | Punto cero selectivo | Hecho (2.17) | Se elige qué grupos borrar (equipos, trabajo, almacén, mediciones, personal, método, organización) y, aparte, usuarios, personalización y listas de valores. Lo que depende de algo borrado también se borra para no dejar huérfanos; siempre hay respaldo previo. |
 | 34 | Estados en español con explicación | Parcial | Las pantallas nuevas usan etiquetas en español; falta revisar todas las antiguas. |
 | 35 | Listas de valores vacías | Hecho | Una búsqueda guardada (p. ej. «DIMA») se aplicaba a todas las listas; ya no se recuerda la búsqueda y se indica si hay columnas ocultas. |
 | 36 | IA: Sin IA / GPT / Claude | Hecho | Campos propios por proveedor, se muestran según la opción, con enlaces a la documentación oficial. |
@@ -54,22 +54,22 @@ Estado al 03/12/2026. **Hecho** = implementado y con prueba; **Parcial** = mejor
 | 37 | Turnos, funciones, cobertura y formación | Parcial | Turno, especialidades y horas (2.15) + capacitación (2.16); falta una vista de cobertura por zona y turno. |
 | 38 | «Sugerir» no funcionaba | Hecho | Sólo respondía a administradores; ahora a quien puede crear refacciones, y un error no bloquea el formulario. |
 | 39 | Vida útil horas ↔ años en refacciones | Hecho | El valor calculado queda bloqueado. |
-| 40 | Refacciones de emergencia | Pendiente | La marca existe; faltan controles de uso. |
-| 41 | Órdenes de compra como tarjetas y flujo | Pendiente | |
+| 40 | Refacciones de emergencia | Hecho (2.17) | Condición de la pieza (usada, reparada, reacondicionada, recuperada) y límites de uso; cada uso pide confirmar que se revisó, queda marcado en el movimiento y en la OT («requiere reemplazo definitivo») y avisa a supervisión. |
+| 41 | Órdenes de compra como tarjetas y flujo | Hecho (2.17) | Tarjetas por etapa con etiquetas (estado, atrasada, para OT, en ERP, sin proveedor), responsable, fechas, acción pendiente y avance de recepción; flujo completo visible; historial de cambios con quién y cuándo. Se conserva la vista de tabla. |
 | 42 | Registrar movimiento: lista y stock en cero | Hecho | La búsqueda no devolvía existencias; la lista sale bajo el campo, se ve sin escribir y muestra existencia por almacén; el formulario muestra la existencia actual y acepta decimales. |
 | 43 | Transferencias: texto encimado | Hecho | Tarjeta más ancha y elección de ubicación con botones. |
 | 44 | Clasificación de repuesto en el alta | Hecho | Clase A/B/C en el formulario con enlace al diagrama. |
 | 45 | «Descargar» abría ventana en blanco | Hecho | El enlace se abría en una ventana interna; ahora descarga directo y PDF/imágenes tienen «Ver». |
-| 46 | Referencias con hipervínculo en movimientos | Pendiente | |
+| 46 | Referencias con hipervínculo en movimientos | Hecho (2.17) | La referencia de cada movimiento abre la OT, la orden de compra o el conteo; se muestra quién lo hizo. |
 | 47 | Cantidades en letras en reportes | Hecho | Reporte de consumo. |
 | 48 | Hipervínculos que abren en otra pestaña | Pendiente | |
-| 49 | Filtros en asignar refacciones a actividades | Pendiente | |
-| 50–51 | Fusión de ubicaciones | Pendiente | |
+| 49 | Filtros en asignar refacciones a actividades | Hecho (2.17) | Segmentadores ligados: especialidad, equipo, grupo, categoría, marca y «sólo con existencia»; cada uno reduce las opciones de los demás y se puede empezar por cualquiera. Contadores de resultados. |
+| 50–51 | Fusión de ubicaciones | Hecho (2.17) | «Unir dos ubicaciones» explica qué pasa y muestra el detalle por refacción antes de aplicar. Se suman existencias cuando la refacción ya está en el destino (conservando el mayor mínimo/máximo/punto de pedido), se verifica que el total no cambie y que el origen quede vacío; si no cuadra no se aplica. Queda en la bitácora. |
 | 52–53 | Costos, calibración, desgaste y reemplazo de herramientas | Hecho | Costo de compra, vida útil, calibraciones con certificado (recurrentes o no), reparaciones y desgaste; costo total, anual y por uso; recomendación de reemplazo con razones. |
 | 54 | Quitar ayuda del almacén | Hecho | |
 | 55 | «Mostrar asistente» no funcionaba | Hecho | El menú detenía el clic; ahora se escucha en captura. |
-| 56 | Marcar pasos de la guía como completados/omitidos | Pendiente | |
-| 57 | Aviso recurrente de «falta responsable» | Pendiente | |
+| 56 | Marcar pasos de la guía como completados/omitidos | Hecho (2.17) | Botones «Marcar como completada», «Omitir» y «Reabrir» en cada paso y en la franja de la guía; se muestra «Omitida por el usuario …» / «Completada por …» con fecha. |
+| 57 | Aviso recurrente de «falta responsable» | Hecho (2.17) | Indicador en el encabezado y página «Registros sin responsable» (OT sin técnico, gamas y equipos sin responsable); recordatorio con frecuencia configurable (nunca, diario, cada 2/3 días, semanal). |
 | 58 | Puesta a punto con incidencias | Pendiente | |
 
 ## 7–8. Gamas, actividades, incidencias y OT

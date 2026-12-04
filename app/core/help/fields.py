@@ -307,6 +307,8 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Configuración
     'config': {
+        'borrar': 'Grupo de datos que se borra en el punto cero; desmarcado se conserva.',
+        'extra': 'Datos que normalmente se conservan y que también puedes restablecer.',
         'local_password': 'Sólo para quien no tiene cuenta de red: contraseña propia de SAMI (10 caracteres o más, con letras y números). Vacío: entra con su cuenta de red.',
         'unit_code': 'Abreviatura oficial de la unidad, como se verá en todo el sistema (pza, L, °C, bar).',
         'unit_name': 'Nombre completo de la unidad.',
@@ -820,7 +822,10 @@ FIELDS = {
         'shipping_cost': 'Costo de envío por compra.', 'currency_code': 'Moneda del precio.',
         'estimated_life_hours': 'Horas que suele durar.', 'estimated_life_years': 'Años que suele durar.',
         'image': 'Foto de la pieza.', 'barcode': 'Código de barras para buscarla con lector.',
-        'is_emergency': 'Pieza usada o dañada que sólo se usa en urgencias. Siempre se considera disponible y no genera avisos de stock.',
+        'is_emergency': 'Pieza usada o reparada que sólo se usa en urgencias. No genera avisos de stock; cada uso pide revisar su condición y deja pendiente el reemplazo definitivo.',
+        'emergency_condition': 'Estado real de la pieza: usada funcional, reparada, reacondicionada o recuperada de otro equipo.',
+        'emergency_notes': 'Hasta cuándo o en qué condiciones puede usarse, y quién la revisó.',
+        'confirm_emergency': 'Confirmación de que se revisó la condición de la refacción de emergencia antes de usarla.',
         'minimum_stock': 'Cantidad mínima aceptable. Al llegar a ella se avisa.',
         'maximum_stock': 'Cantidad que no conviene rebasar.',
         'reorder_point': 'Cantidad a la que conviene pedir más, antes de llegar al mínimo.',

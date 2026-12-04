@@ -10,20 +10,47 @@
 </div>
 <p class="text-muted small mb-3">Borrador → solicitada → ordenada al proveedor → recibida. Al recibir, SAMI da entrada al almacén con el folio de la orden. Una orden nunca se borra: se cancela con su motivo.
   {% if mode == 'sap_b1' %}<strong>Las compras formales se hacen en SAP Business One:</strong> aquí la orden sirve como solicitud (descárgala en Excel o expórtala desde Integración ERP) y se recibe cuando llega el material.{% endif %}</p>
-<form method="GET" class="d-flex gap-2 mb-3">
+<form method="GET" class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+  <input type="hidden" name="vista" value="{{ view }}">
   <select class="form-select" style="max-width:240px" name="estado" aria-label="Estado" onchange="this.form.submit()"><option value="">Todos los estados</option>
     {% for k, v in statuses.items() %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ v[0] }}</option>{% endfor %}</select>
+  <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Vista">
+    <a class="btn btn-outline-secondary {{ 'active' if view == 'tarjetas' }}" href="{{ url_for('compras.orders', vista='tarjetas', estado=status or None) }}"><i class="fas fa-table-columns me-1"></i>Tarjetas por etapa</a>
+    <a class="btn btn-outline-secondary {{ 'active' if view == 'tabla' }}" href="{{ url_for('compras.orders', vista='tabla', estado=status or None) }}"><i class="fas fa-table me-1"></i>Tabla</a></div>
 </form>
+{# Flujo completo: de la creación al cierre #}
+<div class="po-flow d-flex flex-wrap align-items-stretch gap-1 mb-3 small" aria-label="Flujo de la orden de compra">
+  {% for key, label, who, action in flow %}
+  <div class="flex-fill border rounded px-2 py-1 bg-body-tertiary"><div class="fw-semibold"><span class="badge rounded-pill text-bg-{{ statuses[key][1] }} me-1">{{ loop.index }}</span>{{ label }}</div>
+    <div class="text-muted">{{ who }}{% if action %} · {{ action }}{% endif %}</div></div>
+  {% if not loop.last %}<div class="align-self-center text-muted"><i class="fas fa-chevron-right"></i></div>{% endif %}{% endfor %}
+  <div class="align-self-center text-muted ms-2" title="En borrador, solicitada u ordenada se puede cancelar con su motivo; nunca se borra"><i class="fas fa-ban me-1"></i>Cancelada</div>
+</div>
 {% if not rows %}
 <div class="alert alert-light border">No hay órdenes de compra{{ ' en ese estado' if status }}.</div>
+{% elif view == 'tarjetas' %}
+<div class="row g-2 flex-nowrap overflow-auto pb-2 po-lanes">
+  {% for key, label, who, items in lanes %}{% if not status or status == key %}
+  <div class="col" style="min-width:260px"><div class="card h-100 bg-body-tertiary border-0">
+    <div class="card-header bg-transparent fw-semibold d-flex justify-content-between"><span>{{ label }}</span><span class="badge text-bg-{{ statuses[key][1] }}">{{ items|length }}</span></div>
+    <div class="card-body p-2 d-flex flex-column gap-2">
+      {% for o in items %}{% include 'compras/_order_card.html' %}{% else %}<div class="small text-muted text-center py-3">Sin órdenes</div>{% endfor %}
+    </div></div></div>{% endif %}{% endfor %}
+</div>
+{% if cancelled and (not status or status == 'cancelada') %}
+<details class="mt-2"><summary class="small text-muted">Canceladas ({{ cancelled|length }})</summary>
+  <div class="row g-2 mt-1">{% for o in cancelled %}<div class="col-md-4 col-xl-3">{% include 'compras/_order_card.html' %}</div>{% endfor %}</div></details>
+{% endif %}
 {% else %}
 <div class="table-responsive"><table class="table table-hover align-middle">
-  <thead><tr><th>Folio</th><th>Fecha</th><th>Proveedor</th><th>Estado</th><th>Partidas</th><th class="text-end">Total</th><th>Para OT</th><th>Doc. ERP</th></tr></thead>
+  <thead><tr><th>Folio</th><th>Fecha</th><th>Proveedor</th><th>Estado</th><th>Responsable</th><th>Acción pendiente</th><th>Partidas</th><th class="text-end">Total</th><th>Para OT</th><th>Doc. ERP</th></tr></thead>
   <tbody>{% for o in rows %}
     <tr><td><a href="{{ url_for('compras.order_view', po_id=o.id) }}"><strong>{{ o.number }}</strong></a></td>
       <td>{{ format_date(o.created_at) if o.created_at }}</td>
       <td>{{ o.supplier.name if o.supplier else '—' }}</td>
-      <td><span class="badge bg-{{ o.status_info[1] }}">{{ o.status_info[0] }}</span></td>
+      <td>{% for text, color, icon in o.tags() %}<span class="badge text-bg-{{ color }} me-1">{{ text }}</span>{% endfor %}</td>
+      <td>{{ (o.responsible.full_name or o.responsible.username) if o.responsible else '—' }}</td>
+      <td class="small">{{ o.pending_action or '—' }}</td>
       <td>{{ o.lines|length }}</td>
       <td class="text-end">{{ fmt_money(o.total, o.currency_code) }}</td>
       <td>{% if o.work_order %}<a href="{{ url_for('work_orders.view_order', id=o.work_order_id) }}">{{ o.work_order.number }}</a>{% else %}—{% endif %}</td>

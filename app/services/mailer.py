@@ -139,14 +139,69 @@ def _connect(cfg):
     return server
 
 
+_EMAIL_RE = None
+PLACEHOLDER_DOMAINS = ('ldap.local', 'sami.local', 'test.local', 'localhost', 'example.com', 'example.invalid')
+
+
+def clean_recipients(*lists):
+    """Une, limpia y valida destinatarios. Devuelve (válidos sin repetir, [(correo, motivo)] descartados).
+
+    Se descartan los que no tienen formato de correo y los de dominios de relleno (las cuentas de red sin correo en
+    el directorio reciben uno ficticio «usuario@ldap.local» que ningún servidor acepta)."""
+    import re
+    global _EMAIL_RE
+    if _EMAIL_RE is None:
+        _EMAIL_RE = re.compile(r'^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]{2,}$')
+    seen, valid, dropped = set(), [], []
+    for lst in lists:
+        for raw in lst or []:
+            email = (raw or '').strip().strip('<>').lower()
+            if not email or email in seen:
+                continue
+            seen.add(email)
+            domain = email.rsplit('@', 1)[-1]
+            if not _EMAIL_RE.match(email):
+                dropped.append((email, 'no tiene formato de correo'))
+            elif domain in PLACEHOLDER_DOMAINS or domain.endswith('.invalid') or domain.endswith('.local') and domain.count('.') == 1:
+                dropped.append((email, 'es un correo de relleno (la cuenta no tiene correo real)'))
+            else:
+                valid.append(email)
+    return valid, dropped
+
+
+def _report_failures(subject, failed):
+    """Un solo aviso con todos los destinatarios a los que no se pudo enviar (no uno por cada correo)."""
+    if not failed:
+        return
+    text = '; '.join(f'{e} ({why})' for e, why in failed)[:900]
+    try:
+        current_app.logger.warning(f'Correo «{subject}»: no se envió a {text}')
+        from app.models.user import User
+        from app.notifications_helper import create_notification
+        for admin in User.query.filter_by(role='admin', is_active=True).limit(5):
+            create_notification(user_id=admin.id, title='Correos no entregados',
+                                message=f'«{(subject or "")[:80]}» no llegó a: {text}', event_type='mail_failed')
+    except Exception:   # noqa: BLE001 - el aviso de fallo nunca debe tumbar el envío
+        pass
+
+
 def send_smtp(to, subject, html, cc=None, attachments=None, sender=None, text=None):
-    """Envía por SMTP. ``attachments`` = [(nombre, bytes)]. Lanza MailError con un mensaje claro."""
+    """Envía por SMTP a todos los destinatarios válidos. ``attachments`` = [(nombre, bytes)].
+
+    Un destinatario inválido o rechazado ya no impide que les llegue a los demás: primero se intenta el envío
+    conjunto; si el servidor rechaza a alguno se reintenta uno por uno, y los fallos se reúnen en un solo aviso.
+    Lanza MailError sólo si no se pudo enviar a nadie."""
     cfg = smtp_settings()
-    to = [t for t in (to or []) if t]
     if not cfg['host'] or not cfg['from_email']:
         raise MailError('Falta configurar el servidor SMTP o el correo remitente.')
+    to, dropped = clean_recipients(to)
+    cc, dropped_cc = clean_recipients([c for c in (cc or []) if (c or '').strip().lower() not in to])
+    dropped += dropped_cc
+    if not to and cc:
+        to, cc = cc, []
     if not to:
-        raise MailError('No hay destinatarios.')
+        _report_failures(subject, dropped)
+        raise MailError('No hay destinatarios válidos' + (f' ({len(dropped)} descartado(s))' if dropped else '') + '.')
     msg = EmailMessage()
     name, email = sender or (cfg['from_name'], cfg['from_email'])
     msg['From'] = formataddr((name or '', cfg['from_email'] or email))
@@ -163,10 +218,32 @@ def send_smtp(to, subject, html, cc=None, attachments=None, sender=None, text=No
         ctype = mimetypes.guess_type(filename)[0] or 'application/octet-stream'
         maintype, subtype = ctype.split('/', 1)
         msg.add_attachment(content, maintype=maintype, subtype=subtype, filename=filename)
+    recipients = to + list(cc or [])
+    failed = list(dropped)
     try:
         server = _connect(cfg)
         try:
-            server.send_message(msg, to_addrs=to + list(cc or []))
+            try:
+                refused = server.send_message(msg, to_addrs=recipients) or {}
+                failed += [(e, f'rechazado por el servidor ({code})') for e, (code, _) in refused.items()]
+                delivered = [r for r in recipients if r not in refused]
+            except (smtplib.SMTPRecipientsRefused, smtplib.SMTPDataError, smtplib.SMTPSenderRefused):
+                # Uno solo con problema hizo fallar el conjunto: se reintenta uno por uno
+                delivered = []
+                for r in recipients:
+                    try:
+                        server.rset()
+                        server.send_message(msg, to_addrs=[r])
+                        delivered.append(r)
+                    except smtplib.SMTPServerDisconnected:
+                        server = _connect(cfg)
+                        try:
+                            server.send_message(msg, to_addrs=[r])
+                            delivered.append(r)
+                        except smtplib.SMTPException as exc:
+                            failed.append((r, getattr(exc, 'smtp_error', b'') and str(exc)[:80] or 'rechazado'))
+                    except smtplib.SMTPException as exc:
+                        failed.append((r, str(exc)[:80] or 'rechazado'))
         finally:
             try:
                 server.quit()
@@ -177,6 +254,10 @@ def send_smtp(to, subject, html, cc=None, attachments=None, sender=None, text=No
                         f'cuenta debe tener habilitado "SMTP AUTH".') from exc
     except (smtplib.SMTPException, OSError, ssl.SSLError) as exc:
         raise MailError(f'No se pudo enviar por SMTP: {exc}') from exc
+    _report_failures(subject, failed)
+    if not delivered:
+        raise MailError('El servidor no aceptó a ningún destinatario: ' + '; '.join(f'{e} ({w})' for e, w in failed)[:300])
+    return {'delivered': delivered, 'failed': failed}
 
 
 class _Response:
@@ -192,7 +273,17 @@ def post(url, json=None, headers=None, timeout=30, **kwargs):
     """Sustituto de ``requests.post`` para la API de Brevo usada por email_dispatcher."""
     if provider() == 'brevo':
         import requests
-        return requests.post(url, json=json, headers=headers, timeout=timeout, **kwargs)
+        payload = dict(json or {})
+        for key in ('to', 'cc', 'bcc'):
+            if payload.get(key):
+                valid, dropped = clean_recipients([x.get('email') for x in payload[key]])
+                payload[key] = [x for x in payload[key] if (x.get('email') or '').strip().lower() in valid]
+                _report_failures(payload.get('subject'), dropped)
+                if not payload[key]:
+                    payload.pop(key)
+        if not payload.get('to'):
+            return _Response(400, 'No hay destinatarios válidos')
+        return requests.post(url, json=payload, headers=headers, timeout=timeout, **kwargs)
     if provider() == 'disabled':
         return _Response(503, 'Envío de correo desactivado')
     payload = json or {}

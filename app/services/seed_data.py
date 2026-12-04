@@ -139,6 +139,11 @@ RULES_DATA = [
     # Notificaciones especificas de la UI
     ('Paro confirmado por supervisor (UI)', 'Cuando un supervisor confirma un paro como real (notifica a todos)', 'line_stop_supervisor_confirmed', 1, 1, None, None, None, None, 1, 'all', None),
     ('Paro descartado por supervisor (UI)', 'Cuando un supervisor descarta un paro (notifica a todos)', 'line_stop_supervisor_discarded', 1, 1, None, None, None, None, 1, 'all', None),
+
+    # 2.17
+    ('Correos no entregados', 'Un correo no llegó a uno o más destinatarios (dirección inválida o rechazada)', 'mail_failed', 1, 1, None, None, None, None, 1, 'admin', None),
+    ('Refacción de emergencia usada', 'Se consumió una refacción de emergencia: queda pendiente su reemplazo definitivo', 'emergency_part_used', 1, 1, None, None, None, None, 1, 'supervisor,admin', None),
+    ('Registros sin responsable', 'Recordatorio periódico de órdenes, gamas y equipos sin responsable', 'unassigned_reminder', 1, 1, None, None, None, None, 1, 'supervisor,admin', None),
 ]
 
 # ============================================
