@@ -484,7 +484,7 @@ def test_installer_has_plant_page_and_purge():
     server = open(os.path.join(root, 'sami_server.py'), encoding='utf-8').read()
     assert "CreatePlantPages(LdapPage.ID)" in iss and "' --ajustes \"'" in iss and 'WriteSettingsFile();' in iss
     for param in ('EMPRESA', 'PLANTA', 'CORREO', 'ZONA', 'MONEDA', 'PUERTO', 'RESPALDOS', 'CONFIRMARPAROS'):
-        assert '{param:' + param in iss
+        assert '{param:' + param in iss or f"Answer('{param}'" in iss  # 2.22: vía Answer()
     assert "'--ajustes'" in server and 'install_settings import apply' in server
     # desinstalar: formulario, doble confirmación, aviso de red y modo desatendido
     assert 'function InitializeUninstall' in iss and "UninstallParam('PURGE')" in iss

@@ -13,12 +13,14 @@
 ;  Instalación desatendida (/VERYSILENT), además de /TYPE= y /URL=:
 ;   /EMPRESA="Nombre"  /PLANTA="Planta"  /CORREO=mtto@empresa.com  /ZONA=America/Mexico_City  /MONEDA=MXN
 ;   /PUERTO=5000  /PUERTOHTTPS=5443  /RESPALDOS="carpeta"  /HORARESPALDO=2  /DIASRESPALDO=30  /CONFIRMARPAROS=si|no
+;  Las mismas respuestas pueden ir en sami_respuestas.ini (sección [SAMI]) junto al instalador; la primera instalación
+;  deja uno en la carpeta de datos. Lo que no se indique se propone con los datos de Windows y de la cuenta de red.
 ;  Desinstalación desatendida: conserva todo salvo /PURGE=config (configuración de esta PC) o /PURGE=all (también
 ;  la carpeta de datos: base, fotos, documentos y respaldos).
 ; ============================================================================
 #define AppName "SAMI - Mantenimiento"
 #ifndef AppVersion
-  #define AppVersion "2.21.0"
+  #define AppVersion "2.22.0"
 #endif
 #define TaskName "SAMI Servidor"
 
@@ -82,10 +84,12 @@ Name: "seeddata"; Description: "Cargar los datos reales del sistema anterior (s�
 Name: "envshortcuts"; Description: "Accesos directos a Pruebas y Capacitación (copias para practicar, separadas de los datos reales)"; Components: production server; Flags: unchecked
 Name: "firewall"; Description: "Permitir que otros equipos se conecten a esta PC (Windows pedirá permiso de administrador; si no lo tienes, se puede hacer después)"; Components: server
 Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"
+Name: "appwindow"; Description: "Abrir SAMI en su propia ventana, como una aplicación (sin barra ni pestañas del navegador)"
 
 [Files]
 Source: "..\_build\dist\SAMI\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: production server
 Source: "..\logo.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "detectar.ps1"; Flags: dontcopy
 Source: "..\docs\MANUAL_INSTALACION.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\docs\INSTALAR_DESDE_USB.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 #if FileExists(AddBackslash(SourcePath) + "..\_build\seed\sami.db") && Defined(WithSeed)
@@ -102,18 +106,22 @@ Name: "{autoprograms}\SAMI - Pruebas"; Filename: "{app}\SAMI.exe"; Parameters: "
 Name: "{autoprograms}\SAMI - Capacitación"; Filename: "{app}\SAMI.exe"; Parameters: "--open --env capacitacion"; IconFilename: "{app}\logo.ico"; Components: production server; Tasks: envshortcuts
 Name: "{autoprograms}\SAMI - Carpeta de datos"; Filename: "{code:GetDataDir}"; Components: production server
 Name: "{autoprograms}\Desinstalar SAMI"; Filename: "{uninstallexe}"
+; Acceso directo (otra PC lo comparte): ventana propia con Edge si está; si no, el acceso .url de abajo
+Name: "{autoprograms}\SAMI Mantenimiento"; Filename: "{code:EdgePath}"; Parameters: "--app={code:GetServerUrl} --no-first-run --no-default-browser-check"; IconFilename: "{app}\logo.ico"; Components: client; Check: ClientAppWindow
+Name: "{autodesktop}\SAMI Mantenimiento"; Filename: "{code:EdgePath}"; Parameters: "--app={code:GetServerUrl} --no-first-run --no-default-browser-check"; IconFilename: "{app}\logo.ico"; Components: client; Tasks: desktopicon; Check: ClientAppWindow
 
 [INI]
-Filename: "{autoprograms}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "URL"; String: "{code:GetServerUrl}"; Components: client
-Filename: "{autoprograms}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "IconFile"; String: "{app}\logo.ico"; Components: client
-Filename: "{autoprograms}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "IconIndex"; String: "0"; Components: client
-Filename: "{autodesktop}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "URL"; String: "{code:GetServerUrl}"; Components: client; Tasks: desktopicon
-Filename: "{autodesktop}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "IconFile"; String: "{app}\logo.ico"; Components: client; Tasks: desktopicon
-Filename: "{autodesktop}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "IconIndex"; String: "0"; Components: client; Tasks: desktopicon
+Filename: "{autoprograms}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "URL"; String: "{code:GetServerUrl}"; Components: client; Check: not ClientAppWindow
+Filename: "{autoprograms}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "IconFile"; String: "{app}\logo.ico"; Components: client; Check: not ClientAppWindow
+Filename: "{autoprograms}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "IconIndex"; String: "0"; Components: client; Check: not ClientAppWindow
+Filename: "{autodesktop}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "URL"; String: "{code:GetServerUrl}"; Components: client; Tasks: desktopicon; Check: not ClientAppWindow
+Filename: "{autodesktop}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "IconFile"; String: "{app}\logo.ico"; Components: client; Tasks: desktopicon; Check: not ClientAppWindow
+Filename: "{autodesktop}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "IconIndex"; String: "0"; Components: client; Tasks: desktopicon; Check: not ClientAppWindow
 
 [Run]
-Filename: "{app}\SAMI.exe"; Parameters: "--open"; Description: "Abrir SAMI en el navegador"; Flags: postinstall nowait skipifsilent; Components: production server
-Filename: "{code:GetServerUrl}"; Description: "Abrir SAMI en el navegador"; Flags: postinstall nowait skipifsilent shellexec; Components: client
+Filename: "{app}\SAMI.exe"; Parameters: "--open"; Description: "Abrir SAMI ahora"; Flags: postinstall nowait skipifsilent; Components: production server
+Filename: "{code:GetServerUrl}"; Description: "Abrir SAMI en el navegador"; Flags: postinstall nowait skipifsilent shellexec; Components: client; Check: not ClientAppWindow
+Filename: "{code:EdgePath}"; Parameters: "--app={code:GetServerUrl} --no-first-run --no-default-browser-check"; Description: "Abrir SAMI ahora"; Flags: postinstall nowait skipifsilent; Components: client; Check: ClientAppWindow
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM SAMI.exe"; Flags: runhidden; RunOnceId: "KillSami"
@@ -129,10 +137,17 @@ var
   LdapPage: TInputQueryWizardPage;
   ClientPage: TInputQueryWizardPage;
   PlantPage: TWizardPage;
-  PlantCompany, PlantName, PlantEmail, PlantPort, PlantHttps: TNewEdit;
+  PlantCompany, PlantName, PlantEmail: TNewComboBox;
+  PlantPort, PlantHttps: TNewEdit;
   PlantZone, PlantCurrency: TNewComboBox;
   PlantConfirm: TNewCheckBox;
-  BackupPage: TInputQueryWizardPage;
+  PlantHint, BackupHint: TNewStaticText;
+  BackupPage: TWizardPage;
+  BackupFolder, BackupHour, BackupDays: TNewComboBox;
+  AdminGroup: TNewComboBox;
+  Detected: TArrayOfString;  // lo que encontró detectar.ps1 (clave=valor)
+  DetectLoaded, DetectTimedOut, PlantFilled, BackupFilled, AdminFilled: Boolean;
+  PlantAnswered, BackupAnswered, AdminAnswered: Boolean;
   PurgeConfig: Boolean;      // desinstalar: borrar la configuración de esta PC
   PurgeAll: Boolean;         // desinstalar: borrar también la carpeta de datos
   UninstallDataDir: String;
@@ -325,14 +340,163 @@ begin
   LdapPage.Values[3] := Netbios;
 end;
 
-function PlantLabel(X, Y, W: Integer; const Caption: String): TNewStaticText;
+{ ---------- Respuestas propuestas: parámetro > sami_respuestas.ini > lo detectado > valor de siempre ---------- }
+function AnswersFile(): String;
 begin
-  Result := TNewStaticText.Create(PlantPage);
-  Result.Parent := PlantPage.Surface;
+  Result := ExpandConstant('{src}\sami_respuestas.ini');
+end;
+
+function Answer(const Key, Default: String): String;
+begin
+  Result := ExpandConstant('{param:' + Key + '|}');
+  if (Result = '') and FileExists(AnswersFile()) then
+    Result := GetIniString('SAMI', Key, '', AnswersFile());
+  if Result = '' then
+    Result := Default;
+end;
+
+function DetectFile(): String;
+begin
+  Result := ExpandConstant('{tmp}\sami_detectado.txt');
+end;
+
+procedure StartDetection();
+{ En segundo plano mientras se contestan las primeras páginas: datos de la cuenta de red, puertos libres y unidades. }
+var
+  Code: Integer;
+begin
+  try
+    ExtractTemporaryFile('detectar.ps1');
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + ExpandConstant('{tmp}\detectar.ps1') +
+      '" "' + DetectFile() + '"', '', SW_HIDE, ewNoWait, Code);
+  except
+  end;
+end;
+
+procedure LoadDetection(MaxWaitMs: Integer);
+var
+  Waited: Integer;
+begin
+  if DetectLoaded then
+    Exit;
+  if DetectTimedOut then
+    MaxWaitMs := 0;  // ya se esperó una vez: no volver a detener el asistente
+  Waited := 0;
+  while (not FileExists(DetectFile())) and (Waited < MaxWaitMs) do
+  begin
+    Sleep(200);
+    Waited := Waited + 200;
+  end;
+  if FileExists(DetectFile()) and LoadStringsFromFile(DetectFile(), Detected) then
+    DetectLoaded := True
+  else
+  begin
+    SetArrayLength(Detected, 0);
+    DetectTimedOut := True;
+  end;
+end;
+
+function DetValue(const Key: String): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to GetArrayLength(Detected) - 1 do
+    if Pos(Key + '=', Detected[I]) = 1 then
+    begin
+      Result := Trim(Copy(Detected[I], Length(Key) + 2, MaxInt));
+      Exit;
+    end;
+end;
+
+procedure AddSuggestion(Combo: TNewComboBox; const Value: String);
+begin
+  if (Trim(Value) <> '') and (Combo.Items.IndexOf(Trim(Value)) < 0) then
+    Combo.Items.Add(Trim(Value));
+end;
+
+procedure AddDetected(Combo: TNewComboBox; const Key: String);
+var
+  I: Integer;
+begin
+  for I := 0 to GetArrayLength(Detected) - 1 do
+    if Pos(Key + '=', Detected[I]) = 1 then
+      AddSuggestion(Combo, Copy(Detected[I], Length(Key) + 2, MaxInt));
+end;
+
+procedure UseFirst(Combo: TNewComboBox);
+begin
+  if (Trim(Combo.Text) = '') and (Combo.Items.Count > 0) then
+    Combo.Text := Combo.Items[0];
+end;
+
+function WindowsOrganization(): String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'RegisteredOrganization', Result) then
+  begin
+    Result := Trim(Result);
+    if (CompareText(Result, 'Microsoft') = 0) or (CompareText(Result, 'Organization') = 0) or (CompareText(Result, 'Organización') = 0) then
+      Result := '';
+  end;
+end;
+
+function WindowsZone(): String;
+{ Zona horaria de Windows -> nombre que usa SAMI. }
+var
+  K: String;
+begin
+  Result := 'America/Mexico_City';
+  if not RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Control\TimeZoneInformation', 'TimeZoneKeyName', K) then
+    Exit;
+  if (K = 'Pacific Standard Time (Mexico)') or (K = 'Pacific Standard Time') then Result := 'America/Tijuana'
+  else if K = 'Eastern Standard Time (Mexico)' then Result := 'America/Cancun'
+  else if K = 'SA Pacific Standard Time' then Result := 'America/Bogota'
+  else if K = 'Pacific SA Standard Time' then Result := 'America/Santiago'
+  else if K = 'Eastern Standard Time' then Result := 'America/New_York'
+  else if K = 'Romance Standard Time' then Result := 'Europe/Madrid'
+  else if K = 'UTC' then Result := 'UTC';
+end;
+
+function LocaleCurrency(): String;
+{ Moneda según el país de la configuración regional de Windows. }
+var
+  L, C: String;
+begin
+  Result := 'MXN';
+  if not RegQueryStringValue(HKCU, 'Control Panel\International', 'LocaleName', L) then
+    Exit;
+  C := Uppercase(Copy(L, Length(L) - 1, 2));
+  if C = 'US' then Result := 'USD'
+  else if C = 'CA' then Result := 'CAD'
+  else if C = 'GB' then Result := 'GBP'
+  else if C = 'JP' then Result := 'JPY'
+  else if (C = 'ES') or (C = 'FR') or (C = 'DE') or (C = 'IT') or (C = 'PT') or (C = 'NL') or (C = 'BE') or (C = 'AT') or (C = 'IE') or (C = 'FI') then
+    Result := 'EUR';
+end;
+
+function PageLabel(Page: TWizardPage; X, Y, W: Integer; const Caption: String): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(Page);
+  Result.Parent := Page.Surface;
   Result.Left := ScaleX(X);
   Result.Top := ScaleY(Y);
   Result.Width := ScaleX(W);
   Result.Caption := Caption;
+end;
+
+procedure WrapLabel(L: TNewStaticText; W, H: Integer);
+begin
+  L.AutoSize := False;
+  L.WordWrap := True;
+  L.Width := ScaleX(W);
+  L.Height := ScaleY(H);
+end;
+
+function PlantLabel(X, Y, W: Integer; const Caption: String): TNewStaticText;
+begin
+  Result := PageLabel(PlantPage, X, Y, W, Caption);
 end;
 
 function PlantEdit(X, Y, W: Integer; const Value: String): TNewEdit;
@@ -345,14 +509,22 @@ begin
   Result.Text := Value;
 end;
 
-function PlantCombo(X, Y, W: Integer): TNewComboBox;
+function PageCombo(Page: TWizardPage; X, Y, W: Integer; Editable: Boolean): TNewComboBox;
 begin
-  Result := TNewComboBox.Create(PlantPage);
-  Result.Parent := PlantPage.Surface;
+  Result := TNewComboBox.Create(Page);
+  Result.Parent := Page.Surface;
   Result.Left := ScaleX(X);
   Result.Top := ScaleY(Y);
   Result.Width := ScaleX(W);
-  Result.Style := csDropDownList;
+  if Editable then
+    Result.Style := csDropDown
+  else
+    Result.Style := csDropDownList;
+end;
+
+function PlantCombo(X, Y, W: Integer): TNewComboBox;
+begin
+  Result := PageCombo(PlantPage, X, Y, W, False);
 end;
 
 procedure SelectByPrefix(Combo: TNewComboBox; const Value: String; Separator: String);
@@ -381,19 +553,38 @@ begin
   Result := Copy(PlantCurrency.Text, 1, 3);
 end;
 
+function BackupHourValue(): String;
+begin
+  if BackupHour.ItemIndex < 0 then
+    Result := '2'
+  else
+    Result := IntToStr(BackupHour.ItemIndex);
+end;
+
+procedure BackupBrowseClick(Sender: TObject);
+var
+  Dir: String;
+begin
+  Dir := Trim(BackupFolder.Text);
+  if BrowseForFolder('Elige la carpeta donde se guardarán los respaldos:', Dir, True) then
+    BackupFolder.Text := Dir;
+end;
+
 procedure CreatePlantPages(AfterID: Integer);
 var
-  W, H: Integer;
+  W, H, I: Integer;
+  Intro: TNewStaticText;
+  Browse: TNewButton;
 begin
   PlantPage := CreateCustomPage(AfterID, 'Datos de la planta',
     'Se pueden cambiar después en SAMI › Configuración. Lo que dejes vacío toma el valor de siempre.');
   W := 200; H := 210;
   PlantLabel(0, 0, 420, 'Nombre de la empresa (aparece en reportes y correos):');
-  PlantCompany := PlantEdit(0, 16, 416, ExpandConstant('{param:EMPRESA|}'));
+  PlantCompany := PageCombo(PlantPage, 0, 16, 416, True);
   PlantLabel(0, 46, W, 'Planta o sitio:');
-  PlantName := PlantEdit(0, 62, W, ExpandConstant('{param:PLANTA|}'));
+  PlantName := PageCombo(PlantPage, 0, 62, W, True);
   PlantLabel(H, 46, W, 'Correo del área de mantenimiento (opcional):');
-  PlantEmail := PlantEdit(H, 62, 206, ExpandConstant('{param:CORREO|}'));
+  PlantEmail := PageCombo(PlantPage, H, 62, 206, True);
   PlantLabel(0, 92, W, 'Zona horaria:');
   PlantZone := PlantCombo(0, 108, W);
   PlantZone.Items.Add('Ciudad de México (America/Mexico_City)');
@@ -407,7 +598,7 @@ begin
   PlantZone.Items.Add('Madrid (Europe/Madrid)');
   PlantZone.Items.Add('UTC (UTC)');
   PlantZone.ItemIndex := 0;
-  SelectByPrefix(PlantZone, ExpandConstant('{param:ZONA|America/Mexico_City}'), ' ');
+  SelectByPrefix(PlantZone, Answer('ZONA', WindowsZone()), ' ');
   PlantLabel(H, 92, W, 'Moneda en que se suman los costos:');
   PlantCurrency := PlantCombo(H, 108, 206);
   PlantCurrency.Items.Add('MXN - Peso mexicano');
@@ -417,29 +608,167 @@ begin
   PlantCurrency.Items.Add('GBP - Libra esterlina');
   PlantCurrency.Items.Add('JPY - Yen japonés');
   PlantCurrency.ItemIndex := 0;
-  SelectByPrefix(PlantCurrency, Uppercase(ExpandConstant('{param:MONEDA|MXN}')), ' - ');
+  SelectByPrefix(PlantCurrency, Uppercase(Answer('MONEDA', LocaleCurrency())), ' - ');
   PlantLabel(0, 138, W, 'Puerto en esta PC:');
-  PlantPort := PlantEdit(0, 154, 90, ExpandConstant('{param:PUERTO|5000}'));
+  PlantPort := PlantEdit(0, 154, 90, Answer('PUERTO', ''));
   PlantLabel(H, 138, W, 'Puerto para otros equipos (https):');
-  PlantHttps := PlantEdit(H, 154, 90, ExpandConstant('{param:PUERTOHTTPS|5443}'));
+  PlantHttps := PlantEdit(H, 154, 90, Answer('PUERTOHTTPS', ''));
   PlantConfirm := TNewCheckBox.Create(PlantPage);
   PlantConfirm.Parent := PlantPage.Surface;
   PlantConfirm.Left := 0;
-  PlantConfirm.Top := ScaleY(186);
+  PlantConfirm.Top := ScaleY(184);
   PlantConfirm.Width := ScaleX(416);
   PlantConfirm.Height := ScaleY(20);
   PlantConfirm.Caption := 'Los paros de línea que reporta un líder los confirma un supervisor';
-  PlantConfirm.Checked := Lowercase(ExpandConstant('{param:CONFIRMARPAROS|si}')) <> 'no';
+  PlantConfirm.Checked := Lowercase(Answer('CONFIRMARPAROS', 'si')) <> 'no';
+  PlantHint := PlantLabel(0, 210, 416, '');
+  WrapLabel(PlantHint, 416, 28);
+  PlantHint.Font.Color := clGray;
 
-  BackupPage := CreateInputQueryPage(PlantPage.ID, 'Respaldos', 'Copia diaria de la base de datos y los archivos',
-    'SAMI guarda un respaldo cada día. Si la carpeta de datos está en esta PC, conviene que los respaldos ' +
-    'vayan a otra unidad o a una carpeta de red. Vacío = dentro de la carpeta de datos.');
-  BackupPage.Add('Carpeta de respaldos (opcional):', False);
-  BackupPage.Add('Hora del respaldo (0 a 23):', False);
-  BackupPage.Add('Conservar respaldos (días):', False);
-  BackupPage.Values[0] := ExpandConstant('{param:RESPALDOS|}');
-  BackupPage.Values[1] := ExpandConstant('{param:HORARESPALDO|2}');
-  BackupPage.Values[2] := ExpandConstant('{param:DIASRESPALDO|30}');
+  BackupPage := CreateCustomPage(PlantPage.ID, 'Respaldos', 'Copia diaria de la base de datos y los archivos');
+  Intro := PageLabel(BackupPage, 0, 0, 416, 'SAMI guarda un respaldo cada día. Si la carpeta de datos está en esta PC, conviene ' +
+    'que los respaldos vayan a otra unidad o a una carpeta de red. Vacío = dentro de la carpeta de datos.');
+  WrapLabel(Intro, 416, 50);
+  PageLabel(BackupPage, 0, 58, 320, 'Carpeta de respaldos (opcional):');
+  BackupFolder := PageCombo(BackupPage, 0, 74, 316, True);
+  Browse := TNewButton.Create(BackupPage);
+  Browse.Parent := BackupPage.Surface;
+  Browse.Left := ScaleX(324);
+  Browse.Top := ScaleY(73);
+  Browse.Width := ScaleX(92);
+  Browse.Height := ScaleY(23);
+  Browse.Caption := 'Examinar…';
+  Browse.OnClick := @BackupBrowseClick;
+  BackupHint := PageLabel(BackupPage, 0, 102, 416, '');
+  WrapLabel(BackupHint, 416, 30);
+  BackupHint.Font.Color := clGray;
+  PageLabel(BackupPage, 0, 140, 180, 'Hora del respaldo:');
+  BackupHour := PageCombo(BackupPage, 0, 156, 120, False);
+  for I := 0 to 23 do
+    BackupHour.Items.Add(Format('%.2d:00', [I]));
+  I := StrToIntDef(Answer('HORARESPALDO', '2'), 2);
+  if (I < 0) or (I > 23) then
+    I := 2;
+  BackupHour.ItemIndex := I;
+  PageLabel(BackupPage, 210, 140, 200, 'Conservar respaldos (días):');
+  BackupDays := PageCombo(BackupPage, 210, 156, 120, True);
+  BackupDays.Items.Add('7');
+  BackupDays.Items.Add('15');
+  BackupDays.Items.Add('30');
+  BackupDays.Items.Add('60');
+  BackupDays.Items.Add('90');
+  BackupDays.Items.Add('180');
+  BackupDays.Items.Add('365');
+end;
+
+procedure FillPlant();
+{ Propone empresa, planta, correo y puertos con lo detectado (sólo donde aún no hay respuesta). }
+var
+  Mail, Dom, Site: String;
+begin
+  if not PlantAnswered then
+  begin
+    PlantAnswered := True;
+    PlantCompany.Text := Answer('EMPRESA', '');
+    PlantName.Text := Answer('PLANTA', '');
+    PlantEmail.Text := Answer('CORREO', '');
+  end;
+  if PlantFilled then
+    Exit;
+  LoadDetection(6000);
+  PlantFilled := DetectLoaded;
+  AddDetected(PlantCompany, 'company');
+  AddSuggestion(PlantCompany, WindowsOrganization());
+  UseFirst(PlantCompany);
+  AddDetected(PlantName, 'office');
+  Site := DetValue('site');
+  if (Site <> '') and (Pos('Default-First-Site', Site) = 0) then
+    AddSuggestion(PlantName, Site);
+  AddDetected(PlantName, 'city');
+  UseFirst(PlantName);
+  Mail := DetValue('mail');
+  if Pos('@', Mail) > 1 then
+  begin
+    Dom := Copy(Mail, Pos('@', Mail) + 1, MaxInt);
+    AddSuggestion(PlantEmail, 'mantenimiento@' + Dom);
+    AddSuggestion(PlantEmail, 'mtto@' + Dom);
+    AddSuggestion(PlantEmail, Mail);
+  end;
+  PlantEmail.Text := Answer('CORREO', '');  // sólo se sugiere: un correo equivocado rebotaría avisos
+  if Trim(PlantPort.Text) = '' then
+    PlantPort.Text := DetValue('port');
+  if Trim(PlantPort.Text) = '' then
+    PlantPort.Text := '5000';
+  if Trim(PlantHttps.Text) = '' then
+    PlantHttps.Text := DetValue('https');
+  if Trim(PlantHttps.Text) = '' then
+    PlantHttps.Text := '5443';
+  if (PlantCompany.Items.Count + PlantName.Items.Count + PlantEmail.Items.Count) > 0 then
+    PlantHint.Caption := 'Propuesto con tu cuenta de red y Windows. Cada lista tiene más opciones; también puedes escribir.'
+  else
+    PlantHint.Caption := 'Zona horaria, moneda y puertos se tomaron de esta PC.';
+end;
+
+procedure FillBackup();
+var
+  I, P1, P2, Shown: Integer;
+  Line, Drive, Free, Kind, Hint: String;
+begin
+  if not BackupAnswered then
+  begin
+    BackupAnswered := True;
+    BackupFolder.Text := Answer('RESPALDOS', '');
+    I := BackupDays.Items.IndexOf(Trim(Answer('DIASRESPALDO', '30')));
+    if I >= 0 then
+      BackupDays.ItemIndex := I
+    else
+      BackupDays.Text := Answer('DIASRESPALDO', '30');
+  end;
+  if BackupFilled then
+    Exit;
+  LoadDetection(3000);
+  Shown := 0;
+  BackupFilled := DetectLoaded;
+  Hint := '';
+  for I := 0 to GetArrayLength(Detected) - 1 do
+    if Pos('drive=', Detected[I]) = 1 then
+    begin
+      Line := Copy(Detected[I], 7, MaxInt);
+      P1 := Pos('|', Line);
+      Drive := Copy(Line, 1, P1 - 1);
+      Line := Copy(Line, P1 + 1, MaxInt);
+      P2 := Pos('|', Line);
+      Free := Copy(Line, 1, P2 - 1);
+      Kind := Copy(Line, P2 + 1, MaxInt);
+      AddSuggestion(BackupFolder, Drive + '\Respaldos SAMI');
+      Shown := Shown + 1;
+      if Shown <= 3 then
+      begin
+        if Hint <> '' then
+          Hint := Hint + ' · ';
+        Hint := Hint + Drive + ' ' + Free + ' GB';
+        if Kind = 'red' then
+          Hint := Hint + ' (red)';
+      end;
+    end;
+  if Hint <> '' then
+    BackupHint.Caption := 'Espacio libre en otras unidades: ' + Hint + '. Elige en la lista o usa Examinar.'
+  else
+    BackupHint.Caption := 'No se encontraron otras unidades: elige una carpeta de red con Examinar, o déjalo vacío.';
+end;
+
+procedure FillAdminGroups();
+begin
+  if not AdminAnswered then
+  begin
+    AdminAnswered := True;
+    AdminGroup.Text := Answer('GRUPOADMIN', '');
+  end;
+  if AdminFilled then
+    Exit;
+  LoadDetection(6000);
+  AdminFilled := DetectLoaded;
+  AddDetected(AdminGroup, 'group');
 end;
 
 function IntIn(const Text: String; Low, High: Integer): Boolean;
@@ -461,6 +790,8 @@ var
   Lines: TArrayOfString;
   Confirm: String;
 begin
+  FillPlant();   // instalación desatendida: también se propone con lo detectado
+  FillBackup();
   if PlantConfirm.Checked then Confirm := 'true' else Confirm := 'false';
   SetArrayLength(Lines, 10);
   Lines[0] := '# Datos de la planta capturados por el instalador (SAMI los aplica y borra este archivo)';
@@ -469,11 +800,81 @@ begin
   Lines[3] := 'company.maintenance_email=' + Trim(PlantEmail.Text);
   Lines[4] := 'timezone=' + ZoneCode();
   Lines[5] := 'currency=' + CurrencyCode();
-  Lines[6] := 'backup.folder=' + Trim(BackupPage.Values[0]);
-  Lines[7] := 'backup.hour=' + Trim(BackupPage.Values[1]);
-  Lines[8] := 'backup.retention_days=' + Trim(BackupPage.Values[2]);
+  Lines[6] := 'backup.folder=' + Trim(BackupFolder.Text);
+  Lines[7] := 'backup.hour=' + BackupHourValue();
+  Lines[8] := 'backup.retention_days=' + Trim(BackupDays.Text);
   Lines[9] := 'line_stops.require_confirmation=' + Confirm;
   SaveStringsToUTF8File(SettingsFile(), Lines, False);
+end;
+
+procedure WriteAnswersFile();
+{ Respuestas de esta instalación en la carpeta de datos: copiado junto al instalador, otra planta se instala igual. }
+var
+  F, Kind, Confirm: String;
+begin
+  FillAdminGroups();
+  ForceDirectories(GetDataDir(''));
+  F := GetDataDir('') + '\sami_respuestas.ini';
+  if IsServer() then Kind := 'server' else Kind := 'production';
+  if PlantConfirm.Checked then Confirm := 'si' else Confirm := 'no';
+  SetIniString('SAMI', 'TYPE', Kind, F);
+  SetIniString('SAMI', 'EMPRESA', Trim(PlantCompany.Text), F);
+  SetIniString('SAMI', 'PLANTA', Trim(PlantName.Text), F);
+  SetIniString('SAMI', 'CORREO', Trim(PlantEmail.Text), F);
+  SetIniString('SAMI', 'ZONA', ZoneCode(), F);
+  SetIniString('SAMI', 'MONEDA', CurrencyCode(), F);
+  SetIniString('SAMI', 'PUERTO', WebPort(), F);
+  SetIniString('SAMI', 'PUERTOHTTPS', HttpsPort(), F);
+  SetIniString('SAMI', 'RESPALDOS', Trim(BackupFolder.Text), F);
+  SetIniString('SAMI', 'HORARESPALDO', BackupHourValue(), F);
+  SetIniString('SAMI', 'DIASRESPALDO', Trim(BackupDays.Text), F);
+  SetIniString('SAMI', 'CONFIRMARPAROS', Confirm, F);
+  SetIniString('SAMI', 'GRUPOADMIN', Trim(AdminGroup.Text), F);
+end;
+
+procedure SetEnvValue(const Key, Value: String);
+{ Cambia o agrega una línea de sami.env conservando lo demás (sin BOM, como lo escribe SAMI). }
+var
+  Lines: TArrayOfString;
+  I, N: Integer;
+  Found: Boolean;
+begin
+  if not LoadStringsFromFile(EnvFile(), Lines) then
+    Exit;
+  Found := False;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Pos(Key + '=', Lines[I]) = 1 then
+    begin
+      Lines[I] := Key + '=' + Value;
+      Found := True;
+    end;
+  if not Found then
+  begin
+    N := GetArrayLength(Lines);
+    SetArrayLength(Lines, N + 1);
+    Lines[N] := Key + '=' + Value;
+  end;
+  SaveStringsToUTF8FileWithoutBOM(EnvFile(), Lines, False);
+end;
+
+function EdgePath(Param: String): String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe', '', Result) or
+     RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe', '', Result) then
+  begin
+    Result := RemoveQuotes(Result);
+    if FileExists(Result) then
+      Exit;
+  end;
+  Result := ExpandConstant('{commonpf32}\Microsoft\Edge\Application\msedge.exe');
+  if not FileExists(Result) then
+    Result := '';
+end;
+
+function ClientAppWindow(): Boolean;
+begin
+  Result := WizardIsTaskSelected('appwindow') and (EdgePath('') <> '');
 end;
 
 procedure InitializeWizard;
@@ -482,6 +883,8 @@ var
 begin
   ExistingConfig := FileExists(EnvFile());
   JoinExisting := False;
+  if not ExistingConfig then
+    StartDetection();
 
   UsePage := CreateCustomPage(wpSelectDir, '¿Dónde se va a usar SAMI?', 'Elige la opción que describe lo que necesitas. Se puede cambiar después.');
   AddUse(0, 0, 'En varias computadoras y celulares  (recomendado)',
@@ -516,6 +919,14 @@ begin
   LdapPage.Add('Nombre corto del dominio:', False);
   LdapPage.Add('Grupo de red cuyos miembros serán administradores (opcional):', False);
   FillLdapFromWindows();
+  // El grupo de administradores se elige de la lista de grupos de quien instala (o se escribe)
+  AdminGroup := TNewComboBox.Create(LdapPage);
+  AdminGroup.Parent := LdapPage.Edits[4].Parent;
+  AdminGroup.Left := LdapPage.Edits[4].Left;
+  AdminGroup.Top := LdapPage.Edits[4].Top;
+  AdminGroup.Width := LdapPage.Edits[4].Width;
+  AdminGroup.Style := csDropDown;
+  LdapPage.Edits[4].Visible := False;
 
   CreatePlantPages(LdapPage.ID);
 
@@ -559,6 +970,14 @@ procedure CurPageChanged(CurPageID: Integer);
 var
   S: String;
 begin
+  if CurPageID = LdapPage.ID then
+    FillAdminGroups();
+  if CurPageID = PlantPage.ID then
+    FillPlant();
+  if CurPageID = BackupPage.ID then
+    FillBackup();
+  if (CurPageID = ServicePage.ID) and (Trim(ServicePage.Values[0]) = '') and (Copy(GetDataDir(''), 1, 2) = '\\') then
+    ServicePage.Values[0] := GetEnv('USERDOMAIN') + '\' + GetUserNameString();
   if CurPageID = wpFinished then
   begin
     if not RunsSami() then
@@ -606,6 +1025,8 @@ begin
         JoinExisting := False; Result := False; Exit;
       end;
   end;
+  if CurPageID = LdapPage.ID then
+    LdapPage.Values[4] := Trim(AdminGroup.Text);
   if (CurPageID = LdapPage.ID) and ((Trim(LdapPage.Values[0]) = '') or (Trim(LdapPage.Values[1]) = '') or (Trim(LdapPage.Values[2]) = '')) then
   begin
     SuppressibleMsgBox('El servidor, la base y el sufijo son indispensables: sin ellos nadie podría entrar.', mbError, MB_OK, IDOK);
@@ -629,18 +1050,13 @@ begin
   end;
   if CurPageID = BackupPage.ID then
   begin
-    if not IntIn(BackupPage.Values[1], 0, 23) then
-    begin
-      SuppressibleMsgBox('La hora del respaldo va de 0 a 23 (por ejemplo 2 = 2:00 de la mañana).', mbError, MB_OK, IDOK);
-      Result := False; Exit;
-    end;
-    if not IntIn(BackupPage.Values[2], 1, 3650) then
+    if not IntIn(BackupDays.Text, 1, 3650) then
     begin
       SuppressibleMsgBox('Los días para conservar respaldos van de 1 a 3650.', mbError, MB_OK, IDOK);
       Result := False; Exit;
     end;
-    Dir := RemoveBackslashUnlessRoot(Trim(BackupPage.Values[0]));
-    BackupPage.Values[0] := Dir;
+    Dir := RemoveBackslashUnlessRoot(Trim(BackupFolder.Text));
+    BackupFolder.Text := Dir;
     if (Dir <> '') and ((not ForceDirectories(Dir)) or (not SaveStringToFile(Dir + '\.sami_write_test', 'ok', False))) then
     begin
       SuppressibleMsgBox('No se pudo guardar en ' + Dir + '. Elige otra carpeta o déjalo vacío.', mbError, MB_OK, IDOK);
@@ -665,7 +1081,7 @@ begin
   end;
   if (CurPageID = ServicePage.ID) and (Trim(ServicePage.Values[0]) <> '') and (ServicePage.Values[1] = '') then
   begin
-    SuppressibleMsgBox('Escribe la contraseña de esa cuenta.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('Escribe la contraseña de esa cuenta, o borra la cuenta si SAMI no debe arrancar al encender la PC.', mbError, MB_OK, IDOK);
     Result := False;
   end;
 end;
@@ -694,7 +1110,9 @@ begin
     if Trim(PlantCompany.Text) <> '' then
       Result := Result + Space + Trim(PlantCompany.Text) + ' ' + Trim(PlantName.Text) + NewLine;
     Result := Result + Space + 'Zona horaria ' + ZoneCode() + ' · moneda ' + CurrencyCode() + NewLine +
-      Space + 'Respaldo diario a las ' + Trim(BackupPage.Values[1]) + ':00, se conservan ' + Trim(BackupPage.Values[2]) + ' días' + NewLine;
+      Space + 'Respaldo diario a las ' + BackupHourValue() + ':00, se conservan ' + Trim(BackupDays.Text) + ' días' + NewLine;
+    if Trim(BackupFolder.Text) <> '' then
+      Result := Result + Space + 'Respaldos en ' + Trim(BackupFolder.Text) + NewLine;
     if PlantConfirm.Checked then
       Result := Result + Space + 'Paros de línea: los confirma un supervisor' + NewLine
     else
@@ -736,12 +1154,13 @@ var
   Lines: TArrayOfString;
   Path, Roles: String;
 begin
+  FillAdminGroups();  // desatendida: GRUPOADMIN de la línea de comandos o de sami_respuestas.ini
   Path := Trim(DataPage.Values[0]) + '\sami_shared.env';
   if FileExists(Path) then
     Exit;
   Roles := '';
-  if Trim(LdapPage.Values[4]) <> '' then
-    Roles := 'admin:' + Trim(LdapPage.Values[4]);
+  if Trim(AdminGroup.Text) <> '' then
+    Roles := 'admin:' + Trim(AdminGroup.Text);
   SetArrayLength(Lines, 13);
   Lines[0] := '# Configuración COMPARTIDA por todas las PCs de SAMI (generada por la primera instalación)';
   Lines[1] := 'LDAP_ENABLED=true';
@@ -816,6 +1235,11 @@ begin
       if not JoinExisting then
         WriteSharedEnv();
     end;
+    // Ventana propia (modo aplicación) o navegador: también al actualizar, según la casilla
+    if WizardIsTaskSelected('appwindow') then
+      SetEnvValue('VENTANA_APP', 'si')
+    else
+      SetEnvValue('VENTANA_APP', 'no');
 
     Exe := ExpandConstant('{app}\SAMI.exe');
     if not ExistingConfig then
@@ -825,6 +1249,7 @@ begin
     begin
       Params := '--init';
       WriteSettingsFile();
+      WriteAnswersFile();
       Params := Params + ' --ajustes "' + SettingsFile() + '"';
       if WizardIsTaskSelected('seeddata') then
         Params := Params + ' --seed "' + ExpandConstant('{app}\seed') + '"';

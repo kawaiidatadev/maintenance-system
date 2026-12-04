@@ -2,7 +2,8 @@
 
 Uso:
     SAMI.exe                    inicia el servidor (waitress) — lo usa la tarea programada
-    SAMI.exe --open             abre el navegador; si el servidor no corre, lo inicia en segundo plano
+    SAMI.exe --open             abre SAMI en su propia ventana (pantalla de arranque mientras inicia); si el
+                                servidor no corre, lo inicia en segundo plano. VENTANA_APP=no: navegador
     SAMI.exe --init             prepara la base de datos (sin usuarios: el primero que entra es administrador)
     SAMI.exe --init --ajustes F además aplica los datos de la planta del instalador (archivo clave=valor)
     SAMI.exe --check            valida configuración y conexión a la BD (diagnóstico)
@@ -303,7 +304,12 @@ def cmd_open():
         _alert(f'El puerto {port} lo está usando otra aplicación.\n'
                f'Cambia PORT en {os.path.join(os.environ.get("SAMI_LOCAL_DIR", ""), "sami.env")} y vuelve a abrir SAMI.')
         return 1
-    if not _is_listening(port):
+    ready = _is_listening(port)
+    # Ventana propia al instante (con la pantalla de arranque si el servidor aún no responde)
+    from sami_launcher import open_window
+    log = os.path.join(os.environ.get('SAMI_LOCAL_DIR', ''), 'logs', 'servidor.log')
+    opened = open_window(url, ready, log)
+    if not ready:
         # Producción: intentar la tarea programada; si no, iniciar el servidor como proceso propio
         if not _env_args():
             subprocess.run(['schtasks', '/Run', '/TN', 'SAMI Servidor'], capture_output=True,
@@ -320,7 +326,8 @@ def cmd_open():
                 if _is_listening(port):
                     break
                 time.sleep(1)
-    webbrowser.open(url)
+    if not opened:
+        webbrowser.open(url)
     return 0
 
 

@@ -171,3 +171,18 @@ Implementación: `app/blueprints/line_stops/catalog.py`, `causes.py`, `config_ro
 `app/services/install_settings.py` y `SAMI.exe --init --ajustes`. Columnas nuevas (sólo se agregan) en `line_stops`,
 `line_stop_members`, `area_responsibles`, `notification_rules`, `user_notification_preferences` y `notifications`;
 tablas nuevas `line_stop_causes`, `line_stop_positions`, `notification_digest_items`. Pruebas: `tests/test_v221.py`.
+
+## 2.22.0 · Instalador que propone las respuestas, listas desplegables y SAMI en su propia ventana
+Pedido: «implementar nuestro sistema de forma más autónoma, autorellenable, los campos de instalación y con listas
+dinámicas selectivas; técnicas como las de Discord, con una animación central de carga, y que se abra como si no
+usara el navegador».
+
+| Qué | Estado | Detalle |
+|---|---|---|
+| Respuestas propuestas | Hecho | `installer/detectar.ps1` corre en segundo plano al abrir el asistente (sólo lee; tiempo límite de 8 s): empresa, oficina, sitio, ciudad, correo y grupos de la cuenta de red; puertos libres; unidades con espacio libre. Zona horaria, moneda y organización salen del registro de Windows. |
+| Listas dinámicas | Hecho | Empresa, planta y correo son listas editables con lo detectado; grupo administrador elegido de los grupos de quien instala; respaldos con lista de unidades, Examinar…, hora 00–23 y días 7–365. El correo sólo se sugiere. |
+| Archivo de respuestas | Hecho | `sami_respuestas.ini` junto al instalador (prioridad: parámetro › ini › detectado › valor de siempre); la instalación deja uno en la carpeta de datos para replicarla en otra planta. |
+| Ventana propia | Hecho | `sami_launcher.py`: Edge o Chrome en modo aplicación, perfil propio en `%LOCALAPPDATA%\SAMI\ventana`, sin barra ni pestañas. Casilla en el instalador (`VENTANA_APP` en sami.env); sin navegador compatible usa el predeterminado como antes. |
+| Pantalla de arranque | Hecho | `app/static/splash/index.html`: logotipo animado al centro, pasos del arranque, consejos que rotan y barra de progreso; cambia sola a SAMI cuando el servidor responde; a los 75 s ofrece Reintentar y la ruta de la bitácora. No usa internet y respeta «reducir movimiento». La animación de carga dentro de SAMI ya existía y se conserva. |
+
+Pruebas: `tests/test_v222.py`.

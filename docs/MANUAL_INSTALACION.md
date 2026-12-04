@@ -92,6 +92,49 @@ SAMI_Setup_2.21.0.exe /VERYSILENT /TYPE=server /EMPRESA="Mi empresa" /PLANTA="Pl
 Desatendido: `unins000.exe /VERYSILENT` conserva todo; `/PURGE=config` borra la configuración de esta PC y
 `/PURGE=all` borra también los datos.
 
+## 5.1 Respuestas propuestas, listas y ventana propia (2.22)
+
+**El asistente propone las respuestas.** Mientras se contestan las primeras páginas, el instalador revisa (sólo
+lectura, sin enviar nada fuera de la red) la cuenta de red de quien instala, la configuración de Windows y esta PC:
+
+| Campo | De dónde se propone |
+|---|---|
+| Empresa, planta | Directorio de la empresa (empresa, oficina, sitio, ciudad) o la organización registrada en Windows |
+| Correo de mantenimiento | Se **sugieren** `mantenimiento@` y `mtto@` con el dominio del correo de quien instala; no se elige solo |
+| Zona horaria, moneda | Zona horaria y país de la configuración regional de Windows |
+| Puertos | El primero libre (5000, 5050, 5070… y 5443, 5453…) |
+| Grupo administrador | Lista de los grupos de red de quien instala (también se puede escribir) |
+| Carpeta de respaldos | Lista con las otras unidades de la PC y de red, con su espacio libre, y botón **Examinar…** |
+| Hora y días de respaldo | Listas (00:00–23:00; 7, 15, 30, 60, 90, 180 o 365 días) |
+| Cuenta de arranque | `DOMINIO\usuario` de quien instala, si la carpeta de datos está en la red |
+
+Todo se puede cambiar antes de seguir. Sin dominio o sin respuesta en 8 segundos, simplemente no se propone nada.
+
+**Instalar varias plantas igual.** Al terminar, el instalador deja `sami_respuestas.ini` en la carpeta de datos
+(sin contraseñas). Copiado junto a `SAMI_Setup_X.exe`, la siguiente instalación toma esas respuestas. Orden de
+prioridad: parámetro de la línea de comandos › `sami_respuestas.ini` › lo detectado › el valor de siempre.
+
+```
+[SAMI]
+TYPE=server
+EMPRESA=Mi empresa
+PLANTA=Planta Norte
+ZONA=America/Monterrey
+MONEDA=MXN
+DIASRESPALDO=30
+GRUPOADMIN=Mantenimiento-Admins
+```
+
+**SAMI en su propia ventana.** La casilla «Abrir SAMI en su propia ventana» (marcada) hace que el acceso directo
+abra SAMI como una aplicación: sin barra de direcciones ni pestañas, con su ícono en la barra de tareas y un
+perfil propio que no se mezcla con el navegador de la persona. Usa Edge (viene con Windows) o Chrome. Mientras el
+servidor arranca se ve una pantalla de carga animada que cambia sola a SAMI en cuanto responde; si tarda más de
+75 segundos ofrece «Reintentar» y dice dónde está la bitácora.
+
+Para volver al navegador de siempre en una PC: `VENTANA_APP=no` en `%LOCALAPPDATA%\SAMI\sami.env` (o reinstalar
+con la casilla desmarcada). En los accesos directos de otras PCs («Sólo un acceso directo»), la ventana propia
+usa Edge; si no está, se crea el acceso de siempre que abre el navegador.
+
 ## 6. Respaldos y restablecer a cero
 
 - **Automático** diario (02:00 por defecto) en `respaldos\`, lo hace la PC líder. Retención configurable.

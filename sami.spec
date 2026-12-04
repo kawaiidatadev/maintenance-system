@@ -4,7 +4,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy
 
 hidden = (collect_submodules('app') + collect_submodules('waitress') + collect_submodules('ldap3') + collect_submodules('cheroot')
           + collect_submodules('pymysql') + collect_submodules('apscheduler') + collect_submodules('anthropic')
-          + ['sqlalchemy.dialects.sqlite', 'sqlalchemy.dialects.mysql', 'logging.handlers', 'config', 'data_paths'])
+          + ['sqlalchemy.dialects.sqlite', 'sqlalchemy.dialects.mysql', 'logging.handlers', 'config', 'data_paths',
+             'sami_launcher'])
 
 datas = [
     ('app/templates', 'app/templates'),
@@ -13,6 +14,7 @@ datas = [
     ('app/static/js', 'app/static/js'),
     ('app/static/img', 'app/static/img'),
     ('app/static/vendor', 'app/static/vendor'),
+    ('app/static/splash', 'app/static/splash'),     # pantalla de arranque de la ventana propia (v2.22)
     ('app/static/favicon.ico', 'app/static'),
     ('app/roadmap/templates', 'app/roadmap/templates'),
     ('logo.ico', '.'),
