@@ -503,8 +503,8 @@ def supervisor_decision(line_stop_id, user_id, is_real, comment):
 
     if line_stop.status != LineStopStatus.PENDING:
         raise ValueError("El evento ya ha sido procesado")
-    if ls_role(user) != 'supervisor':
-        raise PermissionError("Solo los supervisores pueden tomar esta decisión")
+    if ls_role(user) not in ('supervisor', 'manager', 'admin'):
+        raise PermissionError("Solo supervisión, gerencia o administración pueden tomar esta decisión")
 
     line_stop.supervisor_decision = is_real
     line_stop.supervisor_comment = comment
@@ -619,8 +619,8 @@ def manager_decision(line_stop_id, user_id, is_real, comment):
 
     if line_stop.status != LineStopStatus.CONFIRMED:
         raise ValueError("El evento debe estar confirmado por supervisor")
-    if ls_role(user) != 'manager':
-        raise PermissionError("Solo los gerentes pueden tomar esta decisión")
+    if ls_role(user) not in ('manager', 'admin'):
+        raise PermissionError("Solo gerencia o administración pueden tomar esta decisión")
 
     line_stop.manager_decision = is_real
     line_stop.manager_comment = comment

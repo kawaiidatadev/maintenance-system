@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f4e78"><meta name="referrer" content="no-referrer">
+<title>Celular vinculado · SAMI</title>
+<link rel="manifest" href="{{ url_for('movil.manifest') }}">
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#f3f6f9;color:#1d2733}.box{max-width:520px;margin:2rem auto;background:#fff;border:1px solid #d6dde5;border-radius:.8rem;padding:1.2rem}
+h1{font-size:1.2rem;color:#1f4e78}.btn{display:block;text-align:center;background:#1f4e78;color:#fff;border-radius:.55rem;padding:.8rem;text-decoration:none;font-weight:600;margin-top:1rem}</style>
+</head>
+<body>
+<div class="box">
+  <h1>✅ Celular vinculado</h1>
+  <p>Este celular quedó ligado a <b>{{ device.user.full_name or device.user.username }}</b>. El código QR ya no sirve para otro equipo.</p>
+  <p>Para tenerla como app: en el menú del navegador elige <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>.</p>
+  <p id="status">Guardando la vinculación en el celular…</p>
+  <a class="btn" href="{{ url_for('movil.app_shell') }}" id="go">Abrir la app</a>
+</div>
+<script src="{{ url_for('static', filename='movil/core.js', v=app_version) }}"></script>
+<script>
+(function () {
+    var key = {{ key|tojson }};
+    SAMI_CORE.set('deviceKey', key).then(function () {
+        return SAMI_CORE.set('work', null);
+    }).then(function () {
+        document.getElementById('status').textContent = 'Listo. Abriendo la app…';
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register({{ url_for('movil.service_worker')|tojson }}, {scope: {{ url_for('movil.app_shell')|tojson }}}).catch(function () {});
+        }
+        setTimeout(function () { location.replace({{ url_for('movil.app_shell')|tojson }}); }, 1200);
+    }).catch(function () {
+        document.getElementById('status').textContent = 'El navegador no permitió guardar datos (¿modo incógnito?). Ábrelo en una ventana normal y pide un QR nuevo.';
+    });
+})();
+</script>
+</body>
+</html>

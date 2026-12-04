@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Otros equipos y celular{% endblock %}
 {% block content %}
-<h2 class="mb-3"><i class="fas fa-mobile-screen me-2"></i>Abrir SAMI en otro equipo</h2>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto"><i class="fas fa-mobile-screen me-2"></i>Abrir SAMI en otro equipo</h2>
+  {% if current_user.role in ('admin', 'supervisor') %}<a class="btn btn-outline-primary" href="{{ url_for('movil.pair') }}"><i class="fas fa-qrcode me-1"></i>App del técnico: vincular celular</a>{% endif %}
+</div>
 <div class="row g-3">
     <div class="col-lg-6">
         <div class="card h-100"><div class="card-body">

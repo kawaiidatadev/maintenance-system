@@ -57,7 +57,7 @@
                 <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='prioridad', tipo='work_order', id=record.id) }}"><i class="fas fa-sort-amount-down me-1"></i>Asignar prioridad</a>
                 <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='causa_fallo', tipo='work_order', id=record.id) }}"><i class="fas fa-microscope me-1"></i>Causa del fallo</a>
                 <a class="btn btn-sm btn-outline-primary" href="{{ url_for('metodo.diagram', key='necesidad_analisis', tipo='work_order', id=record.id) }}"><i class="fas fa-search-plus me-1"></i>¿Requiere análisis?</a>
-                <a class="btn btn-sm btn-primary" href="{{ record_url }}"><i class="fas fa-clipboard-list me-1"></i>Ir a la OT</a>
+                <a class="btn btn-sm btn-primary" href="{{ record_url }}{{ '&' if '?' in record_url else '?' }}guia=auto" title="Abre la OT con el formulario pendiente iluminado"><i class="fas fa-hand-pointer me-1"></i>Ir a la OT y completar el punto actual</a>
             </div>
             {% else %}
             <div class="text-muted">Elige una OT arriba para ver en qué punto del flujo está. Sin OT, el diagrama muestra el proceso completo.</div>

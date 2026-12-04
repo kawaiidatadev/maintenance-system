@@ -104,6 +104,9 @@ EVENTS = [
     Event('line_stop_position_escalation', 'paros', 'Escalamiento por puesto',
           'Un paro sigue abierto el tiempo configurado para un puesto (Paros de línea › Puestos y causas).',
           'Personas del puesto (y de sus áreas)', repeat_hours=24, recipients_fixed=True),
+    Event('line_stop_manual_escalation', 'paros', 'Aviso al siguiente nivel',
+          'Alguien pulsó «Notificar al siguiente nivel» en un paro: avisa al puesto superior de la jerarquía.',
+          'Personas del siguiente puesto (y de sus áreas)', recipients_fixed=True),
     Event('custom_alert', 'paros', 'Alerta personalizada de paros', 'Se cumplió una alerta configurada en Paros › Alertas.',
           'Destinatarios de la alerta', recipients_fixed=True),
     # --- Inventario y compras

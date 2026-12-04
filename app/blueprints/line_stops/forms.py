@@ -18,15 +18,16 @@ class LineStopForm(FlaskForm):
 
 
 class SupervisorDecisionForm(FlaskForm):
-    """Formulario para que el supervisor decida sobre un paro"""
-    is_real = BooleanField('Confirmar que es un paro real', validators=[DataRequired()])
-    comment = TextAreaField('Comentario', validators=[DataRequired(), Length(max=500)])
+    """Decisión del supervisor: botones «Aceptar paro» / «Descartar» (v2.23; antes una casilla obligatoria que
+    impedía descartar). El comentario se pide sólo al descartar."""
+    is_real = BooleanField('Confirmar que es un paro real', validators=[Optional()])
+    comment = TextAreaField('Comentario', validators=[Optional(), Length(max=500)])
 
 
 class ManagerDecisionForm(FlaskForm):
-    """Formulario para que el gerente decida sobre un paro"""
-    is_real = BooleanField('Confirmar que es un paro real', validators=[DataRequired()])
-    comment = TextAreaField('Comentario', validators=[DataRequired(), Length(max=500)])
+    """Decisión del gerente (mismos botones)."""
+    is_real = BooleanField('Confirmar que es un paro real', validators=[Optional()])
+    comment = TextAreaField('Comentario', validators=[Optional(), Length(max=500)])
 
 
 class ResolveForm(FlaskForm):

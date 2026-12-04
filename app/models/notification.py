@@ -22,8 +22,49 @@ class Notification(db.Model):
         self.is_read = True
         db.session.commit()
 
+    @property
+    def local_link(self):
+        """El enlace como ruta de SAMI («/line-stops/5»): sin el equipo ni el puerto de quien lo creó (v2.23)."""
+        return local_link(self.link)
+
     def __repr__(self):
         return f'<Notification {self.title}>'
+
+
+def local_link(link):
+    """Convierte un enlace guardado en una ruta de esta misma aplicación.
+
+    Los avisos guardan el enlace completo de quien los generó (``http://localhost:5000/...`` desde el programador de
+    tareas, ``https://SERVIDOR:5443/...`` desde otra PC). Abierto desde otro puerto, entorno o equipo llevaba a otro
+    lado. Si la ruta existe en SAMI se usa sólo la ruta; un enlace de otro sitio se respeta tal cual."""
+    from urllib.parse import urlsplit
+    if not link:
+        return None
+    link = str(link).strip()
+    if link.startswith('/') and not link.startswith('//'):
+        return link
+    parts = urlsplit(link)
+    if parts.scheme not in ('http', 'https') or not parts.netloc:
+        return None                       # javascript:, mailto:, rutas raras: no se abren desde un aviso
+    path = (parts.path or '/') + (f'?{parts.query}' if parts.query else '') + (f'#{parts.fragment}' if parts.fragment else '')
+    try:
+        from flask import current_app, request
+        from werkzeug.exceptions import MethodNotAllowed, NotFound
+        from werkzeug.routing import RequestRedirect
+        root = request.script_root if request else ''
+        bare = parts.path[len(root):] if root and parts.path.startswith(root) else parts.path
+        try:
+            current_app.url_map.bind('localhost').match(bare or '/')
+            return path
+        except (RequestRedirect, MethodNotAllowed):
+            return path
+        except NotFound:
+            host = (parts.hostname or '').lower()
+            if host in ('localhost', '127.0.0.1', '::1') or host == (request.host.split(':')[0].lower() if request else ''):
+                return path
+            return link
+    except RuntimeError:                  # fuera de una petición
+        return path
 
 
 class NotificationDigestItem(db.Model):

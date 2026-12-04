@@ -272,6 +272,8 @@ def create_app(config_class=None):
     app.register_blueprint(personal_bp)            # costos de personal (nómina)
     from app.blueprints.compras import compras_bp
     app.register_blueprint(compras_bp)             # proveedores, órdenes de compra y presupuesto
+    from app.blueprints.movil import movil_bp
+    app.register_blueprint(movil_bp)               # app del técnico para celular (v2.23)
     from app.blueprints.epp import epp_bp
     app.register_blueprint(epp_bp)                 # equipo de protección personal
     from app.blueprints.capacitacion import capacitacion_bp
@@ -309,6 +311,16 @@ def create_app(config_class=None):
     from app.services.num_words import amount_words as _amount_words, quantity_words as _quantity_words
     app.jinja_env.globals['en_letras'] = _amount_words          # monto en letras: en_letras(1250.5, 'MXN')
     app.jinja_env.globals['cantidad_en_letras'] = _quantity_words
+
+    def _money_words_attrs():
+        """Atributos del <body> para que money.js escriba en letra los importes que se muestran (v2.23)."""
+        try:
+            from app.core.settings_schema import cfg
+            from app.services.money import base_code
+            return {'base': base_code(), 'tables': '1' if cfg('money.words_in_tables') else '0'}
+        except Exception:   # noqa: BLE001
+            return {'base': 'MXN', 'tables': '1'}
+    app.jinja_env.globals['money_words_attrs'] = _money_words_attrs
     def _stock_class_info():
         from app.blueprints.metodo.services import STOCK_CLASSES, STOCK_CLASS_HELP
         return {'classes': STOCK_CLASSES, 'help': STOCK_CLASS_HELP}

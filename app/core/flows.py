@@ -115,8 +115,91 @@ def _who(entity, record):
     return None
 
 
+def _guide_url(url, selector):
+    from urllib.parse import quote
+    return f'{url}{"&" if "?" in url else "?"}guia={quote(selector)}'
+
+
+def _guides(entity, record):
+    """Qué iluminar para completar cada paso (v2.23).
+
+    {paso: {'here': selector en esta misma página, 'go': página donde se hace (con ?guia=campos), 'hint': texto}}.
+    Los selectores usan la URL real de cada formulario (url_for), así no dependen del diseño de la página."""
+    from flask import url_for
+    g = {}
+    try:
+        if entity == 'work_order':
+            edit = url_for('work_orders.edit_order', id=record.id)
+            complete = url_for('work_orders.complete_order', id=record.id)
+            g['asignar'] = {'go': _guide_url(edit, '[name="assigned_to_id"], [name="priority_level"]'),
+                            'hint': 'Elige técnico y prioridad en la edición de la OT.'}
+            g['iniciar'] = {'here': f'form[action="{url_for("work_orders.start_order", id=record.id)}"]',
+                            'hint': 'Botón «Iniciar OT».'}
+            g['ejecutar'] = {'here': f'a[href="{complete}"]',
+                             'go': _guide_url(complete, '#work_performed, #resolution, #root_cause, #labor_hours, #downtime_hours'),
+                             'hint': 'Registra lo hecho: trabajo realizado, causa, horas y resolución.'}
+            g['validar'] = {'here': '[data-bs-target="#closeOrderModal"]', 'hint': 'Revisa y cierra la OT (o devuélvela con motivo).'}
+        elif entity == 'incident':
+            g['revisar'] = {'here': f'form[action="{url_for("incidents.update", id=record.id)}"]',
+                            'hint': 'Clasifica el aviso: prioridad y categoría.'}
+            g['decidir'] = {'here': f'form[action="{url_for("incidents.convert", id=record.id)}"], '
+                                    f'form[action="{url_for("incidents.change_status", id=record.id)}"]',
+                            'hint': 'Conviértelo en OT o ciérralo/descártalo con motivo.'}
+        elif entity == 'line_stop':
+            g['confirma'] = {'here': '#decision', 'hint': 'Aceptar o descartar el paro (o avisar al siguiente nivel).'}
+            g['gerencia'] = {'here': '#decision', 'hint': 'Revisión de gerencia del paro confirmado.'}
+            g['resolver'] = {'here': '#finalizar', 'hint': 'Registra la resolución para reanudar la línea.'}
+        elif entity == 'purchase':
+            status = url_for('compras.order_status', po_id=record.id)
+            g['borrador'] = {'here': f'form[action="{status}"]', 'hint': 'Completa las partidas y envía la solicitud.'}
+            g['autoriza'] = {'here': f'form[action="{status}"]', 'hint': 'Autoriza y ordena al proveedor, o cancela con motivo.'}
+            g['recibir'] = {'here': f'form[action="{url_for("compras.order_receive", po_id=record.id)}"]',
+                            'hint': 'Captura lo recibido de cada partida.'}
+    except Exception:   # noqa: BLE001 - sin contexto de petición no hay guía
+        return {}
+    return g
+
+
+def _sources(entity, record):
+    """De dónde salió el dato de cada paso hecho: el documento de origen o el renglón del historial (v2.23)."""
+    from flask import url_for
+    src = {}
+    try:
+        if entity == 'work_order':
+            origin = None
+            try:
+                from app.blueprints.incidents.models import Incident
+                inc = Incident.query.filter_by(work_order_id=record.id).first()
+                origin = url_for('incidents.view', id=inc.id) if inc else None
+            except Exception:   # noqa: BLE001
+                origin = None
+            if origin is None:
+                try:
+                    from app.blueprints.line_stops.models import LineStop
+                    stop = LineStop.query.filter_by(work_order_id=record.id).first()
+                    origin = url_for('line_stops.detail', id=stop.id) if stop else None
+                except Exception:   # noqa: BLE001
+                    origin = None
+            if origin:
+                src['reporte'] = origin
+        elif entity == 'incident' and getattr(record, 'work_order_id', None):
+            src['convertido'] = url_for('work_orders.view_order', id=record.work_order_id)
+        elif entity == 'line_stop':
+            if getattr(record, 'incident_id', None):
+                src['reporte'] = url_for('incidents.view', id=record.incident_id)
+            if getattr(record, 'work_order_id', None):
+                src['resolver'] = src['resuelto'] = url_for('work_orders.view_order', id=record.work_order_id)
+        elif entity == 'purchase' and getattr(record, 'work_order_id', None):
+            src['borrador'] = url_for('work_orders.view_order', id=record.work_order_id)
+    except Exception:   # noqa: BLE001
+        return {}
+    return src
+
+
 def build(entity, record):
     flow = FLOWS[entity]
+    guides = _guides(entity, record)
+    sources = _sources(entity, record)
     parallel = set()
     if entity == 'work_order':
         done, current, taken, skipped = _WO.get(record.status, ([], None, {}, []))
@@ -156,7 +239,9 @@ def build(entity, record):
             nodes.append({'id': nid, 'col': col, 'text': text, 'kind': kind, 'state': state,
                           'state_text': {'current': 'Paso actual', 'done': 'Hecho', 'skipped': 'Fuera del camino', 'next': 'Siguiente',
                                          'parallel': 'Pendiente · en paralelo'}[state],
-                          'outs': [(o, dest, taken.get(nid) == dest) for o, dest in outs]})
+                          'outs': [(o, dest, taken.get(nid) == dest) for o, dest in outs],
+                          'guide': guides.get(nid) if state in ('current', 'parallel') else None,
+                          'source': sources.get(nid) if state == 'done' else None})
         lanes.append({'key': key, 'name': name, 'hint': hint, 'nodes': nodes,
                       'turn': key == next((n[1] for n in flow['nodes'] if n[0] == current), None)})
     result = titles.get(done[-1]) if not current and done else None

@@ -135,6 +135,28 @@ Para volver al navegador de siempre en una PC: `VENTANA_APP=no` en `%LOCALAPPDAT
 con la casilla desmarcada). En los accesos directos de otras PCs («Sólo un acceso directo»), la ventana propia
 usa Edge; si no está, se crea el acceso de siempre que abre el navegador.
 
+## 5.2 App del técnico en el celular (2.23)
+
+**Requisitos.** SAMI abierto a la red de la planta (menú de usuario › *Otros equipos y celular*, modo «red», con
+conexión cifrada) y celulares Android con Chrome conectados a la misma red (WiFi de la planta).
+
+**Una vez por celular: certificado.** En *App del técnico: vincular celular* aparece el QR del certificado. El
+técnico lo lee, descarga «SAMI-autoridad-local.crt» y lo instala en *Ajustes › Seguridad › Cifrado y credenciales ›
+Instalar un certificado › Certificado de CA*. Sin este paso el navegador no guarda la app para trabajar sin red.
+
+**Vincular.** El supervisor elige al técnico y genera el QR de vinculación: sirve **una sola vez** y vence en 10
+minutos (*Configuración › App del técnico (celular)*). El técnico lo lee con la cámara; el celular queda ligado a su cuenta y
+ofrece «Instalar app». Si el celular se pierde, se **desvincula** en la misma página.
+
+**Trabajo sin red.** La app guarda en el celular las órdenes asignadas, los preventivos de los próximos 7 días y la
+lista de equipos. Todo lo capturado (iniciar/terminar una orden, preventivo con mediciones y fotos, aviso de falla)
+queda en *Envíos*. En cuanto el celular vuelve a la red de la planta se envía solo (también con «Enviar ahora»).
+Reenviar nunca duplica. Si algo cambió mientras tanto (la orden la cerró otra persona, el equipo pide QR en sitio o
+bloqueo LOTO), el envío queda como **conflicto** con el motivo, para resolverlo o descartarlo.
+
+**Certificado nuevo en 2.23.** Al actualizar, SAMI reemplaza su certificado propio por uno firmado con la autoridad
+local: las PC que ya habían aceptado el aviso del navegador lo verán una vez más.
+
 ## 6. Respaldos y restablecer a cero
 
 - **Automático** diario (02:00 por defecto) en `respaldos\`, lo hace la PC líder. Retención configurable.

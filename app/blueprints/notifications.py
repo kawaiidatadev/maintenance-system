@@ -30,6 +30,19 @@ def mark_read(id):
     return redirect(request.referrer or url_for('notifications.index'))
 
 
+@notifications_bp.route('/abrir/<int:id>')
+@login_required
+def open_notification(id):
+    """Clic en un aviso: lo marca como leído y abre su registro en ESTA misma SAMI (mismo equipo y puerto)."""
+    notif = Notification.query.get_or_404(id)
+    if notif.user_id != current_user.id:
+        flash('No tienes permiso', 'danger')
+        return redirect(url_for('notifications.index'))
+    if not notif.is_read:
+        notif.mark_as_read()
+    return redirect(notif.local_link or url_for('notifications.index'))
+
+
 @notifications_bp.route('/api/recent')
 @login_required
 def api_recent_notifications():
@@ -45,7 +58,7 @@ def api_recent_notifications():
                 'id': n.id,
                 'title': n.title,
                 'message': n.message[:80] if n.message else '',
-                'link': n.link,
+                'link': url_for('notifications.open_notification', id=n.id) if n.link else None,
                 'time_ago': time_ago(n.created_at),
                 'is_read': n.is_read,
                 'event_type': n.rule.event_type if n.rule else None

@@ -186,3 +186,24 @@ usara el navegador».
 | Pantalla de arranque | Hecho | `app/static/splash/index.html`: logotipo animado al centro, pasos del arranque, consejos que rotan y barra de progreso; cambia sola a SAMI cuando el servidor responde; a los 75 s ofrece Reintentar y la ruta de la bitácora. No usa internet y respeta «reducir movimiento». La animación de carga dentro de SAMI ya existía y se conserva. |
 
 Pruebas: `tests/test_v222.py`.
+
+## 2.23.0 · PDF completos, importes en letra, avisos que abren bien, recorridos que guían, paros con decisión, app del técnico y varias ventanas
+Pedido: revisar el formato y el contenido de cada PDF (relaciones y decisiones que ya maneja el sistema), verificar
+importes, moneda y conversión, escribir en letra toda cantidad de dinero, corregir los avisos que «mandan a otros
+puertos», dar dinamismo a los recorridos, hacer visible el botón para aceptar un paro y avisar al siguiente nivel,
+la app para Android de los técnicos (QR de un solo uso, trabajo sin red y sincronización al volver a la red) y abrir
+SAMI maximizado y en varias ventanas.
+
+| Qué | Estado | Detalle |
+|---|---|---|
+| PDF con relaciones y decisiones | Hecho | `app/services/pdf_sections.py` (bloques comunes): recorrido del proceso con la etapa actual, decisiones con quién, cuándo y comentario, firmas por rol. Se aplica a OT correctiva y preventiva, servicio externo, paro de línea, aviso, bloqueo LOTO, análisis de falla y plan de mantenimiento. Nuevo PDF de **orden de compra** (`purchase_pdf.py`, botón en la orden). Acentos y «ñ» correctos (windows-1252). |
+| Importes y moneda | Hecho | Cada importe lleva su código de moneda (MXN, USD, EUR…), su equivalente en la moneda base con el tipo de cambio usado y el **importe en letra** («mil dólares 00/100 USD»). IVA configurable (`money.tax_rate`, 16 % por omisión; 0 = sin desglose). El plan de mantenimiento suma el costo estimado de refacciones por grupo y moneda. |
+| Importes en letra en pantalla | Hecho | `money.js` escribe en letra, debajo, cualquier importe que se muestre (tarjetas, totales, fichas). En tablas se puede apagar con `money.words_in_tables`. |
+| Avisos | Hecho | Al dar clic, el aviso abre `/notifications/abrir/<id>`: se marca leído y lleva a la pantalla correcta del **mismo** SAMI (antes podía llevar a otra dirección o puerto guardado en el enlace). |
+| Recorridos dinámicos | Hecho | En los diagramas de flujo, un paso terminado lleva a su dato de origen; el paso actual lleva a la pantalla donde se completa, hace scroll, ilumina el botón o campo y pone el cursor en el primer campo vacío (`static/js/flowguide.js`, `?guia=`). Botones «Completar el paso actual» y «Llévame a lo que falta». |
+| Paros de línea | Hecho | Panel «Decisión» visible arriba en el detalle: Aceptar o descartar con comentario y **Avisar al siguiente nivel** de la jerarquía; la lista tiene el botón «Aceptar»/«Confirmar» que lleva directo a ese panel. El siguiente aviso automático se muestra con su hora. |
+| App del técnico (Android) | Hecho | App instalable desde el navegador del celular (PWA, `/movil/`). Un supervisor genera en SAMI un **QR de un solo uso** (vence en 10 min, configurable). Funciona **sin red**: órdenes asignadas, preventivos con su lista, mediciones, fotos, consumo de refacciones, EPP y avisos de falla. Al volver a la red de la planta envía solo lo pendiente; cada envío se aplica una sola vez y pasa por las mismas reglas que la pantalla (LOTO, QR en sitio, EPP, mediciones). Lo que ya no aplica queda como «conflicto» para revisarlo. Celulares vinculados y desvinculación en **App del técnico: vincular celular**. |
+| Certificado para celulares | Hecho | SAMI crea una autoridad local (`tls/sami-ca.crt`) y con ella firma su certificado; cada celular la instala una vez (QR en la misma página). Si la IP del servidor cambia, el certificado se renueva con la misma autoridad. Los certificados propios de versiones anteriores se regeneran solos al primer arranque. Si la empresa definió `SSL_CERT`/`SSL_KEY`, se usan esos y no se instala nada. |
+| Ventana maximizada y varias ventanas | Hecho | La ventana de SAMI abre maximizada; con `VENTANA_APP=completa` abre en pantalla completa, sin bordes (F11 o el botón alterna). Botón «Nueva ventana» (barra superior) abre otra ventana de SAMI; se pueden tener varias a la vez. |
+
+Pruebas: `tests/test_v223.py`, `tests/test_movil.py`.

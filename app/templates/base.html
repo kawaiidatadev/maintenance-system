@@ -236,7 +236,8 @@
 </head>
 
 {% from '_sami_mark.html' import sami_mark %}
-<body class="{{ 'sami-window' if sami_window }}{{ ' sami-simple-mode' if sami_simple and not sami_window }}">
+{% set _mw = money_words_attrs() %}
+<body class="{{ 'sami-window' if sami_window }}{{ ' sami-simple-mode' if sami_simple and not sami_window }}" data-money-base="{{ _mw.base }}" data-money-table-words="{{ _mw.tables }}">
 {% if not sami_window %}
 <header class="sami-top" id="samiTop">
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark" aria-label="Navegación principal">
@@ -282,6 +283,10 @@
                         </form>
                     </li>
                     {% if sami_simple and request.endpoint != 'sencillo.index' %}<li class="nav-item"><a class="btn btn-outline-light btn-sm me-lg-2" href="{{ url_for('sencillo.index') }}"><i class="fas fa-house me-1"></i>Inicio sencillo</a></li>{% endif %}
+                    {% if not sami_window %}
+                    <li class="nav-item"><button type="button" class="btn nav-link" id="samiNewWindow" title="Abrir otra ventana de SAMI para trabajar en dos cosas a la vez" aria-label="Nueva ventana"><i class="fas fa-window-restore"></i><span class="d-lg-none ms-2">Nueva ventana</span></button></li>
+                    <li class="nav-item"><button type="button" class="btn nav-link" id="samiFullscreen" title="Pantalla completa, sin bordes (F11)" aria-label="Pantalla completa"><i class="fas fa-expand"></i><span class="d-lg-none ms-2">Pantalla completa</span></button></li>
+                    {% endif %}
                     <li class="nav-item"><button type="button" class="btn nav-link" id="samiHelpToggle" aria-pressed="true"><i class="fas fa-circle-question"></i><span class="d-lg-none ms-2">Explicaciones</span></button></li>
                     {% include '_env_selector.html' %}
                     {% include '_theme_toggle.html' %}
@@ -356,7 +361,7 @@
                                                 <div class="notification-title">{{ notif.title }}</div>
                                                 <div class="notification-meta">
                                                     {% if notif.link %}
-                                                        <a href="{{ notif.link }}" class="text-decoration-none">
+                                                        <a href="{{ url_for('notifications.open_notification', id=notif.id) }}" class="text-decoration-none">
                                                             {{ notif.message[:60] }}{% if notif.message|length > 60 %}...{% endif %}
                                                         </a>
                                                     {% else %}
@@ -409,6 +414,9 @@
                             <li><a class="dropdown-item" href="{{ url_for('auth.devices') }}">
                                 <i class="fas fa-mobile-screen me-2"></i> Otros equipos y celular
                             </a></li>
+                            {% if current_user.role in ('admin', 'supervisor') or has_perm('work_orders', 'aprobar') %}<li><a class="dropdown-item" href="{{ url_for('movil.pair') }}">
+                                <i class="fas fa-qrcode me-2"></i> App del técnico: vincular celular
+                            </a></li>{% endif %}
                             {% if sami_assistant %}<li><a class="dropdown-item" href="#" id="samiAssistantToggle" data-no-window>
                                 <i class="fas fa-robot me-2"></i> <span>Ocultar el asistente</span>
                             </a></li>{% endif %}
@@ -706,7 +714,7 @@
                                                 ${n.link ? `<a href="${n.link}" class="text-decoration-none">${escapeHtml(n.message)}</a>` : escapeHtml(n.message)}
                                             </div>
                                             <small class="text-muted">${n.time_ago}</small>
-                                            ${!n.is_read ? `<a href="/notifications/mark_read/${n.id}" class="ms-2 text-muted small">Marcar leída</a>` : ''}
+                                            ${!n.is_read ? `<a href="{{ url_for('notifications.index') }}mark_read/${n.id}" class="ms-2 text-muted small">Marcar leída</a>` : ''}
                                         </div>
                                     </div>
                                 </div>`;
@@ -736,9 +744,11 @@
 {% if form_rules %}<script type="application/json" id="sami-form-rules">{{ form_rules|tojson }}</script>{% endif %}
 {% if form_restore %}<script type="application/json" id="sami-form-restore">{{ form_restore|tojson }}</script>{% endif %}
 <script src="{{ url_for('static', filename='js/shell.js', v=app_version) }}"></script>
-{% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/windows.js', v=app_version) }}"></script>{% endif %}
+{% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/windows.js', v=app_version) }}"></script>
+<script src="{{ url_for('static', filename='js/appwindow.js', v=app_version) }}" data-new-window="{{ url_for('new_app_window') }}"></script>{% endif %}
 {% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/forms.js', v=app_version) }}"></script>
 <script src="{{ url_for('static', filename='js/money.js', v=app_version) }}"></script>
+<script src="{{ url_for('static', filename='js/flowguide.js', v=app_version) }}"></script>
 <script src="{{ url_for('static', filename='js/codefield.js', v=app_version) }}"></script>
 <script src="{{ url_for('static', filename='js/autosave.js', v=app_version) }}"></script>
 <script src="{{ url_for('static', filename='js/lists.js', v=app_version) }}"></script>

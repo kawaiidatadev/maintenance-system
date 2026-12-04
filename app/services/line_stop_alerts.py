@@ -291,6 +291,86 @@ def escalate_by_position(now=None):
     return sent
 
 
+WAITING_FUNCTION = {LineStopStatus.PENDING: 'supervisor', LineStopStatus.CONFIRMED: 'manager'}
+
+
+def _position_users(pos, stop, members=None):
+    """Personas activas del puesto; los puestos de líder o supervisor, sólo los responsables del área del paro."""
+    from app.blueprints.line_stops.catalog import default_position
+    from app.blueprints.line_stops.membership import LineStopMember
+    members = members if members is not None else LineStopMember.query.filter(LineStopMember.is_active.is_(True)).all()
+    main = default_position(pos.function)
+    is_default = main is not None and main.id == pos.id
+    users = [m.user for m in members if m.user and m.user.is_active and
+             (m.position_id == pos.id or (m.position_id is None and is_default and m.module_role == pos.function))]
+    if pos.function in ('line_leader', 'supervisor') and stop.area_id:
+        area_ids, current = set(), stop.area_ref
+        while current is not None and current.id not in area_ids:
+            area_ids.add(current.id)
+            current = current.parent
+        responsible = {r.user_id for r in AreaResponsible.query.filter(
+            AreaResponsible.area_id.in_(area_ids), AreaResponsible.is_active.is_(True)).all()}
+        users = [u for u in users if u.id in responsible]
+    return users
+
+
+def _reached_level(stop):
+    """Nivel al que ya se escaló este paro (0 si nunca)."""
+    import re
+    from app.blueprints.line_stops.models import LineStopHistory
+    reached = 0
+    for h in LineStopHistory.query.filter_by(line_stop_id=stop.id, action='escalate').all():
+        found = re.search(r'\[nivel (\d+)\]', h.comment or '')
+        if found:
+            reached = max(reached, int(found.group(1)))
+    return reached
+
+
+def next_escalation(stop):
+    """Siguiente puesto de la jerarquía para este paro (None si ya se llegó al más alto).
+
+    Se parte del puesto que debe atender ahora (supervisor si está pendiente, gerente si está confirmado) o del
+    último nivel ya avisado; el siguiente es el puesto activo de nivel inmediato superior."""
+    from app.blueprints.line_stops.catalog import default_position, positions
+    waiting = default_position(WAITING_FUNCTION.get(stop.status, 'manager'))
+    base = max(waiting.level if waiting else 0, _reached_level(stop))
+    candidates = sorted((p for p in positions() if p.level and p.level > base and p.function != 'viewer'),
+                        key=lambda p: (p.level, p.id))
+    return candidates[0] if candidates else None
+
+
+def escalate_now(stop, actor, comment=''):
+    """Avisa ya al siguiente puesto (botón «Notificar al siguiente nivel»). Devuelve (puesto, personas avisadas)."""
+    from app.blueprints.line_stops.membership import ls_role
+    from app.blueprints.line_stops.services import add_history_entry, send_bulk_email
+    pos = next_escalation(stop)
+    if pos is None:
+        return None, []
+    users = _position_users(pos, stop)
+    folio = stop.number or f'#{stop.id}'
+    link = url_for('line_stops.detail', id=stop.id, _external=True)
+    note = f' Comentario: {comment}' if comment else ''
+    fresh = []
+    for user in users:
+        notif = create_notification(
+            user_id=user.id,
+            title=f"⬆️ Paro {folio} escalado a {pos.name} · {stop.area}",
+            message=f"{actor.username} pide tu atención: el paro {folio} en {stop.area} sigue "
+                    f"{'sin aceptar' if stop.status == LineStopStatus.PENDING else 'sin resolver'}.{note}",
+            event_type='line_stop_manual_escalation', related_id=stop.id, link=link)
+        if notif is not None:
+            fresh.append(user)
+    if fresh:
+        send_bulk_email(fresh, subject=f"⬆️ Paro {folio} escalado a {pos.name} · {stop.area}",
+                        template='email/line_stop_pending_escalation.html',
+                        context={'area': stop.area, 'stop_id': stop.id, 'link': link, 'threshold_minutes': None},
+                        event_type='line_stop_manual_escalation')
+    names = ', '.join(u.username for u in users) or 'nadie (sin personas en el puesto)'
+    add_history_entry(stop.id, actor.id, ls_role(actor), 'escalate',
+                      comment=f'Escalado a {pos.name} [nivel {pos.level}]: {names}.{note}')
+    return pos, users
+
+
 def run_all_line_stop_alerts():
     """Función principal ejecutada por el scheduler"""
     try:

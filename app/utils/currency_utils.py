@@ -254,7 +254,9 @@ def format_amount(amount, currency=None, decimal_places=None, decimal_sep=None, 
         if not target_currency:
             target_currency = get_system_base_currency()
 
-        result = f"{target_currency.symbol}0"
+        places = decimal_places if decimal_places is not None else (target_currency.decimal_places or 0)
+        dec_sep = decimal_sep or target_currency.decimal_separator or '.'
+        result = f"{target_currency.symbol}0" + (f"{dec_sep}{'0' * places}" if places else '')   # v2.23: «$0.00»
         logger.info(f"✅ [format_amount] RESULTADO (cero): {result}")
         return result
 
@@ -273,6 +275,8 @@ def format_amount(amount, currency=None, decimal_places=None, decimal_sep=None, 
     logger.info(f"🔍 [format_amount] Configuración de formato: places={places}, dec_sep='{dec_sep}', thou_sep='{thou_sep}'")
 
     quantize_str = '1.' + '0' * places
+    sign = '-' if amount < 0 else ''          # v2.23: «-$1,234.50» (antes «$-1,234..50»)
+    amount = abs(amount)
     amount_rounded = amount.quantize(Decimal(quantize_str), rounding=ROUND_HALF_UP)
     logger.info(f"🔍 [format_amount] amount_rounded: {amount_rounded}")
 
@@ -283,9 +287,9 @@ def format_amount(amount, currency=None, decimal_places=None, decimal_sep=None, 
         integer_part = f"{int(integer_part):,}".replace(',', thou_sep)
 
     if places > 0:
-        formatted = f"{target_currency.symbol}{integer_part}{dec_sep}{fractional_part}"
+        formatted = f"{sign}{target_currency.symbol}{integer_part}{dec_sep}{fractional_part}"
     else:
-        formatted = f"{target_currency.symbol}{integer_part}"
+        formatted = f"{sign}{target_currency.symbol}{integer_part}"
 
     logger.info(f"✅ [format_amount] RESULTADO: {formatted}")
     return formatted

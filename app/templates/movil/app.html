@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e78">
+<title>SAMI · App del técnico</title>
+<link rel="manifest" href="{{ url_for('movil.manifest') }}">
+<link rel="icon" href="{{ url_for('movil.icon', size=192) }}">
+<link rel="apple-touch-icon" href="{{ url_for('movil.icon', size=192) }}">
+<style>
+:root{--azul:#1f4e78;--fondo:#f3f6f9;--borde:#d6dde5;--texto:#1d2733;--gris:#6b7785;--ok:#198754;--warn:#b7791f;--mal:#c0392b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fondo);color:var(--texto);font-size:16px}
+header{position:sticky;top:0;z-index:5;background:var(--azul);color:#fff;padding:.6rem .9rem calc(.6rem);padding-top:calc(.6rem + env(safe-area-inset-top))}
+header .row{display:flex;align-items:center;gap:.5rem}header h1{font-size:1.05rem;margin:0;flex:1}
+.pill{font-size:.75rem;border-radius:99px;padding:.15rem .55rem;background:rgba(255,255,255,.18);white-space:nowrap}
+.pill.on{background:#2fb36b}.pill.off{background:#c0392b}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--borde);position:sticky;top:calc(3rem + env(safe-area-inset-top));z-index:4}
+nav button{flex:1;border:0;background:none;padding:.7rem .2rem;font-size:.85rem;color:var(--gris);border-bottom:3px solid transparent}
+nav button.act{color:var(--azul);border-bottom-color:var(--azul);font-weight:600}
+main{padding:.8rem;padding-bottom:5rem;max-width:720px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--borde);border-radius:.7rem;padding:.8rem;margin-bottom:.7rem}
+.card h3{font-size:1rem;margin:0 0 .25rem}.muted{color:var(--gris);font-size:.85rem}
+.tag{display:inline-block;font-size:.72rem;border-radius:.35rem;padding:.1rem .4rem;background:#e8eef5;color:var(--azul);margin-right:.25rem}
+.tag.warn{background:#fff3cd;color:#7a5600}.tag.mal{background:#fde2df;color:var(--mal)}.tag.ok{background:#d9f2e4;color:#0f5132}
+label{display:block;font-size:.85rem;font-weight:600;margin:.6rem 0 .2rem}
+input[type=text],input[type=number],input[type=search],textarea,select{width:100%;font-size:1rem;padding:.55rem .6rem;border:1px solid var(--borde);border-radius:.5rem;background:#fff}
+textarea{min-height:4.5rem}
+.btn{display:inline-block;border:0;border-radius:.55rem;padding:.7rem 1rem;font-size:1rem;font-weight:600;background:var(--azul);color:#fff;width:100%;margin-top:.7rem}
+.btn.sec{background:#e8eef5;color:var(--azul)}.btn.ok{background:var(--ok)}.btn.mal{background:var(--mal)}
+.btn:disabled{opacity:.5}
+.check{display:flex;gap:.6rem;align-items:flex-start;padding:.45rem 0;border-top:1px solid #eef1f4}.check:first-child{border-top:0}
+.check input[type=checkbox]{width:1.4rem;height:1.4rem;margin-top:.1rem;flex:0 0 auto}
+.act{background:#fafbfd;border:1px solid var(--borde);border-radius:.55rem;padding:.6rem;margin:.5rem 0}
+.notice{background:#fff8e1;border:1px solid #f1d27a;border-radius:.55rem;padding:.6rem;font-size:.88rem;margin:.5rem 0}
+.notice.mal{background:#fde2df;border-color:#f0a9a1}
+.empty{text-align:center;color:var(--gris);padding:2rem 1rem}
+.op{display:flex;gap:.5rem;align-items:flex-start}.op .st{font-size:.75rem;font-weight:700;border-radius:.35rem;padding:.1rem .4rem;white-space:nowrap}
+.st.pendiente{background:#fff3cd;color:#7a5600}.st.enviado{background:#d9f2e4;color:#0f5132}.st.conflicto,.st.error{background:#fde2df;color:var(--mal)}
+#toast{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);background:#1d2733;color:#fff;padding:.6rem 1rem;border-radius:.6rem;font-size:.9rem;max-width:92vw;display:none;z-index:9}
+.back{background:none;border:0;color:var(--azul);font-size:.95rem;padding:.2rem 0;margin-bottom:.4rem}
+.thumbs img{width:64px;height:64px;object-fit:cover;border-radius:.4rem;margin:.25rem .25rem 0 0;border:1px solid var(--borde)}
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><h1>SAMI · Técnico</h1><span id="net" class="pill">…</span><span id="pend" class="pill">0 pendientes</span></div>
+  <div class="row muted" style="color:#d8e4f0;font-size:.8rem;margin-top:.2rem"><span id="who" style="flex:1"></span><span id="stamp"></span></div>
+</header>
+<nav id="tabs">
+  <button data-tab="orders" class="act">Órdenes</button>
+  <button data-tab="prev">Preventivos</button>
+  <button data-tab="incident">Aviso</button>
+  <button data-tab="queue">Envíos</button>
+</nav>
+<main id="view"><div class="empty">Cargando…</div></main>
+<div id="toast" role="status"></div>
+<noscript><div class="card">Activa JavaScript para usar la app.</div></noscript>
+<script src="{{ url_for('static', filename='movil/core.js', v=app_version) }}"></script>
+<script src="{{ url_for('static', filename='movil/app.js', v=app_version) }}"
+        data-sw="{{ url_for('movil.service_worker') }}" data-scope="{{ url_for('movil.app_shell') }}"></script>
+</body>
+</html>

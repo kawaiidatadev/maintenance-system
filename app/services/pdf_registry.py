@@ -55,6 +55,7 @@ SAMI_DOCUMENTS = (
     ('lockout_report', 'Bloqueo y etiquetado (LOTO)', 'Evidencia del procedimiento de bloqueo aplicado'),
     ('maintenance_plan', 'Plan de Mantenimiento', 'Plan por equipo: actividades, frecuencias y refacciones'),
     ('failure_analysis', 'Análisis de Fallo', 'Análisis de avería: causas, historial y medidas preventivas'),
+    ('purchase_order', 'Orden de compra', 'Partidas, IVA, total en letra, conversión de moneda, historial y firmas'),
 )
 
 

@@ -56,7 +56,12 @@ SEGMENTS = [
             Field('calendar.week_start', 'La semana inicia en', 'select', '1', choices=(('1', 'Lunes'), ('0', 'Domingo'))),
         ]),
         Section('tasas', 'Monedas y tasas de cambio', 'fa-coins',
-                'Moneda base, monedas activas, actualización automática y captura manual por fecha', link='config.exchange_rates'),
+                'Moneda base, monedas activas, actualización automática y captura manual por fecha', [
+            Field('money.tax_rate', 'IVA para servicios externos y órdenes de compra (%)', 'int', 16, min=0, max=40,
+                  help='Se desglosa en los PDF de servicios externos y órdenes de compra. 0 = sin desglose de IVA.'),
+            Field('money.words_in_tables', 'Mostrar la cantidad en letra también dentro de las tablas', 'bool', True,
+                  help='En fichas y totales siempre se muestra; en tablas largas puede apagarse (queda al pasar el ratón).'),
+        ], link='config.exchange_rates'),
         Section('apariencia', 'Apariencia', 'fa-palette', 'Aspecto de la interfaz', [
             Field('ui.primary_color', 'Color principal', 'color', '#1f4e78'),
             Field('ui.sidebar_collapsed', 'Menú lateral contraído por defecto', 'bool', False),
@@ -118,6 +123,11 @@ SEGMENTS = [
                 link='config.handover'),
         Section('dispositivos', 'Acceso desde otros equipos y celular', 'fa-mobile-screen', 'Dirección, código QR y modo de acceso',
                 link='auth.devices'),
+        Section('movil', 'App del técnico (celular)', 'fa-mobile-screen-button',
+                'Vinculación con QR de un solo uso, trabajo sin red y sincronización automática', [
+            Field('movil.pair_minutes', 'Minutos de vigencia del QR de vinculación', 'int', 10, min=2, max=120,
+                  help='Cada QR sirve una sola vez; si no se lee en este tiempo, vence y hay que generar otro.'),
+        ], link='movil.pair'),
         Section('sesiones', 'Sesiones', 'fa-key', 'Políticas de acceso', [
             Field('security.session_minutes', 'Cerrar sesión por inactividad (minutos)', 'int', 480, min=5, max=10080),
             Field('security.remember_days', 'Duración de "Recordarme" (días)', 'int', 14, min=1, max=365),

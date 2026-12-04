@@ -233,6 +233,9 @@ FIELDS = {
         'photos': 'Fotos como evidencia; puedes elegir varias.',
         '*_length': 'Cuántos renglones se muestran por página.',
     },
+    'movil': {
+        'user_id': 'Técnico que usará el celular: la app mostrará sus órdenes y preventivos, y todo lo que envíe quedará a su nombre.',
+    },
     'auth': {
         'username': 'Tu usuario de red de la empresa (el mismo de Windows).',
         'password': 'La contraseña de esa cuenta. Tras varios intentos fallidos la cuenta se bloquea unos minutos.',

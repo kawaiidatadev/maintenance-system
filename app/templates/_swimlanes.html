@@ -15,7 +15,7 @@
       <input type="search" class="form-control form-control-sm" style="width:150px" placeholder="Buscar paso" aria-label="Buscar paso en el recorrido"
              oninput="(function(q,root){q=q.trim().toLowerCase();root.querySelectorAll('.sami-node').forEach(function(n){n.style.outline=q&&n.textContent.toLowerCase().indexOf(q)>=0?'3px solid var(--bs-warning)':'';});})(this.value, this.closest('.sami-flow'))">
       <button type="button" class="btn btn-sm btn-outline-secondary" onclick="this.closest('.sami-flow').classList.toggle('compact'); this.textContent = this.closest('.sami-flow').classList.contains('compact') ? 'Ver todo' : 'Sólo el recorrido';">Sólo el recorrido</button>
-      {% if f.current %}<button type="button" class="btn btn-sm btn-outline-primary" onclick="var n=this.closest('.sami-flow').querySelector('.sami-node.current'); if(n){n.scrollIntoView({behavior:'smooth',block:'center',inline:'center'}); n.focus();}">Volver al paso actual</button>{% endif %}
+      {% if f.current %}<button type="button" class="btn btn-sm btn-primary" data-guide-current><i class="fas fa-hand-pointer me-1" aria-hidden="true"></i>Completar el paso actual</button><button type="button" class="btn btn-sm btn-outline-primary" onclick="var n=this.closest('.sami-flow').querySelector('.sami-node.current'); if(n){n.scrollIntoView({behavior:'smooth',block:'center',inline:'center'}); n.focus();}">Volver al paso actual</button>{% endif %}
     </div>
   </div>
   <div class="sami-lanes" style="--cols: {{ f.cols }}">
@@ -24,12 +24,16 @@
       <div class="sami-swim-head"><strong>{{ lane.name }}</strong><span class="text-muted">{{ lane.hint }}</span>{% if lane.turn %}<span class="badge text-bg-primary d-block mt-1">Tiene el turno</span>{% endif %}</div>
       <div class="sami-swim-body" style="--cols: {{ f.cols }}">
         {% for n in lane.nodes %}
-        <div class="sami-node {{ n.state }} {{ 'decision' if n.kind == 'decision' }}" style="grid-column: {{ n.col }}" tabindex="0"
-             aria-label="{{ n.text }}: {{ n.state_text }}"{% if n.state == 'current' %} aria-current="step"{% endif %}>
+        {% set hist_id = 'flow-hist-' ~ entity ~ '-' ~ record.id %}
+        <div class="sami-node {{ n.state }} {{ 'decision' if n.kind == 'decision' }}{{ ' sami-node-link' if n.guide or n.state == 'done' }}" style="grid-column: {{ n.col }}" tabindex="0"
+             aria-label="{{ n.text }}: {{ n.state_text }}"{% if n.state == 'current' %} aria-current="step"{% endif %}
+             {% if n.guide %}data-guide-here="{{ n.guide.here or '' }}" data-guide-go="{{ n.guide.go or '' }}" data-guide-hint="{{ n.guide.hint or '' }}" title="Clic: te llevo a lo que falta · {{ n.guide.hint }}" role="button"
+             {% elif n.state == 'done' %}data-source="{{ n.source or '#' ~ hist_id }}" title="{{ 'Clic: abrir el documento de origen' if n.source else 'Clic: ver en el historial quién lo hizo y cuándo' }}" role="link"{% endif %}>
           <span class="n-state">{% if n.state == 'done' %}<i class="fas fa-check me-1" aria-hidden="true"></i>{% elif n.state == 'current' %}<i class="fas fa-location-dot me-1" aria-hidden="true"></i>{% endif %}{{ n.state_text }}{{ ' · decisión' if n.kind == 'decision' }}</span>
           {{ n.text }}
           {% if n.outs %}<div class="n-out">{% for label, dest, taken in n.outs %}<span class="{{ 'taken' if taken }}">{{ '✔ ' if taken }}{{ label }}</span>{% endfor %}</div>{% endif %}
           {% if n.state == 'current' %}<div class="n-who"><i class="fas fa-user me-1" aria-hidden="true"></i>{{ f.who or f.who_role }}{% if f.next %} · {{ f.next }}{% endif %}</div>{% endif %}
+          {% if n.guide %}<div class="n-go small"><i class="fas fa-hand-pointer me-1" aria-hidden="true"></i>Clic para completarlo</div>{% elif n.source %}<div class="n-go small"><i class="fas fa-arrow-up-right-from-square me-1" aria-hidden="true"></i>Ver origen</div>{% endif %}
           {% if n.kind not in ('end', 'alt') and not loop.last %}<span class="n-arrow" aria-hidden="true">▶</span>{% endif %}
         </div>
         {% endfor %}
@@ -37,7 +41,7 @@
     </div>
     {% endfor %}
   </div>
-  <details class="sami-flow-hist" {{ 'open' if open and hist }}>
+  <details class="sami-flow-hist" id="flow-hist-{{ entity }}-{{ record.id }}" {{ 'open' if open and hist }}>
     <summary>Historial: quién, cuándo, decisión y comentario ({{ hist|length }})</summary>
     {% if hist %}<ol class="ps-0 mt-2 mb-0">{% for when, who, what, note in hist %}
       <li><strong>{{ what }}</strong> · {{ format_datetime(when) if when }}{% if who %} · {{ who }}{% endif %}{% if note %}<br><span class="text-muted">«{{ note }}»</span>{% endif %}</li>{% endfor %}</ol>

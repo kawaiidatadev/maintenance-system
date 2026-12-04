@@ -353,7 +353,8 @@ def test_https_certificate_and_server(app, monkeypatch, tmp_path):
     assert netinfo.certificate() == (cert, key) and open(cert, 'rb').read() == first  # no cambia en cada arranque
     server = sami_server._serve_https(app, 10 ** 6)
     try:
-        ctx = ssl.create_default_context(cafile=cert)       # válido para localhost y 127.0.0.1
+        # 2.23: se confía en la autoridad local de SAMI (la que se instala en los celulares), no en el certificado
+        ctx = ssl.create_default_context(cafile=netinfo.ca_certificate())   # válido para localhost y 127.0.0.1
         with urllib.request.urlopen(f'https://127.0.0.1:{free}/auth/login', context=ctx, timeout=20) as resp:
             assert resp.status == 200 and 'Iniciar sesión' in resp.read().decode()
     finally:

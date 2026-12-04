@@ -16,7 +16,7 @@
   {# --- Mapa del proceso: de dónde viene, dónde está y qué sigue --- #}
   <ol class="sami-pmap" aria-label="Mapa del proceso">
     {% for s in f.stages %}
-    <li class="pm-{{ s.state }}{{ ' pm-here' if s.key == f.where and not f.finished }}" {% if s.key == f.where and not f.finished %}aria-current="step"{% endif %}>
+    <li class="pm-{{ s.state }}{{ ' pm-here' if s.key == f.where and not f.finished }}" {% if s.key == f.where and not f.finished %}aria-current="step" data-guide-current role="button" tabindex="0" title="Clic: te llevo a lo que falta en esta etapa" style="cursor:pointer"{% endif %}>
       <i class="fas {{ s.icon }}" aria-hidden="true"></i>
       <strong>{{ s.title }}</strong>
       <span class="pm-state">{% if s.key == f.where and not f.finished %}<i class="fas fa-location-dot me-1" aria-hidden="true"></i>Aquí va{% else %}{{ s.state_text }}{% endif %}{% if s.docs %} · {{ s.docs|length }}{% endif %}</span>
@@ -56,6 +56,7 @@
       <div class="sami-docside">
         <h3 class="h6"><i class="fas fa-list-check me-1" aria-hidden="true"></i>Qué falta</h3>
         {% if f.pending %}<ul class="small ps-3 mb-2">{% for text, who in f.pending %}<li>{{ text }}{% if who %} · <span class="text-muted">{{ who }}</span>{% endif %}</li>{% endfor %}</ul>
+        <button type="button" class="btn btn-sm btn-primary mb-2" data-guide-current><i class="fas fa-hand-pointer me-1" aria-hidden="true"></i>Llévame a lo que falta</button>
         {% else %}<p class="small text-muted mb-2">Nada pendiente.</p>{% endif %}
         <h3 class="h6"><i class="fas fa-flag-checkered me-1" aria-hidden="true"></i>{{ 'Cómo terminó' if f.finished else 'Cómo terminaría' }}</h3>
         <p class="small mb-2">{{ f.ending }}</p>

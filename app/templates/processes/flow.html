@@ -144,7 +144,16 @@
             if (step.error) { err.classList.remove('d-none'); err.textContent = 'No se pudo evaluar este paso (' + step.error + ').'; }
             else err.classList.add('d-none');
             const go = document.getElementById('panelGo');
-            if (step.url) { go.classList.remove('d-none'); go.href = step.url; } else go.classList.add('d-none');
+            const st = stateOf(step);
+            if (step.url) {
+                go.classList.remove('d-none');
+                // v2.23: el paso actual lleva a la pantalla con el formulario iluminado; uno hecho, al dato de origen
+                go.href = st === 'current' ? step.url + (step.url.indexOf('?') >= 0 ? '&' : '?') + 'guia=auto' : step.url;
+                go.innerHTML = st === 'current' ? '<i class="fas fa-hand-pointer me-1"></i>Completar este paso'
+                    : st === 'done' ? '<i class="fas fa-arrow-up-right-from-square me-1"></i>Ver el dato de origen'
+                    : '<i class="fas fa-external-link-alt me-1"></i>Ir a esta pantalla';
+                go.title = st === 'current' ? 'Te lleva a la pantalla y te ilumina los campos y botones por llenar' : '';
+            } else go.classList.add('d-none');
             document.getElementById('prevBtn').disabled = selected === 0;
             document.getElementById('nextBtn').disabled = selected === state.steps.length - 1;
             if (hasContext) {
@@ -157,6 +166,7 @@
 
     items().forEach((el, i) => {
         el.addEventListener('click', () => { selected = i; render(); });
+        el.addEventListener('dblclick', () => { const g = document.getElementById('panelGo'); if (!g.classList.contains('d-none')) window.location.href = g.href; });
         el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selected = i; render(); } });
     });
     document.getElementById('prevBtn').addEventListener('click', () => { if (selected > 0) { selected--; render(); } });

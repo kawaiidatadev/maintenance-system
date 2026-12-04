@@ -123,7 +123,7 @@
                                 <div class="mt-2">
                                     <small class="text-muted">{{ time_ago(notif.created_at) }}</small>
                                     {% if notif.link %}
-                                    <a href="{{ notif.link }}" class="btn btn-sm btn-outline-primary ms-2">Ver detalle</a>
+                                    <a href="{{ url_for('notifications.open_notification', id=notif.id) }}" class="btn btn-sm btn-outline-primary ms-2">Ver detalle</a>
                                     {% endif %}
                                     {% if not notif.is_read %}
                                     <a href="{{ url_for('notifications.mark_read', id=notif.id) }}" class="btn btn-sm btn-outline-secondary ms-2">Marcar como leída</a>

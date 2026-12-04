@@ -104,8 +104,58 @@
         this.querySelectorAll('input[data-money-done]').forEach(function (el) { el.value = raw(el.value); });
         return oldSubmit.apply(this, arguments);
     };
+    // ---- v2.23: los importes que se MUESTRAN (fichas, totales, tablas) también llevan su cantidad en letra.
+    // Reconoce «$1,250.00», «US$1,000.00 USD», «€80.00», «18,500.00 MXN»… La moneda sale del símbolo o del código ISO;
+    // «$» solo es la moneda base. En tablas se escribe debajo (o sólo al pasar el ratón si así se configuró).
+    // data-no-words en un elemento lo excluye a él y a su contenido.
+    var SYMBOLS = {'US$': 'USD', 'USD$': 'USD', 'CA$': 'CAD', 'C$': 'CAD', 'MX$': 'MXN', '€': 'EUR', '£': 'GBP', '¥': 'JPY'};
+    var SHOWN = /^\s*(-)?\s*(US\$|USD\$|CA\$|C\$|MX\$|€|£|¥|\$)?\s*(-)?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(MXN|USD|EUR|CAD|GBP|JPY|M\.N\.)?\s*$/;
+    function shownAmount(text) {
+        var m = SHOWN.exec(text);
+        if (!m || (!m[2] && !m[6])) return null;          // sin símbolo ni código no es dinero (puede ser una cantidad)
+        var value = parseFloat(m[4].replace(/,/g, '') + (m[5] || ''));
+        if (isNaN(value)) return null;
+        if (m[1] || m[3]) value = -value;
+        var code = m[6] === 'M.N.' ? 'MXN' : m[6];
+        if (!code) code = SYMBOLS[m[2]] || (document.body.dataset.moneyBase || 'MXN');
+        return {value: value, code: code};
+    }
+    function describeShown(el) {
+        if (el.dataset.wordsDone || el.children.length > 1) return;
+        if (el.children.length === 1 && !/^(SMALL|SPAN)$/.test(el.children[0].tagName)) return;
+        if (el.closest('[data-no-words], script, style, option, button, label, .money-words, .money-shown-words, nav, .navbar, .dropdown-menu, canvas, svg, input, select, textarea')) return;
+        var text = el.textContent;
+        if (!text || text.length > 40) return;
+        var amount = shownAmount(text);
+        if (!amount) return;
+        el.dataset.wordsDone = '1';
+        var phrase = amountWords(amount.value, amount.code);
+        var box = el.parentElement;                     // ya hay letra escrita por el servidor al lado
+        if (box && /\d\d\/100/.test(box.textContent.replace(text, ''))) return;
+        el.title = el.title || phrase;
+        var inTable = !!el.closest('td, th');
+        if (inTable && document.body.dataset.moneyTableWords === '0') return;
+        var n = document.createElement('div');
+        n.className = 'money-shown-words';
+        n.textContent = phrase;
+        n.style.cssText = 'font-size:.72em;font-style:italic;font-weight:normal;opacity:.75;line-height:1.15;white-space:normal';
+        if (/^(TD|TH|DD|DIV|LI|P)$/.test(el.tagName)) el.appendChild(n); else el.insertAdjacentElement('afterend', n);
+    }
+    function scanShown(root) {
+        var main = root && root.nodeType === 1 ? root : (document.querySelector('main') || document.body);
+        if (!main.querySelectorAll) return;
+        var nodes = main.querySelectorAll('td, dd, strong, b, span, div, li, p, h1, h2, h3, h4, h5, h6');
+        for (var i = 0; i < nodes.length && i < 4000; i++) describeShown(nodes[i]);
+    }
+    window.SAMI_MONEY.parseShown = shownAmount;
+    window.SAMI_MONEY.scanShown = scanShown;
+
     scan(document);
+    scanShown();
     new MutationObserver(function (list) {
-        list.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.tagName === 'INPUT') enhance(n); else scan(n); } }); });
+        list.forEach(function (m) { m.addedNodes.forEach(function (n) {
+            if (n.nodeType !== 1 || n.classList.contains('money-shown-words') || n.classList.contains('money-words')) return;
+            if (n.tagName === 'INPUT') enhance(n); else { scan(n); scanShown(n); }
+        }); });
     }).observe(document.body, {childList: true, subtree: true});
 })();

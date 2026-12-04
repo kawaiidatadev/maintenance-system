@@ -58,6 +58,7 @@ PDF_USAGE = {
     'lockout_report': 'Seguridad LOTO › PDF del bloqueo aplicado',
     'maintenance_plan': 'Equipos / Documentación › Plan de mantenimiento',
     'failure_analysis': 'Gestión integral › Análisis de fallo › PDF',
+    'purchase_order': 'Compras › Orden de compra › PDF',
 }
 
 

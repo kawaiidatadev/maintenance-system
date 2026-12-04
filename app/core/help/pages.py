@@ -107,6 +107,8 @@ PAGES = {
     'admin.profile': ('Tus datos.', 'Lo que viene de tu cuenta de red está bloqueado con un candado; cambia tu foto o lo que falte.', 'Sólo cambia tu cuenta.'),
     'auth.login': ('La entrada al sistema.', 'Escribe tu usuario y contraseña de la empresa.', 'Cada entrada y cada intento fallido quedan registrados.'),
     'auth.devices': ('Cómo abrir SAMI en otra computadora o en el celular.', 'Escanea el código o escribe la dirección. El administrador elige quién puede conectarse.', 'Cambiar el modo reinicia SAMI en esta computadora.'),
+    'movil.pair': ('Vincular el celular de un técnico con la app de SAMI.', 'Primero el técnico instala el certificado (QR de la izquierda, una vez por celular); luego elige al técnico, genera el QR y que lo lea con la cámara.', 'Cada QR sirve una sola vez y vence en minutos. Desvincular un celular le quita el acceso al instante; lo que no haya enviado ya no entra.'),
+    'movil.*': ('La app del técnico en el celular.', 'Úsala desde el celular vinculado: órdenes, preventivos y avisos, con o sin red.', 'Lo capturado sin red se envía solo al volver a la red de la planta y pasa por las mismas reglas que en la computadora.'),
     'auth.assume': ('Asumir la administración.', 'Lee por qué se te ofrece y confirma.', 'Recibes acceso total. Queda registrado y se avisa a los demás administradores.'),
     'auth.ldap_test': ('Prueba de la conexión con los usuarios de red.', 'Escribe una cuenta y comprueba si el servidor responde.', 'No guarda la contraseña ni cambia nada.'),
     # Equipos

@@ -46,7 +46,7 @@ class ExternalServicePDF(WorkOrderPDF):
         if preview_mode:
             title = 'Vista previa - Reporte de Servicio Externo'
         else:
-            title = f'Reporte de Servicio Externo #{objeto.code if objeto else "N/A"}'
+            title = f'Servicio externo {objeto.code if objeto else "N/A"}'
         self.cell(0, 10, normalize(title), 0, 1, 'C')
         self.ln(6)
 
@@ -79,6 +79,9 @@ class ExternalServicePDF(WorkOrderPDF):
         # ============================================
         if not preview_mode and objeto and hasattr(objeto, 'cost') and safe_float(objeto.cost) > 0:
             self._draw_financial_summary(objeto)
+
+        if not preview_mode and objeto:
+            self._draw_relations(objeto)
 
     # ============================================================
     # MÉTODOS AUXILIARES
@@ -207,25 +210,42 @@ class ExternalServicePDF(WorkOrderPDF):
             self._draw_wrapped_paragraph(safe_str(work_order.problem_description))
 
     def _draw_financial_summary(self, objeto):
-        """Resumen financiero en la moneda del servicio y su equivalente en moneda base
-        (tasa de la fecha del servicio; nunca se suman ni convierten monedas sin tasa)."""
+        """Resumen financiero (v2.23): cada importe con su moneda, en letra, su equivalente en la moneda base con la
+        tasa de la fecha del servicio (o la guardada en el documento) y la posible conversión a otras monedas.
+        Nunca se suman ni convierten monedas sin tasa. El IVA sale de Configuración › Monedas (0 = sin desglose)."""
         from decimal import Decimal
+        from app.core.settings_schema import cfg
         from app.services import money
+        from app.services import pdf_sections as ps
         cost = money.D(objeto.cost, Decimal(0))
         if cost <= 0:
             return
         code = getattr(objeto, 'currency_code', None) or money.base_code()
         when = objeto.start_date or (objeto.created_at.date() if objeto.created_at else None)
-        self.section_title('Resumen financiero')
-        iva = (cost * Decimal('0.16')).quantize(Decimal('0.01'))
-        for label, value in (('Costo total del servicio', cost), ('IVA (16%)', iva), ('Total con IVA', cost + iva)):
-            conv = money.to_base(value, code, when, stored_rate=objeto.exchange_rate_to_base)
-            # '≈' no existe en las fuentes base del PDF (latin-1)
-            self._draw_wrapped_paragraph(f'{label}: {money.fmt_conversion(conv)}'.replace('≈', '~'))
-        conv = money.to_base(cost, code, when, stored_rate=objeto.exchange_rate_to_base)
-        if conv.ok and conv.method != 'same':
-            self._draw_wrapped_paragraph(f'Tipo de cambio aplicado: {conv.label} {conv.rate:.4f}'
-                                         + (f' ({conv.rate_date:%d/%m/%Y})' if conv.rate_date else ''))
+        rate = objeto.exchange_rate_to_base
+        ps.section(self, 'Resumen financiero')
+        try:
+            tax = Decimal(str(cfg('money.tax_rate') if cfg('money.tax_rate') is not None else 16))
+        except Exception:   # noqa: BLE001
+            tax = Decimal(16)
+        ps.draw_amount(self, 'Costo del servicio', cost, code, when, rate)
+        if tax > 0:
+            iva = (cost * tax / 100).quantize(Decimal('0.01'))
+            ps.draw_amount(self, f'IVA ({tax:g}%)', iva, code, when, rate)
+            ps.draw_amount(self, 'Total con IVA', cost + iva, code, when, rate)
+
+    def _draw_relations(self, objeto):
+        """Flujo de documentos, historial de cambios y firmas."""
+        from app.services import pdf_sections as ps
+        ps.draw_flow(self, 'external_service', objeto)
+        labels = {'create': 'Alta', 'update': 'Cambio', 'delete': 'Baja', 'restore': 'Restauración'}
+        entries = []
+        for h in objeto.history_entries.all() if hasattr(objeto, 'history_entries') else []:
+            what = labels.get(h.action, h.action)
+            detail = f'{h.field_name}: {h.old_value or "—"} -> {h.new_value or "—"}' if h.field_name else ''
+            entries.append((h.created_at, h.user.username if h.user else '', what, detail))
+        ps.draw_decisions(self, ps.approval_entries('external_service', objeto.id) + sorted(entries, key=lambda e: e[0] or 0))
+        ps.draw_signatures(self, ['Solicitó', 'Proveedor', 'Recibió de conformidad'])
 
     # ============================================================
     # MÉTODO DE TABLA DE 3 COLUMNAS (mejorado)
@@ -317,9 +337,11 @@ def _service_cost_text(objeto):
     code = getattr(objeto, 'currency_code', None) or money.base_code()
     when = objeto.start_date or (objeto.created_at.date() if objeto.created_at else None)
     conv = money.to_base(objeto.cost, code, when, stored_rate=objeto.exchange_rate_to_base)
+    from app.services import pdf_sections as ps
+    text = f'{ps.money(objeto.cost, code)} ({ps.money_words(objeto.cost, code)})'
     if not conv.ok:
-        return f'{money.fmt(objeto.cost, code)} (sin tasa de cambio a {conv.to_code})'
+        return f'{text}; sin tasa de cambio a {conv.to_code}'
     if conv.method == 'same':
-        return money.fmt(objeto.cost, code)
-    return f'{money.fmt(objeto.cost, code)} (= {money.fmt(conv.amount, conv.to_code)} · tasa {conv.rate:.4f})'
+        return text
+    return f'{text}; = {ps.money(conv.amount, conv.to_code)} con tasa {conv.rate:.4f}'
 

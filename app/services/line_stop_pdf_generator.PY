@@ -21,7 +21,7 @@ class LineStopPDF(WorkOrderPDF):
         if preview_mode:
             title = 'Vista previa de reporte de paro de línea'
         else:
-            title = f'Reporte de Paro de Línea #{line_stop.id}'
+            title = f'Paro de línea {line_stop.number or "#" + str(line_stop.id)}'
         self.cell(0, 10, normalize(title), 0, 1, 'C')
         self.ln(6)
 
@@ -77,16 +77,7 @@ class LineStopPDF(WorkOrderPDF):
             ]
         else:
             # Datos reales
-            table_rows = [
-                ('Número de paro', str(line_stop.id)),
-                ('Área', line_stop.area),
-                ('Iniciado por',
-                 f"{line_stop.started_by.username if line_stop.started_by else 'N/A'} ({line_stop.started_by.role if line_stop.started_by else '-'})"),
-                ('Fecha inicio', format_datetime(line_stop.started_at)),
-                ('Duración total', self._format_duration(line_stop.total_duration_seconds or 0)),
-                ('Estado', self._get_status_text(line_stop.status)),
-                ('Comentario inicial', line_stop.initial_comment or 'Sin comentario')
-            ]
+            table_rows = _stop_rows(self, line_stop)
             decisions = []
             if line_stop.supervisor_decision is not None:
                 decisions.extend([
@@ -107,7 +98,8 @@ class LineStopPDF(WorkOrderPDF):
             resolution_user = line_stop.resolved_by.username if line_stop.resolved_by else ''
             resolution_date = format_datetime(line_stop.resolved_at) if line_stop.resolved_at else ''
             resolution_comment = line_stop.resolution_comment or ''
-            history = line_stop.history if hasattr(line_stop, 'history') else []
+            history = sorted(getattr(line_stop, 'history', None) or [],
+                             key=lambda h: h.timestamp or datetime.min)
 
         # Tabla general
         self.draw_table(table_rows)
@@ -133,8 +125,11 @@ class LineStopPDF(WorkOrderPDF):
             self._draw_key_value('Fecha', resolution_date)
             self._draw_key_value('Comentario', resolution_comment)
             self.ln(4)
-        elif not preview_mode:
-            pass
+
+        if not preview_mode and line_stop is not None:
+            from app.services import pdf_sections as ps
+            ps.draw_flow(self, 'line_stop', line_stop)
+            ps.draw_signatures(self, ['Líder que inició', 'Supervisor que confirmó', 'Mantenimiento que atendió'])
 
         # Marca de fin
         self.set_y(self.get_y() + 10)
@@ -161,7 +156,8 @@ class LineStopPDF(WorkOrderPDF):
 
         for entry in history_entries:
             # --- Hora ---
-            hora_str = entry.timestamp.strftime('%H:%M:%S') if hasattr(entry, 'timestamp') else '00:00:00'
+            ts = getattr(entry, 'timestamp', None)
+            hora_str = format_datetime(ts) if ts else ''
             self.set_font('Helvetica', 'B', 10)
             self.set_x(left_margin)
             self.cell(0, line_height, normalize(hora_str), 0, 1, 'L')
@@ -229,6 +225,8 @@ class LineStopPDF(WorkOrderPDF):
             elif decision is False:
                 return 'Descartó paro (Gerente)'
             return 'Decisión de gerente'
+        elif action == 'escalate':
+            return 'Avisó al siguiente nivel de la jerarquía'
         elif action == 'resolve':
             return 'Resolvió paro'
         elif action == 'cancel':
@@ -291,3 +289,31 @@ class LineStopPDF(WorkOrderPDF):
         key = status.value if hasattr(status, 'value') else str(status)
         key = key.upper()
         return status_map.get(key, str(status))
+
+def _stop_rows(pdf, stop):
+    """Datos del paro (v2.23): folio, causa, detonante, estado de la máquina, OT y aviso ligados y tiempos."""
+    from app.blueprints.line_stops.catalog import MACHINE_STATES, TRIGGER_KINDS
+    cause = stop.cause
+    who = stop.started_by
+    trigger = ''
+    if stop.trigger_type or stop.trigger_label:
+        kind = TRIGGER_KINDS.get(stop.trigger_type, (stop.trigger_type or '', ''))[0]
+        trigger = f'{kind}: {stop.trigger_label}' if stop.trigger_label else kind
+    hours = stop.downtime_hours or 0
+    rows = [
+        ('Folio', stop.number or f'#{stop.id}'),
+        ('Área / línea', stop.area),
+        ('Estado', pdf._get_status_text(stop.status)),
+        ('Causa', (cause.name + (' (compete a mantenimiento)' if stop.is_maintenance else ' (no es de mantenimiento)'))
+         if cause else ''),
+        ('Detonante', trigger),
+        ('Máquina', MACHINE_STATES.get(stop.machine_state, stop.machine_state or '')),
+        ('Iniciado por', f'{who.username} ({pdf._get_role_name(getattr(who, "role", ""))})' if who else 'N/A'),
+        ('Fecha inicio', format_datetime(stop.started_at)),
+        ('Duración total', pdf._format_duration(stop.total_duration_seconds or 0)),
+        ('Horas de paro', f'{hours:g} h' if hours else ''),
+        ('OT de mantenimiento', stop.work_order.number if stop.work_order is not None else ''),
+        ('Aviso ligado', (stop.incident.number or f'#{stop.incident.id}') if stop.incident is not None else ''),
+        ('Comentario inicial', stop.initial_comment or 'Sin comentario'),
+    ]
+    return [(k, v) for k, v in rows if v]

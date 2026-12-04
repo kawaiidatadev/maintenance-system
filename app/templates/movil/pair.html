@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}App del técnico · vincular celular{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <h2 class="mb-0 me-auto"><i class="fas fa-mobile-screen-button me-2"></i>App del técnico (celular)</h2>
+</div>
+<p class="text-muted">La app se instala desde el navegador del celular (Android con Chrome): ícono propio, pantalla completa y
+  <b>trabajo sin red</b>. Lo capturado se envía solo cuando el celular vuelve a la red de la planta. Cada QR de vinculación sirve
+  <b>una sola vez</b> y caduca en pocos minutos.</p>
+{% if mode != 'red' %}
+<div class="alert alert-warning"><i class="fas fa-triangle-exclamation me-1"></i>SAMI todavía no está abierto a la red: los celulares no
+  llegarán. Actívalo en <a href="{{ url_for('auth.devices') }}">Otros equipos y celular</a> (modo «red», conexión cifrada).</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="card h-100"><div class="card-body">
+      <h5><span class="badge text-bg-secondary me-1">1</span>Una vez por celular: certificado</h5>
+      {% if has_ca %}
+      <p class="small mb-2">Para que el celular confíe en SAMI y guarde la app para usarla sin red, el técnico lee este QR e instala el
+        certificado (instrucciones en la misma página).</p>
+      <div class="text-center"><img src="{{ cert_qr }}" alt="QR del certificado de SAMI" style="width:180px;height:180px"></div>
+      <div class="small text-center text-muted text-break">{{ cert_url }}</div>
+      {% else %}
+      <p class="small mb-0">La empresa configuró su propio certificado: no hace falta instalar nada en los celulares.</p>
+      {% endif %}
+    </div></div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card h-100"><div class="card-body">
+      <h5><span class="badge text-bg-primary me-1">2</span>QR de vinculación (un solo uso)</h5>
+      <form method="POST" class="row g-2 align-items-end">
+        <div class="col-sm-8"><label class="form-label" for="user_id">Técnico que usará el celular</label>
+          <select class="form-select" name="user_id" id="user_id" required>
+            <option value="">Elige…</option>
+            {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if qr and qr.pairing.user_id == u.id }}>{{ u.full_name or u.username }} · {{ u.username }}</option>{% endfor %}
+          </select></div>
+        <div class="col-sm-4"><button class="btn btn-primary w-100"><i class="fas fa-qrcode me-1"></i>Generar QR</button></div>
+      </form>
+      {% if qr %}
+      <div class="text-center mt-3" id="pairBox">
+        <img src="{{ qr.image }}" alt="QR de vinculación" style="width:240px;height:240px">
+        <div class="fw-semibold mt-1">Para {{ qr.pairing.user.full_name or qr.pairing.user.username }}</div>
+        <div class="small text-muted">Sirve una sola vez · vence en <span id="left" data-expires="{{ qr.pairing.expires_at.isoformat() }}Z">{{ qr.minutes }}:00</span></div>
+        <div class="small text-muted text-break mt-1">{{ qr.url }}</div>
+      </div>
+      {% endif %}
+      <p class="small text-muted mt-3 mb-0">Dirección de la app (después de vincular): <span class="text-break">{{ app_url }}</span></p>
+    </div></div>
+  </div>
+</div>
+
+<div class="card mt-3"><div class="card-body">
+  <h5>Celulares vinculados</h5>
+  <div class="table-responsive"><table class="table table-sm align-middle">
+    <thead><tr><th>Técnico</th><th>Celular</th><th>Vinculado</th><th>Última conexión</th><th>Última sincronización</th><th class="text-end">Envíos</th><th></th></tr></thead>
+    <tbody>
+    {% for d in devices %}
+      <tr class="{{ 'text-muted' if not d.active }}">
+        <td>{{ d.user.full_name or d.user.username if d.user }}</td>
+        <td>{{ d.name }}</td>
+        <td>{{ format_datetime(d.created_at) }}</td>
+        <td>{{ format_datetime(d.last_seen_at) if d.last_seen_at else '—' }}</td>
+        <td>{{ format_datetime(d.last_sync_at) if d.last_sync_at else '—' }}</td>
+        <td class="text-end">{{ d.synced_ops }}</td>
+        <td class="text-end">{% if d.active %}
+          <form method="POST" action="{{ url_for('movil.revoke', device_id=d.id) }}" onsubmit="return confirm('¿Desvincular este celular? Lo que tenga sin enviar ya no podrá enviarse.')">
+            <button class="btn btn-sm btn-outline-danger">Desvincular</button></form>
+          {% else %}<span class="badge text-bg-secondary">Desvinculado</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="text-muted">Aún no hay celulares vinculados.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if pairings %}
+  <details class="mt-2"><summary class="small">Últimos QR generados ({{ pairings|length }})</summary>
+    <ul class="small mb-0 mt-2">{% for p in pairings %}<li>{{ format_datetime(p.created_at) }} · para {{ p.user.username if p.user }} · por {{ p.created_by.username if p.created_by }} ·
+      <span class="badge text-bg-{{ {'usado': 'success', 'vencido': 'secondary', 'vigente': 'warning'}[p.state] }}">{{ p.state }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+</div></div>
+<script>
+(function () {
+  var el = document.getElementById('left');
+  if (!el) return;
+  var end = Date.parse(el.dataset.expires);
+  (function tick() {
+    var s = Math.max(0, Math.round((end - Date.now()) / 1000));
+    el.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2);
+    if (s <= 0) { document.getElementById('pairBox').style.opacity = .35; el.textContent = 'vencido: genera otro'; return; }
+    setTimeout(tick, 1000);
+  })();
+})();
+</script>
+{% endblock %}

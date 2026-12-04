@@ -63,12 +63,12 @@ _REPS = {
 
 
 def normalize(txt):
+    """Texto para el PDF. v2.23: conserva acentos, ñ y los símbolos de moneda (antes cada «$» se volvía «USD»
+    y un importe en pesos se leía como dólares); sólo cambia lo que la fuente no puede dibujar."""
     if not txt:
         return ''
-    txt = safe_str(txt)
-    for src, dst in _REPS.items():
-        txt = txt.replace(src, dst)
-    return txt
+    from app.services.pdf_sections import pdf_safe
+    return pdf_safe(safe_str(txt))
 
 
 # ============================================================
@@ -82,7 +82,7 @@ class WorkOrderPDF(FPDF):
 
     def __init__(self, config, company_name, company_logo):
         super().__init__()
-        self.core_fonts_encoding = 'utf-8'
+        self.core_fonts_encoding = 'windows-1252'   # acentos, ñ, €, comillas y guiones
         self.config = config
         self.company_name = company_name
         self.company_logo = company_logo
@@ -454,7 +454,7 @@ class WorkOrderPDF(FPDF):
     def draw_technical_info(self, items):
         if not items:
             return
-        self.section_title('Informacion tecnica')
+        self.section_title('Información técnica')
         for label, value in items:
             if value:
                 self._draw_key_value(label, value, label_w=40, value_font_size=10, label_font_size=10, line_h=5.2,
@@ -501,7 +501,8 @@ class WorkOrderPDF(FPDF):
         if preview_mode:
             title = 'Vista previa de reporte'
         else:
-            title = f'Reporte de Orden de Trabajo #{work_order.id}'
+            kind = {'corrective': 'correctiva', 'preventive': 'preventiva'}.get(work_order.work_type, '')
+            title = f'Orden de trabajo {kind} {work_order.number or "#" + str(work_order.id)}'.replace('  ', ' ')
 
         self.cell(0, 10, normalize(title), 0, 1, 'C')
         self.ln(6)
@@ -538,23 +539,9 @@ class WorkOrderPDF(FPDF):
             downtime_hours = safe_float(wo.downtime_hours)
             downtime_str = f'{downtime_hours} horas' if downtime_hours > 0 else 'N/A'
 
-            table_rows = [
-                ('Equipo', equipment_name),
-                ('Codigo', equipment_code),
-                ('Tecnico asignado', assigned_to),
-                ('Creado por', created_by),
-                ('Fecha reporte', format_datetime(wo.created_at) if wo.created_at else 'N/A'),
-                ('Fecha inicio', format_datetime(wo.start_date) if wo.start_date else 'N/A'),
-                ('Fecha fin', format_datetime(wo.completion_date) if wo.completion_date else 'N/A'),
-                ('Tiempo parada', downtime_str),
-            ]
+            table_rows = _order_rows(wo, equipment_name, equipment_code, assigned_to, created_by, downtime_str)
             problem_text = safe_str(wo.problem_description, 'N/A')
-            tech_items = [
-                ('Tipo de falla', safe_str(wo.failure_type, 'N/A')),
-                ('Causa raiz', safe_str(wo.root_cause, 'N/A')),
-                ('Trabajo realizado', safe_str(wo.work_performed, 'N/A')),
-                ('Repuestos', safe_str(wo.parts_used, 'N/A')),
-            ]
+            tech_items = _technical_rows(wo)
             closing_text = safe_str(wo.resolution_summary, '')
 
         self.draw_table(table_rows)
@@ -581,11 +568,132 @@ class WorkOrderPDF(FPDF):
             self.set_text_color(0, 0, 0)
             self._draw_wrapped_paragraph(closing_text, width=self.epw, font_style='', font_size=10, line_h=5.2, x=self.l_margin)
 
+        if not preview_mode:
+            draw_order_extras(self, wo)
+
     def output_to_bytes(self):
         buffer = io.BytesIO()
         self.output(buffer)
         buffer.seek(0)
         return buffer
+
+
+# ============================================================
+# Datos de la OT (v2.23): estado, prioridad, origen, costos con moneda y letra, flujo, decisiones y firmas
+# ============================================================
+def _label(entity, value):
+    try:
+        from app.core import status_catalog as sc
+        return sc.info(entity, value)[0]
+    except Exception:   # noqa: BLE001
+        return value or ''
+
+
+def _priority(wo):
+    try:
+        from app.core.status_catalog import PRIORITIES
+        text = PRIORITIES.get(wo.priority_level, (wo.priority_level or '', ''))[0] if wo.priority_level else ''
+    except Exception:   # noqa: BLE001
+        text = wo.priority_level or ''
+    if wo.priority_due_at:
+        text = (text + ' · ' if text else '') + 'objetivo ' + format_datetime(wo.priority_due_at)
+    return text or 'Sin prioridad'
+
+
+def _failure_mode(wo):
+    if not wo.failure_mode_id:
+        return ''
+    try:
+        from app.core.catalogs import CatalogValue
+        row = CatalogValue.query.get(wo.failure_mode_id)
+        return row.value if row else ''
+    except Exception:   # noqa: BLE001
+        return ''
+
+
+def _origin(wo):
+    """De dónde salió la OT: paro de línea, aviso, preventivo u otra OT."""
+    parts = []
+    try:
+        from app.blueprints.line_stops.models import LineStop
+        for stop in LineStop.query.filter_by(work_order_id=wo.id).all():
+            parts.append(f'Paro de línea {stop.number or stop.id} ({stop.area})')
+    except Exception:   # noqa: BLE001
+        pass
+    try:
+        from app.blueprints.incidents.models import Incident
+        for inc in Incident.query.filter_by(work_order_id=wo.id).all():
+            parts.append(f'Aviso {inc.number or inc.id}: {inc.title}')
+    except Exception:   # noqa: BLE001
+        pass
+    if wo.origin_work_order is not None:
+        parts.append(f'Hallazgo en la OT {wo.origin_work_order.number}')
+    if wo.preventive_schedule_id:
+        parts.append('Plan preventivo')
+    return '; '.join(parts) or 'Solicitud directa'
+
+
+def _order_rows(wo, equipment_name, equipment_code, assigned_to, created_by, downtime_str):
+    labor = safe_float(wo.labor_hours)
+    estimated = safe_float(wo.estimated_hours)
+    hours = ''
+    if labor or estimated:
+        hours = (f'{labor:g} h reales' if labor else '') + (' · ' if labor and estimated else '') + \
+                (f'{estimated:g} h estimadas' if estimated else '')
+    downtime = downtime_str
+    if wo.downtime_started_at:
+        downtime += f' (de {format_datetime(wo.downtime_started_at)}' + \
+                    (f' a {format_datetime(wo.downtime_ended_at)})' if wo.downtime_ended_at else ')')
+    rows = [
+        ('Folio', wo.number or f'#{wo.id}'),
+        ('Tipo', {'corrective': 'Correctivo', 'preventive': 'Preventivo'}.get(wo.work_type, wo.work_type or '')),
+        ('Estado', _label('work_order', wo.status)),
+        ('Prioridad', _priority(wo)),
+        ('Origen', _origin(wo)),
+        ('Equipo', f'{equipment_code} · {equipment_name}' if equipment_code != 'N/A' else equipment_name),
+        ('Centro de costo', wo.cost_center or ''),
+        ('Técnico asignado', assigned_to),
+        ('Creado por', created_by),
+        ('Detectada', format_datetime(wo.detected_at) if wo.detected_at else ''),
+        ('Fecha reporte', format_datetime(wo.created_at) if wo.created_at else 'N/A'),
+        ('Fecha inicio', format_datetime(wo.start_date) if wo.start_date else 'N/A'),
+        ('Fecha fin', format_datetime(wo.completion_date) if wo.completion_date else 'N/A'),
+        ('Horas hombre', hours),
+        ('Tiempo de paro', downtime),
+        ('Cerrada por', (wo.closed_by.username if wo.closed_by else '') +
+         (f' el {format_datetime(wo.closed_at)}' if wo.closed_at else '')),
+    ]
+    return [(k, v) for k, v in rows if v not in (None, '')]
+
+
+def _technical_rows(wo):
+    texts = {'material': 'Material', 'operacion': 'Operación', 'mantenimiento': 'Mantenimiento', 'externa': 'Externa'}
+    state = {'total': 'Reparación total', 'provisional': 'Reparación provisional', 'pendiente': 'Pendiente'}
+    pending = {'repuesto': 'Falta repuesto', 'parada': 'Requiere parada', 'otras': 'Otras causas'}
+    rows = [
+        ('Modo de falla', _failure_mode(wo) or safe_str(wo.failure_type)),
+        ('Categoría de causa', texts.get(wo.cause_category, wo.cause_category or '')),
+        ('Mecanismo de falla', safe_str(wo.failure_mechanism)),
+        ('Causa raíz', safe_str(wo.root_cause)),
+        ('Trabajo realizado', safe_str(wo.work_performed)),
+        ('Repuestos (texto)', safe_str(wo.parts_used)),
+        ('Estado de la reparación', state.get(wo.completion_state, wo.completion_state or '')),
+        ('Motivo de pendiente', pending.get(wo.pending_reason, wo.pending_reason or '')),
+    ]
+    return [(k, v) for k, v in rows if v]
+
+
+def draw_order_extras(pdf, wo):
+    """Secciones comunes al final de una OT: costos, relaciones, decisiones y firmas."""
+    from app.services import pdf_sections as ps
+    try:
+        from app.services.costs import order_cost
+        ps.draw_costs(pdf, order_cost(wo), title='Costos de la orden')
+    except Exception as exc:   # noqa: BLE001 - sin costos no se detiene el PDF
+        print(f'⚠️ Costos de la OT {wo.number}: {exc}')
+    ps.draw_flow(pdf, 'work_order', wo)
+    ps.draw_decisions(pdf, ps.approval_entries('work_order', wo.id) + ps.change_entries('work_order', wo.id))
+    ps.draw_signatures(pdf, ['Técnico que ejecutó', 'Supervisor que validó', 'Producción / quien recibe'])
 
 
 # ============================================================
@@ -664,7 +772,7 @@ class BaseReportPDF(FPDF):
     """
     def __init__(self, config, company_name, company_logo):
         super().__init__()
-        self.core_fonts_encoding = 'utf-8'
+        self.core_fonts_encoding = 'windows-1252'   # acentos, ñ, €, comillas y guiones
         self.config = config
         self.company_name = company_name
         self.company_logo = company_logo

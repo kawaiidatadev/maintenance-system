@@ -20,7 +20,7 @@
 ; ============================================================================
 #define AppName "SAMI - Mantenimiento"
 #ifndef AppVersion
-  #define AppVersion "2.22.0"
+  #define AppVersion "2.23.0"
 #endif
 #define TaskName "SAMI Servidor"
 
@@ -107,8 +107,8 @@ Name: "{autoprograms}\SAMI - Capacitación"; Filename: "{app}\SAMI.exe"; Paramet
 Name: "{autoprograms}\SAMI - Carpeta de datos"; Filename: "{code:GetDataDir}"; Components: production server
 Name: "{autoprograms}\Desinstalar SAMI"; Filename: "{uninstallexe}"
 ; Acceso directo (otra PC lo comparte): ventana propia con Edge si está; si no, el acceso .url de abajo
-Name: "{autoprograms}\SAMI Mantenimiento"; Filename: "{code:EdgePath}"; Parameters: "--app={code:GetServerUrl} --no-first-run --no-default-browser-check"; IconFilename: "{app}\logo.ico"; Components: client; Check: ClientAppWindow
-Name: "{autodesktop}\SAMI Mantenimiento"; Filename: "{code:EdgePath}"; Parameters: "--app={code:GetServerUrl} --no-first-run --no-default-browser-check"; IconFilename: "{app}\logo.ico"; Components: client; Tasks: desktopicon; Check: ClientAppWindow
+Name: "{autoprograms}\SAMI Mantenimiento"; Filename: "{code:EdgePath}"; Parameters: "--app={code:GetServerUrl} --start-maximized --no-first-run --no-default-browser-check"; IconFilename: "{app}\logo.ico"; Components: client; Check: ClientAppWindow
+Name: "{autodesktop}\SAMI Mantenimiento"; Filename: "{code:EdgePath}"; Parameters: "--app={code:GetServerUrl} --start-maximized --no-first-run --no-default-browser-check"; IconFilename: "{app}\logo.ico"; Components: client; Tasks: desktopicon; Check: ClientAppWindow
 
 [INI]
 Filename: "{autoprograms}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; Key: "URL"; String: "{code:GetServerUrl}"; Components: client; Check: not ClientAppWindow
@@ -121,7 +121,7 @@ Filename: "{autodesktop}\SAMI Mantenimiento.url"; Section: "InternetShortcut"; K
 [Run]
 Filename: "{app}\SAMI.exe"; Parameters: "--open"; Description: "Abrir SAMI ahora"; Flags: postinstall nowait skipifsilent; Components: production server
 Filename: "{code:GetServerUrl}"; Description: "Abrir SAMI en el navegador"; Flags: postinstall nowait skipifsilent shellexec; Components: client; Check: not ClientAppWindow
-Filename: "{code:EdgePath}"; Parameters: "--app={code:GetServerUrl} --no-first-run --no-default-browser-check"; Description: "Abrir SAMI ahora"; Flags: postinstall nowait skipifsilent; Components: client; Check: ClientAppWindow
+Filename: "{code:EdgePath}"; Parameters: "--app={code:GetServerUrl} --start-maximized --no-first-run --no-default-browser-check"; Description: "Abrir SAMI ahora"; Flags: postinstall nowait skipifsilent; Components: client; Check: ClientAppWindow
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM SAMI.exe"; Flags: runhidden; RunOnceId: "KillSami"

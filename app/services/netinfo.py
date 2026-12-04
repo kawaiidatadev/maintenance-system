@@ -162,17 +162,40 @@ def save_values(values):
 # ---------------------------------------------------------------------------
 # Certificado
 # ---------------------------------------------------------------------------
+CA_NAME = 'SAMI autoridad local'
+
+
+def tls_folder():
+    import config
+    return os.path.join(config.LOCAL_DIR, 'tls')
+
+
 def certificate():
-    """(certificado, llave). Usa SSL_CERT/SSL_KEY si la empresa dio uno; si no, genera uno propio."""
+    """(certificado, llave). Usa SSL_CERT/SSL_KEY si la empresa dio uno; si no, genera uno propio.
+
+    v2.23: el certificado propio lo firma una autoridad local de SAMI (``sami-ca.crt``). Basta instalar esa
+    autoridad UNA vez en cada celular para que confíe en SAMI aunque cambie la IP o se renueve el certificado,
+    y así la app del técnico puede guardarse para trabajar sin red."""
     cert, key = os.environ.get('SSL_CERT'), os.environ.get('SSL_KEY')
     if cert and key:
         return cert, key
-    import config
-    folder = os.path.join(config.LOCAL_DIR, 'tls')
+    folder = tls_folder()
     cert, key = os.path.join(folder, 'sami.crt'), os.path.join(folder, 'sami.key')
     if not _usable(cert, key):
         _generate(folder, cert, key)
     return cert, key
+
+
+def ca_certificate():
+    """Ruta del certificado de la autoridad local (para instalarlo en los celulares) o None si la empresa usa
+    su propio certificado."""
+    if os.environ.get('SSL_CERT') and os.environ.get('SSL_KEY'):
+        return None
+    folder = tls_folder()
+    path = os.path.join(folder, 'sami-ca.crt')
+    if not os.path.exists(path) or not os.path.exists(os.path.join(folder, 'sami-ca.key')):
+        certificate()
+    return path if os.path.exists(path) else None
 
 
 def _usable(cert, key):
@@ -184,10 +207,51 @@ def _usable(cert, key):
             data = x509.load_pem_x509_certificate(fh.read())
         names = data.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
         dns = names.get_values_for_type(x509.DNSName)
+        ips = {str(i) for i in names.get_values_for_type(x509.IPAddress)}
+        signed_by_ca = data.issuer != data.subject and os.path.exists(os.path.join(os.path.dirname(cert), 'sami-ca.crt'))
         return (data.not_valid_after_utc > datetime.now(timezone.utc) + timedelta(days=15)
-                and hostname().lower() in [d.lower() for d in dns])
+                and hostname().lower() in [d.lower() for d in dns]
+                and signed_by_ca and all(ip in ips for ip in local_ips()[:1]))   # la IP actual (celulares)
     except Exception:
         return False
+
+
+def _ca(folder):
+    """Autoridad local de SAMI: se crea una vez (10 años) y firma los certificados del servidor."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    cert_path, key_path = os.path.join(folder, 'sami-ca.crt'), os.path.join(folder, 'sami-ca.key')
+    if os.path.exists(cert_path) and os.path.exists(key_path):
+        try:
+            with open(cert_path, 'rb') as fh:
+                ca = x509.load_pem_x509_certificate(fh.read())
+            with open(key_path, 'rb') as fh:
+                key = serialization.load_pem_private_key(fh.read(), password=None)
+            if ca.not_valid_after_utc > datetime.now(timezone.utc) + timedelta(days=30):
+                return ca, key
+        except Exception:
+            pass
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f'{CA_NAME} ({hostname()[:30]})'),
+                      x509.NameAttribute(NameOID.ORGANIZATION_NAME, 'SAMI')])
+    now = datetime.now(timezone.utc)
+    ca = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+          .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=1))
+          .not_valid_after(now + timedelta(days=3650))
+          .add_extension(x509.BasicConstraints(ca=True, path_length=0), True)
+          .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False, key_encipherment=False,
+                                       data_encipherment=False, key_agreement=False, key_cert_sign=True,
+                                       crl_sign=True, encipher_only=False, decipher_only=False), True)
+          .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False)
+          .sign(key, hashes.SHA256()))
+    with open(key_path, 'wb') as fh:
+        fh.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                   serialization.NoEncryption()))
+    with open(cert_path, 'wb') as fh:
+        fh.write(ca.public_bytes(serialization.Encoding.PEM))
+    return ca, key
 
 
 def _restrict(folder):
@@ -224,13 +288,18 @@ def _generate(folder, cert_path, key_path):
         pass
     alt += [x509.IPAddress(ipaddress.ip_address(ip)) for ip in local_ips()]
     now = datetime.now(timezone.utc)
-    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+    ca, ca_key = _ca(folder)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(ca.subject).public_key(key.public_key())
             .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(days=1))
-            .not_valid_after(now + timedelta(days=820))
+            .not_valid_after(now + timedelta(days=397))       # límite que aceptan los navegadores
             .add_extension(x509.SubjectAlternativeName(alt), False)
             .add_extension(x509.BasicConstraints(ca=False, path_length=None), True)
+            .add_extension(x509.KeyUsage(digital_signature=True, content_commitment=False, key_encipherment=False,
+                                         data_encipherment=False, key_agreement=True, key_cert_sign=False,
+                                         crl_sign=False, encipher_only=False, decipher_only=False), True)
             .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
-            .sign(key, hashes.SHA256()))
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), False)
+            .sign(ca_key, hashes.SHA256()))
     with open(key_path, 'wb') as fh:
         fh.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                    serialization.NoEncryption()))

@@ -4,6 +4,7 @@
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('compras.orders') }}">Órdenes de compra</a></li><li class="breadcrumb-item active">{{ po.number }}</li></ol></nav>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <h2 class="mb-0 me-auto"><i class="fas fa-file-invoice me-2"></i>{{ po.number }} {{ status_chip('purchase', po.status) }}</h2>
+  <a class="btn btn-outline-danger" href="{{ url_for('compras.order_pdf', po_id=po.id) }}" target="_blank" data-no-loader><i class="fas fa-file-pdf me-1"></i>PDF</a>
   <a class="btn btn-outline-success" href="{{ url_for('compras.order_export', po_id=po.id) }}" data-no-loader><i class="fas fa-file-excel me-1"></i>Excel</a>
   {% if has_perm('purchasing', 'aprobar') %}
     {% if po.status == 'borrador' %}<form method="POST" action="{{ url_for('compras.order_status', po_id=po.id) }}"><button class="btn btn-outline-primary" name="accion" value="solicitar">Solicitar</button></form>{% endif %}
@@ -35,7 +36,7 @@
       <dt class="col-5">Centro de costo</dt><dd class="col-7">{{ po.cost_center or '—' }}</dd>
       <dt class="col-5">Para la OT</dt><dd class="col-7">{% if po.work_order %}<a href="{{ url_for('work_orders.view_order', id=po.work_order_id) }}">{{ po.work_order.number }}</a>{% else %}—{% endif %}</dd>
       <dt class="col-5">Documento ERP</dt><dd class="col-7">{{ po.external_doc or '—' }}</dd>
-      <dt class="col-5">Total</dt><dd class="col-7"><strong>{{ fmt_money(po.total, po.currency_code) }}</strong></dd>
+      <dt class="col-5">Total</dt><dd class="col-7"><strong>{{ fmt_money(po.total, po.currency_code) }}</strong> <span class="text-muted small">{{ po.currency_code or '' }}</span><div class="small fst-italic text-muted">{{ en_letras(po.total, po.currency_code) }}</div></dd>
     </dl>
     {% if po.notes %}<p class="mt-2 mb-0" style="white-space:pre-line">{{ po.notes }}</p>{% endif %}
   </div></div></div>

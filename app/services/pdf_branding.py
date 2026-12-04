@@ -7,7 +7,8 @@ ZONES = ('left', 'center', 'right')
 
 
 def _latin(text):
-    return str(text if text is not None else '').encode('latin-1', 'replace').decode('latin-1')
+    from app.services.pdf_sections import pdf_safe     # v2.23: windows-1252 (acentos, ñ, €)
+    return pdf_safe(str(text if text is not None else ''))
 
 
 def load_config(template_key):

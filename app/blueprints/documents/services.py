@@ -43,6 +43,25 @@ def documents_for_equipment(equipment):
             .distinct().order_by(Document.section, Document.title).all())
 
 
+def _add_part_cost(acc, part, qty):
+    """Suma el costo de refacciones por moneda (nunca se mezclan monedas sin tasa)."""
+    from decimal import Decimal
+    from app.services.money import D, base_code
+    price = D(getattr(part, 'unit_price', None), Decimal(0))
+    if price <= 0 or qty <= 0:
+        return
+    code = getattr(part, 'currency_code', None) or base_code()
+    acc[code] = acc.get(code, Decimal(0)) + price * D(qty)
+
+
+def _draw_part_cost(pdf, acc):
+    """«Costo estimado de refacciones por ejecución»: importe con su moneda, en letra y en moneda base."""
+    from datetime import date
+    from app.services import pdf_sections as ps
+    for code, amount in acc.items():
+        ps.draw_amount(pdf, 'Costo estimado de refacciones por ejecución', amount, code, date.today())
+
+
 def build_plan_pdf(equipment):
     """Plan de mantenimiento del equipo con el formato de Configuración › Documentos PDF."""
     from app.blueprints.safety.services import procedures_for_group
@@ -70,6 +89,7 @@ def build_plan_pdf(equipment):
         pdf.paragraph('El equipo no tiene grupos de mantenimiento preventivo asignados.')
     for group in groups:
         activities = [a for a in group.activities if a.is_active]
+        group_cost = {}
         pdf.heading(f'{group.name} · {group.frequency_suggested}')
         pdf.kv('Tolerancia', f'{group.tolerance_days} días')
         pdf.kv('Responsable', group.assigned_to.username if group.assigned_to else group.responsible_role_es)
@@ -91,13 +111,19 @@ def build_plan_pdf(equipment):
                 text += ' [requiere paro]'
             pdf.paragraph(text)
             if cfg('pdf.plan_include_parts'):
-                parts = [f'{l.spare_part.code} {l.spare_part.name} x{float(l.quantity_required or 0):g}'
-                         for l in act.spare_parts_links if l.spare_part]
+                parts = []
+                for l in act.spare_parts_links:
+                    if not l.spare_part:
+                        continue
+                    qty = float(l.quantity_required or 0)
+                    parts.append(f'{l.spare_part.code} {l.spare_part.name} x{qty:g}')
+                    _add_part_cost(group_cost, l.spare_part, qty)
                 if parts:
                     pdf.set_x(pdf.l_margin + 5)
                     pdf.paragraph('Refacciones/consumibles: ' + '; '.join(parts), 8)
         if not activities:
             pdf.paragraph('Sin actividades registradas.')
+        _draw_part_cost(pdf, group_cost)
         if cfg('pdf.plan_include_tools'):
             tools = tools_for_activities(activities)
             names = [f"{t['tool'].code} {t['tool'].name} x{t['quantity']}" for t in tools['tools']] + tools['legacy']

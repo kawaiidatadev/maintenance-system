@@ -7,7 +7,9 @@ from fpdf import FPDF
 
 
 def latin(text):
-    return str(text if text is not None else '').encode('latin-1', 'replace').decode('latin-1')
+    """Texto que la fuente base puede dibujar (v2.23: windows-1252, conserva acentos, ñ, €, comillas y guiones)."""
+    from app.services.pdf_sections import pdf_safe
+    return pdf_safe(str(text if text is not None else ''))
 
 
 def _hex_to_rgb(value, default=(31, 78, 120)):
@@ -44,6 +46,7 @@ class SamiPDF(FPDF):
         self.tpl_header = pdf_branding.has_section(self.tpl, 'header')
         self.tpl_footer = pdf_branding.has_section(self.tpl, 'footer')
         super().__init__(orientation=orientation, unit='mm', format=self.cfg['paper'])
+        self.core_fonts_encoding = 'windows-1252'
         self.doc_title = title
         self.doc_code = f"{self.cfg['prefix']}-{code}" if code else self.cfg['prefix']
         self.set_auto_page_break(True, margin=26 if self.tpl_footer else 18)
@@ -210,6 +213,7 @@ def incident_pdf(incident):
     for h in reversed(incident.history):
         pdf.paragraph(f"{format_datetime(h.created_at)} · {h.user.username if h.user else 'Sistema'} · "
                       f"{h.action_label}{(' — ' + h.notes) if h.notes else ''}", 8)
+    _relations(pdf, 'incident', incident, ['Reportó', 'Atendió (mantenimiento)', 'Validó'])
     return pdf.to_bytes()
 
 
@@ -240,15 +244,7 @@ def lockout_pdf(lockout):
         if photos:
             pdf.heading(label)
             pdf.images(photos)
-    pdf.ln(6)
-    pdf.set_font('Helvetica', '', 9)
-    width = (pdf.w - pdf.l_margin - pdf.r_margin) / 2 - 5
-    pdf.cell(width, 5, latin('_' * 38), align='C')
-    pdf.cell(10, 5, '')
-    pdf.cell(width, 5, latin('_' * 38), align='C', new_x='LMARGIN', new_y='NEXT')
-    pdf.cell(width, 5, latin('Técnico'), align='C')
-    pdf.cell(10, 5, '')
-    pdf.cell(width, 5, latin('Supervisor'), align='C', new_x='LMARGIN', new_y='NEXT')
+    _relations(pdf, 'lockout', lockout, ['Técnico', 'Supervisor'])
     return pdf.to_bytes()
 
 
@@ -286,4 +282,18 @@ def failure_analysis_pdf(item):
         status = 'Hecha' if m.get('done') else 'Pendiente'
         extra = ' · '.join(x for x in (m.get('owner') or '', m.get('due') or '', status) if x)
         pdf.paragraph(f"{i}. {m.get('text', '')}  ({extra})")
+    _relations(pdf, 'work_order', order, ['Elaboró el análisis', 'Jefe de mantenimiento'], decisions=False)
     return pdf.to_bytes()
+
+
+def _relations(pdf, entity, record, signatures, decisions=True):
+    """Secciones comunes (v2.23): flujo de documentos ligado, cambios registrados y firmas."""
+    from app.services import pdf_sections as ps
+    pdf.ln(2)
+    try:
+        ps.draw_flow(pdf, entity, record)
+    except Exception as exc:   # noqa: BLE001 - el flujo nunca detiene el PDF
+        print(f'⚠️ Flujo en PDF ({entity}): {exc}')
+    if decisions:
+        ps.draw_decisions(pdf, ps.approval_entries(entity, record.id) + ps.change_entries(entity, record.id))
+    ps.draw_signatures(pdf, signatures)

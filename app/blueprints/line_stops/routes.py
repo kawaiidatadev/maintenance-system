@@ -393,12 +393,14 @@ def detail(id):
 
     # Solo mostrar formularios si el paro NO está descartado
     if stop.status != LineStopStatus.DISCARDED:
-        if stop.status == LineStopStatus.PENDING and ls_role(current_user) == 'supervisor':
-            area_ids = get_all_area_ids_for_supervisor(current_user.id)
-            if stop.area_id in area_ids:
+        role = ls_role(current_user)
+        if stop.status == LineStopStatus.PENDING:
+            if role in ('manager', 'admin'):
+                supervisor_form = SupervisorDecisionForm()     # gerencia o administración aceptan si el supervisor no está
+            elif role == 'supervisor' and stop.area_id in get_all_area_ids_for_supervisor(current_user.id):
                 supervisor_form = SupervisorDecisionForm()
 
-        if stop.status == LineStopStatus.CONFIRMED and ls_role(current_user) == 'manager':
+        if stop.status == LineStopStatus.CONFIRMED and role in ('manager', 'admin'):
             manager_form = ManagerDecisionForm()
 
         if stop.status not in [LineStopStatus.RESOLVED, LineStopStatus.DISCARDED]:
@@ -409,13 +411,54 @@ def detail(id):
                 else:
                     resolve_form = ResolveForm()
 
+    from app.services.line_stop_alerts import next_escalation
+    can_escalate = (stop.status in (LineStopStatus.PENDING, LineStopStatus.CONFIRMED)
+                    and ls_role(current_user) in ('line_leader', 'supervisor', 'manager', 'admin')
+                    and not (ls_role(current_user) == 'line_leader' and stop.started_by_id != current_user.id))
+    escalation = next_escalation(stop) if can_escalate else None
     return render_template('line_stops/detail.html',
                            stop=stop,
                            stop_data=stop_data,
                            supervisor_form=supervisor_form,
                            manager_form=manager_form,
                            resolve_form=resolve_form,
+                           can_escalate=can_escalate,
+                           escalation=escalation,
                            can_link_wo=ls_role(current_user) in ('supervisor', 'manager', 'admin'))
+
+
+def _decision_from_form(form):
+    """(es_real, comentario, error). Botones decision=accept|discard; la casilla vieja sigue sirviendo."""
+    choice = request.form.get('decision')
+    is_real = choice == 'accept' if choice in ('accept', 'discard') else bool(form.is_real.data)
+    comment = (form.comment.data or '').strip()
+    if not is_real and not comment:
+        return is_real, comment, 'Escribe por qué se descarta el paro.'
+    return is_real, comment or 'Paro aceptado.', None
+
+
+@line_stops_bp.route('/<int:id>/escalate', methods=['POST'])
+@login_required
+@role_required('line_leader', 'supervisor', 'manager', 'admin')
+def escalate_action(id):
+    """Botón «Notificar al siguiente nivel»: avisa ya al puesto superior de la jerarquía, sin esperar los minutos."""
+    from app.services.line_stop_alerts import escalate_now
+    stop = LineStop.query.get_or_404(id)
+    if stop.status not in (LineStopStatus.PENDING, LineStopStatus.CONFIRMED):
+        flash('El paro ya no está abierto.', 'warning')
+        return redirect(url_for('line_stops.detail', id=id))
+    if ls_role(current_user) == 'line_leader' and stop.started_by_id != current_user.id:
+        flash('No tiene permiso para escalar este paro', 'danger')
+        return redirect(url_for('line_stops.detail', id=id))
+    position, users = escalate_now(stop, current_user, (request.form.get('comment') or '').strip())
+    if position is None:
+        flash('Ya se avisó al nivel más alto de la jerarquía configurada.', 'info')
+    elif not users:
+        flash(f'No hay personas activas en el puesto «{position.name}» para este paro. '
+              'Asígnalas en Paros de línea › Integrantes.', 'warning')
+    else:
+        flash(f'Se avisó a {position.name}: ' + ', '.join(u.username for u in users) + '.', 'success')
+    return redirect(url_for('line_stops.detail', id=id))
 
 
 # ================================
@@ -468,7 +511,7 @@ def create_work_order(id):
 
 @line_stops_bp.route('/<int:id>/supervisor-decision', methods=['POST'])
 @login_required
-@role_required('supervisor', 'admin')
+@role_required('supervisor', 'manager', 'admin')
 def supervisor_decision_action(id):
     """Procesa la decisión del supervisor"""
     stop = LineStop.query.get_or_404(id)
@@ -477,8 +520,8 @@ def supervisor_decision_action(id):
         flash('Este evento ya fue procesado', 'warning')
         return redirect(url_for('line_stops.detail', id=id))
 
-    # Verificar que el supervisor tiene autoridad sobre el área
-    if ls_role(current_user) != 'admin':
+    # Verificar que el supervisor tiene autoridad sobre el área (gerencia y administración ven todas)
+    if ls_role(current_user) == 'supervisor':
         area_ids = get_all_area_ids_for_supervisor(current_user.id)
         if stop.area_id not in area_ids:
             flash('No tiene permiso para decidir sobre este evento', 'danger')
@@ -486,14 +529,18 @@ def supervisor_decision_action(id):
 
     form = SupervisorDecisionForm()
     if form.validate_on_submit():
+        is_real, comment, error = _decision_from_form(form)
+        if error:
+            flash(error, 'warning')
+            return redirect(url_for('line_stops.detail', id=id) + '#decision')
         try:
             supervisor_decision(
                 line_stop_id=id,
                 user_id=current_user.id,
-                is_real=form.is_real.data,
-                comment=form.comment.data
+                is_real=is_real,
+                comment=comment
             )
-            if form.is_real.data:
+            if is_real:
                 flash('Paro confirmado. Se ha notificado a gerencia.', 'success')
             else:
                 flash('Paro descartado. El evento ha sido cerrado.', 'info')
@@ -522,14 +569,18 @@ def manager_decision_action(id):
 
     form = ManagerDecisionForm()
     if form.validate_on_submit():
+        is_real, comment, error = _decision_from_form(form)
+        if error:
+            flash(error, 'warning')
+            return redirect(url_for('line_stops.detail', id=id) + '#decision')
         try:
             manager_decision(
                 line_stop_id=id,
                 user_id=current_user.id,
-                is_real=form.is_real.data,
-                comment=form.comment.data
+                is_real=is_real,
+                comment=comment
             )
-            if form.is_real.data:
+            if is_real:
                 flash('Paro confirmado oficialmente. Espere a que se resuelva la situación.', 'success')
             else:
                 flash('Paro descartado por gerencia. El evento ha sido cerrado.', 'info')

@@ -383,6 +383,17 @@ def order_receive(po_id):
     return redirect(url_for('compras.order_view', po_id=po.id))
 
 
+@compras_bp.route('/ordenes/<int:po_id>/pdf')
+@login_required
+def order_pdf(po_id):
+    """La OC en PDF: partidas, subtotal, IVA, total en letra, conversión, flujo, historial y firmas (v2.23)."""
+    from app.models.purchasing import PurchaseOrder
+    from app.services.purchase_pdf import purchase_order_pdf
+    po = PurchaseOrder.query.get_or_404(po_id)
+    return send_file(purchase_order_pdf(po), mimetype='application/pdf', as_attachment=False,
+                     download_name=f'{po.number}.pdf')
+
+
 @compras_bp.route('/ordenes/<int:po_id>/excel')
 @login_required
 def order_export(po_id):

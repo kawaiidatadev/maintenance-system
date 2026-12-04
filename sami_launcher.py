@@ -6,6 +6,8 @@ pantalla de arranque (app/static/splash/index.html), que cambia sola a SAMI en c
 
 Se importa antes que Flask: sólo usa la biblioteca estándar para que la ventana aparezca al instante.
 Se apaga por PC con ``VENTANA_APP=no`` en sami.env (entonces se usa el navegador predeterminado, como antes).
+v2.23: la ventana abre maximizada; ``VENTANA_APP=completa`` la abre en pantalla completa, sin bordes ni barra de
+título (F11 la alterna). Cada vez que se abre SAMI (o se pulsa «Nueva ventana») aparece otra ventana independiente.
 """
 import os
 import subprocess
@@ -18,6 +20,11 @@ APP_PATHS = r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths'
 
 def enabled():
     return (os.environ.get('VENTANA_APP') or 'si').strip().lower() not in ('no', '0', 'false', 'off', 'navegador')
+
+
+def fullscreen():
+    """Pantalla completa sin bordes desde el inicio (VENTANA_APP=completa)."""
+    return (os.environ.get('VENTANA_APP') or '').strip().lower() in ('completa', 'pantalla_completa', 'sin_bordes', 'kiosko')
 
 
 def _base_dir():
@@ -67,9 +74,11 @@ def profile_dir():
     return os.path.join(base, 'SAMI', 'ventana')
 
 
-def window_args(browser, target, profile):
+def window_args(browser, target, profile, full=None):
+    """Ventana de aplicación maximizada desde el inicio (o en pantalla completa, sin bordes)."""
+    full = fullscreen() if full is None else full
     return [browser, f'--app={target}', f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
-            '--disable-sync', '--window-size=1366,860']
+            '--disable-sync', '--start-fullscreen' if full else '--start-maximized']
 
 
 def splash_url(url, log=''):

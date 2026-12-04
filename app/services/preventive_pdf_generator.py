@@ -22,7 +22,7 @@ class PreventiveWorkOrderPDF(WorkOrderPDF):
         if preview_mode:
             title = 'Vista previa de reporte preventivo'
         else:
-            title = f'Reporte de Mantenimiento Preventivo - OT #{work_order.id}'
+            title = f'Orden de trabajo preventiva {work_order.number or "#" + str(work_order.id)}'
 
         self.cell(0, 10, normalize(title), 0, 1, 'C')
         self.ln(6)
@@ -30,23 +30,23 @@ class PreventiveWorkOrderPDF(WorkOrderPDF):
         if preview_mode:
             table_rows = [
                 ('Equipo', 'Compresor de Aire'),
-                ('Codigo', 'COM-001'),
-                ('Tecnico asignado', 'Juan Perez'),
+                ('Código', 'COM-001'),
+                ('Técnico asignado', 'Juan Pérez'),
                 ('Creado por', 'Admin'),
-                ('Fecha creacion', format_datetime(datetime.utcnow())),
+                ('Fecha de creación', format_datetime(datetime.utcnow())),
                 ('Fecha programada', '15/05/2026'),
                 ('Frecuencia', 'Cada 6 meses'),
-                ('Fecha ejecucion', format_datetime(datetime.utcnow())),
-                ('Cerrado por', 'Juan Perez'),
-                ('Fecha cierre', format_datetime(datetime.utcnow())),
-                ('Duracion total', '45 minutos'),
+                ('Fecha de ejecución', format_datetime(datetime.utcnow())),
+                ('Cerrado por', 'Juan Pérez'),
+                ('Fecha de cierre', format_datetime(datetime.utcnow())),
+                ('Duración total', '45 minutos'),
             ]
             activities_data = [
-                ('Lubricacion', '12 min', 'Si', 'N/A'),
-                ('Inspeccion visual', '8 min', 'Si', 'N/A'),
-                ('Limpieza de filtros', '25 min', 'Si', 'N/A'),
+                ('Lubricación', '12 min', 'Sí', 'N/A'),
+                ('Inspección visual', '8 min', 'Sí', 'N/A'),
+                ('Limpieza de filtros', '25 min', 'Sí', 'N/A'),
             ]
-            comments = 'Se realizaron todas las actividades segun lo planificado.'
+            comments = 'Se realizaron todas las actividades según lo planificado.'
             docs = []
         else:
             wo = work_order
@@ -84,19 +84,24 @@ class PreventiveWorkOrderPDF(WorkOrderPDF):
             closed_by = normalize(wo.closed_by.username if wo.closed_by else 'No registrado')
             closed_at = format_datetime(wo.closed_at) if wo.closed_at else 'N/A'
 
+            from app.services.pdf_generator import _label
             table_rows = [
-                ('Equipo', equipment_name),
-                ('Codigo', equipment_code),
-                ('Tecnico asignado', assigned_to),
+                ('Folio', wo.number or f'#{wo.id}'),
+                ('Estado', _label('work_order', wo.status)),
+                ('Plan / grupo', normalize(group.name) if group is not None and getattr(group, 'name', None) else ''),
+                ('Equipo', f'{equipment_code} · {equipment_name}' if equipment_code != 'N/A' else equipment_name),
+                ('Centro de costo', wo.cost_center or ''),
+                ('Técnico asignado', assigned_to),
                 ('Creado por', created_by),
-                ('Fecha creacion', created_at),
+                ('Fecha de creación', created_at),
                 ('Fecha programada', scheduled_date),
                 ('Frecuencia', frequency_display),
-                ('Fecha ejecucion', format_datetime(wo.start_date) if wo.start_date else 'N/A'),
+                ('Fecha de ejecución', format_datetime(wo.start_date) if wo.start_date else 'N/A'),
                 ('Cerrado por', closed_by),
-                ('Fecha cierre', closed_at),
-                ('Duracion total', f'{total_min} minutos' if total_min else 'N/A'),
+                ('Fecha de cierre', closed_at),
+                ('Duración total', f'{total_min} minutos' if total_min else 'N/A'),
             ]
+            table_rows = [(k, v) for k, v in table_rows if v not in (None, '')]
 
             # Actividades desde measurements
             activities_data = []
@@ -105,7 +110,7 @@ class PreventiveWorkOrderPDF(WorkOrderPDF):
                     if act_id == '_metadata':
                         continue
                     act_name = normalize(act_data.get('name', f'Actividad {act_id}'))
-                    completed = 'Si' if act_data.get('completed') else 'No'
+                    completed = 'Sí' if act_data.get('completed') else 'No'
                     duration_sec = act_data.get('duration_seconds', 0)
                     duration_min = round(duration_sec / 60, 1) if duration_sec else 0
                     measured_value = normalize(act_data.get('measured_value', ''))
@@ -143,6 +148,10 @@ class PreventiveWorkOrderPDF(WorkOrderPDF):
             self.section_title('Documentos adjuntos')
             for doc in docs:
                 self._draw_wrapped_paragraph(f'- {normalize(doc.original_filename)}', width=self.epw)
+
+        if not preview_mode:
+            from app.services.pdf_generator import draw_order_extras
+            draw_order_extras(self, wo)
 
     def _draw_activities_table(self, activities):
         col_widths = [80, 25, 25, 50]  # mm

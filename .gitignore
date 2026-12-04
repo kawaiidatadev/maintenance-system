@@ -41,3 +41,6 @@ installer/Output/
 # Basura de comandos git mal tecleados
 et --hard*
 how --name-only*
+
+# Certificados y llaves generados localmente (autoridad de SAMI)
+tls/

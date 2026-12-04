@@ -16,7 +16,33 @@ def in_window():
         return False
 
 
+def new_window_target(path):
+    """Dirección para abrir otra ventana en esta PC: siempre http://localhost:PUERTO + la ruta pedida."""
+    from app.services import netinfo
+    path = path if (path or '').startswith('/') and not path.startswith('//') else '/'
+    return f'http://localhost:{netinfo.port()}{path}'
+
+
 def install(app):
+    from flask import jsonify
+    from flask_login import login_required
+
     @app.context_processor
     def _sami_window_context():
         return {'sami_window': in_window()}
+
+    @app.route('/ventana/nueva', methods=['POST'], endpoint='new_app_window')
+    @login_required
+    def new_app_window():
+        """Botón «Nueva ventana» (v2.23): en la PC donde corre SAMI abre otra ventana de aplicación (misma sesión);
+        en otro equipo responde opened=false y el navegador abre una ventana emergente."""
+        from app.services import netinfo
+        path = request.form.get('path') or '/'
+        if not netinfo.is_host_request(request.remote_addr):
+            return jsonify(opened=False)
+        try:
+            from sami_launcher import open_window
+            opened = open_window(new_window_target(path), True)
+        except Exception:   # noqa: BLE001 - sin lanzador: el navegador abre la ventana
+            opened = False
+        return jsonify(opened=bool(opened))
