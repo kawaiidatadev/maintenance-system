@@ -42,7 +42,6 @@ def create_incident(data, files, user, op_id=None):
         raise IncidentError('Adjunta al menos una foto o evidencia.')
     equipment_id = data.get('equipment_id')
     incident = Incident(
-        number=Incident.generate_number(),
         title=title[:200],
         description=(data.get('description') or '').strip(),
         category=data.get('category') or 'Otro',
@@ -56,8 +55,11 @@ def create_incident(data, files, user, op_id=None):
     )
     if cfg('incidents.safety_escalates') and incident.safety_risk and incident.priority in ('low', 'medium'):
         incident.priority = 'high'
-    from app.services.folios import insert_with_folio
-    insert_with_folio(incident, 'number', Incident.generate_number)
+    from app.core.record_codes import CodeError, insert as insert_with_code
+    try:
+        insert_with_code(incident, 'incident', data)   # folio automático o el que escribió quien reporta
+    except CodeError as exc:
+        raise IncidentError(str(exc)) from exc
     if op_id:  # capturado sin conexión: el identificador se guarda en la misma transacción
         from app.core.models import SyncOperation
         db.session.add(SyncOperation(op_id=op_id, kind='incident', target_table='incidents', target_id=incident.id,

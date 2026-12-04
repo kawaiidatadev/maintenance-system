@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Sistemas{% endblock %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <h2 class="mb-0"><i class="fas fa-sitemap me-2"></i>Sistemas</h2>
@@ -10,12 +11,12 @@
 {% if can_edit %}
 <form method="POST" action="{{ url_for('equipment.system_save') }}" class="card card-body mb-3 collapse {{ 'show' if edit }}" id="sysForm">
     <input type="hidden" name="system_id" value="{{ edit.id if edit else '' }}">
-    <div class="row g-2 align-items-end">
-        <div class="col-md-3"><label class="form-label" for="code">Código del sistema</label><input class="form-control" id="code" name="code" value="{{ edit.code if edit else '' }}" placeholder="SIS-AIRE"></div>
+    <div class="row g-2 align-items-start">
+        <div class="col-md-5">{{ code_field('system', edit.code if edit else None, edit.id if edit else None, label='Código del sistema') }}</div>
         <div class="col-md-4"><label class="form-label" for="name">Nombre</label><input class="form-control" id="name" name="name" value="{{ edit.name if edit else '' }}"></div>
         <div class="col-md-3"><label class="form-label" for="location">Ubicación</label><input class="form-control" id="location" name="location" value="{{ edit.location if edit and edit.location else '' }}"></div>
-        <div class="col-md-2"><button class="btn btn-success w-100">{{ 'Guardar' if edit else 'Crear' }}</button></div>
         <div class="col-12"><label class="form-label" for="description">Descripción</label><textarea class="form-control" id="description" name="description" rows="2">{{ edit.description if edit and edit.description else '' }}</textarea></div>
+        <div class="col-md-3"><button class="btn btn-success w-100">{{ 'Guardar' if edit else 'Crear' }}</button></div>
     </div>
 </form>
 {% endif %}

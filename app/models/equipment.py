@@ -363,25 +363,10 @@ class Equipment(db.Model, CurrencyMixin):
         return models.get(self.maintenance_model, '<span class="badge bg-secondary">No definido</span>')
 
     @staticmethod
-    def generate_code(category, location, plant_section):
-        category_map = {
-            'BOMBA': 'BOM', 'MOTOR': 'MOT', 'COMPRESOR': 'COM',
-            'VALVULA': 'VAL', 'TANQUE': 'TAN', 'CINTA': 'CIN',
-            'VENTILADOR': 'VEN', 'REDUCTOR': 'RED', 'SENSOR': 'SEN',
-            'SECADOR': 'SEC', 'FILTRO': 'FIL', 'PISTOLA': 'PIS',
-            'TUBERIA': 'TUB', 'SISTEMA': 'SIS'
-        }
-        cat_code = category_map.get(category.upper(), category.upper()[:3])
-        loc_code = location.upper().replace(' ', '')[:4] if location else 'XXXX'
-        sec_code = plant_section.upper().replace(' ', '')[:4] if plant_section else 'XXXX'
-
-        from app.models.equipment import Equipment
-        prefix = f"{cat_code}-{loc_code}-{sec_code}"
-        count = Equipment.query.filter(
-            Equipment.code.like(f"{prefix}%")
-        ).count()
-        sequential = str(count + 1).zfill(3)
-        return f"{prefix}-{sequential}"
+    def generate_code(category=None, location=None, plant_section=None):
+        """Tipo-ubicación-sección-consecutivo (BOM-L1-SMT-001); usa sólo lo que ya se capturó."""
+        from app.core.record_codes import next_code
+        return next_code('equipment', category=category, location=location, plant_section=plant_section)
 
     def __repr__(self):
         return f'<Equipment {self.code} - {self.name}>'

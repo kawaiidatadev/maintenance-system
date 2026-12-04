@@ -165,9 +165,5 @@ def release_lockout(lockout, files, user_id, notes=None, work_order_id=None):
 
 
 def next_code():
-    n = SafetyProcedure.query.count() + 1
-    code = f'SEG-{n:03d}'
-    while SafetyProcedure.query.filter_by(code=code).first():
-        n += 1
-        code = f'SEG-{n:03d}'
-    return code
+    from app.core.record_codes import next_code as _next
+    return _next('procedure')

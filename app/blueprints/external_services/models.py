@@ -55,32 +55,9 @@ class ExternalService(db.Model):
     # ============================================================
 
     def generate_code(self):
-        """Genera un código único basado en el año y un contador"""
-        year = datetime.utcnow().year
-
-        # Buscar el último código del año (incluyendo eliminados)
-        last = ExternalService.query.filter(
-            ExternalService.code.like(f'SX-{year}-%')
-        ).order_by(ExternalService.id.desc()).first()
-
-        if last:
-            try:
-                last_num = int(last.code.split('-')[-1])
-                new_num = last_num + 1
-            except (ValueError, IndexError):
-                new_num = 1
-        else:
-            new_num = 1
-
-        # Verificar que el código generado no exista ya (por si hay duplicados)
-        new_code = f'SX-{year}-{new_num:04d}'
-
-        # Si el código ya existe, incrementar hasta encontrar uno libre
-        while ExternalService.query.filter_by(code=new_code).first():
-            new_num += 1
-            new_code = f'SX-{year}-{new_num:04d}'
-
-        return new_code
+        """Siguiente código libre del año: SX-2026-0001."""
+        from app.core.record_codes import next_code
+        return next_code('external_service')
 
     def link_to_work_order(self, work_order, generated=False):
         """

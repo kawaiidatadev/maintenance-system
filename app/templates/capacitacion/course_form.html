@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Editar curso' if c.id else 'Nuevo curso' }}{% endblock %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('capacitacion.index') }}">Capacitación</a></li><li class="breadcrumb-item active">{{ c.code if c.id else 'Nuevo curso' }}</li></ol></nav>
 <h2 class="mb-3"><i class="fas fa-graduation-cap me-2"></i>{{ 'Editar ' ~ c.name if c.id else 'Nuevo curso' }}</h2>
 <form method="POST" enctype="multipart/form-data" class="card" data-autosave="curso-{{ c.id or 'nuevo' }}"><div class="card-body">
   <div class="row g-3">
-    <div class="col-sm-4 col-md-2"><label class="form-label" for="code">Código</label><input class="form-control" id="code" name="code" maxlength="30" value="{{ c.code or '' }}"></div>
-    <div class="col-sm-8 col-md-6"><label class="form-label" for="name">Nombre <span class="text-danger">*</span></label><input class="form-control" id="name" name="name" maxlength="150" required value="{{ c.name or '' }}" placeholder="Trabajos eléctricos seguros (NOM-029)"></div>
-    <div class="col-sm-6 col-md-4"><label class="form-label" for="category">Tipo</label><input class="form-control" id="category" name="category" maxlength="60" list="catTypes" value="{{ c.category or '' }}">
+    <div class="col-md-5">{{ code_field('course', c.code, c.id) }}</div>
+    <div class="col-md-7"><label class="form-label" for="name">Nombre <span class="text-danger">*</span></label><input class="form-control" id="name" name="name" maxlength="150" required value="{{ c.name or '' }}" placeholder="Trabajos eléctricos seguros (NOM-029)"></div>
+    <div class="col-sm-6 col-md-5"><label class="form-label" for="category">Tipo</label><input class="form-control" id="category" name="category" maxlength="60" list="catTypes" value="{{ c.category or '' }}">
       <datalist id="catTypes"><option value="Seguridad"><option value="Técnico"><option value="Calidad"><option value="Inducción"><option value="Normativo"></datalist></div>
     <div class="col-12"><label class="form-label" for="description">Temario o descripción</label><textarea class="form-control" id="description" name="description" rows="2">{{ c.description or '' }}</textarea></div>
     <div class="col-sm-6 col-md-4"><label class="form-label" for="provider">Quién lo imparte</label><input class="form-control" id="provider" name="provider" maxlength="120" value="{{ c.provider or '' }}" placeholder="Interno o empresa"></div>

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Reportar incidencia{% endblock %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <div class="row justify-content-center">
 <div class="col-lg-7">
@@ -7,6 +8,7 @@
 <p class="text-muted">Cualquier persona puede reportar. Mantenimiento la revisará y, si procede, la convertirá en orden de trabajo.</p>
 
 <form method="POST" enctype="multipart/form-data" class="card card-body">
+    <div class="mb-3 col-lg-8">{{ code_field('incident', label='Folio de la incidencia') }}</div>
     <div class="mb-3">
         <label class="form-label fw-semibold">¿Qué pasa? <span class="text-danger">*</span></label>
         <input type="text" name="title" class="form-control form-control-lg" required maxlength="200" placeholder="Ej.: Fuga de aire en cilindro de prensa 3" autofocus>

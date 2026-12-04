@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Editar kit' if kit.id else 'Nuevo kit' }}{% endblock %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('spare_parts.kits') }}">Kits</a></li><li class="breadcrumb-item active">{{ kit.code if kit.id else 'Nuevo' }}</li></ol></nav>
 <h2 class="mb-3"><i class="fas fa-toolbox me-2"></i>{{ 'Editar kit ' ~ kit.code if kit.id else 'Nuevo kit' }}</h2>
 <form method="POST" class="card"><div class="card-body">
   <div class="row g-3 mb-3">
-    <div class="col-sm-4 col-md-2"><label class="form-label" for="code">Código <span class="text-danger">*</span></label>
-      <input class="form-control" id="code" name="code" maxlength="40" required value="{{ kit.code or '' }}" placeholder="KIT-COMP-01"></div>
-    <div class="col-sm-8 col-md-5"><label class="form-label" for="name">Nombre <span class="text-danger">*</span></label>
+    <div class="col-md-6">{{ code_field('kit', kit.code, kit.id) }}</div>
+    <div class="col-md-6"><label class="form-label" for="name">Nombre <span class="text-danger">*</span></label>
       <input class="form-control" id="name" name="name" maxlength="150" required value="{{ kit.name or '' }}" placeholder="Mantenimiento mayor del compresor"></div>
-    <div class="col-md-5"><label class="form-label" for="equipment_id">Equipo (opcional)</label>
+    <div class="col-md-6"><label class="form-label" for="equipment_id">Equipo (opcional)</label>
       <select class="form-select" id="equipment_id" name="equipment_id"><option value="">— Para cualquier equipo —</option>
         {% for e in equipments %}<option value="{{ e.id }}" {{ 'selected' if kit.equipment_id == e.id }}>{{ e.code }} · {{ e.name }}</option>{% endfor %}</select></div>
     <div class="col-12"><label class="form-label" for="description">Descripción</label><textarea class="form-control" id="description" name="description" rows="2">{{ kit.description or '' }}</textarea></div>

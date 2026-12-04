@@ -1,4 +1,4 @@
-# 06 · Revisión de usuario (76 observaciones) y recomendaciones de diseño — estado en 2.18.0
+# 06 · Revisión de usuario (76 observaciones) y recomendaciones de diseño — estado en 2.19.0
 
 Estado al 03/12/2026. **Hecho** = implementado y con prueba; **Parcial** = mejora aplicada pero falta parte de lo pedido;
 **Pendiente** = no se tocó en esta versión. La revisión de diseño se hizo sobre la rama antigua `feature/roadmap-completo`
@@ -111,3 +111,19 @@ Aplicado en 2.18.0:
 
 Siguiente paso sugerido por la revisión: validar con tareas reales en planta (encontrar una OT vencida, decir quién debe
 aprobar y por qué) antes de extender las tarjetas a más pantallas.
+
+## 2.19.0 · Código único en todos los registros
+Pedido: «Todos los registros deben generar un código id único; el usuario puede seguir con el registro o escribir uno
+único manualmente mediante un botón (quitar el botón de sugerir)».
+
+| Qué | Estado | Detalle |
+|---|---|---|
+| Código automático al abrir el alta | Hecho | Equipos (normal y modo sencillo), refacciones y consumibles, herramientas, kits, EPP, cursos, proveedores, documentos, procedimientos LOTO, sistemas, ubicaciones técnicas, servicios externos y los folios de OT, incidencias y órdenes de compra. |
+| «Escribir mi código» | Hecho | Abre el campo y revisa en vivo, sin distinguir mayúsculas, que nadie más lo use (dice quién lo tiene). Al guardar se revisa otra vez. «Usar el automático» regresa al generado. |
+| Choques entre PCs | Hecho | Si el código automático que vio la persona lo tomó otra PC, se guarda con el siguiente libre; si fue escrito a mano, se avisa en lugar de cambiarlo. |
+| Al editar | Hecho | Se conserva el código; «Cambiar código» permite otro (no en los folios de OT, incidencias y OC, que otros registros usan como referencia). |
+| Botones «Sugerir» | Hecho | Quitados. El nombre de las gamas de preventivo se escribe solo con frecuencia, especialidad y tipo de equipo mientras no se escriba otro. |
+| Series que no se rompen | Hecho | Las series (HER-0001, OT-2026-0001…) toman el número más alto y saltan los ocupados; un código escrito a mano fuera de la serie ya no rompe el consecutivo. |
+
+Implementación: `app/core/record_codes.py` (catálogo de series, generación, revisión y rutas `/codigos/...`),
+`templates/_code_field.html` y `static/js/codefield.js`. Pruebas: `tests/test_v219.py`.

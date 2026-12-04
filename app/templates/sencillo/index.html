@@ -26,6 +26,7 @@
 </select>
 {%- endmacro %}
 
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 {% set sec_produccion = [] %}{% if can_report %}{% set _ = sec_produccion.append(('ss-falla', 'fa-triangle-exclamation', 'danger', 'Reportar una falla')) %}{% endif %}
 {% if can.line_stop %}{% set _ = sec_produccion.append(('ss-paro', 'fa-hand', 'danger', 'Avisar un paro de línea')) %}{% endif %}
@@ -421,8 +422,7 @@
           <input type="radio" class="btn-check" name="criticality" id="e_crit_B" value="B"><label class="btn btn-outline-warning" for="e_crit_B">B · afecta, hay cómo seguir</label>
           <input type="radio" class="btn-check" name="criticality" id="e_crit_C" value="C"><label class="btn btn-outline-secondary" for="e_crit_C">C · poco impacto</label>
         </div></div>
-      <div class="ss-step"><label class="form-label" for="e_code">Código <small class="text-muted">(vacío = el sistema lo sugiere)</small></label>
-        <input class="form-control" name="code" id="e_code" maxlength="50"></div>
+      <div class="ss-step">{{ code_field('equipment', label='Código') }}</div>
       <div class="ss-actions"><span class="ss-status" role="status"></span></div>
     </form>
   </section>

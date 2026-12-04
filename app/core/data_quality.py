@@ -180,7 +180,7 @@ TOOL_UNIQUE = ('app.blueprints.tools.models:Tool', 'code', 'id')
 
 _EQUIPMENT = {
     'name': R('Nombre del equipo', True, 100),
-    'code': R('Código', False, 50, unique=EQ_UNIQUE, hint='Se genera con «Sugerir» si lo dejas vacío.'),
+    'code': R('Código', False, 50),   # único: lo genera y revisa app.core.record_codes
     'category': R('Categoría', True, 50, list_key='equipment_category'),
     'location': R('Ubicación', True, 100, list_key='location'),
     'plant_section': R('Sección o planta', True, 50, list_key='plant_section'),
@@ -202,7 +202,7 @@ _EQUIPMENT = {
                             when=('operating_time_method', 'counter_reading')),
 }
 _SPARE = {
-    'code': R('Código', True, 50, unique=SP_UNIQUE),
+    'code': R('Código', False, 50),
     'name': R('Nombre', True, 200),
     'brand': R('Marca', False, 100, list_key='brand'),
     'model': R('Modelo', False, 100),
@@ -220,7 +220,7 @@ _SPARE = {
     'location_shelf': R('Ubicación', False, 50, list_key='shelf'),
 }
 _TOOL = {
-    'code': R('Código', True, 50, unique=TOOL_UNIQUE),
+    'code': R('Código', False, 50),
     'name': R('Nombre', True, 150),
     'brand': R('Marca', False, 100, list_key='brand'),
     'model': R('Modelo', False, 100),
@@ -234,8 +234,7 @@ _PERIOD = {'date_from': R('Desde', kind='date'), 'date_to': R('Hasta', kind='dat
 RULES = {
     'equipment.create_equipment': _EQUIPMENT,
     'equipment.edit_equipment': _EQUIPMENT,
-    'assets.location_save': {'code': R('Código de la ubicación', True, 40,
-                                       unique=('app.blueprints.assets.models:AssetLocation', 'code', 'location_id')),
+    'assets.location_save': {'code': R('Código de la ubicación', False, 40),
                              'name': R('Nombre de la ubicación', True, 150)},
     'equipment.add_reading': {'reading_value': R('Lectura del horómetro', True, kind='number', min=0, max=10_000_000)},
     'spare_parts.create': _SPARE,
@@ -263,11 +262,10 @@ RULES = {
     'external_services.edit_service': {'title': R('Título', True, 200), 'provider_name': R('Proveedor', False, 200, list_key='supplier'),
                                        'cost': R('Costo', kind='number', min=0), 'start_date': R('Inicio', kind='date'),
                                        'end_date': R('Fin', kind='date', not_before='start_date')},
-    'safety.procedure_create': {'code': R('Código', True, 50), 'name': R('Nombre', True, 200)},
-    'safety.procedure_edit': {'code': R('Código', True, 50), 'name': R('Nombre', True, 200)},
+    'safety.procedure_create': {'code': R('Código', False, 50), 'name': R('Nombre', True, 200)},
+    'safety.procedure_edit': {'code': R('Código', False, 50), 'name': R('Nombre', True, 200)},
     'documents.create': {'title': R('Título', True, 200)},
-    'equipment.system_save': {'code': R('Código del sistema', True, 20,
-                                        unique=('app.models.system:System', 'code', 'system_id')),
+    'equipment.system_save': {'code': R('Código del sistema', False, 20),
                               'name': R('Nombre del sistema', True, 100)},
     'admin.edit_user': {'alternative_email': R('Correo alternativo', False, 120, kind='email'),
                         'mobile_phone': R('Teléfono móvil', False, 20), 'phone': R('Teléfono', False, 20),

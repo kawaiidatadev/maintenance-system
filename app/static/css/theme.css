@@ -851,3 +851,7 @@ body.sami-simple-mode .sami-sidebar, body.sami-simple-mode #samiSidebarToggle, b
 .sami-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .75rem; align-items: start; }
 .perm-savebar { padding-right: 5.5rem; }
 .sami-flow-tools .small { line-height: 1.6; }
+
+/* Código único del registro (_code_field.html): el campo no se encoge más que el código */
+.sami-code .form-control[data-code-input] { min-width: 8.5rem; }
+.sami-code .form-control[data-code-input][readonly] { cursor: default; }

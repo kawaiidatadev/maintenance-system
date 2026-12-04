@@ -27,9 +27,8 @@ def fold(text):
 # Proveedores
 # ---------------------------------------------------------------------------------------------------------
 def next_supplier_code():
-    from app.models.supplier import Supplier
-    nums = [int(m.group(1)) for (c,) in db.session.query(Supplier.code) for m in [re.match(r'PRV-(\d+)$', c or '')] if m]
-    return f'PRV-{(max(nums) + 1) if nums else 1:04d}'
+    from app.core.record_codes import next_code
+    return next_code('supplier')
 
 
 def find_supplier(name):

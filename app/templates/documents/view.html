@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ doc.title }}{% endblock %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
     <div>
@@ -68,7 +69,7 @@
             <div class="card-header fw-semibold">Datos</div>
             <form method="POST" action="{{ url_for('documents.edit', id=doc.id) }}" class="card-body">
                 <input name="title" class="form-control form-control-sm mb-2" value="{{ doc.title }}" required>
-                <input name="code" class="form-control form-control-sm mb-2" value="{{ doc.code or '' }}" placeholder="Código">
+                <div class="mb-2">{{ code_field('document', doc.code, doc.id, size='sm', show_label=False) }}</div>
                 <select name="section" class="form-select form-select-sm mb-2">{% for k,(l,i) in sections.items() %}<option value="{{ k }}" {{ 'selected' if doc.section == k }}>{{ l }}</option>{% endfor %}</select>
                 <select name="area_id" class="form-select form-select-sm mb-2"><option value="">Sin área</option>{% for a in areas %}<option value="{{ a.id }}" {{ 'selected' if doc.area_id == a.id }}>{{ a.name }}</option>{% endfor %}</select>
                 <input name="tags" class="form-control form-control-sm mb-2" value="{{ doc.tags or '' }}" placeholder="Etiquetas">

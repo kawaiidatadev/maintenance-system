@@ -132,7 +132,7 @@ def set_exchange_rate(service, trans_date=None):
 def create_external_service(form_data):
     """Crea un nuevo servicio externo con historial"""
     service = ExternalService()
-    service.code = service.generate_code()
+    service.code = form_data.get('code') or service.generate_code()
     service.title = form_data['title']
     service.description = form_data.get('description')
     service.provider_name = form_data.get('provider_name')

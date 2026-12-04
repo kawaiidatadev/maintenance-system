@@ -53,17 +53,18 @@ def kits():
 
 def _kit_from_form(kit):
     from app.models.purchasing import KitItem, SparePartKit
-    kit.code = (request.form.get('code') or '').strip().upper()[:40]
+    from app.core.record_codes import take
+    code, code_error = take('kit', request.form, kit)
+    kit.code = code or kit.code
     kit.name = (request.form.get('name') or '').strip()[:150]
     kit.description = (request.form.get('description') or '').strip() or None
     eq = request.form.get('equipment_id') or ''
     kit.equipment_id = int(eq) if eq.isdigit() else None
     errors = []
-    if not kit.code or not kit.name:
-        errors.append('El kit necesita código y nombre.')
-    dup = SparePartKit.query.filter(SparePartKit.code == kit.code, SparePartKit.id != (kit.id or 0)).first() if kit.code else None
-    if dup:
-        errors.append(f'El código {kit.code} ya existe.')
+    if not kit.name:
+        errors.append('El kit necesita nombre.')
+    if code_error:
+        errors.append(code_error)
     items = {}
     for pid, qty in zip(request.form.getlist('kit_part'), request.form.getlist('kit_qty')):
         try:

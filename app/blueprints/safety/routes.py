@@ -29,7 +29,10 @@ def procedures():
 
 
 def _fill(proc, form):
-    proc.code = (form.get('code') or '').strip()[:50]
+    """Llena el procedimiento; devuelve el error del código (o None)."""
+    from app.core.record_codes import take
+    code, code_error = take('procedure', form, proc)
+    proc.code = code or proc.code
     proc.name = (form.get('name') or '').strip()[:200]
     proc.procedure_type = form.get('procedure_type') or PROCEDURE_TYPES[0]
     proc.description = form.get('description') or None
@@ -42,6 +45,7 @@ def _fill(proc, form):
     proc.is_active = bool(form.get('is_active'))
     doc_id = form.get('document_id', type=int) if hasattr(form, 'get') else None
     proc.document_id = doc_id or None
+    return code_error
 
 
 def _form(proc):
@@ -57,11 +61,11 @@ def procedure_create():
     proc = SafetyProcedure(code=services.next_code(), requires_photo_before=True, requires_photo_after=True,
                            is_active=True)
     if request.method == 'POST':
-        _fill(proc, request.form)
-        if not proc.code or not proc.name or not proc.step_list:
-            flash('Código, nombre y al menos un paso de bloqueo son obligatorios.', 'danger')
-        elif SafetyProcedure.query.filter_by(code=proc.code).first():
-            flash('Ya existe un procedimiento con ese código.', 'danger')
+        code_error = _fill(proc, request.form)
+        if code_error:
+            flash(code_error, 'danger')
+        elif not proc.name or not proc.step_list:
+            flash('El nombre y al menos un paso de bloqueo son obligatorios.', 'danger')
         else:
             proc.created_by_id = current_user.id
             db.session.add(proc)
@@ -77,11 +81,10 @@ def procedure_create():
 def procedure_edit(id):
     proc = SafetyProcedure.query.get_or_404(id)
     if request.method == 'POST':
-        _fill(proc, request.form)
-        dup = SafetyProcedure.query.filter(SafetyProcedure.code == proc.code, SafetyProcedure.id != proc.id).first()
-        if not proc.code or not proc.name or not proc.step_list or dup:
+        code_error = _fill(proc, request.form)
+        if code_error or not proc.name or not proc.step_list:
             db.session.rollback()
-            flash('Código duplicado o datos obligatorios vacíos.', 'danger')
+            flash(code_error or 'El nombre y al menos un paso de bloqueo son obligatorios.', 'danger')
             proc = SafetyProcedure.query.get_or_404(id)
         else:
             db.session.commit()

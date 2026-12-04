@@ -282,6 +282,8 @@ def create_app(config_class=None):
     access.install(app)
     from app.core import status_catalog
     status_catalog.install(app)        # catálogo único de estados, prioridades y puestos
+    from app.core import record_codes
+    record_codes.install(app)          # código único automático (o escrito a mano) en cada registro
     from app.core import flows as _flows
     _flows.install(app)                # recorridos con carriles por puesto
     from app.core import windows

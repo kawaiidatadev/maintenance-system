@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Editar' if tool.id else 'Nueva' }} herramienta{% endblock %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <h2 class="mb-3"><i class="fas fa-wrench me-2"></i>{{ 'Editar ' ~ tool.code if tool.id else 'Nueva herramienta' }}</h2>
 <form method="POST" enctype="multipart/form-data" class="card card-body">
     <div class="row g-3">
-        <div class="col-md-3"><label class="form-label">Código *</label><input name="code" class="form-control" required maxlength="50" value="{{ tool.code or '' }}"></div>
-        <div class="col-md-6"><label class="form-label">Nombre *</label><input name="name" class="form-control" required maxlength="150" value="{{ tool.name or '' }}"></div>
+        <div class="col-md-5">{{ code_field('tool', tool.code, tool.id) }}</div>
+        <div class="col-md-4"><label class="form-label">Nombre *</label><input name="name" class="form-control" required maxlength="150" value="{{ tool.name or '' }}"></div>
         <div class="col-md-3"><label class="form-label">Categoría</label><select name="category" class="form-select">{% for c in categories %}<option {{ 'selected' if tool.category == c }}>{{ c }}</option>{% endfor %}</select></div>
         <div class="col-12"><label class="form-label">Descripción / uso</label><textarea name="description" class="form-control" rows="2">{{ tool.description or '' }}</textarea></div>
         <div class="col-md-3"><label class="form-label">Marca</label><input name="brand" class="form-control" value="{{ tool.brand or '' }}"></div>

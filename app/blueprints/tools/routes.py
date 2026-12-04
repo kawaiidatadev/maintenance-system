@@ -79,11 +79,14 @@ def index():
 def create():
     tool = Tool(code=services.suggest_code(), quantity=1, status='available', category='Manual')
     if request.method == 'POST':
+        from app.core.record_codes import take
+        code, code_error = take('tool', request.form)
         _fill(tool, request.form)
-        if not tool.code or not tool.name:
-            flash('Código y nombre son obligatorios.', 'danger')
-        elif Tool.query.filter_by(code=tool.code).first():
-            flash('Ya existe una herramienta con ese código.', 'danger')
+        tool.code = code
+        if code_error:
+            flash(code_error, 'danger')
+        elif not tool.name:
+            flash('El nombre es obligatorio.', 'danger')
         else:
             try:
                 _save_photo(tool)
@@ -105,11 +108,13 @@ def edit(id):
     tool = Tool.query.get_or_404(id)
     if request.method == 'POST':
         old_code = tool.code
+        from app.core.record_codes import take
+        code, code_error = take('tool', request.form, tool)
         _fill(tool, request.form)
-        duplicate = Tool.query.filter(Tool.code == tool.code, Tool.id != tool.id).first()
-        if not tool.code or not tool.name or duplicate:
+        tool.code = code or old_code
+        if code_error or not tool.name:
             db.session.rollback()
-            flash('Código duplicado o datos obligatorios vacíos.', 'danger')
+            flash(code_error or 'El nombre es obligatorio.', 'danger')
             tool = Tool.query.get_or_404(id)
         else:
             try:

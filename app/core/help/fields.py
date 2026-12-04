@@ -7,7 +7,7 @@ Clave: módulo (blueprint) → {nombre del campo o patrón: texto}. Se busca pri
 FIELDS = {
     # ------------------------------------------------------------------ Equipo de protección personal
     'epp': {
-        'code': 'Código interno del EPP.', 'name': 'Nombre del equipo de protección (casco dieléctrico, lentes de seguridad…).',
+        'code': 'Código interno del EPP. SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.', 'name': 'Nombre del equipo de protección (casco dieléctrico, lentes de seguridad…).',
         'category': 'Qué parte del cuerpo protege.', 'standard': 'Norma que cumple (NOM, ANSI, EN…).',
         'description': 'Descripción y uso.', 'components': 'Elementos que lo componen (arnés, filtros, barbiquejo…).',
         'sizes': 'Tallas o dimensiones disponibles.', 'supplier_id': 'Proveedor que lo surte.', 'unit_cost': 'Costo de cada pieza.',
@@ -24,7 +24,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Capacitación
     'capacitacion': {
-        'code': 'Código del curso.', 'name': 'Nombre del curso.', 'category': 'Tipo de curso (seguridad, técnico, calidad…).',
+        'code': 'Código del curso. SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.', 'name': 'Nombre del curso.', 'category': 'Tipo de curso (seguridad, técnico, calidad…).',
         'description': 'Temario o descripción.', 'provider': 'Quién lo imparte.', 'duration_hours': 'Duración en horas.',
         'cost': 'Costo por persona.', 'currency_code': 'Moneda del costo.', 'mandatory': 'Si es obligatorio para los perfiles marcados.',
         'required_profiles': 'Perfiles que deben tenerlo vigente; sin marcar, todos.', 'recurrence_months': 'Cada cuántos meses se repite; vacío, una sola vez.',
@@ -37,9 +37,10 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Compras y proveedores
     'compras': {
+        'number': 'Folio de la orden de compra (OC-año-consecutivo). SAMI lo genera solo y no se repite; con «Escribir mi código» puedes usar el folio de tu sistema de compras. Después de guardar ya no cambia.',
         'q': 'Busca por código, nombre, RFC o por lo que surte el proveedor.',
         'ver': 'Mostrar sólo proveedores activos o también los inactivos.',
-        'code': 'Código interno del proveedor (PRV-0001…). Si lo dejas como está, SAMI usa el siguiente consecutivo.',
+        'code': 'Código interno del proveedor (PRV-0001…). SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.',
         'name': 'Nombre o razón social. No se permiten dos proveedores con el mismo nombre (sin importar acentos o mayúsculas).',
         'tax_id': 'RFC o identificación fiscal del proveedor.',
         'contact_name': 'Persona con quien se trata (ventas, servicio).',
@@ -172,7 +173,7 @@ FIELDS = {
         'id': 'Equipo que se está capturando.',
         'name': 'Nombre con el que todos conocen el equipo.',
         'criticality': 'A: si falla se para la planta. B: afecta pero hay cómo seguir. C: poco impacto.',
-        'code': 'Clave única del equipo. Vacío: el sistema la sugiere.',
+        'code': 'Clave única del equipo. SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.',
         'location_id': 'Ubicación del equipo en la planta.',
         'system_id': 'Sistema al que pertenece (aire, eléctrico, hidráulico…).',
         'plant_section': 'Línea, nave o sección.',
@@ -249,7 +250,7 @@ FIELDS = {
         'tipo': 'Filtra el catálogo por tipo de dato.',
         'location_id': 'Ubicación técnica que corresponde a la zona. Déjala sin ligar si no hay equivalente.',
         'level': 'Qué tan grande es la ubicación: planta, edificio, área, línea o zona.',
-        'code': 'Clave corta y única de la ubicación, por ejemplo P1-SMT.',
+        'code': 'Clave corta y única de la ubicación (ARE-001, LIN-002…). SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.',
         'name': 'Nombre con el que todos conocen el lugar.',
         'parent_id': 'Ubicación que la contiene. Vacío si es el nivel superior.',
         'description': 'Qué abarca o aclaraciones.',
@@ -411,7 +412,7 @@ FIELDS = {
         'category': 'Familia del equipo (motor, compresor, SMT…). Agrupa las ayudas al diagnóstico y forma parte del código.',
         'location': 'Lugar físico donde está. Forma parte del código y ayuda a encontrarlo.',
         'plant_section': 'Sección o proceso de la planta.',
-        'code': 'Clave única del equipo. Se usa en órdenes, etiquetas QR y reportes; no debe repetirse.',
+        'code': 'Clave única del equipo; se usa en órdenes, etiquetas QR y reportes. Se arma con tipo, ubicación y sección y se actualiza sola mientras capturas;' ' con «Escribir mi código» puedes poner uno propio.',
         'name': 'Nombre común con el que lo conoce el personal.',
         'system_id': 'Conjunto al que pertenece (por ejemplo, aire comprimido). Arma el árbol y el mapa de la planta.',
         'status': 'Operativo, en mantenimiento o fuera de servicio. Sólo los operativos se ofrecen al registrar servicios externos y salidas de almacén.',
@@ -464,7 +465,7 @@ FIELDS = {
         'area_id': 'Zona relacionada, para poder filtrar.',
         'tags': 'Palabras clave separadas por coma para encontrarlo.',
         'title': 'Nombre con el que se buscará.',
-        'code': 'Clave documental única, si la empresa usa una.',
+        'code': 'Clave documental única (DOC-0001…). SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.',
         'description': 'De qué trata el documento.',
         'file': 'El archivo. Al subir otro se crea una versión nueva y se conserva la anterior.',
         'notes': 'Qué cambió en esta versión.',
@@ -486,6 +487,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Servicios externos
     'external_services': {
+        'code': 'Código del servicio (SX-año-consecutivo). SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.',
         'title': 'Qué servicio se contrató, en pocas palabras.',
         'description': 'Alcance del servicio: qué incluye y qué no.',
         'provider_name': 'Empresa o persona que lo realiza.',
@@ -524,6 +526,7 @@ FIELDS = {
     'implantacion.audit': {'notes': 'Lo que conviene mejorar. Es la base del plan de actuación.'},
     # ------------------------------------------------------------------ Avisos
     'incidents': {
+        'number': 'Folio de la incidencia (INC-año-consecutivo). SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio. Después de guardar ya no cambia.',
         'priority_level': 'Prioridad con la que nace la OT (P0 emergencia a P4 parada). Se propone según el aviso; el diagrama ayuda a decidirla y se puede cambiar después.',
         'title': 'Resume el problema en una frase.',
         'description': 'Qué se observa, desde cuándo y en qué condiciones. Cuanto más detalle, más rápido el diagnóstico.',
@@ -761,7 +764,7 @@ FIELDS = {
         'photos_before': 'Foto de candados y etiquetas puestos.',
         'lock_numbers': 'Número de tus candados o tarjetas.',
         'notes': 'Observaciones del bloqueo.',
-        'code': 'Clave única del procedimiento.', 'name': 'Nombre del procedimiento.',
+        'code': 'Clave única del procedimiento. SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.', 'name': 'Nombre del procedimiento.',
         'procedure_type': 'Clase de procedimiento de seguridad.',
         'description': 'En qué trabajos y equipos aplica.',
         'energy_sources': 'Energías que hay que aislar: eléctrica, neumática, hidráulica… Una por línea.',
@@ -813,7 +816,7 @@ FIELDS = {
         'equipment_id': 'Equipo al que pertenece el kit (opcional).',
         'dias': 'Cuántos días hacia adelante se revisan los preventivos programados.',
         'spare_part_id': 'Refacción que se aparta para la orden.',
-        'code': 'Clave única de la pieza.', 'name': 'Nombre con el que se pide.',
+        'code': 'Clave única de la pieza (REF0001 refacción, CON0001 consumible). SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.', 'name': 'Nombre con el que se pide.',
         'description': 'Para qué sirve y en qué se usa.',
         'item_type': 'Refacción: se cambia al fallar o desgastarse. Consumible: se gasta con el uso (aceite, filtro, trapo).',
         'brand': 'Marca.', 'model': 'Modelo.', 'serial_number': 'Número de serie, si es una pieza única.',
@@ -865,7 +868,7 @@ FIELDS = {
         'cal_date': 'Fecha de la calibración.', 'cal_due': 'Hasta cuándo es válida; vacío se calcula con la recurrencia.', 'cal_provider': 'Laboratorio o proveedor que calibró.',
         'cal_cost': 'Costo de la calibración.', 'cal_currency': 'Moneda del costo.', 'cal_result': 'Aprobada, ajustada o rechazada (rechazada la manda a reparación).',
         'cal_certificate': 'Certificado de calibración.', 'cal_notes': 'Notas de la calibración.',
-        'code': 'Clave única de la herramienta.', 'name': 'Nombre de la herramienta.',
+        'code': 'Clave única de la herramienta. SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio.', 'name': 'Nombre de la herramienta.',
         'category': 'Grupo al que pertenece.', 'description': 'Para qué se usa.',
         'brand': 'Marca.', 'model': 'Modelo.', 'serial_number': 'Número de serie.',
         'quantity': 'Cuántas hay, o cuántas te llevas o se necesitan.', 'location': 'Dónde se guarda.',
@@ -877,6 +880,7 @@ FIELDS = {
     },
     # ------------------------------------------------------------------ Órdenes
     'work_orders': {
+        'number': 'Folio de la orden (OT-año-consecutivo). SAMI lo genera solo y no se repite; con «Escribir mi código» puedes poner uno propio. Después de guardar ya no cambia.',
         'ppe_ok_*': 'Confirma que cuentas con este equipo de protección antes de terminar la orden.',
         'estimated_hours': 'Horas hombre que se espera tome la orden; alimentan la capacidad del personal.',
         'labor_user_id': 'Persona que trabajó en la orden.',

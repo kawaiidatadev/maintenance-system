@@ -245,17 +245,17 @@ def create_equipment():
         equipment.location_id, equipment.system_id = parent.location_id, parent.system_id
         equipment.location, equipment.plant_section = parent.location, parent.plant_section
     if request.method == 'POST':
+        from app.core.record_codes import take
+        code, code_error = take('equipment', request.form)
         try:
             _fill_equipment(equipment, request.form)
         except ValueError as exc:
             flash(str(exc), 'danger')
             return _form_page(equipment)
-        if not equipment.code:
-            equipment.code = Equipment.generate_code(category=equipment.category, location=equipment.location,
-                                                     plant_section=equipment.plant_section)
-        if Equipment.query.filter(func.lower(Equipment.code) == equipment.code.lower()).first():
-            flash(f'El código {equipment.code} ya existe. Escribe otro o usa «Sugerir».', 'danger')
+        if code_error:
+            flash(code_error, 'danger')
             return _form_page(equipment)
+        equipment.code = code
         db.session.add(equipment)
         equipment.update_operating_hours()
         db.session.commit()
@@ -274,12 +274,17 @@ def create_equipment():
 def edit_equipment(id):
     equipment = Equipment.query.get_or_404(id)
     if request.method == 'POST':
+        from app.core.record_codes import take
+        code, code_error = take('equipment', request.form, equipment)
         try:
             _fill_equipment(equipment, request.form)
+            if code_error:
+                raise ValueError(code_error)
         except ValueError as exc:
             db.session.rollback()
             flash(str(exc), 'danger')
             return redirect(url_for('equipment.edit_equipment', id=id))
+        equipment.code = code
         equipment.update_operating_hours()
         equipment.updated_at = datetime.utcnow()
         db.session.commit()
@@ -367,7 +372,12 @@ def systems():
 @admin_or_supervisor_required
 def system_save():
     system = db.session.get(System, request.form.get('system_id', type=int) or 0) or System()
-    system.code = request.form.get('code')
+    from app.core.record_codes import take
+    code, code_error = take('system', request.form, system)
+    if code_error:
+        flash(code_error, 'danger')
+        return redirect(url_for('equipment.systems', editar=system.id) if system.id else url_for('equipment.systems'))
+    system.code = code
     system.name = request.form.get('name')
     system.location = request.form.get('location') or None
     system.description = request.form.get('description') or None

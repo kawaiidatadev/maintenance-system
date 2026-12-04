@@ -1,0 +1,31 @@
+{#- Código único del registro: lo genera SAMI y la persona puede escribir uno propio con un botón.
+    Importar «with context»: {% from '_code_field.html' import code_field with context %}
+    kind: tipo de registro (ver app/core/record_codes.py) · value: código actual o generado
+    record_id: id al editar · deps: dict con los datos que cambian la sugerencia (p. ej. tipo de equipo) -#}
+{% macro code_field(kind, value=None, record_id=None, name=None, label='Código', deps=None, show_label=True, size='') -%}
+{%- set spec = code_spec(kind) -%}
+{%- set name = name or spec.field -%}
+{%- set edit = record_id is not none and record_id -%}
+{%- set posted = request.form.get(name ~ '_mode') if request.method == 'POST' else None -%}
+{%- set mode = posted if posted in ('auto', 'manual', 'keep') else ('keep' if edit else 'auto') -%}
+{%- if not value and not edit and mode == 'auto' -%}{%- set value = next_record_code(kind, **(deps or {})) -%}{%- endif -%}
+{%- set fid = name ~ '_' ~ kind -%}
+{% if show_label %}<label class="form-label" for="{{ fid }}">{{ label }}</label>{% endif %}
+<div class="input-group{{ ' input-group-' ~ size if size }} sami-code" data-code-field data-mode="{{ mode }}" data-edit="{{ 1 if edit else 0 }}"
+     data-next="{{ url_for('codigos.siguiente', kind=kind) }}" data-check="{{ url_for('codigos.revisar', kind=kind) }}"
+     data-exclude="{{ record_id or '' }}" data-deps="{{ spec.deps|join(',') }}" data-msg="{{ fid }}_msg" data-original="{{ value or '' }}">
+  <span class="input-group-text" title="Código único"><i class="fas fa-hashtag" aria-hidden="true"></i></span>
+  <input class="form-control font-monospace" id="{{ fid }}" name="{{ name }}" value="{{ value or '' }}" maxlength="{{ spec.maxlen }}"
+         autocomplete="off" spellcheck="false" data-code-input aria-describedby="{{ fid }}_msg"{{ ' readonly' if mode != 'manual' }}>
+  <input type="hidden" name="{{ name }}_mode" value="{{ mode }}" data-code-mode>
+  <button type="button" class="btn btn-outline-secondary text-nowrap" data-code-toggle aria-pressed="{{ 'true' if mode == 'manual' else 'false' }}" aria-controls="{{ fid }}">
+    {%- if mode == 'manual' %}<i class="fas fa-rotate-left me-1" aria-hidden="true"></i>{{ 'Dejar el actual' if edit else 'Usar el automático' }}
+    {%- else %}<i class="fas fa-pen me-1" aria-hidden="true"></i>{{ 'Cambiar código' if edit else 'Escribir mi código' }}{% endif -%}
+  </button>
+</div>
+<div class="form-text" id="{{ fid }}_msg" aria-live="polite">
+  {%- if mode == 'manual' %}Escribe tu código; SAMI revisa que nadie más lo use.
+  {%- elif edit %}Código actual. Usa «Cambiar código» sólo si de verdad necesitas otro.
+  {%- else %}Se generó solo y no se repite. Puedes seguir con el registro o escribir uno propio.{% endif -%}
+</div>
+{%- endmacro %}

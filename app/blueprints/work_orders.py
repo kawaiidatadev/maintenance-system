@@ -141,7 +141,11 @@ def create_order():
                       'warning')
                 return redirect(url_for('work_orders.create_order'))
 
-            number = generate_work_order_number()
+            from app.core.record_codes import CodeError, insert as insert_with_code, take
+            number, code_error = take('work_order', request.form)
+            if code_error:
+                flash(code_error, 'danger')
+                return render_template('work_orders/create.html', equipments=Equipment.query.order_by(Equipment.code).all())
 
             equipment_option = request.form.get('equipment_option')
             equipment_id = request.form.get('equipment_id')
@@ -179,8 +183,12 @@ def create_order():
             work_order.parts_used = request.form.get('parts_used') or None
             work_order.downtime_hours = safe_float(request.form.get('downtime_hours'))
 
-            from app.services.folios import insert_with_folio
-            insert_with_folio(work_order, 'number', generate_work_order_number, commit=True)
+            try:
+                insert_with_code(work_order, 'work_order', request.form, commit=True)
+            except CodeError as exc:
+                db.session.rollback()
+                flash(str(exc), 'danger')
+                return render_template('work_orders/create.html', equipments=Equipment.query.order_by(Equipment.code).all())
             number = work_order.number
             try:
                 from app.blueprints.workflows.engine import start_if_required

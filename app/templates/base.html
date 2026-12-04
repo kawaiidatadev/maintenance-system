@@ -738,6 +738,7 @@
 {% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/windows.js', v=app_version) }}"></script>{% endif %}
 {% if current_user.is_authenticated %}<script src="{{ url_for('static', filename='js/forms.js', v=app_version) }}"></script>
 <script src="{{ url_for('static', filename='js/money.js', v=app_version) }}"></script>
+<script src="{{ url_for('static', filename='js/codefield.js', v=app_version) }}"></script>
 <script src="{{ url_for('static', filename='js/autosave.js', v=app_version) }}"></script>
 <script src="{{ url_for('static', filename='js/lists.js', v=app_version) }}"></script>
 {% if sami_quickadd is defined %}<script>window.SAMI_QUICKADD = {{ sami_quickadd()|tojson }};</script>

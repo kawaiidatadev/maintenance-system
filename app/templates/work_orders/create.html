@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <div class="row">
     <div class="col-md-8 mx-auto">
@@ -12,6 +13,7 @@
                 <input type="hidden" name="work_type" value="corrective">
 
                 <form method="POST">
+                    <div class="mb-3 col-lg-8">{{ code_field('work_order', label='Folio de la orden') }}</div>
                     <div class="mb-3">
                         <label class="form-label">Selecciona el equipo o indica que no está registrado</label>
                         <div class="form-check">

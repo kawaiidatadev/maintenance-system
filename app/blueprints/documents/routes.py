@@ -61,12 +61,13 @@ def _apply_links(document, form):
 def create():
     if request.method == 'POST':
         title = (request.form.get('title') or '').strip()
-        code = (request.form.get('code') or '').strip() or None
+        from app.core.record_codes import take
+        code, code_error = take('document', request.form)
         upload = request.files.get('file')
         if not title or not upload or not upload.filename:
             flash('Título y archivo son obligatorios.', 'danger')
-        elif code and Document.query.filter_by(code=code).first():
-            flash('Ya existe un documento con ese código. Sube una nueva versión desde su ficha.', 'danger')
+        elif code_error:
+            flash(code_error + ' Si es el mismo documento, sube una nueva versión desde su ficha.', 'danger')
         else:
             doc = Document(title=title[:250], code=code, section=request.form.get('section') or 'other',
                            description=request.form.get('description') or None,
@@ -131,9 +132,10 @@ def view(id):
 @roles_required('supervisor')
 def edit(id):
     doc = Document.query.get_or_404(id)
-    code = (request.form.get('code') or '').strip() or None
-    if code and Document.query.filter(Document.code == code, Document.id != doc.id).first():
-        flash('Código duplicado.', 'danger')
+    from app.core.record_codes import take
+    code, code_error = take('document', request.form, doc)
+    if code_error:
+        flash(code_error, 'danger')
         return redirect(url_for('documents.view', id=id))
     doc.title = (request.form.get('title') or doc.title)[:250]
     doc.code = code

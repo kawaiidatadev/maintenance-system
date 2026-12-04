@@ -89,11 +89,8 @@
         <div class="row g-3">
           <div class="col-md-8">
             <label class="form-label fw-semibold" for="name">Nombre de la gama *</label>
-            <div class="input-group">
-              <input class="form-control" name="name" id="name" maxlength="200" required value="{{ f.get('name') or (group.name if group else '') }}" placeholder="Ej. Gama mensual mecánica de compresores">
-              <button class="btn btn-outline-secondary" type="button" id="suggestName" title="Proponer nombre con la frecuencia, la especialidad y el tipo de equipo"><i class="fas fa-wand-magic-sparkles me-1"></i>Sugerir</button>
-            </div>
-            <div class="form-text">Un nombre único: frecuencia + especialidad + tipo de equipo. No se permiten dos gamas con el mismo nombre.</div>
+            <input class="form-control" name="name" id="name" maxlength="200" required value="{{ f.get('name') or (group.name if group else '') }}" placeholder="Ej. Gama mensual mecánica de compresores">
+            <div class="form-text" id="nameHint">Se escribe solo con la frecuencia, la especialidad y el tipo de equipo; si quieres otro, escríbelo encima. No se permiten dos gamas con el mismo nombre.</div>
           </div>
           <div class="col-md-4">
             <label class="form-label" for="responsible_role">Lo hace</label>
@@ -139,7 +136,9 @@
   });
   list.addEventListener('change', recount);
   recount();
-  document.getElementById('suggestName').addEventListener('click', function () {
+  // El nombre se propone solo mientras la persona no haya escrito uno propio
+  var nameEl = document.getElementById('name'), lastAuto = '';
+  function proposeName() {
     var freq = preset.value === 'custom'
       ? 'cada ' + document.getElementById('freq_value').value + ' ' + document.getElementById('freq_type').selectedOptions[0].text.toLowerCase()
       : preset.selectedOptions[0].text.toLowerCase();
@@ -148,8 +147,14 @@
     var cats = {};
     list.querySelectorAll('input:checked').forEach(function (c) { if (c.dataset.category) cats[c.dataset.category] = 1; });
     var names = Object.keys(cats), cat = names.length === 1 ? ' de ' + names[0].toLowerCase() : (names.length ? ' de ' + names.length + ' tipos de equipo' : '');
-    document.getElementById('name').value = 'Gama ' + freq + specText + cat;
+    var proposal = 'Gama ' + freq + specText + cat;
+    if (!nameEl.value.trim() || nameEl.value === lastAuto) { nameEl.value = proposal; lastAuto = proposal; }
+  }
+  ['freq_preset', 'freq_value', 'freq_type', 'specialty'].forEach(function (id) {
+    var el = document.getElementById(id); if (el) { el.addEventListener('change', proposeName); el.addEventListener('input', proposeName); }
   });
+  list.addEventListener('change', function () { setTimeout(proposeName, 0); });
+  if (!nameEl.value.trim()) proposeName();
 })();
 </script>
 <script>

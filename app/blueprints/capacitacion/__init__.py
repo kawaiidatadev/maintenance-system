@@ -73,9 +73,9 @@ def index():
 def _fill_course(c):
     from app.models.training import Course
     c.name = ' '.join((request.form.get('name') or '').split())[:150]
-    code = (request.form.get('code') or '').strip().upper()[:30]
-    if code:
-        c.code = code
+    from app.core.record_codes import take
+    code, code_error = take('course', request.form, c)
+    c.code = code or c.code
     c.description = (request.form.get('description') or '').strip() or None
     c.category = (request.form.get('category') or '').strip()[:60] or None
     c.provider = (request.form.get('provider') or '').strip()[:120] or None
@@ -89,8 +89,8 @@ def _fill_course(c):
     c.passing_score = _float('passing_score') if c.has_exam else None
     if not c.name:
         return 'Escribe el nombre del curso.'
-    if Course.query.filter(Course.code == c.code, Course.id != (c.id or 0)).first():
-        return f'El código {c.code} ya existe.'
+    if code_error:
+        return code_error
     return None
 
 
@@ -105,7 +105,8 @@ def _course_form(c):
 @login_required
 def course_create():
     from app.models.training import Course
-    c = Course(code=f'CAP-{Course.query.count() + 1:03d}', currency_code='MXN')
+    from app.core.record_codes import next_code
+    c = Course(code=next_code('course'), currency_code='MXN')
     if request.method == 'POST':
         error = _fill_course(c)
         if error:

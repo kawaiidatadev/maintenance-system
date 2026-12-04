@@ -52,8 +52,14 @@ def list_services():
 def create():
     form = ExternalServiceForm()
     form._service_id = None
+    code, code_error = None, None
+    if request.method == 'POST':
+        from app.core.record_codes import take
+        code, code_error = take('external_service', request.form)
+        if code_error:
+            flash(code_error, 'danger')
 
-    if form.validate_on_submit():
+    if not code_error and form.validate_on_submit():
         # 🔥 Convertir existing_order_id a int si no está vacío
         existing_order_id = None
         if form.existing_order_id.data and form.existing_order_id.data != '':
@@ -63,6 +69,7 @@ def create():
                 existing_order_id = None
 
         data = {
+            'code': code,
             'title': form.title.data,
             'description': form.description.data,
             'provider_name': form.provider_name.data,

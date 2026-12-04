@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Editar ' ~ equipment.code if equipment.id else 'Nuevo equipo' }}{% endblock %}
 {% set e = equipment %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <div class="row justify-content-center"><div class="col-xl-9">
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
@@ -79,12 +80,8 @@
 
     <fieldset class="form-section"><legend><span class="num">3</span>Identificación</legend>
         <div class="row">
-            <div class="col-md-5 mb-3"><label class="form-label" for="code">Código</label>
-                <div class="input-group">
-                    <input class="form-control" id="code" name="code" value="{{ e.code or '' }}" placeholder="Se sugiere con tipo, ubicación y sección" autocomplete="off">
-                    <button type="button" class="btn btn-outline-secondary" id="suggestCode"><i class="fas fa-wand-magic-sparkles me-1"></i>Sugerir</button>
-                </div></div>
-            <div class="col-md-4 mb-3"><label class="form-label" for="serial_number">Número de serie</label>
+            <div class="col-md-7 mb-3">{{ code_field('equipment', e.code, e.id, deps={'category': e.category, 'location': e.location, 'plant_section': e.plant_section}) }}</div>
+            <div class="col-md-5 mb-3"><label class="form-label" for="serial_number">Número de serie</label>
                 <input class="form-control" id="serial_number" name="serial_number" value="{{ e.serial_number or '' }}"></div>
             <div class="col-md-3 mb-3"><label class="form-label" for="manufacturer">Fabricante</label>
                 <input class="form-control" id="manufacturer" name="manufacturer" value="{{ e.manufacturer or '' }}"></div>
@@ -294,14 +291,6 @@
     var method = document.getElementById('operating_time_method');
     function toggle() { document.querySelectorAll('[data-method]').forEach(function (r) { r.style.display = r.dataset.method.split(' ').indexOf(method.value) > -1 ? '' : 'none'; }); }
     method.addEventListener('change', toggle); toggle();
-    document.getElementById('suggestCode').addEventListener('click', function () {
-        var data = {category: category.value.trim(), location: location_.value.trim(), plant_section: plant_section.value.trim()};
-        if (!data.category || !data.location || !data.plant_section) { alert('Primero escribe el tipo de equipo, la ubicación y la sección.'); return; }
-        fetch({{ url_for('equipment.suggest_code')|tojson }}, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)})
-            .then(function (r) { return r.json(); }).then(function (d) { var c = document.getElementById('code'); c.value = d.code; c.dispatchEvent(new Event('change', {bubbles: true})); })
-            .catch(function () { alert('No se pudo sugerir el código.'); });
-    });
-    var location_ = document.getElementById('location');
 })();
 </script>
 {% endblock %}

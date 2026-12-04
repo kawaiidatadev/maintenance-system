@@ -111,7 +111,7 @@ PAGES = {
     'auth.ldap_test': ('Prueba de la conexión con los usuarios de red.', 'Escribe una cuenta y comprueba si el servidor responde.', 'No guarda la contraseña ni cambia nada.'),
     # Equipos
     'equipment.list_equipment': ('Todos los equipos de la planta.', 'Busca, abre o registra equipos.', 'De aquí dependen órdenes, plan, indicadores y costos.'),
-    'equipment.create_equipment': ('Alta de un equipo.', 'Sigue las secciones en orden; lo obligatorio está marcado con *. El código se sugiere solo.', 'Aparece en el mapa, en las listas y en la guía.'),
+    'equipment.create_equipment': ('Alta de un equipo.', 'Sigue las secciones en orden; lo obligatorio está marcado con *. El código se genera solo y no se repite; puedes escribir uno propio.', 'Aparece en el mapa, en las listas y en la guía.'),
     'equipment.systems': ('Sistemas de la planta.', 'Crea, corrige o borra sistemas (sólo si no tienen equipos).', 'Ordenan los equipos en la vista por sistema.'),
     'equipment.edit_equipment': ('Datos del equipo.', 'Completa o corrige su ficha, sección por sección.', 'Los costos y horas cambian reportes y vida consumida.'),
     'equipment.view_equipment': ('La ficha del equipo.', 'Consulta su historial, criticidad, documentos y ayudas.', 'Desde aquí puedes crear órdenes y decidir su modelo de mantenimiento.'),

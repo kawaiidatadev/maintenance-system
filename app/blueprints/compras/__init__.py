@@ -61,9 +61,9 @@ def suppliers():
 def _supplier_from_form(s):
     from app.models.supplier import Supplier
     s.name = (request.form.get('name') or '').strip()[:200]
-    code = (request.form.get('code') or '').strip().upper()[:30]
-    if code:
-        s.code = code
+    from app.core.record_codes import take
+    code, code_error = take('supplier', request.form, s)
+    s.code = code or s.code
     for f, n in (('tax_id', 30), ('contact_name', 120), ('email', 120), ('phone', 40), ('supplies', 200), ('external_code', 60)):
         setattr(s, f, (request.form.get(f) or '').strip()[:n] or None)
     s.currency_code = request.form.get('currency_code') or None
@@ -72,9 +72,8 @@ def _supplier_from_form(s):
     errors = []
     if not s.name:
         errors.append('Escribe el nombre del proveedor.')
-    dup = Supplier.query.filter(Supplier.code == s.code, Supplier.id != (s.id or 0)).first() if s.code else None
-    if dup:
-        errors.append(f'El código {s.code} ya es de «{dup.name}».')
+    if code_error:
+        errors.append(code_error)
     from app.services.masters import find_supplier
     same = find_supplier(s.name)
     if same and same.id != s.id:
@@ -164,12 +163,8 @@ def suppliers_from_texts():
 # Órdenes de compra
 # ---------------------------------------------------------------------------------------------------------
 def _next_po_number():
-    from app.models.purchasing import PurchaseOrder
-    year = datetime.now().year
-    prefix = f'OC-{year}-'
-    last = PurchaseOrder.query.filter(PurchaseOrder.number.like(f'{prefix}%')).order_by(PurchaseOrder.number.desc()).first()
-    n = int(last.number.replace(prefix, '')) + 1 if last else 1
-    return f'{prefix}{n:04d}'
+    from app.core.record_codes import next_code
+    return next_code('purchase_order')
 
 
 @compras_bp.route('/ordenes')
@@ -263,16 +258,24 @@ def order_create():
         except ValueError:
             po.expected_date = None
         _lines_from_form(po)
+        from app.core.record_codes import CodeError, insert as insert_with_code, take
+        _code, code_error = take('purchase_order', request.form)
         if not po.lines:
             flash('Agrega al menos una partida con cantidad.', 'danger')
+        elif code_error:
+            flash(code_error, 'danger')
         else:
-            from app.services.folios import insert_with_folio
             po.requested_by_id = current_user.id
             po.status = 'solicitada' if request.form.get('accion') == 'solicitar' else 'borrador'
             po.log('borrador', current_user.id, 'Creada')
             if po.status == 'solicitada':
                 po.log('solicitada', current_user.id)
-            insert_with_folio(po, 'number', _next_po_number)
+            try:
+                insert_with_code(po, 'purchase_order', request.form)
+            except CodeError as exc:
+                db.session.rollback()
+                flash(str(exc), 'danger')
+                return redirect(url_for('compras.order_create'))
             db.session.commit()
             flash(f'Orden de compra {po.number} guardada ({po.status_info[0].lower()}).', 'success')
             return redirect(url_for('compras.order_view', po_id=po.id))

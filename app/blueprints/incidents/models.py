@@ -93,16 +93,8 @@ class Incident(db.Model):
 
     @staticmethod
     def generate_number():
-        year = datetime.utcnow().year
-        prefix = f'INC-{year}-'
-        last = (Incident.query.filter(Incident.number.like(f'{prefix}%'))
-                .order_by(Incident.number.desc()).first())
-        seq = int(last.number.replace(prefix, '')) + 1 if last else 1
-        number = f'{prefix}{seq:04d}'
-        while Incident.query.filter_by(number=number).first():
-            seq += 1
-            number = f'{prefix}{seq:04d}'
-        return number
+        from app.core.record_codes import next_code
+        return next_code('incident')
 
 
 class IncidentAttachment(db.Model):

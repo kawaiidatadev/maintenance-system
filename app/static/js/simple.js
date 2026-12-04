@@ -244,7 +244,10 @@
                 if (!res.ok) { status(form, res.error, 'danger'); return; }
                 var first = !equipmentId;
                 equipmentId = res.id;
-                if (res.code && fid === 'ssEquipo') form.querySelector('[name="code"]').value = res.code;
+                if (res.code && fid === 'ssEquipo') {
+                    form.querySelector('[name="code"]').value = res.code;
+                    if (window.SAMICodeField) window.SAMICodeField.saved(form, res.code, res.id);
+                }
                 status(form, '✓ ' + res.message, 'success');
                 var ver = document.getElementById('ssVerEquipo');
                 if (ver && res.url) { ver.href = res.url; ver.hidden = false; }
@@ -318,6 +321,7 @@
             if (f) { f.reset(); status(f, ''); f.querySelectorAll('input:disabled').forEach(function (c) { c.disabled = false; }); }
         });
         root.querySelectorAll('#ssEquipo input[name="id"], #ssUbicacion input[name="id"]').forEach(function (i) { i.value = ''; });
+        if (window.SAMICodeField) window.SAMICodeField.reset(document.getElementById('ssEquipo'));
         ['ssRefList', 'ssCompList'].forEach(function (id) { var l = document.getElementById(id); if (l) l.innerHTML = ''; });
         root.querySelectorAll('[data-after="ssEquipo"]').forEach(function (s) { s.classList.add('ss-locked'); });
         var ver = document.getElementById('ssVerEquipo');

@@ -183,7 +183,15 @@ def create():
             query = query.filter(InventoryStock.id != exclude_stock_id)
         return query.first() is None
 
-    if form.validate_on_submit():
+    code_error = None
+    if request.method == 'POST':
+        from app.core.record_codes import take
+        code, code_error = take('spare_part', request.form)
+        if code_error:
+            flash(code_error, 'danger')
+        else:
+            form.code.data = code
+    if not code_error and form.validate_on_submit():
         import json
         tech_data = None
         if form.technical_data.data:
@@ -322,6 +330,14 @@ def edit(id):
     form = SparePartForm(obj=part)
     form.code.validators = [DataRequired(), Length(max=50)]
     form.id.data = part.id
+    code_error = None
+    if request.method == 'POST':
+        from app.core.record_codes import take
+        code, code_error = take('spare_part', request.form, part)
+        if code_error:
+            flash(code_error, 'danger')
+        else:
+            form.code.data = code
 
     stock = InventoryStock.query.filter_by(spare_part_id=part.id).first()
     if not stock:
@@ -337,7 +353,7 @@ def edit(id):
         form.location_shelf.data = stock.location_shelf
         form.currency_code.data = part.currency_code or 'MXN'
 
-    if request.method == 'POST':
+    if request.method == 'POST' and not code_error:
         if form.validate_on_submit():
             # ✅ Conversión segura de valores numéricos
             unit_price = safe_float(form.unit_price.data)
@@ -749,27 +765,11 @@ def api_equipment_spare_parts(equipment_id):
 # ============================================
 @spare_parts_bp.route('/suggest-code', methods=['GET'])
 @login_required
-def suggest_code():     # cualquiera con permiso de crear refacciones (lo controla el registro de módulos)
+def suggest_code():     # se conserva por compatibilidad; el formulario usa /codigos/spare_part/siguiente
+    from app.core.record_codes import next_code
     item_type = request.args.get('item_type', 'spare').strip().lower()
-    prefix = 'REF' if item_type == 'spare' else 'CON'
-    codes = db.session.query(SparePart.code).filter(SparePart.code.ilike(f'{prefix}%')).all()
-    max_num = 0
-    pattern = re.compile(rf'^{prefix}(\d+)$', re.IGNORECASE)
-    for (code,) in codes:
-        if not code:
-            continue
-        code_clean = code.strip().upper()
-        match = pattern.match(code_clean)
-        if match:
-            try:
-                num = int(match.group(1))
-                if num > max_num:
-                    max_num = num
-            except ValueError:
-                continue
-    next_number = max_num + 1
-    next_code = f"{prefix}{next_number:04d}"
-    return jsonify({'code': next_code, 'prefix': prefix, 'next_number': next_number})
+    code = next_code('spare_part', item_type=item_type)
+    return jsonify({'code': code, 'prefix': 'REF' if item_type == 'spare' else 'CON'})
 
 
 @spare_parts_bp.route('/validate-code', methods=['GET'])

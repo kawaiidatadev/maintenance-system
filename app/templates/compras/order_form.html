@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Nueva orden de compra{% endblock %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('compras.orders') }}">Órdenes de compra</a></li><li class="breadcrumb-item active">Nueva</li></ol></nav>
 <h2 class="mb-1"><i class="fas fa-file-invoice me-2"></i>Nueva orden de compra</h2>
 <p class="text-muted small mb-3">Elige el proveedor y agrega las partidas. «Guardar borrador» permite seguir armándola; «Solicitar» la deja lista para que la ordene quien compra.</p>
 <form method="POST" class="card"><div class="card-body">
   <div class="row g-3 mb-3">
+    {% if not po.id %}<div class="col-md-7">{{ code_field('purchase_order', label='Folio de la orden de compra') }}</div><div class="w-100 m-0"></div>{% endif %}
     <div class="col-md-5"><label class="form-label" for="supplier_id">Proveedor</label>
       <select class="form-select" id="supplier_id" name="supplier_id"><option value="">— Por definir —</option>
         {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if po.supplier_id == s.id }}>{{ s.code }} · {{ s.name }}</option>{% endfor %}</select>

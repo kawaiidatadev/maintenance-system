@@ -151,15 +151,13 @@ def equipment_save():
         from app.models.system import System
         system = db.session.get(System, data.get('system_id', type=int) or 0)
         equipment.system_id = system.id if system else None
-    code = _text(data, 'code', 50).upper()
-    if code and code != (equipment.code or ''):
-        clash = Equipment.query.filter(func.lower(Equipment.code) == code.lower(), Equipment.id != (equipment.id or 0)).first()
-        if clash:
-            return _fail(f'El código {code} ya lo usa «{clash.name}». Escribe otro o déjalo vacío para sugerirlo.')
-        equipment.code = code
-    if not equipment.code:
-        equipment.code = Equipment.generate_code(category=equipment.category, location=equipment.location,
-                                                 plant_section=equipment.plant_section)
+    from app.core.record_codes import take
+    code, code_error = take('equipment', data, equipment if equipment.id else None,
+                            ctx={'category': equipment.category, 'location': equipment.location,
+                                 'plant_section': equipment.plant_section})
+    if code_error:
+        return _fail(code_error)
+    equipment.code = code
     if created:
         db.session.add(equipment)
         equipment.update_operating_hours()

@@ -52,7 +52,13 @@ def location_save():
         return redirect(url_for('assets.hierarchy'))
     node.parent_id = parent_id or None
     node.level = request.form.get('level') if request.form.get('level') in dict(LEVELS) else 'area'
-    node.code = request.form.get('code')
+    from app.core.record_codes import take
+    code, code_error = take('location', request.form, node, ctx={'level': node.level})
+    if code_error:
+        db.session.rollback()
+        flash(code_error, 'danger')
+        return redirect(url_for('assets.hierarchy', editar=node.id) if node.id else url_for('assets.hierarchy'))
+    node.code = code
     node.name = request.form.get('name')
     node.description = request.form.get('description') or None
     is_new = not node.id

@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Editar proveedor' if s.id else 'Nuevo proveedor' }}{% endblock %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('compras.suppliers') }}">Proveedores</a></li><li class="breadcrumb-item active">{{ s.code if s.id else 'Nuevo' }}</li></ol></nav>
 <h2 class="mb-3"><i class="fas fa-truck-field me-2"></i>{{ 'Editar ' ~ s.name if s.id else 'Nuevo proveedor' }}</h2>
 <form method="POST" class="card"><div class="card-body">
   <div class="row g-3">
-    <div class="col-sm-4 col-md-2"><label class="form-label" for="code">Código</label>
-      <input class="form-control" id="code" name="code" maxlength="30" value="{{ s.code or '' }}"></div>
-    <div class="col-sm-8 col-md-6"><label class="form-label" for="name">Nombre o razón social <span class="text-danger">*</span></label>
+    <div class="col-md-5">{{ code_field('supplier', s.code, s.id) }}</div>
+    <div class="col-md-7"><label class="form-label" for="name">Nombre o razón social <span class="text-danger">*</span></label>
       <input class="form-control" id="name" name="name" maxlength="200" required value="{{ s.name or '' }}"></div>
     <div class="col-sm-6 col-md-4"><label class="form-label" for="tax_id">RFC / ID fiscal</label>
       <input class="form-control" id="tax_id" name="tax_id" maxlength="30" value="{{ s.tax_id or '' }}"></div>

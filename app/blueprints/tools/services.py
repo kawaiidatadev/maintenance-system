@@ -74,13 +74,5 @@ def checkin(usage, condition=None):
 
 
 def suggest_code():
-    last = Tool.query.filter(Tool.code.like('HER-%')).order_by(Tool.id.desc()).first()
-    try:
-        n = int(last.code.split('-')[1]) + 1 if last else 1
-    except (IndexError, ValueError):
-        n = Tool.query.count() + 1
-    code = f'HER-{n:04d}'
-    while Tool.query.filter_by(code=code).first():
-        n += 1
-        code = f'HER-{n:04d}'
-    return code
+    from app.core.record_codes import next_code
+    return next_code('tool')

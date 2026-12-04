@@ -57,9 +57,9 @@ def index():
 def _fill(item):
     from app.models.ppe import CATEGORIES
     item.name = ' '.join((request.form.get('name') or '').split())[:150]
-    code = (request.form.get('code') or '').strip().upper()[:40]
-    if code:
-        item.code = code
+    from app.core.record_codes import take
+    code, code_error = take('ppe', request.form, item)
+    item.code = code or item.code
     item.category = request.form.get('category') if request.form.get('category') in dict(CATEGORIES) else 'otro'
     item.description = (request.form.get('description') or '').strip() or None
     item.standard = (request.form.get('standard') or '').strip()[:100] or None
@@ -77,11 +77,9 @@ def _fill(item):
     item.stock_qty = _int('stock_qty') or 0
     if not item.name:
         return 'Escribe el nombre del EPP.'
-    if not item.code:
-        return 'Escribe el código del EPP.'
+    if code_error:
+        return code_error
     from app.models.ppe import PPEItem
-    if PPEItem.query.filter(PPEItem.code == item.code, PPEItem.id != (item.id or 0)).first():
-        return f'El código {item.code} ya existe.'
     return None
 
 
@@ -95,11 +93,8 @@ def _form(item):
 
 
 def _next_code():
-    from app.models.ppe import PPEItem
-    n = PPEItem.query.count() + 1
-    while PPEItem.query.filter_by(code=f'EPP-{n:03d}').first():
-        n += 1
-    return f'EPP-{n:03d}'
+    from app.core.record_codes import next_code
+    return next_code('ppe')
 
 
 @epp_bp.route('/nuevo', methods=['GET', 'POST'])

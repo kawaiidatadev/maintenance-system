@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Editar EPP' if item.id else 'Nuevo EPP' }}{% endblock %}
+{% from '_code_field.html' import code_field with context %}
 {% block content %}
 <nav aria-label="breadcrumb"><ol class="breadcrumb small mb-2"><li class="breadcrumb-item"><a href="{{ url_for('epp.index') }}">EPP</a></li><li class="breadcrumb-item active">{{ item.code if item.id else 'Nuevo' }}</li></ol></nav>
 <h2 class="mb-3"><i class="fas fa-helmet-safety me-2"></i>{{ 'Editar ' ~ item.name if item.id else 'Nuevo equipo de protección personal' }}</h2>
 <form method="POST" enctype="multipart/form-data" class="card" data-autosave="epp-{{ item.id or 'nuevo' }}"><div class="card-body">
   <fieldset class="form-section"><legend><span class="num">1</span>Qué es</legend>
   <div class="row g-3">
-    <div class="col-sm-4 col-md-2"><label class="form-label" for="code">Código</label><input class="form-control" id="code" name="code" maxlength="40" value="{{ item.code or '' }}"></div>
-    <div class="col-sm-8 col-md-5"><label class="form-label" for="name">Nombre <span class="text-danger">*</span></label><input class="form-control" id="name" name="name" maxlength="150" required value="{{ item.name or '' }}" placeholder="Casco dieléctrico clase E"></div>
+    <div class="col-md-5">{{ code_field('ppe', item.code, item.id) }}</div>
+    <div class="col-md-7"><label class="form-label" for="name">Nombre <span class="text-danger">*</span></label><input class="form-control" id="name" name="name" maxlength="150" required value="{{ item.name or '' }}" placeholder="Casco dieléctrico clase E"></div>
     <div class="col-sm-6 col-md-2"><label class="form-label" for="category">Protege</label>
       <select class="form-select" id="category" name="category">{% for k, l in categories %}<option value="{{ k }}" {{ 'selected' if item.category == k }}>{{ l }}</option>{% endfor %}</select></div>
     <div class="col-sm-6 col-md-3"><label class="form-label" for="standard">Norma que cumple</label><input class="form-control" id="standard" name="standard" maxlength="100" value="{{ item.standard or '' }}" placeholder="NOM-017-STPS"></div>
